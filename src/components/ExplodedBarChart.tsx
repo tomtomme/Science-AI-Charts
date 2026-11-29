@@ -1023,16 +1023,22 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                       className="font-bold text-slate-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 flex items-center gap-1.5 transition-colors group cursor-pointer shrink-0"
                     >
                       <span className="w-4.5 h-4.5 rounded-full overflow-hidden flex items-center justify-center bg-white border border-slate-200 dark:border-slate-700 shadow-2xs shrink-0 group-hover:scale-105 transition-transform">
-                        <img
-                          src={displayedModel.faviconUrl}
-                          alt=""
-                          className={`w-full h-full object-contain ${
-                            isZoomedCompany(displayedModel) ? 'scale-145' : 'scale-110'
-                          }`}
-                          onError={(e) => {
-                            (e.target as HTMLElement).style.display = 'none';
-                          }}
-                        />
+                        {displayedModel.faviconUrl ? (
+                          <img
+                            src={displayedModel.faviconUrl}
+                            alt=""
+                            className={`w-full h-full object-contain ${
+                              isZoomedCompany(displayedModel) ? 'scale-145' : 'scale-110'
+                            }`}
+                            onError={(e) => {
+                              (e.target as HTMLElement).style.display = 'none';
+                            }}
+                          />
+                        ) : (
+                          <span className="text-[10px] font-bold text-slate-600 leading-none select-none">
+                            {(displayedModel.companyName || displayedModel.displayName || '?').trim().charAt(0).toUpperCase()}
+                          </span>
+                        )}
                       </span>
                       <span className="underline decoration-slate-300 dark:decoration-slate-600 underline-offset-2 group-hover:decoration-blue-500">
                         {displayedModel.displayName}
@@ -1043,16 +1049,22 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                 ) : (
                   <span className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5 shrink-0">
                     <span className="w-4.5 h-4.5 rounded-full overflow-hidden flex items-center justify-center bg-white border border-slate-200 dark:border-slate-700 shadow-2xs shrink-0">
-                      <img
-                        src={displayedModel.faviconUrl}
-                        alt=""
-                        className={`w-full h-full object-contain ${
-                          isZoomedCompany(displayedModel) ? 'scale-145' : 'scale-110'
-                        }`}
-                        onError={(e) => {
-                          (e.target as HTMLElement).style.display = 'none';
-                        }}
-                      />
+                      {displayedModel.faviconUrl ? (
+                        <img
+                          src={displayedModel.faviconUrl}
+                          alt=""
+                          className={`w-full h-full object-contain ${
+                            isZoomedCompany(displayedModel) ? 'scale-145' : 'scale-110'
+                          }`}
+                          onError={(e) => {
+                            (e.target as HTMLElement).style.display = 'none';
+                          }}
+                        />
+                      ) : (
+                        <span className="text-[10px] font-bold text-slate-600 leading-none select-none">
+                          {(displayedModel.companyName || displayedModel.displayName || '?').trim().charAt(0).toUpperCase()}
+                        </span>
+                      )}
                     </span>
                     {displayedModel.displayName}
                   </span>
@@ -1932,16 +1944,31 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                         strokeWidth={isSelected ? 2.5 : 1}
                         className="transition-colors duration-150 group-hover/fav:stroke-blue-500 group-hover/fav:stroke-2"
                       />
-                      <image
-                        href={model.faviconUrl}
-                        x={localBarCenterX - imgSize / 2}
-                        y={iconCenterY - imgSize / 2}
-                        width={imgSize}
-                        height={imgSize}
-                        preserveAspectRatio="xMidYMid meet"
-                        clipPath={`url(#${clipId})`}
-                        pointerEvents="none"
-                      />
+                      {model.faviconUrl ? (
+                        <image
+                          href={model.faviconUrl}
+                          x={localBarCenterX - imgSize / 2}
+                          y={iconCenterY - imgSize / 2}
+                          width={imgSize}
+                          height={imgSize}
+                          preserveAspectRatio="xMidYMid meet"
+                          clipPath={`url(#${clipId})`}
+                          pointerEvents="none"
+                        />
+                      ) : (
+                        <text
+                          x={localBarCenterX}
+                          y={iconCenterY + 4}
+                          textAnchor="middle"
+                          fontSize="11"
+                          fontWeight="700"
+                          fill="#475569"
+                          pointerEvents="none"
+                          className="select-none"
+                        >
+                          {(model.companyName || model.displayName || '?').trim().charAt(0).toUpperCase()}
+                        </text>
+                      )}
                       {/* Transparent hit area to make clicking 100% reliable without any jump */}
                       <circle
                         cx={localBarCenterX}
@@ -1999,16 +2026,31 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                         strokeWidth={isSelected ? 2.5 : 1}
                         className="transition-colors duration-150 group-hover/fav:stroke-blue-500 group-hover/fav:stroke-2"
                       />
-                      <image
-                        href={model.faviconUrl}
-                        x={localBarCenterX - imgSize / 2}
-                        y={logoY - imgSize / 2}
-                        width={imgSize}
-                        height={imgSize}
-                        preserveAspectRatio="xMidYMid meet"
-                        clipPath={`url(#${clipId})`}
-                        pointerEvents="none"
-                      />
+                      {model.faviconUrl ? (
+                        <image
+                          href={model.faviconUrl}
+                          x={localBarCenterX - imgSize / 2}
+                          y={logoY - imgSize / 2}
+                          width={imgSize}
+                          height={imgSize}
+                          preserveAspectRatio="xMidYMid meet"
+                          clipPath={`url(#${clipId})`}
+                          pointerEvents="none"
+                        />
+                      ) : (
+                        <text
+                          x={localBarCenterX}
+                          y={logoY + 4}
+                          textAnchor="middle"
+                          fontSize="11"
+                          fontWeight="700"
+                          fill="#475569"
+                          pointerEvents="none"
+                          className="select-none"
+                        >
+                          {(model.companyName || model.displayName || '?').trim().charAt(0).toUpperCase()}
+                        </text>
+                      )}
                       {/* Transparent hit area to make clicking 100% reliable without any jump */}
                       <circle
                         cx={localBarCenterX}
@@ -2083,16 +2125,31 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                         strokeWidth={isSelected ? 2.5 : 1}
                         className="transition-colors duration-150 group-hover/fav:stroke-blue-500 group-hover/fav:stroke-2"
                       />
-                      <image
-                        href={model.faviconUrl}
-                        x={localBarCenterX - imgSize / 2}
-                        y={logoY - imgSize / 2}
-                        width={imgSize}
-                        height={imgSize}
-                        preserveAspectRatio="xMidYMid meet"
-                        clipPath={`url(#${clipId})`}
-                        pointerEvents="none"
-                      />
+                      {model.faviconUrl ? (
+                        <image
+                          href={model.faviconUrl}
+                          x={localBarCenterX - imgSize / 2}
+                          y={logoY - imgSize / 2}
+                          width={imgSize}
+                          height={imgSize}
+                          preserveAspectRatio="xMidYMid meet"
+                          clipPath={`url(#${clipId})`}
+                          pointerEvents="none"
+                        />
+                      ) : (
+                        <text
+                          x={localBarCenterX}
+                          y={logoY + 4}
+                          textAnchor="middle"
+                          fontSize="11"
+                          fontWeight="700"
+                          fill="#475569"
+                          pointerEvents="none"
+                          className="select-none"
+                        >
+                          {(model.companyName || model.displayName || '?').trim().charAt(0).toUpperCase()}
+                        </text>
+                      )}
                       {/* Transparent hit area to make clicking 100% reliable without any jump */}
                       <circle
                         cx={localBarCenterX}
@@ -2151,16 +2208,31 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                         strokeWidth={isSelected ? 2 : 0.75}
                         className="transition-colors duration-150 group-hover/fav:stroke-blue-500 group-hover/fav:stroke-2"
                       />
-                      <image
-                        href={model.faviconUrl}
-                        x={localBarCenterX - imgSize / 2}
-                        y={logoY - imgSize / 2}
-                        width={imgSize}
-                        height={imgSize}
-                        preserveAspectRatio="xMidYMid meet"
-                        clipPath={`url(#${clipId})`}
-                        pointerEvents="none"
-                      />
+                      {model.faviconUrl ? (
+                        <image
+                          href={model.faviconUrl}
+                          x={localBarCenterX - imgSize / 2}
+                          y={logoY - imgSize / 2}
+                          width={imgSize}
+                          height={imgSize}
+                          preserveAspectRatio="xMidYMid meet"
+                          clipPath={`url(#${clipId})`}
+                          pointerEvents="none"
+                        />
+                      ) : (
+                        <text
+                          x={localBarCenterX}
+                          y={logoY + 3.5}
+                          textAnchor="middle"
+                          fontSize="10"
+                          fontWeight="700"
+                          fill="#475569"
+                          pointerEvents="none"
+                          className="select-none"
+                        >
+                          {(model.companyName || model.displayName || '?').trim().charAt(0).toUpperCase()}
+                        </text>
+                      )}
                       {/* Transparent hit area to make clicking 100% reliable without any jump */}
                       <circle
                         cx={localBarCenterX}

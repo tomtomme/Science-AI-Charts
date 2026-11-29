@@ -1096,17 +1096,23 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
                                     {entry.slot}
                                   </span>
                                   <span className="w-4 h-4 rounded-full overflow-hidden flex items-center justify-center bg-white border border-slate-200 dark:border-slate-700 shrink-0">
-                                    <img
-                                      src={entry.model.faviconUrl}
-                                      alt=""
-                                      referrerPolicy="no-referrer"
-                                      className={`w-full h-full object-contain ${
-                                        isZoomedCompany(entry.model) ? 'scale-135' : 'scale-105'
-                                      }`}
-                                      onError={(e) => {
-                                        (e.target as HTMLElement).style.display = 'none';
-                                      }}
-                                    />
+                                    {entry.model.faviconUrl ? (
+                                      <img
+                                        src={entry.model.faviconUrl}
+                                        alt=""
+                                        referrerPolicy="no-referrer"
+                                        className={`w-full h-full object-contain ${
+                                          isZoomedCompany(entry.model) ? 'scale-135' : 'scale-105'
+                                        }`}
+                                        onError={(e) => {
+                                          (e.target as HTMLElement).style.display = 'none';
+                                        }}
+                                      />
+                                    ) : (
+                                      <span className="text-[9px] font-bold text-slate-600 leading-none select-none">
+                                        {(entry.model.companyName || entry.model.displayName || '?').trim().charAt(0).toUpperCase()}
+                                      </span>
+                                    )}
                                   </span>
                                 </div>
 

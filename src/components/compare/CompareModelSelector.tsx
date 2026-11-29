@@ -103,16 +103,22 @@ export const CompareModelSelector: React.FC<CompareModelSelectorProps> = ({
           {selectedModel ? (
             <>
               <span className="w-4 h-4 rounded-full overflow-hidden flex items-center justify-center bg-white border border-slate-200 dark:border-slate-700 shrink-0">
-                <img
-                  src={selectedModel.faviconUrl}
-                  alt=""
-                  className={`w-full h-full object-contain ${
-                    isZoomedCompany(selectedModel) ? 'scale-135' : 'scale-105'
-                  }`}
-                  onError={(e) => {
-                    (e.target as HTMLElement).style.display = 'none';
-                  }}
-                />
+                {selectedModel.faviconUrl ? (
+                  <img
+                    src={selectedModel.faviconUrl}
+                    alt=""
+                    className={`w-full h-full object-contain ${
+                      isZoomedCompany(selectedModel) ? 'scale-135' : 'scale-105'
+                    }`}
+                    onError={(e) => {
+                      (e.target as HTMLElement).style.display = 'none';
+                    }}
+                  />
+                ) : (
+                  <span className="text-[9px] font-bold text-slate-600 leading-none select-none">
+                    {(selectedModel.companyName || selectedModel.displayName || '?').trim().charAt(0).toUpperCase()}
+                  </span>
+                )}
               </span>
               <div className="flex items-center gap-1 min-w-0 flex-1">
                 {selectedModel.flag && (
@@ -237,16 +243,22 @@ export const CompareModelSelector: React.FC<CompareModelSelectorProps> = ({
                         {rank ? `#${rank}` : '—'}
                       </span>
                       <span className="w-5 h-5 rounded-full overflow-hidden flex items-center justify-center bg-white border border-slate-200 dark:border-slate-700 shrink-0">
-                        <img
-                          src={m.faviconUrl}
-                          alt=""
-                          className={`w-full h-full object-contain ${
-                            isZoomedCompany(m) ? 'scale-135' : 'scale-105'
-                          }`}
-                          onError={(e) => {
-                            (e.target as HTMLElement).style.display = 'none';
-                          }}
-                        />
+                        {m.faviconUrl ? (
+                          <img
+                            src={m.faviconUrl}
+                            alt=""
+                            className={`w-full h-full object-contain ${
+                              isZoomedCompany(m) ? 'scale-135' : 'scale-105'
+                            }`}
+                            onError={(e) => {
+                              (e.target as HTMLElement).style.display = 'none';
+                            }}
+                          />
+                        ) : (
+                          <span className="text-[10px] font-bold text-slate-600 leading-none select-none">
+                            {(m.companyName || m.displayName || '?').trim().charAt(0).toUpperCase()}
+                          </span>
+                        )}
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 min-w-0">

@@ -751,16 +751,31 @@ export const CompareRadarChart: React.FC<CompareRadarChartProps> = React.memo(({
                       strokeWidth={isFocused ? 2.5 : 2}
                       style={{ filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.22))' }}
                     />
-                    <image
-                      href={model.faviconUrl}
-                      x={bx - imgSize / 2}
-                      y={by - imgSize / 2}
-                      width={imgSize}
-                      height={imgSize}
-                      preserveAspectRatio="xMidYMid meet"
-                      clipPath={`url(#${clipId})`}
-                      pointerEvents="none"
-                    />
+                    {model.faviconUrl ? (
+                      <image
+                        href={model.faviconUrl}
+                        x={bx - imgSize / 2}
+                        y={by - imgSize / 2}
+                        width={imgSize}
+                        height={imgSize}
+                        preserveAspectRatio="xMidYMid meet"
+                        clipPath={`url(#${clipId})`}
+                        pointerEvents="none"
+                      />
+                    ) : (
+                      <text
+                        x={bx}
+                        y={by + 3.5}
+                        textAnchor="middle"
+                        fontSize="10"
+                        fontWeight="700"
+                        fill="#475569"
+                        pointerEvents="none"
+                        className="select-none"
+                      >
+                        {(model.companyName || model.displayName || '?').trim().charAt(0).toUpperCase()}
+                      </text>
+                    )}
                     <circle
                       cx={bx + badgeR * 0.72}
                       cy={by + badgeR * 0.72}
