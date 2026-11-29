@@ -7,7 +7,6 @@ import {
   ExternalLink,
   GitCompare,
   SlidersHorizontal,
-  Sparkles,
   TrendingUp,
 } from 'lucide-react';
 import {
@@ -64,10 +63,6 @@ interface TabControlBarProps {
   onTimelineLoessSpanChange: (span: number) => void;
 
   // Correlations controls
-  correlationsScope: 'all' | 'frontier';
-  onCorrelationsScopeChange: (scope: 'all' | 'frontier') => void;
-  fullTimelineModelCount: number;
-  correlationsFrontierCount: number;
   correlationsRegressionIndex: number;
   onCorrelationsRegressionIndexChange: React.Dispatch<React.SetStateAction<number>>;
   correlationsPolyDegree: number;
@@ -126,10 +121,6 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
   onTimelinePolyDegreeChange,
   timelineLoessSpan,
   onTimelineLoessSpanChange,
-  correlationsScope,
-  onCorrelationsScopeChange,
-  fullTimelineModelCount,
-  correlationsFrontierCount,
   correlationsRegressionIndex,
   onCorrelationsRegressionIndexChange,
   correlationsPolyDegree,
@@ -537,44 +528,6 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
           {/* Correlations View Header Controls */}
           {activeTab === 'benchmark' && benchmarkView === 'correlations' && (
             <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto min-w-0 max-w-full">
-              <div className="grid grid-cols-2 sm:flex sm:items-center w-full sm:w-auto bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg p-0.5 min-w-0 max-w-full">
-                <button
-                  type="button"
-                  aria-pressed={correlationsScope === 'all'}
-                  onClick={() => onCorrelationsScopeChange('all')}
-                  className={`px-1.5 sm:px-2.5 py-1.5 sm:py-1 rounded text-xs font-mono font-bold transition-all cursor-pointer whitespace-nowrap truncate text-center ${
-                    correlationsScope === 'all'
-                      ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-2xs'
-                      : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
-                  }`}
-                >
-                  {lang === 'de' ? 'Alle Modelle' : 'All Models'} ({fullTimelineModelCount})
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={correlationsScope === 'frontier'}
-                  onClick={() => onCorrelationsScopeChange('frontier')}
-                  className={`px-1.5 sm:px-2.5 py-1.5 sm:py-1 rounded text-xs font-mono font-bold transition-all cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap truncate ${
-                    correlationsScope === 'frontier'
-                      ? 'bg-amber-500 text-white shadow-2xs'
-                      : 'text-slate-700 dark:text-slate-300 hover:text-amber-700 dark:hover:text-amber-400'
-                  }`}
-                  title={
-                    lang === 'de'
-                      ? 'Nur Pionier-Modelle (historische Rekordhalter / Pareto-Front)'
-                      : 'Only pioneer models (historical record breakers / Pareto frontier)'
-                  }
-                >
-                  <Sparkles
-                    className={`w-3 h-3 shrink-0 ${
-                      correlationsScope === 'frontier' ? 'text-white' : 'text-amber-500'
-                    }`}
-                  />
-                  <span>{lang === 'de' ? 'Pioniere' : 'Pioneers'}</span>
-                  <span className="text-xs opacity-90">({correlationsFrontierCount})</span>
-                </button>
-              </div>
-
               <RegressionModelControls
                 lang={lang}
                 options={CORRELATION_REGRESSION_OPTIONS}

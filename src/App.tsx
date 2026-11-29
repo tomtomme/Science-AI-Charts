@@ -158,7 +158,6 @@ export default function App() {
   );
 
   // Correlations view state
-  const [correlationsScope, setCorrelationsScope] = useState<'all' | 'frontier'>('all');
   const [correlationsRegressionIndex, setCorrelationsRegressionIndex] = useState<number>(
     DEFAULT_CORRELATION_REGRESSION_INDEX
   );
@@ -486,7 +485,6 @@ export default function App() {
       setTimelineRegressionIndex(DEFAULT_TIMELINE_REGRESSION_INDEX);
       setTimelinePolyDegree(2);
       setTimelineLoessSpan(50);
-      setCorrelationsScope('all');
       setCorrelationsRegressionIndex(DEFAULT_CORRELATION_REGRESSION_INDEX);
       setCorrelationsPolyDegree(2);
       setCorrelationsLoessSpan(50);
@@ -596,10 +594,6 @@ export default function App() {
         onTimelinePolyDegreeChange={setTimelinePolyDegree}
         timelineLoessSpan={timelineLoessSpan}
         onTimelineLoessSpanChange={setTimelineLoessSpan}
-        correlationsScope={correlationsScope}
-        onCorrelationsScopeChange={setCorrelationsScope}
-        fullTimelineModelCount={filters.fullTimelineModels.length}
-        correlationsFrontierCount={filters.correlationsFrontierCount}
         correlationsRegressionIndex={correlationsRegressionIndex}
         onCorrelationsRegressionIndexChange={setCorrelationsRegressionIndex}
         correlationsPolyDegree={correlationsPolyDegree}
@@ -688,8 +682,6 @@ export default function App() {
                 isPreTranslatedCompositeScoreNames={isPreTranslatedCompositeScoreNames}
                 retiredCategoryNames={resolvedRetiredCategoryNames}
                 isPreTranslatedRetiredCategoryNames={isPreTranslatedRetiredCategoryNames}
-                scope={correlationsScope}
-                onScopeChange={setCorrelationsScope}
                 regressionIndex={correlationsRegressionIndex}
                 onRegressionIndexChange={setCorrelationsRegressionIndex}
                 polyDegree={correlationsPolyDegree}

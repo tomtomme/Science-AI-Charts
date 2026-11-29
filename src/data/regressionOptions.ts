@@ -100,6 +100,10 @@ const CORRELATION_DESCRIPTION_OVERRIDES: Partial<
     descDe: 'Lokale Glättung: Bildet den realen Zusammenhang empirisch ab, ohne eine lineare oder quadratische Form zu erzwingen. Deckt auch lokale Schwelleneffekte oder Stagnationsplateaus auf.',
     descEn: 'Local scatterplot smoothing: maps empirical dependencies without forcing linear or quadratic shapes, revealing local threshold effects or performance plateaus.',
   },
+  frontier: {
+    descDe: 'Pionier-Modelle (Pareto-Front): Filtert Korrelation und Verlaufskurve ausschließlich auf historische Rekord-Modelle (State of the Art) und zeigt den Zusammenhang entlang der technologischen Speerspitze.',
+    descEn: 'Pioneer models (Pareto frontier): restricts the correlation and frontier curve exclusively to historical record-breaking models (State of the Art), showing how capabilities scale at the cutting edge.',
+  },
 };
 
 export const TIMELINE_REGRESSION_OPTIONS: RegressionOption[] = [
@@ -112,13 +116,14 @@ export const DEFAULT_TIMELINE_REGRESSION_INDEX = Math.max(
   TIMELINE_REGRESSION_OPTIONS.findIndex((o) => o.id === 'loess')
 );
 
-// Guarantee identical slider ordering as TIMELINE_REGRESSION_OPTIONS (linear -> exponential -> power -> polynomial -> loess)
-export const CORRELATION_REGRESSION_OPTIONS: CorrelationRegressionOption[] = BASE_REGRESSION_OPTIONS.map(
-  (opt) => ({
-    ...opt,
-    ...(CORRELATION_DESCRIPTION_OVERRIDES[opt.id] ?? {}),
-  })
-);
+// Guarantee identical slider ordering as TIMELINE_REGRESSION_OPTIONS (linear -> exponential -> power -> polynomial -> loess -> frontier)
+export const CORRELATION_REGRESSION_OPTIONS: CorrelationRegressionOption[] = [
+  ...BASE_REGRESSION_OPTIONS,
+  FRONTIER_REGRESSION_OPTION,
+].map((opt) => ({
+  ...opt,
+  ...(CORRELATION_DESCRIPTION_OVERRIDES[opt.id] ?? {}),
+}));
 
 export const DEFAULT_CORRELATION_REGRESSION_INDEX = Math.max(
   0,

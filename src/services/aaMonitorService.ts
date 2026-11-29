@@ -3,6 +3,8 @@ import {
   AaCheckReport,
   AaMonitorStatusResponse,
   AaSheetModelSnapshot,
+  BatchApiModelIdInput,
+  BatchApiModelIdResult,
   ModelResearchRequest,
   NewModelRowDraft,
 } from '../types/aaMonitor';
@@ -91,6 +93,40 @@ export async function requestNewModelRowDraft(
     throw new Error(data.error || `Model research failed (HTTP ${res.status})`);
   }
   return data.draft;
+}
+
+export async function requestBatchApiModelIds(
+  models: BatchApiModelIdInput[]
+): Promise<{
+  results: BatchApiModelIdResult[];
+  stats: {
+    total: number;
+    matched: number;
+    matchedDeterministic: number;
+    matchedGemini: number;
+    unmatched: number;
+  };
+}> {
+  const res = await fetch('/api/model-research/backfill-api-ids', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ models }),
+  });
+  const data = await parseMonitorJsonResponse<{
+    results?: BatchApiModelIdResult[];
+    stats?: {
+      total: number;
+      matched: number;
+      matchedDeterministic: number;
+      matchedGemini: number;
+      unmatched: number;
+    };
+    error?: string;
+  }>(res);
+  if (!Array.isArray(data.results) || !data.stats) {
+    throw new Error(data.error || `Batch API ID lookup failed (HTTP ${res.status})`);
+  }
+  return { results: data.results, stats: data.stats };
 }
 
 export { isStaticPreviewError };

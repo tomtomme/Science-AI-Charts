@@ -688,6 +688,7 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
   let colFlag = 36 + priceShift + modelColShift;
   let colIntegrity: number | null = null;
   let colAaModelName: number | null = null;
+  let colApiModelName: number | null = null;
 
   for (let r = 0; r < Math.min(5, rows.length); r++) {
     const headerRow = rows[r];
@@ -726,14 +727,26 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
   for (let c = 0; c < maxCols; c++) {
     const headerText = `${norm(row0[c])} ${norm(row1[c])} ${norm(row2[c])} ${norm(sourcesRow[c])}`.toLowerCase();
     if (
-      headerText.includes('integrity-bench') ||
-      headerText.includes('integrity_bench') ||
-      /\bintegrity\b/.test(headerText)
+      colIntegrity === null &&
+      (headerText.includes('integrity-bench') ||
+        headerText.includes('integrity_bench') ||
+        /\bintegrity\b/.test(headerText))
     ) {
       colIntegrity = c;
-      break;
+    }
+    if (
+      colApiModelName === null &&
+      (headerText.includes('api model name') ||
+        headerText.includes('api_model_name') ||
+        headerText.includes('api model id') ||
+        headerText.includes('api-modellname') ||
+        headerText.includes('api-kennung'))
+    ) {
+      colApiModelName = c;
     }
   }
+
+  const resolvedIntegrity = colIntegrity ?? Math.max(39 + modelColShift, colFlag + 2);
 
   return {
     historyStartRow: structure.historyStartRow,
@@ -768,7 +781,8 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
     colDomain,
     colFlag,
     colAaModelName: colAaModelName ?? (33 + modelColShift),
-    colIntegrity: colIntegrity ?? Math.max(39 + modelColShift, colFlag + 2),
+    colIntegrity: resolvedIntegrity,
+    colApiModelName: colApiModelName ?? Math.max(40 + modelColShift, resolvedIntegrity + 1),
   };
 }
 
@@ -1243,8 +1257,30 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
     return low.includes('abokosten') || low.includes('creator') || low.includes('release') || low.includes('monthly cost') || low.includes('if paid');
   };
 
+  const isApiModelHeaderText = (v: string) => {
+    const low = v.toLowerCase().trim();
+    return (
+      low === 'api' ||
+      low.includes('api model') ||
+      low.includes('api-model') ||
+      low.includes('api modell') ||
+      low.includes('api-modell') ||
+      low.includes('model id') ||
+      low.includes('model-id') ||
+      low.includes('modell-id') ||
+      low.includes('api id') ||
+      low.includes('api-id') ||
+      low.includes('api name') ||
+      low.includes('api-name') ||
+      low.includes('api kennung') ||
+      low.includes('api-kennung')
+    );
+  };
+
   const colDePriceMap = new Map<string, string>();
   const colUsPriceMap = new Map<string, string>();
+  const colApiModelNameMap = new Map<string, string>();
+  const colApiModelIdx = layout.colApiModelName ?? 40;
 
   for (let r = 2; r < rows.length; r++) {
     const row = rows[r];
@@ -1267,6 +1303,12 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
         if (s) colUsPriceMap.set(s, valUsRaw);
         if (cleanB) colUsPriceMap.set(cleanB.toLowerCase(), valUsRaw);
       }
+    }
+
+    const valApiModelRaw = (row[colApiModelIdx] || '').trim();
+    if (valApiModelRaw && !isApiModelHeaderText(valApiModelRaw)) {
+      if (s) colApiModelNameMap.set(s, valApiModelRaw);
+      if (cleanB) colApiModelNameMap.set(cleanB.toLowerCase(), valApiModelRaw);
     }
   }
 
@@ -1529,6 +1571,11 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
         : colUsPriceMap.get(displayName.toLowerCase()) || colUsPriceMap.get(cleanedName.toLowerCase()) || undefined;
     }
 
+    const rawApiModelName = (row[colApiModelIdx] || '').trim();
+    const apiModelName = (rawApiModelName && !isApiModelHeaderText(rawApiModelName))
+      ? rawApiModelName
+      : colApiModelNameMap.get(displayName.toLowerCase()) || colApiModelNameMap.get(cleanedName.toLowerCase()) || undefined;
+
     const baseSlug =
       displayName
         .replace(/[^a-zA-Z0-9_-]/g, '_')
@@ -1570,6 +1617,7 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
       storyline,
       chatLink: parsedChatLink,
       apiLink: parsedApiLink,
+      apiModelName: apiModelName || undefined,
       modelUrl,
       isAvailable,
       companyDomain: company.domain,

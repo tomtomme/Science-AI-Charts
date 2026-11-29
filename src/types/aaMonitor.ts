@@ -157,6 +157,9 @@ export interface NewModelRowDraft {
   companyName: string;
   countryFlag: string;
   releaseDate: string;
+  releaseDateSource?: string;
+  apiModelId: string;
+  apiModelIdSource?: string;
   isPaidOnly: boolean;
   hasFreeApi: boolean;
   isOpenWeights: boolean;
@@ -192,3 +195,24 @@ export interface ModelResearchRequest {
   knownScores?: Partial<Record<keyof NewModelRowDraft['benchmarks'], number | null>>;
   existingCompanies?: Array<{ name: string; flag: string; domain?: string }>;
 }
+
+export interface BatchApiModelIdInput {
+  sheetRowNumber: number;
+  name: string;
+  aaModelName?: string;
+  companyName: string;
+  releaseDate?: string;
+  existingApiModelId?: string;
+}
+
+export interface BatchApiModelIdResult {
+  sheetRowNumber: number;
+  name: string;
+  companyName: string;
+  releaseDate?: string;
+  isOpenWeights: boolean;
+  apiModelId: string;
+  apiModelIdSource?: string;
+  existingApiModelId?: string;
+}
+

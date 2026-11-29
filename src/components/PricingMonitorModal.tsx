@@ -11,6 +11,8 @@ import {
   Scale,
   Briefcase,
   HelpCircle,
+  Code2,
+  Loader2,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { LoadedDatasets } from '../services/dataService';
@@ -53,10 +55,15 @@ import {
   AaMetricDiffItem,
   AaMetricDiffStatus,
   AaMetricKey,
+  BatchApiModelIdInput,
+  BatchApiModelIdResult,
   ModelResearchRequest,
   NewModelRowDraft,
 } from '../types/aaMonitor';
-import { requestNewModelRowDraft } from '../services/aaMonitorService';
+import {
+  requestBatchApiModelIds,
+  requestNewModelRowDraft,
+} from '../services/aaMonitorService';
 import {
   DEFAULT_PRICING_SNAPSHOT_DATE,
   mergePricingPlansWithDefaults,
@@ -86,6 +93,7 @@ import {
   ArtificialAnalysisDiffSection,
   ResolvedAaTarget,
 } from './monitor/ArtificialAnalysisDiffSection';
+import { BackfillApiIdsDialog } from './monitor/BackfillApiIdsDialog';
 import { NewModelRowDraftDialog } from './monitor/NewModelRowDraftDialog';
 import { SheetWriteConfirmDialog } from './monitor/SheetWriteConfirmDialog';
 
@@ -249,6 +257,18 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
   const [researchingRowId, setResearchingRowId] = useState<string | null>(null);
   const [activeRowDraft, setActiveRowDraft] = useState<NewModelRowDraft | null>(null);
   const [isWritingFullRow, setIsWritingFullRow] = useState<boolean>(false);
+  const [isLoadingApiIdBackfill, setIsLoadingApiIdBackfill] = useState<boolean>(false);
+  const [apiIdBackfillState, setApiIdBackfillState] = useState<{
+    results: BatchApiModelIdResult[];
+    stats: {
+      total: number;
+      matched: number;
+      matchedDeterministic: number;
+      matchedGemini: number;
+      unmatched: number;
+    };
+  } | null>(null);
+  const [isWritingApiIdBackfill, setIsWritingApiIdBackfill] = useState<boolean>(false);
   const [pendingWrite, setPendingWrite] = useState<PendingSheetCellChange[] | null>(null);
   const [isWriting, setIsWriting] = useState(false);
   const [writeError, setWriteError] = useState<string | null>(null);
@@ -273,6 +293,8 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
   const valsColIdx = layout?.colEconLegal ?? VALS_COL_INDEX;
   const simpleBenchColIdx = layout?.colTrickOld ?? DEFAULT_SIMPLEBENCH_COL_INDEX;
   const integrityColIdx = layout?.colIntegrity ?? INTEGRITY_COL_INDEX;
+  const colApiModelNameIdx = layout?.colApiModelName ?? Math.max(40, integrityColIdx + 1);
+  const colApiModelNameLetter = columnIndexToA1(colApiModelNameIdx);
   const colDeLetter = columnIndexToA1(colDeIdx);
   const colUsLetter = colUsIdx !== null ? columnIndexToA1(colUsIdx) : null;
   const gdpxColLetter = columnIndexToA1(gdpxColIdx);
@@ -1818,6 +1840,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       const colReleaseIdx = layout?.colReleaseDate ?? 25;
       const colCreatorIdx = layout?.colModelCreator ?? 26;
       const colAaModelNameIdx = layout?.colAaModelName ?? 33;
+      const colApiModelNameIdx = layout?.colApiModelName ?? Math.max(40, integrityColIdx + 1);
 
       // Clone existing Sheet formulas (Col A Logo, Col B Label, Col L/M/N composite scores, etc.) verbatim
       const templateFormulaOffsets = new Map<number, number>();
@@ -1825,6 +1848,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         const maxInspectCol = Math.max(
           colCreatorIdx,
           integrityColIdx,
+          colApiModelNameIdx,
           layout?.colWorstCaseScore ?? 13,
           layout?.colFlag ?? 37,
           45
@@ -1874,6 +1898,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       const chatLinkVal = draft.chatLink.trim() || (draft.isPaidOnly ? 'paid' : '');
       if (chatLinkVal) pushCell(colChatLinkIdx, chatLinkVal);
       if (draft.apiLink.trim()) pushCell(colApiLinkIdx, draft.apiLink.trim());
+      if (draft.apiModelId?.trim()) pushCell(colApiModelNameIdx, draft.apiModelId.trim());
       if (draft.priceDeMonthly.trim()) pushCell(colDeIdx, draft.priceDeMonthly.trim());
       if (colUsIdx !== null && draft.priceUsMonthly.trim()) {
         pushCell(colUsIdx, draft.priceUsMonthly.trim());
@@ -1962,6 +1987,157 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
     }
   };
 
+  const handleStartApiIdBackfill = async () => {
+    setIsLoadingApiIdBackfill(true);
+    setWriteError(null);
+    setWriteSuccess(null);
+
+    try {
+      const colAaIdx = layout?.colAaModelName ?? 33;
+      const rawRows = loadedData.rawRows || [];
+      const seenRows = new Set<number>();
+      const inputs: BatchApiModelIdInput[] = [];
+
+      for (const m of loadedData.allModels) {
+        const rowNum = m.sheetRowNumber;
+        if (typeof rowNum !== 'number' || rowNum < minHistoryRow || seenRows.has(rowNum)) continue;
+        // Skip unreleased upcoming rows (empty release date) and pre-LLM historical milestones (< 2022-11)
+        const rel = (m.releaseDate || '').trim();
+        if (!rel || rel < '2022-11-01') continue;
+
+        const rowCells = rawRows[rowNum - 1] || [];
+        const existingAo = String(rowCells[colApiModelNameIdx] || '').trim();
+        if (existingAo) continue; // Only backfill currently empty Column AO cells
+
+        seenRows.add(rowNum);
+        const aaModelName = String(rowCells[colAaIdx] || '').trim() || undefined;
+        inputs.push({
+          sheetRowNumber: rowNum,
+          name: m.name,
+          aaModelName,
+          companyName: m.companyName,
+          releaseDate: rel,
+          existingApiModelId: existingAo || undefined,
+        });
+      }
+
+      if (inputs.length === 0) {
+        setWriteSuccess(
+          lang === 'de'
+            ? `Alle veröffentlichten Modelle haben bereits einen Eintrag in Spalte ${colApiModelNameLetter}.`
+            : `All released models already have an entry in Column ${colApiModelNameLetter}.`
+        );
+        return;
+      }
+
+      const data = await requestBatchApiModelIds(inputs);
+      setApiIdBackfillState(data);
+    } catch (err) {
+      setWriteError(
+        err instanceof Error
+          ? err.message
+          : lang === 'de'
+          ? 'Batch-Recherche der API-Modellnamen fehlgeschlagen.'
+          : 'Batch lookup of API model names failed.'
+      );
+    } finally {
+      setIsLoadingApiIdBackfill(false);
+    }
+  };
+
+  const handleConfirmWriteApiIdBackfill = async (
+    selectedRows: Array<{ sheetRowNumber: number; apiModelId: string }>
+  ) => {
+    if (!accessToken) {
+      setWriteError(
+        lang === 'de'
+          ? `Bitte zuerst mit Google anmelden, um Spalte ${colApiModelNameLetter} ins Sheet zu schreiben.`
+          : `Please sign in with Google first to write Column ${colApiModelNameLetter} to Google Sheets.`
+      );
+      return;
+    }
+    if (selectedRows.length === 0) return;
+
+    setIsWritingApiIdBackfill(true);
+    setWriteError(null);
+    setWriteSuccess(null);
+
+    try {
+      const quotedTitle = quoteSheetTitle(sheetTitle);
+      const minRow = Math.min(...selectedRows.map((r) => r.sheetRowNumber));
+      const maxRow = Math.max(...selectedRows.map((r) => r.sheetRowNumber));
+
+      // Guard: inspect existing Column AO values/formulas so we never overwrite a formula or existing manual entry
+      const protectedRows = new Set<number>();
+      try {
+        const existingMatrix = await fetchMultiRowFormulas(
+          activeSpreadsheetId,
+          sheetTitle,
+          minRow,
+          maxRow,
+          accessToken,
+          colApiModelNameLetter
+        );
+        for (let offset = 0; offset < existingMatrix.length; offset++) {
+          const val = String(existingMatrix[offset]?.[colApiModelNameIdx] || '').trim();
+          if (val) {
+            protectedRows.add(minRow + offset);
+          }
+        }
+      } catch {
+        // Proceed safely if formula check fails
+      }
+
+      const updates: CellUpdateSpec[] = [];
+      let skippedCount = 0;
+      for (const item of selectedRows) {
+        if (protectedRows.has(item.sheetRowNumber)) {
+          skippedCount++;
+          continue;
+        }
+        const cleanId = item.apiModelId.trim();
+        if (!cleanId) continue;
+        updates.push({
+          range: `${quotedTitle}!${colApiModelNameLetter}${item.sheetRowNumber}`,
+          value: cleanId,
+        });
+      }
+
+      if (updates.length === 0) {
+        setApiIdBackfillState(null);
+        setWriteSuccess(
+          lang === 'de'
+            ? `Keine leeren Zellen in Spalte ${colApiModelNameLetter} zum Beschreiben übrig.`
+            : `No empty cells left to write in Column ${colApiModelNameLetter}.`
+        );
+        return;
+      }
+
+      const res = await batchUpdateSheetCells(activeSpreadsheetId, updates, accessToken);
+      setApiIdBackfillState(null);
+      setWriteSuccess(
+        lang === 'de'
+          ? `${res.totalUpdatedCells} API-Modellnamen erfolgreich in Spalte ${colApiModelNameLetter} geschrieben${
+              skippedCount > 0 ? ` (${skippedCount} bereits belegte Zellen übersprungen)` : ''
+            }.`
+          : `Successfully wrote ${res.totalUpdatedCells} API model names to Column ${colApiModelNameLetter}${
+              skippedCount > 0 ? ` (${skippedCount} already-filled cells skipped)` : ''
+            }.`
+      );
+      await onRefreshFromSheets(activeSpreadsheetId);
+    } catch (err) {
+      setWriteError(
+        err instanceof Error
+          ? err.message
+          : lang === 'de'
+          ? `Konnte Spalte ${colApiModelNameLetter} nicht ins Google Sheet schreiben.`
+          : `Failed to write Column ${colApiModelNameLetter} to Google Sheets.`
+      );
+    } finally {
+      setIsWritingApiIdBackfill(false);
+    }
+  };
+
   const totalBadgeAlerts =
     (effectiveDiffReport?.changedCount ?? 0) +
     (effectiveAaDiffReport?.actionableCount ?? 0) +
@@ -2015,6 +2191,37 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                   />
                   <span>Auto (24h)</span>
                 </label>
+
+                <button
+                  type="button"
+                  onClick={() => void handleStartApiIdBackfill()}
+                  disabled={isLoadingApiIdBackfill || isAnyChecking || !accessToken}
+                  title={
+                    !accessToken
+                      ? lang === 'de'
+                        ? 'Bitte zuerst mit Google anmelden'
+                        : 'Sign in with Google first'
+                      : lang === 'de'
+                      ? `Leere Zellen in Spalte ${colApiModelNameLetter} (API model name) für alle bestehenden Modelle automatisch recherchieren & befüllen`
+                      : `Auto-research & backfill empty Column ${colApiModelNameLetter} (API model name) cells for all existing models`
+                  }
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-blue-300 dark:border-blue-700 bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-blue-800 dark:text-blue-200 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {isLoadingApiIdBackfill ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Code2 className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {isLoadingApiIdBackfill
+                      ? lang === 'de'
+                        ? `Suche ${colApiModelNameLetter}…`
+                        : `Lookup ${colApiModelNameLetter}…`
+                      : lang === 'de'
+                      ? `Spalte ${colApiModelNameLetter} füllen`
+                      : `Fill Col ${colApiModelNameLetter}`}
+                  </span>
+                </button>
 
                 <button
                   type="button"
@@ -2553,6 +2760,20 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
             if (!isWritingFullRow) setActiveRowDraft(null);
           }}
           onConfirmWrite={handleConfirmWriteFullRow}
+        />
+      )}
+
+      {apiIdBackfillState && (
+        <BackfillApiIdsDialog
+          lang={lang}
+          colLetter={colApiModelNameLetter}
+          items={apiIdBackfillState.results}
+          stats={apiIdBackfillState.stats}
+          isWriting={isWritingApiIdBackfill}
+          onCancel={() => {
+            if (!isWritingApiIdBackfill) setApiIdBackfillState(null);
+          }}
+          onConfirmWrite={handleConfirmWriteApiIdBackfill}
         />
       )}
     </div>

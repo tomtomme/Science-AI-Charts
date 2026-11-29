@@ -141,6 +141,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
   const [priceTooltip, setPriceTooltip] = useState<{
     title: string;
     text: string;
+    code?: string;
     link?: string;
   } | null>(null);
   const priceTooltipRef = useRef<HTMLDivElement>(null);
@@ -151,9 +152,9 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
     const el = priceTooltipRef.current;
     if (!el) return;
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
-    const nearLeft = x < 90;
-    const nearRight = x > vw - 90;
-    const nearTop = y < 80;
+    const nearLeft = x < 120;
+    const nearRight = x > vw - 120;
+    const nearTop = y < 88;
     const tx = nearLeft ? '0%' : nearRight ? '-100%' : '-50%';
     const ty = nearTop ? '0%' : '-100%';
     const leftPos = nearLeft
@@ -167,10 +168,12 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
     el.style.transform = `translate3d(${tx}, ${ty}, 0)`;
   }, []);
 
-  const showPriceTooltip = useCallback((title: string, text: string, x: number, y: number) => {
+  const showPriceTooltip = useCallback((title: string, text: string, x: number, y: number, code?: string) => {
     pricePointerRef.current = { x, y };
     setPriceTooltip((prev) =>
-      prev && prev.title === title && prev.text === text ? prev : { title, text }
+      prev && prev.title === title && prev.text === text && prev.code === code
+        ? prev
+        : { title, text, code }
     );
     applyPriceTooltipPosition(x, y);
   }, [applyPriceTooltipPosition]);
@@ -333,11 +336,11 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
     ? 100
     : Math.max(70, ...models.map((m) => m.score ?? m.scoreNewReported ?? 0));
   const maxAxisScore = activeComp ? 100 : Math.ceil((maxScoreInPlot + 2) / 10) * 10;
-  const chartHeight = 531;
-  const topPadding = 78; // Generous headroom for price, staggered tiers & notice icon above hovered favicon
+  const chartHeight = 551;
+  const topPadding = 98; // Generous headroom for vertically stacked globe icon, price, staggered tiers & notice icon above hovered favicon
   const bottomPadding = 200; // Generous space below baseline for rotated model names with badges without clipping
   const availablePlotHeight = chartHeight - topPadding - bottomPadding; // 253px
-  const baselineY = chartHeight - bottomPadding; // 331px
+  const baselineY = chartHeight - bottomPadding; // 351px
 
   const barWidth = 26;
   const barGap = 12;
@@ -876,48 +879,60 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
       const priceFontSize = isLongPrice ? 13 : 14;
       const charAdvance = isLongPrice ? priceFontSize * 0.56 : priceFontSize * 0.6;
       const textWidth = displayPrice.length * charAdvance;
-      const priceX = model.isFreeApi ? barCenterX - 9 : barCenterX;
-      const globeX = priceX + textWidth / 2 + 10;
+
+      // Always keep both price/note and free-API globe horizontally centered directly above their bar,
+      // stacking them vertically when both are present so they never collide side-by-side.
+      const priceX = barCenterX;
+      const globeX = barCenterX;
 
       let priceY = basePriceY;
-      const hasAboveLabel = priceInfo.type !== 'none' || model.isFreeApi;
-      if (hasAboveLabel) {
-        let leftX = barCenterX - 8;
-        let rightX = barCenterX + 8;
-        if (priceInfo.type === 'price') {
-          leftX = priceX - textWidth / 2;
-          rightX = model.isFreeApi ? globeX + 8 : priceX + textWidth / 2;
-        } else if (priceInfo.type === 'note') {
-          const noteX = model.isFreeApi ? barCenterX - 10 : barCenterX;
-          leftX = noteX - 7;
-          rightX = model.isFreeApi ? barCenterX + 18 : noteX + 7;
-        }
+      let globeY = basePriceY;
 
+      const placeBox = (startY: number, leftX: number, rightX: number, minY: number, step: number): number => {
+        let y = startY;
         if (isBelowBar) {
           while (
             placedLabels.some(
               (p) =>
-                Math.abs(priceY - p.y) < 15 &&
+                Math.abs(y - p.y) < step &&
                 leftX - 3 < p.rightX &&
                 rightX + 3 > p.leftX
             )
           ) {
-            priceY += 15;
+            y += step;
           }
         } else {
           while (
-            priceY > 14 &&
+            y > minY &&
             placedLabels.some(
               (p) =>
-                Math.abs(priceY - p.y) < 15 &&
+                Math.abs(y - p.y) < step &&
                 leftX - 3 < p.rightX &&
                 rightX + 3 > p.leftX
             )
           ) {
-            priceY -= 15;
+            y -= step;
           }
+          if (y < minY) y = minY;
         }
-        placedLabels.push({ leftX, rightX, y: priceY });
+        placedLabels.push({ leftX, rightX, y });
+        return y;
+      };
+
+      const hasPriceOrNote = priceInfo.type !== 'none';
+      if (hasPriceOrNote) {
+        const halfW = priceInfo.type === 'price' ? Math.max(8, textWidth / 2) : 8.5;
+        const minPriceY = model.isFreeApi ? 32 : 15;
+        priceY = placeBox(basePriceY, priceX - halfW, priceX + halfW, minPriceY, 15);
+      }
+
+      if (model.isFreeApi) {
+        const globeHalfW = 9;
+        const stackGap = priceInfo.type === 'note' ? 19 : 17;
+        const globeStartY = hasPriceOrNote
+          ? (isBelowBar ? priceY + stackGap : priceY - stackGap)
+          : basePriceY;
+        globeY = placeBox(globeStartY, globeX - globeHalfW, globeX + globeHalfW, 15, 16);
       }
 
       return {
@@ -940,6 +955,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
         priceInfo,
         basePriceY,
         priceY,
+        globeY,
         priceFontSize,
         isLongPrice,
         textWidth,
@@ -1067,6 +1083,21 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                     <span className="text-slate-500 dark:text-slate-400">·</span>
                     <span className="font-mono text-emerald-700 dark:text-emerald-400 font-bold shrink-0">
                       {scoreMode === 'worstCase' ? t.scoreModeWorstCase : scoreMode === 'old' ? t.scoreModeOld : t.score}: {displayedModel.score ?? (scoreMode === 'old' ? (displayedModel.scoreOld ?? displayedModel.scoreOldCalculated) : (displayedModel.scoreNewReported ?? displayedModel.scoreNewCalculated))} {t.points} ({t.rank} #{displayedModel.rank})
+                    </span>
+                  </>
+                )}
+
+                {!displayedModel.isFreeApi && displayedModel.apiModelName && (
+                  <>
+                    <span className="text-slate-500 dark:text-slate-400">·</span>
+                    <span
+                      className="font-mono text-slate-700 dark:text-slate-300 shrink-0 flex items-center gap-1"
+                      title={lang === 'de' ? `API-Modellname: ${displayedModel.apiModelName}` : `API model name: ${displayedModel.apiModelName}`}
+                    >
+                      <span className="text-slate-500 dark:text-slate-400">API:</span>
+                      <code className="font-mono font-semibold text-indigo-700 dark:text-indigo-300 select-all">
+                        {displayedModel.apiModelName}
+                      </code>
                     </span>
                   </>
                 )}
@@ -1641,6 +1672,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
             priceInfo,
             basePriceY,
             priceY,
+            globeY,
             priceFontSize,
             isLongPrice,
             textWidth,
@@ -2140,7 +2172,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                   );
                 })()}
 
-                {/* Euro-Price from Col T & Free API globe rendered above bar / logo */}
+                {/* Euro-Price from Col T rendered centered above bar / logo */}
                 {priceInfo.type === 'price' && (() => {
                   const displayPrice = priceInfo.displayPrice || '';
                   const bookingHref = getSubscriptionBookingUrl({
@@ -2192,179 +2224,127 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                   );
 
                   return (
-                  <g>
-                    {isStaggeredUp && (
-                      <line
-                        x1={localBarCenterX}
-                        y1={priceY + 3}
-                        x2={localBarCenterX}
-                        y2={basePriceY - 2}
-                        stroke="#10B981"
-                        strokeOpacity={0.4}
-                        strokeWidth={1}
-                        strokeDasharray="2,2"
-                        pointerEvents="none"
-                      />
-                    )}
-                    {bookingHref ? (
-                      <a
-                        href={bookingHref}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="cursor-pointer group/price"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        {priceBadgeInner}
-                      </a>
-                    ) : (
-                      priceBadgeInner
-                    )}
-                    {model.isFreeApi && (() => {
-                      const apiHref = model.apiLink || model.modelUrl;
-                      const tooltipText = lang === 'de'
-                        ? 'klick mich für\nkostenlosen API-Schlüssel'
-                        : 'click me for\nfree API key';
-                      const globeEl = (
-                        <text
-                          x={localGlobeX}
-                          y={priceY}
-                          textAnchor="middle"
-                          className={`select-none fill-blue-600 dark:fill-blue-400 font-bold transition-transform duration-150 ${
-                            apiHref ? 'cursor-pointer hover:scale-125 hover:fill-blue-500' : 'pointer-events-none'
-                          }`}
-                          fontSize="15"
-                          style={{
-                            transition: 'y 0.25s ease-out, transform 0.15s ease-out',
-                            transformOrigin: `${localGlobeX}px ${priceY - 4}px`,
-                          }}
-                        >
-                          🌐
-                        </text>
-                      );
-                      if (!apiHref) return globeEl;
-                      return (
+                    <g>
+                      {isStaggeredUp && (
+                        <line
+                          x1={localBarCenterX}
+                          y1={priceY + 3}
+                          x2={localBarCenterX}
+                          y2={basePriceY - 2}
+                          stroke="#10B981"
+                          strokeOpacity={0.4}
+                          strokeWidth={1}
+                          strokeDasharray="2,2"
+                          pointerEvents="none"
+                        />
+                      )}
+                      {bookingHref ? (
                         <a
-                          href={apiHref}
+                          href={bookingHref}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="cursor-pointer group/globe"
+                          className="cursor-pointer group/price"
                           onClick={(e) => e.stopPropagation()}
-                          onMouseEnter={(e) => {
-                            showPriceTooltip('', tooltipText, e.clientX, e.clientY);
-                          }}
-                          onMouseMove={(e) => movePriceTooltip(e.clientX, e.clientY)}
-                          onMouseLeave={hidePriceTooltip}
                         >
-                          {globeEl}
+                          {priceBadgeInner}
                         </a>
-                      );
-                    })()}
-                  </g>
+                      ) : (
+                        priceBadgeInner
+                      )}
+                    </g>
                   );
                 })()}
 
-                {/* Availability / Restriction Notice from Col AL: fixed-anchor notice icon rendered on top with smooth compact popup */}
+                {/* Availability / Restriction Notice from Col AL: centered directly above bar */}
                 {priceInfo.type === 'note' && (
-                  <g>
-                    <g
-                      className="cursor-pointer group/note"
-                      onMouseEnter={(e) => {
-                        showPriceTooltip(priceInfo.tooltipTitle, priceInfo.tooltipText, e.clientX, e.clientY);
-                      }}
-                      onMouseMove={(e) => movePriceTooltip(e.clientX, e.clientY)}
-                      onMouseLeave={hidePriceTooltip}
+                  <g
+                    className="cursor-pointer group/note"
+                    onMouseEnter={(e) => {
+                      showPriceTooltip(priceInfo.tooltipTitle, priceInfo.tooltipText, e.clientX, e.clientY);
+                    }}
+                    onMouseMove={(e) => movePriceTooltip(e.clientX, e.clientY)}
+                    onMouseLeave={hidePriceTooltip}
+                  >
+                    <circle
+                      cx={localBarCenterX}
+                      cy={priceY - 4}
+                      r={8}
+                      className="fill-amber-100 dark:fill-amber-950 stroke-amber-500 dark:stroke-amber-400 group-hover/note:fill-amber-200 dark:group-hover/note:fill-amber-900 group-hover/note:stroke-amber-600 dark:group-hover/note:stroke-amber-300 transition-colors"
+                      strokeWidth="1.2"
+                    />
+                    <text
+                      x={localBarCenterX}
+                      y={priceY + 0.5}
+                      textAnchor="middle"
+                      className="fill-amber-800 dark:fill-amber-200 font-bold select-none pointer-events-none"
+                      fontSize="13"
+                      fontFamily="var(--font-sans)"
                     >
-                      <circle
-                        cx={model.isFreeApi ? localBarCenterX - 10 : localBarCenterX}
-                        cy={priceY - 4}
-                        r={8}
-                        className="fill-amber-100 dark:fill-amber-950 stroke-amber-500 dark:stroke-amber-400 group-hover/note:fill-amber-200 dark:group-hover/note:fill-amber-900 group-hover/note:stroke-amber-600 dark:group-hover/note:stroke-amber-300 transition-colors"
-                        strokeWidth="1.2"
-                      />
-                      <text
-                        x={model.isFreeApi ? localBarCenterX - 10 : localBarCenterX}
-                        y={priceY + 0.5}
-                        textAnchor="middle"
-                        className="fill-amber-800 dark:fill-amber-200 font-bold select-none pointer-events-none"
-                        fontSize="13"
-                        fontFamily="var(--font-sans)"
-                      >
-                        !
-                      </text>
-                      <circle
-                        cx={model.isFreeApi ? localBarCenterX - 10 : localBarCenterX}
-                        cy={priceY - 4}
-                        r={13}
-                        fill="transparent"
-                      />
-                    </g>
-                    {model.isFreeApi && (() => {
-                      const apiHref = model.apiLink || model.modelUrl;
-                      const tooltipText = lang === 'de'
-                        ? 'klick mich für\nkostenlosen API-Schlüssel'
-                        : 'click me for\nfree API key';
-                      const globeEl = (
-                        <text
-                          x={localBarCenterX + 10}
-                          y={priceY}
-                          textAnchor="middle"
-                          className={`select-none fill-blue-600 dark:fill-blue-400 font-bold transition-transform duration-150 ${
-                            apiHref ? 'cursor-pointer hover:scale-125 hover:fill-blue-500' : 'pointer-events-none'
-                          }`}
-                          fontSize="15"
-                          style={{
-                            transition: 'y 0.25s ease-out, transform 0.15s ease-out',
-                            transformOrigin: `${localBarCenterX + 10}px ${priceY - 4}px`,
-                          }}
-                        >
-                          🌐
-                        </text>
-                      );
-                      if (!apiHref) return globeEl;
-                      return (
-                        <a
-                          href={apiHref}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="cursor-pointer group/globe"
-                          onClick={(e) => e.stopPropagation()}
-                          onMouseEnter={(e) => {
-                            showPriceTooltip('', tooltipText, e.clientX, e.clientY);
-                          }}
-                          onMouseMove={(e) => movePriceTooltip(e.clientX, e.clientY)}
-                          onMouseLeave={hidePriceTooltip}
-                        >
-                          {globeEl}
-                        </a>
-                      );
-                    })()}
+                      !
+                    </text>
+                    <circle
+                      cx={localBarCenterX}
+                      cy={priceY - 4}
+                      r={12}
+                      fill="transparent"
+                    />
                   </g>
                 )}
 
-                {/* Free API globe if no price or note is present */}
-                {priceInfo.type === 'none' && model.isFreeApi && (() => {
+                {/* Free API blue globe-grid icon: centered above bar (stacked neatly above price/note if present), showing Column AO API model ID in hover popup */}
+                {model.isFreeApi && (() => {
                   const apiHref = model.apiLink || model.modelUrl;
-                  const tooltipText = lang === 'de'
-                    ? 'klick mich für\nkostenlosen API-Schlüssel'
-                    : 'click me for\nfree API key';
-                  const globeEl = (
-                    <text
-                      x={localBarCenterX}
-                      y={priceY}
-                      textAnchor="middle"
-                      className={`select-none fill-blue-600 dark:fill-blue-400 font-bold transition-transform duration-150 ${
-                        apiHref ? 'cursor-pointer hover:scale-125 hover:fill-blue-500' : 'pointer-events-none'
-                      }`}
-                      fontSize="15"
-                      style={{
-                        transition: 'y 0.25s ease-out, transform 0.15s ease-out',
-                        transformOrigin: `${localBarCenterX}px ${priceY - 4}px`,
-                      }}
-                    >
-                      🌐
-                    </text>
+                  const apiModelId = model.apiModelName;
+                  const tooltipTitle = apiModelId
+                    ? (lang === 'de' ? 'API-Modell' : 'API Model')
+                    : '';
+                  const tooltipText = apiHref
+                    ? (lang === 'de'
+                        ? (apiModelId ? 'Klick für kostenlosen API-Schlüssel' : 'klick mich für\nkostenlosen API-Schlüssel')
+                        : (apiModelId ? 'Click for free API key' : 'click me for\nfree API key'))
+                    : (lang === 'de' ? 'Kostenlose API' : 'Free API');
+
+                  const globeContent = (
+                    <>
+                      <circle
+                        cx={localGlobeX}
+                        cy={globeY - 5}
+                        r={10}
+                        fill="transparent"
+                      />
+                      <text
+                        x={localGlobeX}
+                        y={globeY}
+                        textAnchor="middle"
+                        className={`select-none fill-blue-600 dark:fill-blue-400 font-bold transition-transform duration-150 ${
+                          apiHref ? 'cursor-pointer group-hover/globe:scale-125 group-hover/globe:fill-blue-500' : 'cursor-help'
+                        }`}
+                        fontSize="15"
+                        style={{
+                          transition: 'y 0.25s ease-out, transform 0.15s ease-out',
+                          transformOrigin: `${localGlobeX}px ${globeY - 4}px`,
+                        }}
+                      >
+                        🌐
+                      </text>
+                    </>
                   );
-                  if (!apiHref) return globeEl;
+
+                  if (!apiHref) {
+                    return (
+                      <g
+                        className="cursor-help group/globe"
+                        onMouseEnter={(e) => {
+                          showPriceTooltip(tooltipTitle, tooltipText, e.clientX, e.clientY, apiModelId);
+                        }}
+                        onMouseMove={(e) => movePriceTooltip(e.clientX, e.clientY)}
+                        onMouseLeave={hidePriceTooltip}
+                      >
+                        {globeContent}
+                      </g>
+                    );
+                  }
+
                   return (
                     <a
                       href={apiHref}
@@ -2373,12 +2353,12 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                       className="cursor-pointer group/globe"
                       onClick={(e) => e.stopPropagation()}
                       onMouseEnter={(e) => {
-                        showPriceTooltip('', tooltipText, e.clientX, e.clientY);
+                        showPriceTooltip(tooltipTitle, tooltipText, e.clientX, e.clientY, apiModelId);
                       }}
                       onMouseMove={(e) => movePriceTooltip(e.clientX, e.clientY)}
                       onMouseLeave={hidePriceTooltip}
                     >
-                      {globeEl}
+                      {globeContent}
                     </a>
                   );
                 })()}
@@ -2511,10 +2491,15 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
           ref={priceTooltipRef}
           className="pointer-events-none fixed z-50 will-change-transform"
         >
-          <div className={`w-max max-w-[260px] px-2.5 py-1.5 rounded-lg shadow-xl bg-slate-900/[0.97] dark:bg-slate-950/[0.97] text-slate-100 border border-slate-700/80 text-xs font-sans ${priceTooltip.title ? 'text-left' : 'text-center'}`}>
+          <div className={`w-max max-w-[310px] px-2.5 py-1.5 rounded-lg shadow-xl bg-slate-900/[0.97] dark:bg-slate-950/[0.97] text-slate-100 border border-slate-700/80 text-xs font-sans ${priceTooltip.title || priceTooltip.code ? 'text-left' : 'text-center'}`}>
             {priceTooltip.title && (
-              <div className="text-xs uppercase tracking-wider text-slate-400 font-semibold mb-0.5">
+              <div className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold mb-0.5">
                 {priceTooltip.title}
+              </div>
+            )}
+            {priceTooltip.code && (
+              <div className="font-mono text-xs font-semibold text-sky-300 bg-slate-800/90 border border-slate-700/80 rounded px-1.5 py-0.5 mb-1 break-all">
+                {priceTooltip.code}
               </div>
             )}
             <div className="font-medium text-slate-100 whitespace-pre-line leading-tight">

@@ -761,7 +761,7 @@ function buildFallbackPrompt(params: {
   const todayIso = new Date().toISOString().slice(0, 10);
   const relevantExcerpts = fetchedPages
     .filter((p) => targetLabs.includes(p.lab))
-    .map((p) => `--- ${p.lab} · ${p.title} (${p.url}) ---\n${p.text.slice(0, 5500)}`)
+    .map((p) => `--- ${p.lab} · ${p.title} (${p.url}) ---\n${p.text.slice(0, 3500)}`)
     .join('\n\n');
 
   const baselineSubset = currentPlans
@@ -812,7 +812,7 @@ Return ONLY valid JSON (no markdown fences or commentary):
 /**
  * Multi-tier non-blocking Gemini fallback for unresolved labs:
  * - Tier 2a: Gemini + Google Search Grounding (covers JS SPAs like xAI/Moonshot + redesigned pages when Search Grounding is enabled)
- * - Tier 2b (Free-Tier safe, NO Search Grounding): gemini-4-hydrogen -> gemini-3.1-flash-lite with JSON output,
+ * - Tier 2b (Free-Tier safe, NO Search Grounding): gemini-3.1-flash-lite -> gemini-4-hydrogen with JSON output,
  *   parsing the live fetched HTML text for any redesigned official page (OpenAI/Anthropic/Google/Meta) without requiring Search Grounding.
  * Never throws or blocks the primary check on 503/429/free-tier search limits/missing key.
  */
@@ -846,9 +846,13 @@ async function fetchUnresolvedLabsViaGeminiFallback(
       currentPlans,
       useSearch: true,
     });
-    const timeoutPromise = new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error('Gemini Search fallback timed out (14s).')), 14000)
-    );
+    let searchTimer: ReturnType<typeof setTimeout> | undefined;
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      searchTimer = setTimeout(
+        () => reject(new Error('Gemini Search fallback timed out (20s).')),
+        20000
+      );
+    });
 
     try {
       const response = await Promise.race([
@@ -889,17 +893,24 @@ async function fetchUnresolvedLabsViaGeminiFallback(
       }
     } catch (err) {
       const raw = err instanceof Error ? err.message : String(err || '');
-      console.warn(`[PricingMonitor] Tier 2a (Search Grounding) skipped: ${raw.slice(0, 220)}`);
       const isQuotaOrFreeTierRestriction =
         raw.includes('429') ||
         raw.includes('403') ||
         raw.includes('400') ||
         raw.includes('RESOURCE_EXHAUSTED') ||
         /quota|grounding|search|billing|permission/i.test(raw);
+      const isTransientOverload =
+        raw.includes('503') ||
+        raw.includes('UNAVAILABLE') ||
+        /high demand|overloaded|timed out/i.test(raw);
+      const logFn = isQuotaOrFreeTierRestriction || isTransientOverload ? console.info : console.warn;
+      logFn(`[PricingMonitor] Tier 2a (Search Grounding) skipped: ${raw.slice(0, 220)}`);
       const cooldownMs = isQuotaOrFreeTierRestriction
         ? GEMINI_QUOTA_COOLDOWN_MS
         : GEMINI_OVERLOAD_COOLDOWN_MS;
       result.nextSearchCooldownUntil = new Date(Date.now() + cooldownMs).toISOString();
+    } finally {
+      if (searchTimer) clearTimeout(searchTimer);
     }
   }
 
@@ -918,18 +929,45 @@ async function fetchUnresolvedLabsViaGeminiFallback(
     });
     const htmlLabSet = new Set<MonitoredLab>(htmlFallbackLabs);
 
-    const freeTierAttempts: Array<{ model: string; thinkingLevel?: ThinkingLevel }> = [
-      { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW },
-      { model: 'gemini-3.1-flash-lite' },
+    // Prefer fast non-thinking gemini-3.1-flash-lite first for HTML-to-JSON extraction,
+    // falling back to gemini-4-hydrogen (ThinkingLevel.LOW) and one brief retry if transient 503 occurs.
+    const freeTierAttempts: Array<{
+      model: string;
+      thinkingLevel?: ThinkingLevel;
+      timeoutMs: number;
+      delayBeforeMs?: number;
+    }> = [
+      { model: 'gemini-3.1-flash-lite', timeoutMs: 20000 },
+      { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW, timeoutMs: 25000, delayBeforeMs: 1200 },
+      { model: 'gemini-3.1-flash-lite', timeoutMs: 20000, delayBeforeMs: 1800 },
     ];
 
     let htmlSucceeded = false;
     let lastHtmlErr = '';
+    const attemptErrors: string[] = [];
 
-    for (const attempt of freeTierAttempts) {
-      const timeoutPromise = new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error(`${attempt.model} HTML fallback timed out (12s).`)), 12000)
-      );
+    for (let idx = 0; idx < freeTierAttempts.length; idx++) {
+      const attempt = freeTierAttempts[idx];
+      // Only run the 3rd retry attempt if previous failure was a transient 503/overload (not quota/400/auth)
+      if (idx === 2 && !/503|UNAVAILABLE|high demand|overloaded/i.test(lastHtmlErr)) {
+        break;
+      }
+      if (idx > 0 && attempt.delayBeforeMs) {
+        await new Promise((resolve) => setTimeout(resolve, attempt.delayBeforeMs));
+      }
+
+      let attemptTimer: ReturnType<typeof setTimeout> | undefined;
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        attemptTimer = setTimeout(
+          () =>
+            reject(
+              new Error(
+                `${attempt.model} HTML fallback timed out (${Math.round(attempt.timeoutMs / 1000)}s).`
+              )
+            ),
+          attempt.timeoutMs
+        );
+      });
       try {
         const response = await Promise.race([
           ai.models.generateContent({
@@ -961,9 +999,9 @@ async function fetchUnresolvedLabsViaGeminiFallback(
         break;
       } catch (err) {
         lastHtmlErr = err instanceof Error ? err.message : String(err || '');
-        console.warn(
-          `[PricingMonitor] Tier 2b (${attempt.model}, no search) failed: ${lastHtmlErr.slice(0, 220)}`
-        );
+        attemptErrors.push(`${attempt.model}: ${lastHtmlErr.slice(0, 140)}`);
+      } finally {
+        if (attemptTimer) clearTimeout(attemptTimer);
       }
     }
 
@@ -972,6 +1010,14 @@ async function fetchUnresolvedLabsViaGeminiFallback(
         lastHtmlErr.includes('429') ||
         lastHtmlErr.includes('RESOURCE_EXHAUSTED') ||
         lastHtmlErr.toLowerCase().includes('quota');
+      const isTransientOverload =
+        lastHtmlErr.includes('503') ||
+        lastHtmlErr.includes('UNAVAILABLE') ||
+        /high demand|overloaded|timed out/i.test(lastHtmlErr);
+      const logFn = isQuota || isTransientOverload ? console.info : console.warn;
+      logFn(
+        `[PricingMonitor] Tier 2b (no search) deferred to cooldown: ${attemptErrors.join(' | ')}`
+      );
       const cooldownMs = isQuota ? GEMINI_QUOTA_COOLDOWN_MS : GEMINI_OVERLOAD_COOLDOWN_MS;
       result.nextHtmlLlmCooldownUntil = new Date(Date.now() + cooldownMs).toISOString();
     }

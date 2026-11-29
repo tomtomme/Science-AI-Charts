@@ -31,7 +31,10 @@ import {
   runAaCheck,
   updateAaPreferences,
 } from './server/aaMonitor.ts';
-import { researchNewModelRowDraft } from './server/modelRowResearcher.ts';
+import {
+  researchNewModelRowDraft,
+  resolveBatchApiModelIds,
+} from './server/modelRowResearcher.ts';
 import {
   getOrRefreshLabTiersEnTranslation,
   getOrRefreshWeeklyTranslation,
@@ -455,6 +458,38 @@ async function createAppServer() {
     }
   });
 
+  app.post('/api/model-research/backfill-api-ids', async (req, res) => {
+    try {
+      const body = req.body || {};
+      const rawModels = Array.isArray(body.models) ? body.models : [];
+      if (rawModels.length === 0) {
+        return res.status(400).json({ error: 'models array is required.' });
+      }
+      const sanitized = rawModels
+        .slice(0, 400)
+        .map((m: any) => ({
+          sheetRowNumber: Number(m?.sheetRowNumber ?? 0),
+          name: String(m?.name || '').trim().slice(0, 160),
+          aaModelName:
+            typeof m?.aaModelName === 'string' ? m.aaModelName.trim().slice(0, 160) : undefined,
+          companyName: String(m?.companyName || '').trim().slice(0, 100),
+          releaseDate:
+            typeof m?.releaseDate === 'string' ? m.releaseDate.trim().slice(0, 20) : undefined,
+          existingApiModelId:
+            typeof m?.existingApiModelId === 'string'
+              ? m.existingApiModelId.trim().slice(0, 160)
+              : undefined,
+        }))
+        .filter((m: { sheetRowNumber: number; name: string }) => m.sheetRowNumber > 0 && m.name);
+
+      const data = await resolveBatchApiModelIds(sanitized);
+      res.json(data);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Batch API model ID lookup failed.';
+      res.status(500).json({ error: message });
+    }
+  });
+
   app.all('/api/*', (_req, res) => {
     res.status(404).json({ error: 'API endpoint not found.' });
   });
@@ -466,8 +501,8 @@ async function createAppServer() {
       server: {
         middlewareMode: true,
         allowedHosts: true,
-        hmr: !isHmrDisabled,
-        ws: isHmrDisabled ? (false as const) : { server: httpServer },
+        hmr: isHmrDisabled ? false : { server: httpServer },
+        ws: isHmrDisabled ? (false as const) : undefined,
       },
       appType: 'spa',
     });
@@ -496,6 +531,11 @@ async function createAppServer() {
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }
+
+  httpServer.on('error', (err) => {
+    console.error('HTTP server error:', err);
+    process.exit(1);
+  });
 
   httpServer.listen(port, '0.0.0.0', () => {
     console.log(`Server listening on http://0.0.0.0:${port}`);

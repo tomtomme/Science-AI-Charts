@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useCallback, memo } from 'react';
-import { Sparkles, Grid3X3 } from 'lucide-react';
+import { Grid3X3 } from 'lucide-react';
 import { ModelRecord } from '../types';
 import { extractFrontierPoints } from '../utils/mathRegression';
 import { Tooltip } from './Tooltip';
@@ -29,8 +29,6 @@ export interface CorrelationsScatterplotProps {
   retiredCategoryNames?: string[];
   isPreTranslatedRetiredCategoryNames?: boolean;
   // Controlled props when header controls are elevated
-  scope?: 'all' | 'frontier';
-  onScopeChange?: (scope: 'all' | 'frontier') => void;
   regressionIndex?: number;
   onRegressionIndexChange?: (idx: number | ((prev: number) => number)) => void;
   polyDegree?: number;
@@ -50,8 +48,6 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
   isPreTranslatedCompositeScoreNames = false,
   retiredCategoryNames,
   isPreTranslatedRetiredCategoryNames = false,
-  scope: controlledScope,
-  onScopeChange,
   regressionIndex: controlledRegressionIndex,
   onRegressionIndexChange,
   polyDegree: controlledPolyDegree,
@@ -97,7 +93,6 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
   const [internalRegressionIndex, setInternalRegressionIndex] = useState<number>(DEFAULT_CORRELATION_REGRESSION_INDEX);
   const [internalPolyDegree, setInternalPolyDegree] = useState<number>(2); // Default degree 2
   const [internalLoessSpan, setInternalLoessSpan] = useState<number>(50); // Default 50%
-  const [internalScope, setInternalScope] = useState<'all' | 'frontier'>('all');
 
   const regressionIndex = controlledRegressionIndex ?? internalRegressionIndex;
   const setRegressionIndex = onRegressionIndexChange ?? setInternalRegressionIndex;
@@ -108,10 +103,8 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
   const loessSpan = controlledLoessSpan ?? internalLoessSpan;
   const setLoessSpan = onLoessSpanChange ?? setInternalLoessSpan;
 
-  const scope = controlledScope ?? internalScope;
-  const setScope = onScopeChange ?? setInternalScope;
-
   const activeRegression = CORRELATION_REGRESSION_OPTIONS[regressionIndex] || CORRELATION_REGRESSION_OPTIONS[0];
+  const scope: 'all' | 'frontier' = activeRegression.id === 'frontier' ? 'frontier' : 'all';
 
   // Identify genuine historical SOTA breakthrough models
   const frontierPointIds = useMemo(() => {
@@ -261,44 +254,9 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
 
   return (
     <div className="space-y-3">
-      {/* Compact Controls Bar: Scope filter & Regression model controls (rendered if not placed in header) */}
+      {/* Compact Controls Bar: Regression model controls (rendered if not placed in header) */}
       {!hideHeaderControls && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 sm:px-4 sm:py-2.5 shadow-sm flex flex-wrap items-center justify-between gap-2.5">
-          {/* Scope Segmented Control */}
-          <div className="flex items-center bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg p-0.5">
-            <button
-              type="button"
-              aria-pressed={scope === 'all'}
-              onClick={() => setScope('all')}
-              className={`px-2.5 py-1 rounded text-xs font-mono font-bold transition-all cursor-pointer ${
-                scope === 'all'
-                  ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-2xs'
-                  : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
-              }`}
-            >
-              {lang === 'de' ? 'Alle Modelle' : 'All Models'} ({allModels.length})
-            </button>
-            <button
-              type="button"
-              aria-pressed={scope === 'frontier'}
-              onClick={() => setScope('frontier')}
-              className={`px-2.5 py-1 rounded text-xs font-mono font-bold transition-all cursor-pointer flex items-center gap-1 ${
-                scope === 'frontier'
-                  ? 'bg-amber-500 text-white shadow-2xs'
-                  : 'text-slate-700 dark:text-slate-300 hover:text-amber-700 dark:hover:text-amber-400'
-              }`}
-              title={
-                lang === 'de'
-                  ? 'Nur Pionier-Modelle (historische Rekordhalter / Pareto-Front)'
-                  : 'Only pioneer models (historical record breakers / Pareto frontier)'
-              }
-            >
-              <Sparkles className={`w-3 h-3 ${scope === 'frontier' ? 'text-white' : 'text-amber-500'}`} />
-              <span>{lang === 'de' ? 'Pioniere' : 'Pioneers'}</span>
-              <span className="text-xs opacity-90">({frontierPointIds.size})</span>
-            </button>
-          </div>
-
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 sm:px-4 sm:py-2.5 shadow-sm flex flex-wrap items-center justify-end gap-2.5">
           {/* Shared Regression Model Slider & Param Input */}
           <div className="flex flex-wrap items-center gap-2">
             <RegressionModelControls

@@ -104,8 +104,8 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
   const tierLabel =
     form.researchTier === 'gemini_grounded'
       ? lang === 'de'
-        ? 'Live-Webdaten (OpenRouter/HF) + Gemini'
-        : 'Live Web Data (OpenRouter/HF) + Gemini'
+        ? 'Live-Webdaten (AA/NVIDIA/OpenRouter) + Gemini'
+        : 'Live Web Data (AA/NVIDIA/OpenRouter) + Gemini'
       : form.researchTier === 'gemini_free'
       ? lang === 'de'
         ? 'Live-Benchmarks + Gemini (Free-Tier)'
@@ -176,7 +176,7 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
           </div>
 
           {/* Identity & Metadata */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <label className="space-y-1">
               <span className="font-semibold text-slate-700 dark:text-slate-300">
                 {lang === 'de' ? 'Modellname (Spalte S)' : 'Model Name (Col S)'}
@@ -202,14 +202,41 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
             </label>
 
             <label className="space-y-1">
-              <span className="font-semibold text-slate-700 dark:text-slate-300">
-                {lang === 'de' ? 'Release (Spalte Z)' : 'Release (Col Z)'}
-              </span>
+              <div className="flex items-center justify-between gap-1">
+                <span className="font-semibold text-slate-700 dark:text-slate-300">
+                  {lang === 'de' ? 'Release (Spalte Z)' : 'Release (Col Z)'}
+                </span>
+                {form.releaseDateSource && (
+                  <span className="text-[10px] font-mono text-emerald-700 dark:text-emerald-400 truncate max-w-[125px]">
+                    {form.releaseDateSource}
+                  </span>
+                )}
+              </div>
               <input
                 type="text"
                 value={form.releaseDate}
                 onChange={(e) => setForm((p) => ({ ...p, releaseDate: e.target.value }))}
                 placeholder="YYYY-MM-DD"
+                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-slate-900 dark:text-white"
+              />
+            </label>
+
+            <label className="space-y-1">
+              <div className="flex items-center justify-between gap-1">
+                <span className="font-semibold text-slate-700 dark:text-slate-300">
+                  {lang === 'de' ? 'API-Modellname (Spalte AO)' : 'API Model Name (Col AO)'}
+                </span>
+                {form.apiModelIdSource && (
+                  <span className="text-[10px] font-mono text-blue-700 dark:text-blue-400 truncate max-w-[115px]">
+                    {form.apiModelIdSource}
+                  </span>
+                )}
+              </div>
+              <input
+                type="text"
+                value={form.apiModelId ?? ''}
+                onChange={(e) => setForm((p) => ({ ...p, apiModelId: e.target.value }))}
+                placeholder="z.B. gemini-3.1-flash-lite"
                 className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-slate-900 dark:text-white"
               />
             </label>

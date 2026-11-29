@@ -1,6 +1,8 @@
 import { GoogleGenAI, Type } from '@google/genai';
 import type {
   AaLeaderboardModel,
+  BatchApiModelIdInput,
+  BatchApiModelIdResult,
   ModelResearchRequest,
   NewModelRowDraft,
   ResearchedBenchmarkCell,
@@ -24,6 +26,22 @@ function normalizeCompact(raw: string): string {
     .replace(/\bminimax[-\s]*/g, 'minimax ')
     .replace(/\b(\d+)\.0\b/g, '$1')
     .replace(/[^a-z0-9]/g, '');
+}
+
+function normalizeTokenKey(raw: string): string {
+  const tokens = (raw || '')
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/\bchatgpt[-\s]*/g, 'gpt ')
+    .replace(/\b(\d+)\.0\b/g, '$1')
+    .replace(/(\d+)\.(\d+)/g, '$1_$2')
+    .replace(/[^a-z0-9_]+/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((t) => t.replace(/_/g, '.'));
+  if (tokens.length < 2) return '';
+  return [...tokens].sort().join('|');
 }
 
 function findBestNamedMatch<T>(
@@ -144,6 +162,7 @@ function makeBenchCell(
 
 interface OpenRouterRawModel {
   id: string;
+  canonical_slug?: string;
   name?: string;
   created?: number;
   description?: string;
@@ -155,14 +174,219 @@ interface OpenRouterRawModel {
   };
 }
 
-interface LiveWebModelEvidence {
+interface ModelsDevCompactEntry {
+  id: string;
+  name: string;
   releaseDate: string | null;
+}
+
+interface NvidiaNimEntry {
+  id: string;
+  displayName?: string;
+  isLiveEndpoint: boolean;
+}
+
+interface LiveWebModelEvidence {
+  aaFaqReleaseDate: string | null;
+  officialReleaseDate: string | null;
+  openRouterReleaseDate: string | null;
+  huggingFaceReleaseDate: string | null;
+  releaseDate: string | null;
+  releaseDateSource: string | null;
+  officialApiModelId: string | null;
+  nvidiaApiModelId: string | null;
   description: string | null;
   huggingFaceId: string | null;
   openRouterId: string | null;
   hasFreeOpenRouterTier: boolean;
   contextLength: number | null;
   sources: Array<{ title: string; uri: string }>;
+}
+
+const MONTH_NAME_TO_NUM: Record<string, string> = {
+  january: '01',
+  jan: '01',
+  february: '02',
+  feb: '02',
+  march: '03',
+  mar: '03',
+  april: '04',
+  apr: '04',
+  may: '05',
+  june: '06',
+  jun: '06',
+  july: '07',
+  jul: '07',
+  august: '08',
+  aug: '08',
+  september: '09',
+  sep: '09',
+  sept: '09',
+  october: '10',
+  oct: '10',
+  november: '11',
+  nov: '11',
+  december: '12',
+  dec: '12',
+};
+
+function parseHumanDateToIso(raw: string): string | null {
+  const text = String(raw || '').replace(/\s+/g, ' ').trim();
+  if (!text) return null;
+
+  const isoDirect = text.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
+  if (isoDirect) return `${isoDirect[1]}-${isoDirect[2]}-${isoDirect[3]}`;
+
+  // "October 23, 2026" or "March 3, 2026" or "Oct 23 2026"
+  const mdy = text.match(/\b([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b/i);
+  if (mdy) {
+    const mm = MONTH_NAME_TO_NUM[mdy[1].toLowerCase()];
+    const dd = mdy[2].padStart(2, '0');
+    if (mm && Number(dd) >= 1 && Number(dd) <= 31) {
+      return `${mdy[3]}-${mm}-${dd}`;
+    }
+  }
+
+  // "23 October 2026"
+  const dmy = text.match(/\b(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3,9})\.?,?\s+(\d{4})\b/i);
+  if (dmy) {
+    const mm = MONTH_NAME_TO_NUM[dmy[2].toLowerCase()];
+    const dd = dmy[1].padStart(2, '0');
+    if (mm && Number(dd) >= 1 && Number(dd) <= 31) {
+      return `${dmy[3]}-${mm}-${dd}`;
+    }
+  }
+
+  // "October 2026" -> fallback to 1st of month
+  const my = text.match(/\b([A-Za-z]{3,9})\.?\s+(\d{4})\b/i);
+  if (my) {
+    const mm = MONTH_NAME_TO_NUM[my[1].toLowerCase()];
+    if (mm) return `${my[2]}-${mm}-01`;
+  }
+
+  return null;
+}
+
+function deriveAaModelSlugs(aaSlug: string | undefined, canonicalName: string): string[] {
+  const out: string[] = [];
+  const push = (slug: string) => {
+    const clean = slug
+      .trim()
+      .toLowerCase()
+      .replace(/^\/+|\/+$/g, '');
+    if (clean && !out.includes(clean)) out.push(clean);
+  };
+  if (aaSlug) push(aaSlug);
+  const derived = canonicalName
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/[._/\s]+/g, '-')
+    .replace(/[^a-z0-9-]+/g, '')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+  if (derived) push(derived);
+  return out.slice(0, 2);
+}
+
+const aaFaqCache = new Map<
+  string,
+  { fetchedAt: number; releaseDate: string | null; pageUrl: string | null }
+>();
+const AA_FAQ_CACHE_TTL_MS = 30 * 60 * 1000;
+
+function extractAaFaqReleaseDateFromHtml(html: string): string | null {
+  if (!html) return null;
+
+  // Strategy A: Schema.org JSON-LD FAQPage ("When was <Model> released?" -> "<Model> was released on October 23, 2026.")
+  const ldJsonRegex = /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = ldJsonRegex.exec(html)) !== null) {
+    const rawJson = match[1]?.trim();
+    if (!rawJson || !rawJson.includes('FAQPage')) continue;
+    try {
+      const parsed = JSON.parse(rawJson) as {
+        '@type'?: string;
+        mainEntity?: Array<{
+          name?: string;
+          acceptedAnswer?: { text?: string };
+        }>;
+      };
+      const entities = Array.isArray(parsed?.mainEntity) ? parsed.mainEntity : [];
+      for (const q of entities) {
+        const qName = String(q?.name || '');
+        const aText = String(q?.acceptedAnswer?.text || '');
+        if (/when was .* released/i.test(qName) || /was released on/i.test(aText)) {
+          const iso = parseHumanDateToIso(aText);
+          if (iso) return iso;
+        }
+      }
+    } catch {
+      // Fall through to regex fallback
+    }
+  }
+
+  // Strategy B: Direct FAQ/body text match
+  const directPatterns = [
+    /was released on\s+([A-Za-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}|\d{4}-\d{2}-\d{2}|\d{1,2}\s+[A-Za-z]{3,9}\.?\s+\d{4})/i,
+    /released\s+(?:on|in)\s+([A-Za-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}|\d{4}-\d{2}-\d{2}|[A-Za-z]{3,9}\s+\d{4})/i,
+  ];
+  for (const re of directPatterns) {
+    const m = html.match(re);
+    if (m?.[1]) {
+      const iso = parseHumanDateToIso(m[1]);
+      if (iso) return iso;
+    }
+  }
+
+  return null;
+}
+
+async function fetchArtificialAnalysisReleaseDate(
+  aaSlug: string | undefined,
+  canonicalName: string
+): Promise<{ releaseDate: string | null; pageUrl: string | null }> {
+  const slugs = deriveAaModelSlugs(aaSlug, canonicalName);
+  if (slugs.length === 0) return { releaseDate: null, pageUrl: null };
+
+  for (const slug of slugs) {
+    const cached = aaFaqCache.get(slug);
+    if (cached && Date.now() - cached.fetchedAt < AA_FAQ_CACHE_TTL_MS) {
+      if (cached.releaseDate) {
+        return { releaseDate: cached.releaseDate, pageUrl: cached.pageUrl };
+      }
+      continue;
+    }
+
+    const pageUrl = `https://artificialanalysis.ai/models/${encodeURIComponent(slug)}`;
+    try {
+      const res = await fetch(pageUrl, {
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+          Accept: 'text/html,application/xhtml+xml',
+        },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) {
+        aaFaqCache.set(slug, { fetchedAt: Date.now(), releaseDate: null, pageUrl: null });
+        continue;
+      }
+      const html = await res.text();
+      const releaseDate = extractAaFaqReleaseDateFromHtml(html);
+      aaFaqCache.set(slug, {
+        fetchedAt: Date.now(),
+        releaseDate,
+        pageUrl: releaseDate ? pageUrl : null,
+      });
+      if (releaseDate) {
+        return { releaseDate, pageUrl };
+      }
+    } catch {
+      // Non-fatal: continue to next slug or fallback source
+    }
+  }
+
+  return { releaseDate: null, pageUrl: null };
 }
 
 let openRouterCache: { fetchedAt: number; models: OpenRouterRawModel[] } | null = null;
@@ -192,6 +416,356 @@ async function fetchOpenRouterCatalog(): Promise<OpenRouterRawModel[]> {
   }
 }
 
+const MODELS_DEV_KEEP_PROVIDERS = new Set([
+  'google',
+  'openai',
+  'anthropic',
+  'xai',
+  'mistral',
+  'cohere',
+  'perplexity',
+  'deepseek',
+  'alibaba',
+  'moonshotai',
+  'zhipuai',
+  'zai',
+  'minimax',
+  'stepfun',
+  'stepfun-ai',
+  'xiaomi',
+  'meta',
+  'nvidia',
+]);
+
+let modelsDevCache: {
+  fetchedAt: number;
+  byProvider: Map<string, ModelsDevCompactEntry[]>;
+} | null = null;
+const MODELS_DEV_CACHE_TTL_MS = 30 * 60 * 1000;
+
+async function fetchModelsDevCatalog(): Promise<Map<string, ModelsDevCompactEntry[]>> {
+  if (modelsDevCache && Date.now() - modelsDevCache.fetchedAt < MODELS_DEV_CACHE_TTL_MS) {
+    return modelsDevCache.byProvider;
+  }
+  try {
+    const res = await fetch('https://models.dev/api.json', {
+      headers: {
+        'User-Agent': 'Science-AI-Charts/1.0',
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(9000),
+    });
+    if (!res.ok) return modelsDevCache?.byProvider ?? new Map();
+    const raw = (await res.json()) as Record<
+      string,
+      {
+        models?: Record<
+          string,
+          { id?: string; name?: string; release_date?: string }
+        >;
+      }
+    >;
+    const byProvider = new Map<string, ModelsDevCompactEntry[]>();
+    for (const providerKey of MODELS_DEV_KEEP_PROVIDERS) {
+      const providerModels = raw?.[providerKey]?.models;
+      if (!providerModels || typeof providerModels !== 'object') continue;
+      const list: ModelsDevCompactEntry[] = [];
+      for (const [fallbackId, entry] of Object.entries(providerModels)) {
+        const id = String(entry?.id || fallbackId || '').trim();
+        if (!id) continue;
+        const name = String(entry?.name || id).trim();
+        const rawDate = String(entry?.release_date || '').trim();
+        const releaseDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : null;
+        list.push({ id, name, releaseDate });
+      }
+      if (list.length > 0) {
+        byProvider.set(providerKey, list);
+      }
+    }
+    if (byProvider.size > 0) {
+      modelsDevCache = { fetchedAt: Date.now(), byProvider };
+    }
+    return byProvider;
+  } catch {
+    return modelsDevCache?.byProvider ?? new Map();
+  }
+}
+
+function getOfficialModelsDevProviders(companyName: string, canonicalName: string): string[] {
+  const combined = `${companyName} ${canonicalName}`.toLowerCase();
+  const out: string[] = [];
+  const add = (...keys: string[]) => {
+    for (const k of keys) {
+      if (!out.includes(k)) out.push(k);
+    }
+  };
+  if (/\bgoogle\b|\bgemini\b|\bgemma\b/.test(combined)) add('google');
+  if (/\bopenai\b|\bgpt\b|\bchatgpt\b|\bo[134](?:\b|-)/.test(combined)) add('openai');
+  if (/\banthropic\b|\bclaude\b/.test(combined)) add('anthropic');
+  if (/\bxai\b|\bx\.ai\b|\bgrok\b|\bspacex/.test(combined)) add('xai');
+  if (/\bmistral\b|\bmixtral\b|\bcodestral\b|\bmagistral\b|\bdevstral\b/.test(combined)) add('mistral');
+  if (/\bcohere\b|\bcommand\b/.test(combined)) add('cohere');
+  if (/\bperplexity\b|\bsonar\b/.test(combined)) add('perplexity');
+  if (/\bdeepseek\b/.test(combined)) add('deepseek');
+  if (/\balibaba\b|\bqwen\b/.test(combined)) add('alibaba');
+  if (/\bmoonshot\b|\bkimi\b/.test(combined)) add('moonshotai');
+  if (/\bzhipu\b|\bz\.ai\b|\bglm\b/.test(combined)) add('zhipuai', 'zai');
+  if (/\bminimax\b/.test(combined)) add('minimax');
+  if (/\bstepfun\b|\bstep[-\s]/.test(combined)) add('stepfun', 'stepfun-ai');
+  if (/\bxiaomi\b|\bmimo\b/.test(combined)) add('xiaomi');
+  if (/\bmeta\b|\bllama\b/.test(combined)) add('meta');
+  if (/\bnvidia\b|\bnemotron\b/.test(combined)) add('nvidia');
+  return out;
+}
+
+const NON_CHAT_SPECIALTY_RE =
+  /(?:^|[-_/])(image|tts|audio|embed|embedding|live|video|transcribe|realtime|whisper|rerank|guard|safety|parse|clip|asr|ocr|vision-only)(?:$|[-_/])/i;
+
+function findBestOfficialProviderMatch(
+  byProvider: Map<string, ModelsDevCompactEntry[]>,
+  companyName: string,
+  canonicalName: string
+): ModelsDevCompactEntry | null {
+  const providers = getOfficialModelsDevProviders(companyName, canonicalName);
+  if (providers.length === 0) return null;
+
+  const needle = normalizeCompact(canonicalName);
+  const needleTokens = normalizeTokenKey(canonicalName);
+  if (!needle || needle.length < 3) return null;
+  const targetWantsSpecialty = NON_CHAT_SPECIALTY_RE.test(canonicalName);
+
+  const candidates: Array<{ entry: ModelsDevCompactEntry; score: number }> = [];
+
+  for (let pIdx = 0; pIdx < providers.length; pIdx++) {
+    const entries = byProvider.get(providers[pIdx]) ?? [];
+    for (const entry of entries) {
+      const cleanName = entry.name.replace(/\s*\(latest\)\s*$/i, '').trim();
+      const idCore = entry.id.includes('/') ? entry.id.split('/').slice(1).join('/') : entry.id;
+      const cId = normalizeCompact(idCore);
+      const cName = normalizeCompact(cleanName);
+
+      // Also test stripping trailing "-preview" or "-YYYYMMDD" or "-YYYY-MM-DD" on ID
+      const idNoDate = idCore
+        .replace(/-(?:20\d{2}-?\d{2}-?\d{2}|20\d{2}|preview|latest)$/i, '')
+        .trim();
+      const cIdNoDate = normalizeCompact(idNoDate);
+      const tId = needleTokens ? normalizeTokenKey(idCore) : '';
+      const tName = needleTokens ? normalizeTokenKey(cleanName) : '';
+
+      let score = 0;
+      if (cId === needle || cName === needle) {
+        score = 1000;
+      } else if (cIdNoDate === needle) {
+        score = 920;
+      } else if (needleTokens && (tId === needleTokens || tName === needleTokens)) {
+        score = 910;
+      } else if (
+        needle.length >= 6 &&
+        ((cId.startsWith(needle) && /^(?:preview|latest|\d{4,8})$/.test(cId.slice(needle.length))) ||
+          (cName.startsWith(needle) && /^\d{4}$/.test(cName.slice(needle.length))))
+      ) {
+        score = 860;
+      }
+
+      if (score === 0) continue;
+
+      if (!targetWantsSpecialty && NON_CHAT_SPECIALTY_RE.test(entry.id)) {
+        score -= 400;
+      }
+      // Prefer canonical un-dated alias (e.g. "gemini-3.1-flash-lite" over "gemini-3.1-flash-lite-20260507")
+      if (/-20\d{2}/.test(entry.id)) score -= 40;
+      if (/-preview\b/i.test(entry.id)) score -= 25;
+      if (/-latest$/i.test(entry.id) && cId !== needle) score -= 20;
+      if (pIdx === 0) score += 15;
+      if (entry.releaseDate) score += 5;
+
+      candidates.push({ entry, score });
+    }
+  }
+
+  if (candidates.length === 0) return null;
+  candidates.sort((a, b) => b.score - a.score);
+  return candidates[0].score >= 700 ? candidates[0].entry : null;
+}
+
+let nvidiaNimCache: { fetchedAt: number; entries: NvidiaNimEntry[] } | null = null;
+const NVIDIA_NIM_CACHE_TTL_MS = 20 * 60 * 1000;
+
+async function fetchNvidiaNimCatalog(
+  modelsDevByProvider: Map<string, ModelsDevCompactEntry[]>
+): Promise<NvidiaNimEntry[]> {
+  if (nvidiaNimCache && Date.now() - nvidiaNimCache.fetchedAt < NVIDIA_NIM_CACHE_TTL_MS) {
+    return nvidiaNimCache.entries;
+  }
+
+  const byId = new Map<string, NvidiaNimEntry>();
+  const slugToDisplayName = new Map<string, string>();
+
+  const [liveRes, mdRes] = await Promise.all([
+    fetch('https://integrate.api.nvidia.com/v1/models', {
+      headers: {
+        'User-Agent': 'Science-AI-Charts/1.0',
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(7000),
+    }).catch(() => null),
+    fetch('https://build.nvidia.com/models.md', {
+      headers: {
+        'User-Agent': 'Science-AI-Charts/1.0',
+        Accept: 'text/markdown,text/plain,*/*',
+      },
+      signal: AbortSignal.timeout(7000),
+    }).catch(() => null),
+  ]);
+
+  if (mdRes?.ok) {
+    try {
+      const mdText = await mdRes.text();
+      // Lines like: - [Mistral Large 4](/qc69jvmznzxy/mistral-large-4-1t-a52b.md) — ...
+      const lineRe = /^-\s+\[([^\]]+)\]\(\/[^/]+\/([^/)]+)\.md\)/gm;
+      let m: RegExpExecArray | null;
+      while ((m = lineRe.exec(mdText)) !== null) {
+        const displayName = m[1].trim();
+        const slugKey = normalizeCompact(m[2].replace(/_/g, '.'));
+        if (slugKey && displayName && !slugToDisplayName.has(slugKey)) {
+          slugToDisplayName.set(slugKey, displayName);
+        }
+      }
+    } catch {
+      // Ignore models.md parse failures
+    }
+  }
+
+  if (liveRes?.ok) {
+    try {
+      const json = (await liveRes.json()) as { data?: Array<{ id?: string }> };
+      const items = Array.isArray(json?.data) ? json.data : [];
+      for (const item of items) {
+        const id = String(item?.id || '').trim();
+        if (!id) continue;
+        const slugPart = id.includes('/') ? id.split('/').slice(1).join('/') : id;
+        const displayName = slugToDisplayName.get(normalizeCompact(slugPart));
+        byId.set(id.toLowerCase(), {
+          id,
+          displayName,
+          isLiveEndpoint: true,
+        });
+      }
+    } catch {
+      // Ignore live endpoint JSON errors
+    }
+  }
+
+  // Merge secondary NVIDIA NIM catalog entries from models.dev['nvidia']
+  const mdNvidia = modelsDevByProvider.get('nvidia') ?? [];
+  for (const entry of mdNvidia) {
+    const key = entry.id.toLowerCase();
+    const existing = byId.get(key);
+    if (existing) {
+      if (!existing.displayName && entry.name && entry.name !== entry.id) {
+        existing.displayName = entry.name;
+      }
+    } else {
+      byId.set(key, {
+        id: entry.id,
+        displayName: entry.name !== entry.id ? entry.name : undefined,
+        isLiveEndpoint: false,
+      });
+    }
+  }
+
+  const entries = Array.from(byId.values());
+  if (entries.length > 0) {
+    nvidiaNimCache = { fetchedAt: Date.now(), entries };
+  }
+  return entries.length > 0 ? entries : nvidiaNimCache?.entries ?? [];
+}
+
+function findBestNvidiaNimMatch(
+  entries: NvidiaNimEntry[],
+  targetName: string
+): NvidiaNimEntry | null {
+  const needle = normalizeCompact(targetName);
+  const needleTokens = normalizeTokenKey(targetName);
+  if (!needle || needle.length < 3) return null;
+  const targetWantsSpecialty = NON_CHAT_SPECIALTY_RE.test(targetName);
+
+  const candidates: Array<{ entry: NvidiaNimEntry; score: number }> = [];
+
+  for (const entry of entries) {
+    const slugPart = entry.id.includes('/') ? entry.id.split('/').slice(1).join('/') : entry.id;
+    const cSlug = normalizeCompact(slugPart);
+    const cDisplay = entry.displayName ? normalizeCompact(entry.displayName) : '';
+    const tSlug = needleTokens ? normalizeTokenKey(slugPart) : '';
+
+    let score = 0;
+    if (cSlug === needle || (cDisplay && cDisplay === needle)) {
+      score = 1000;
+    } else if (needleTokens && tSlug === needleTokens) {
+      score = 930;
+    } else if (
+      needle.length >= 6 &&
+      cSlug.startsWith(needle) &&
+      /^(?:instruct|it|chat|preview|reasoning|v\d|\d+[bmt](?:a\d+[bm])?|a\d+[bm]|\d{4})+$/i.test(
+        cSlug.slice(needle.length)
+      )
+    ) {
+      score = 880;
+    } else if (
+      needle.length >= 6 &&
+      cDisplay &&
+      ((cDisplay.startsWith(needle) && /^\d{4}$/.test(cDisplay.slice(needle.length))) ||
+        (needle.startsWith(cDisplay) && /^\d{4}$/.test(needle.slice(cDisplay.length))))
+    ) {
+      score = 840;
+    }
+
+    if (score === 0) continue;
+
+    if (!targetWantsSpecialty && NON_CHAT_SPECIALTY_RE.test(entry.id)) {
+      score -= 400;
+    }
+    if (entry.isLiveEndpoint) score += 80;
+
+    candidates.push({ entry, score });
+  }
+
+  if (candidates.length === 0) return null;
+  candidates.sort((a, b) => b.score - a.score);
+  return candidates[0].score >= 700 ? candidates[0].entry : null;
+}
+
+function deriveOfficialApiIdFromOpenRouter(
+  openRouterId: string | null,
+  companyName: string
+): string | null {
+  if (!openRouterId || !openRouterId.includes('/')) return null;
+  const [vendorRaw, ...rest] = openRouterId.split('/');
+  const vendor = vendorRaw.toLowerCase();
+  const slug = rest.join('/').trim();
+  if (!slug) return null;
+
+  // Only derive official provider IDs for well-known first-party closed-weight providers
+  if (vendor === 'google' || vendor === 'openai' || vendor === 'x-ai' || vendor === 'cohere' || vendor === 'perplexity') {
+    return slug;
+  }
+  if (vendor === 'anthropic') {
+    // Anthropic official API uses hyphens between major/minor version numbers (e.g. claude-sonnet-4-6)
+    return slug.replace(/(\d+)\.(\d+)/g, '$1-$2');
+  }
+  if (vendor === 'mistralai' && /mistral/i.test(companyName)) {
+    return slug;
+  }
+  return null;
+}
+
+function sanitizeApiModelId(raw: unknown): string {
+  const s = String(raw || '').trim().replace(/^["'`]+|["'`]+$/g, '');
+  if (!s || /\s/.test(s) || s.length > 120) return '';
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$/.test(s)) return '';
+  return s;
+}
+
 function stripOpenRouterVendorPrefix(name: string): string {
   const idx = name.indexOf(':');
   return idx !== -1 && idx < 28 ? name.slice(idx + 1).trim() : name.trim();
@@ -202,6 +776,7 @@ function findBestOpenRouterMatch(
   targetName: string
 ): { primary: OpenRouterRawModel | null; hasFreeVariant: boolean } {
   const needle = normalizeCompact(targetName);
+  const needleTokens = normalizeTokenKey(targetName);
   if (!needle || needle.length < 3) return { primary: null, hasFreeVariant: false };
 
   const candidates: Array<{ model: OpenRouterRawModel; score: number }> = [];
@@ -217,10 +792,14 @@ function findBestOpenRouterMatch(
     const cleanName = stripOpenRouterVendorPrefix(m.name || '');
     const cName = normalizeCompact(cleanName);
     const cSlug = normalizeCompact(idSlug);
+    const tName = needleTokens ? normalizeTokenKey(cleanName) : '';
+    const tSlug = needleTokens ? normalizeTokenKey(idSlug) : '';
 
     let score = 0;
     if (cName === needle || cSlug === needle) {
       score = 1000;
+    } else if (needleTokens && (tName === needleTokens || tSlug === needleTokens)) {
+      score = 920;
     } else if (
       needle.length >= 6 &&
       ((cName.startsWith(needle) && /^\d{4}$/.test(cName.slice(needle.length))) ||
@@ -315,36 +894,83 @@ async function fetchHuggingFaceMatch(targetName: string): Promise<HuggingFaceRaw
 
 async function gatherFreeLiveWebEvidence(
   canonicalName: string,
+  companyName: string,
   aaSlug?: string
 ): Promise<LiveWebModelEvidence> {
-  const [orCatalog, hfMatch] = await Promise.all([
+  const [aaFaq, orCatalog, hfMatch, modelsDevByProvider] = await Promise.all([
+    fetchArtificialAnalysisReleaseDate(aaSlug, canonicalName),
     fetchOpenRouterCatalog(),
     fetchHuggingFaceMatch(canonicalName),
+    fetchModelsDevCatalog(),
   ]);
 
+  const nvidiaCatalog = await fetchNvidiaNimCatalog(modelsDevByProvider);
+  const nvidiaMatch = findBestNvidiaNimMatch(nvidiaCatalog, canonicalName);
+  const officialMatch = findBestOfficialProviderMatch(
+    modelsDevByProvider,
+    companyName,
+    canonicalName
+  );
   const { primary: orMatch, hasFreeVariant } = findBestOpenRouterMatch(orCatalog, canonicalName);
   const sources: Array<{ title: string; uri: string }> = [];
 
-  if (aaSlug) {
+  if (aaFaq.pageUrl) {
+    sources.push({
+      title: `Artificial Analysis FAQ: ${canonicalName}`,
+      uri: aaFaq.pageUrl,
+    });
+  } else if (aaSlug) {
     sources.push({
       title: `Artificial Analysis: ${canonicalName}`,
       uri: `https://artificialanalysis.ai/models/${aaSlug}`,
     });
   }
 
-  let releaseDate: string | null = null;
-  if (orMatch?.created && Number.isFinite(orMatch.created)) {
+  let openRouterReleaseDate: string | null = null;
+  const slugDateMatch = (orMatch?.canonical_slug || '').match(/-(20\d{2})(\d{2})(\d{2})$/);
+  if (slugDateMatch) {
+    openRouterReleaseDate = `${slugDateMatch[1]}-${slugDateMatch[2]}-${slugDateMatch[3]}`;
+  } else if (orMatch?.created && Number.isFinite(orMatch.created)) {
     const iso = new Date(orMatch.created * 1000).toISOString().slice(0, 10);
-    if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) releaseDate = iso;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) openRouterReleaseDate = iso;
   }
-  if (!releaseDate && hfMatch?.createdAt) {
+
+  let huggingFaceReleaseDate: string | null = null;
+  if (hfMatch?.createdAt) {
     const iso = String(hfMatch.createdAt).slice(0, 10);
-    if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) releaseDate = iso;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) huggingFaceReleaseDate = iso;
+  }
+
+  const aaFaqReleaseDate = aaFaq.releaseDate;
+  const officialReleaseDate = officialMatch?.releaseDate ?? null;
+
+  let releaseDate: string | null = null;
+  let releaseDateSource: string | null = null;
+  if (aaFaqReleaseDate) {
+    releaseDate = aaFaqReleaseDate;
+    releaseDateSource = 'Artificial Analysis FAQ';
+  } else if (officialReleaseDate) {
+    releaseDate = officialReleaseDate;
+    releaseDateSource = 'models.dev';
+  } else if (openRouterReleaseDate) {
+    releaseDate = openRouterReleaseDate;
+    releaseDateSource = 'OpenRouter';
+  } else if (huggingFaceReleaseDate) {
+    releaseDate = huggingFaceReleaseDate;
+    releaseDateSource = 'Hugging Face';
   }
 
   const huggingFaceId = (orMatch?.hugging_face_id || hfMatch?.id || '').trim() || null;
   const openRouterId = orMatch?.id ? orMatch.id.split(':')[0] : null;
+  const nvidiaApiModelId = nvidiaMatch?.id || null;
+  const officialApiModelId = officialMatch?.id || null;
 
+  if (nvidiaApiModelId) {
+    sources.push({
+      title: `NVIDIA NIM: ${nvidiaApiModelId}`,
+      uri: 'https://build.nvidia.com/models',
+    });
+  }
   if (openRouterId) {
     sources.push({
       title: `OpenRouter: ${orMatch?.name || openRouterId}`,
@@ -364,7 +990,14 @@ async function gatherFreeLiveWebEvidence(
       : null;
 
   return {
+    aaFaqReleaseDate,
+    officialReleaseDate,
+    openRouterReleaseDate,
+    huggingFaceReleaseDate,
     releaseDate,
+    releaseDateSource,
+    officialApiModelId,
+    nvidiaApiModelId,
     description,
     huggingFaceId,
     openRouterId,
@@ -383,6 +1016,7 @@ interface GeminiResearchPayload {
   companyName?: string;
   countryFlag?: string;
   releaseDate?: string;
+  apiModelId?: string;
   isPaidOnly?: boolean;
   hasFreeApi?: boolean;
   isOpenWeights?: boolean;
@@ -544,10 +1178,19 @@ export async function researchNewModelRowDraft(
   const baseCompanyName = matchedExistingCompany?.name || rawCreator || fallbackCompanyMeta.name;
   const baseFlag = matchedExistingCompany?.flag || fallbackCompanyMeta.flag || '🌐';
 
-  // Stage 1b: Free, zero-API-key live web lookup (OpenRouter public catalog + HuggingFace public API)
-  const webEvidence = await gatherFreeLiveWebEvidence(baseCanonical, aaMatch?.releaseSlug);
+  // Stage 1b: Free, zero-API-key live web lookup (AA FAQ + NVIDIA NIM + models.dev + OpenRouter + HuggingFace)
+  const webEvidence = await gatherFreeLiveWebEvidence(
+    baseCanonical,
+    baseCompanyName,
+    aaMatch?.releaseSlug
+  );
   const hasLiveWebEvidence = Boolean(
-    webEvidence.description || webEvidence.huggingFaceId || webEvidence.openRouterId
+    webEvidence.aaFaqReleaseDate ||
+      webEvidence.nvidiaApiModelId ||
+      webEvidence.officialApiModelId ||
+      webEvidence.description ||
+      webEvidence.huggingFaceId ||
+      webEvidence.openRouterId
   );
 
   const baseOpenWeights = Boolean(
@@ -591,15 +1234,23 @@ export async function researchNewModelRowDraft(
       `Model to populate: "${baseCanonical}" (raw source name: "${rawModelName}")`,
       `Creator hint: "${baseCompanyName}"`,
       `Open weights: ${baseOpenWeights ? 'yes' : 'no'}`,
-      webEvidence.releaseDate ? `Verified release date from catalog: ${webEvidence.releaseDate}` : '',
+      webEvidence.releaseDate
+        ? `Verified release date (${webEvidence.releaseDateSource || 'catalog'}): ${webEvidence.releaseDate}`
+        : '',
+      webEvidence.officialApiModelId
+        ? `Verified Official Provider API model ID: ${webEvidence.officialApiModelId}`
+        : '',
+      webEvidence.nvidiaApiModelId
+        ? `Verified NVIDIA NIM API model ID (build.nvidia.com/models): ${webEvidence.nvidiaApiModelId}`
+        : '',
+      webEvidence.openRouterId
+        ? `Verified OpenRouter API model ID (openrouter.ai/models): ${webEvidence.openRouterId}`
+        : '',
       webEvidence.description
         ? `Live model description (from OpenRouter): ${webEvidence.description}`
         : '',
       webEvidence.huggingFaceId
         ? `Verified HuggingFace repo: https://huggingface.co/${webEvidence.huggingFaceId}`
-        : '',
-      webEvidence.openRouterId
-        ? `Verified OpenRouter page: https://openrouter.ai/${webEvidence.openRouterId}`
         : '',
       webEvidence.hasFreeOpenRouterTier ? `Free API tier detected on OpenRouter: yes` : '',
       effectiveCtx ? `Context window: ${effectiveCtx} tokens` : '',
@@ -622,13 +1273,14 @@ export async function researchNewModelRowDraft(
     const promptText = `You are helping populate a new row in the "Science-IQ of ChatBots" Google Sheet.
 IMPORTANT:
 - Keep the exact model name and version "${baseCanonical}" intact — NEVER rename or downgrade the version number even if this is a brand-new release.
-- Prioritize the live verified metadata provided in the Context below (release date, description, HuggingFace/OpenRouter links, lab pricing).
+- Prioritize the live verified metadata provided in the Context below (Artificial Analysis FAQ release date, NVIDIA NIM / Official / OpenRouter API model ID, description, links, lab pricing).
 Return ONLY a single valid JSON object matching the schema:
 - canonicalName: "${baseCanonical}"
 - displayNameColB: Display name without flag or badges for Column B (for OpenAI GPT consumer models use "ChatGPT-...", otherwise exact same as canonicalName)
 - companyName: Exact company/lab name matching the Sheet's existing company list if possible
 - countryFlag: 2-letter country flag emoji of the lab headquarters (e.g. 🇺🇸, 🇨🇳, 🇫🇷, 🇩🇪, 🇬🇧, 🇯🇵, 🇰🇷)
-- releaseDate: Official release date in YYYY-MM-DD format (use the verified catalog release date if given)
+- releaseDate: Official release date in YYYY-MM-DD format (use the verified release date if given)
+- apiModelId: Exact API model identifier string for Column AO. Priority: for closed-weight models use the official provider API model ID (e.g. "gemini-3.1-flash-lite", "claude-sonnet-4-6", "gpt-5.4", "grok-4"); for open-weight models use the NVIDIA NIM model ID from build.nvidia.com/models if available (e.g. "moonshotai/kimi-k3.1-pro"), otherwise the OpenRouter model ID from openrouter.ai/models.
 - isPaidOnly: true only if consumer web chat is strictly paid-only with no free tier
 - hasFreeApi: true if there is a known free API / free playground tier (e.g. Google AI Studio, NVIDIA NIM, Mistral free tier, OpenRouter :free)
 - isOpenWeights: ${baseOpenWeights}
@@ -657,6 +1309,7 @@ ${contextLines}`;
                 companyName: { type: Type.STRING },
                 countryFlag: { type: Type.STRING },
                 releaseDate: { type: Type.STRING },
+                apiModelId: { type: Type.STRING },
                 isPaidOnly: { type: Type.BOOLEAN },
                 hasFreeApi: { type: Type.BOOLEAN },
                 isOpenWeights: { type: Type.BOOLEAN },
@@ -688,11 +1341,11 @@ ${contextLines}`;
         : isUnavailable
         ? 'hohe Auslastung (503)'
         : 'nicht erreichbar';
-      researchNote = `Gemini momentan ${shortReason} – alle Live-Benchmarks & Katalogdaten (OpenRouter/HF) wurden direkt übernommen.`;
+      researchNote = `Gemini momentan ${shortReason} – alle Live-Benchmarks & Katalogdaten (AA/NVIDIA/OpenRouter/HF) wurden direkt übernommen.`;
     }
   } else {
     researchNote =
-      'Kein Gemini-API-Key aktiv – Entwurf direkt aus Live-Benchmarks & Katalogdaten (OpenRouter/HF) erstellt.';
+      'Kein Gemini-API-Key aktiv – Entwurf direkt aus Live-Benchmarks & Katalogdaten (AA/NVIDIA/OpenRouter/HF) erstellt.';
   }
 
   // Deterministic lab defaults (used whenever LLM omits a field or is in fallback mode)
@@ -745,16 +1398,73 @@ ${contextLines}`;
     matchedExistingCompany?.flag ||
     getCompanyMeta(finalCompany).flag ||
     baseFlag;
-  // Prefer verified live catalog release date if Gemini returned today's fallback or invalid date
+
+  // Release Date Priority:
+  // 1. Artificial Analysis model page FAQ ("When was <Model> released?")
+  // 2. models.dev official provider release_date
+  // 3. OpenRouter canonical_slug / created timestamp
+  // 4. HuggingFace createdAt
+  // 5. Gemini LLM date -> req.releaseDateHint -> SimpleBench -> todayIso
   const llmDate = sanitizeIsoDate(aiResult?.releaseDate, '');
-  const finalReleaseDate =
-    webEvidence.releaseDate || llmDate || baseReleaseDate;
+  const finalReleaseDate = webEvidence.releaseDate || llmDate || baseReleaseDate;
+  const finalReleaseDateSource =
+    webEvidence.releaseDateSource ||
+    (llmDate ? 'Gemini' : req.releaseDateHint ? 'Monitor' : undefined);
+
   const finalIsPaidOnly = Boolean(aiResult?.isPaidOnly ?? false);
   const finalHasFreeApi = Boolean(
     aiResult?.hasFreeApi ??
-      (webEvidence.hasFreeOpenRouterTier || matchedLabDefaults?.hasFreeApi || false)
+      (webEvidence.hasFreeOpenRouterTier ||
+        Boolean(webEvidence.nvidiaApiModelId) ||
+        matchedLabDefaults?.hasFreeApi ||
+        false)
   );
   const finalIsOpenWeights = Boolean(aiResult?.isOpenWeights ?? baseOpenWeights);
+
+  // Column AO (API Model Identifier) strict priority:
+  // - Closed-weight: Official provider API ID (models.dev -> derived from OpenRouter -> Gemini) -> OpenRouter fallback
+  // - Open-weight: NVIDIA NIM (build.nvidia.com/models) -> OpenRouter (openrouter.ai/models) -> Official/HF/Gemini fallback
+  const llmApiModelId = sanitizeApiModelId(aiResult?.apiModelId);
+  const derivedOfficialId = deriveOfficialApiIdFromOpenRouter(
+    webEvidence.openRouterId,
+    finalCompany
+  );
+
+  let finalApiModelId = '';
+  let finalApiModelIdSource: string | undefined;
+
+  if (!finalIsOpenWeights) {
+    if (webEvidence.officialApiModelId) {
+      finalApiModelId = webEvidence.officialApiModelId;
+      finalApiModelIdSource = 'Official API';
+    } else if (derivedOfficialId) {
+      finalApiModelId = derivedOfficialId;
+      finalApiModelIdSource = 'Official API (OpenRouter)';
+    } else if (llmApiModelId) {
+      finalApiModelId = llmApiModelId;
+      finalApiModelIdSource = 'Official API (Gemini)';
+    } else if (webEvidence.openRouterId) {
+      finalApiModelId = webEvidence.openRouterId;
+      finalApiModelIdSource = 'OpenRouter';
+    }
+  } else {
+    if (webEvidence.nvidiaApiModelId) {
+      finalApiModelId = webEvidence.nvidiaApiModelId;
+      finalApiModelIdSource = 'NVIDIA NIM';
+    } else if (webEvidence.openRouterId) {
+      finalApiModelId = webEvidence.openRouterId;
+      finalApiModelIdSource = 'OpenRouter';
+    } else if (webEvidence.officialApiModelId) {
+      finalApiModelId = webEvidence.officialApiModelId;
+      finalApiModelIdSource = 'Official API';
+    } else if (webEvidence.huggingFaceId) {
+      finalApiModelId = webEvidence.huggingFaceId;
+      finalApiModelIdSource = 'Hugging Face';
+    } else if (llmApiModelId) {
+      finalApiModelId = llmApiModelId;
+      finalApiModelIdSource = 'Gemini';
+    }
+  }
 
   const deterministicStorylineParts: string[] = [];
   if (finalIsOpenWeights) deterministicStorylineParts.push('Open-weights');
@@ -783,7 +1493,9 @@ ${contextLines}`;
       .trim() || fallbackStoryline
   ).slice(0, 180);
 
-  const fallbackCatalogApiLink = webEvidence.huggingFaceId
+  const fallbackCatalogApiLink = webEvidence.nvidiaApiModelId
+    ? 'https://build.nvidia.com/models'
+    : webEvidence.huggingFaceId
     ? `https://huggingface.co/${webEvidence.huggingFaceId}`
     : webEvidence.openRouterId
     ? `https://openrouter.ai/${webEvidence.openRouterId}`
@@ -809,6 +1521,9 @@ ${contextLines}`;
     companyName: finalCompany,
     countryFlag: finalFlag,
     releaseDate: finalReleaseDate,
+    ...(finalReleaseDateSource ? { releaseDateSource: finalReleaseDateSource } : {}),
+    apiModelId: finalApiModelId,
+    ...(finalApiModelIdSource ? { apiModelIdSource: finalApiModelIdSource } : {}),
     isPaidOnly: finalIsPaidOnly,
     hasFreeApi: finalHasFreeApi,
     isOpenWeights: finalIsOpenWeights,
@@ -823,3 +1538,554 @@ ${contextLines}`;
     sources,
   };
 }
+
+let liteLlmCache: {
+  fetchedAt: number;
+  byProvider: Map<string, string[]>;
+} | null = null;
+const LITELLM_CACHE_TTL_MS = 60 * 60 * 1000;
+
+const LITELLM_SKIP_PREFIX_RE =
+  /^(?:vertex_ai|bedrock|azure|openrouter|together_ai|fireworks_ai|groq|deepinfra|replicate|sagemaker|huggingface|ollama|vllm|cloudflare|databricks|snowflake|anyscale|watsonx|github|voyage|jina|elevenlabs|assemblyai|deepgram|ft:|batch\/)/i;
+
+const LITELLM_NON_CHAT_RE =
+  /(?:^|[-_/])(image|tts|audio|embed|embedding|live|video|transcribe|realtime|whisper|rerank|guard|safety|parse|clip|asr|ocr|moderation|dall-e|sora|search-preview|babbage|davinci|curie|ada)(?:$|[-_/])/i;
+
+function classifyLiteLlmProviderAndId(rawKey: string, rawProvider?: string): { provider: string; id: string } | null {
+  if (!rawKey || rawKey === 'sample_spec' || LITELLM_SKIP_PREFIX_RE.test(rawKey)) return null;
+  if (rawKey.includes(':') || /\s/.test(rawKey)) return null;
+
+  let provider = String(rawProvider || '').toLowerCase();
+  let id = rawKey;
+
+  if (rawKey.includes('/')) {
+    const [prefix, ...rest] = rawKey.split('/');
+    const pLow = prefix.toLowerCase();
+    const restId = rest.join('/');
+    if (!restId || restId.includes('/')) return null;
+
+    if (pLow === 'gemini') {
+      provider = 'google';
+      id = restId;
+    } else if (pLow === 'openai') {
+      provider = 'openai';
+      id = restId;
+    } else if (pLow === 'anthropic') {
+      provider = 'anthropic';
+      id = restId;
+    } else if (pLow === 'xai') {
+      provider = 'xai';
+      id = restId;
+    } else if (pLow === 'mistral') {
+      provider = 'mistral';
+      id = restId;
+    } else if (pLow === 'cohere' || pLow === 'cohere_chat') {
+      provider = 'cohere';
+      id = restId;
+    } else if (pLow === 'perplexity') {
+      provider = 'perplexity';
+      id = restId;
+    } else if (pLow === 'deepseek') {
+      provider = 'deepseek';
+      id = restId;
+    } else if (pLow === 'dashscope' || pLow === 'alibaba') {
+      provider = 'alibaba';
+      id = restId;
+    } else if (pLow === 'moonshot') {
+      provider = 'moonshotai';
+      id = restId;
+    } else if (pLow === 'zai' || pLow === 'zhipu') {
+      provider = 'zhipuai';
+      id = restId;
+    } else if (pLow === 'minimax') {
+      provider = 'minimax';
+      id = restId;
+    } else if (pLow === 'amazon' || pLow === 'nova') {
+      provider = 'amazon';
+      id = restId;
+    } else {
+      return null;
+    }
+  } else {
+    if (provider === 'openai' || /^(?:gpt-|chatgpt-|o[134](?:-|$))/i.test(id)) {
+      provider = 'openai';
+    } else if (provider === 'anthropic' || /^claude-/i.test(id)) {
+      provider = 'anthropic';
+    } else if (provider === 'gemini' || provider === 'google' || /^gemini-/i.test(id)) {
+      provider = 'google';
+    } else if (provider === 'xai' || /^grok-/i.test(id)) {
+      provider = 'xai';
+    } else if (provider === 'mistral' || /^(?:mistral-|mixtral-|codestral|pixtral|ministral|magistral|devstral)/i.test(id)) {
+      provider = 'mistral';
+    } else if (provider === 'cohere' || provider === 'cohere_chat' || /^command/i.test(id)) {
+      provider = 'cohere';
+    } else if (provider === 'perplexity' || /^sonar/i.test(id)) {
+      provider = 'perplexity';
+    } else if (provider === 'deepseek' || /^deepseek-/i.test(id)) {
+      provider = 'deepseek';
+    } else if (/^qwen/i.test(id)) {
+      provider = 'alibaba';
+    } else if (/^(?:kimi-|moonshot-)/i.test(id)) {
+      provider = 'moonshotai';
+    } else if (/^glm-/i.test(id)) {
+      provider = 'zhipuai';
+    } else if (/^minimax/i.test(id)) {
+      provider = 'minimax';
+    } else {
+      return null;
+    }
+  }
+
+  return { provider, id };
+}
+
+async function fetchLiteLlmOfficialCatalog(): Promise<Map<string, string[]>> {
+  if (liteLlmCache && Date.now() - liteLlmCache.fetchedAt < LITELLM_CACHE_TTL_MS) {
+    return liteLlmCache.byProvider;
+  }
+  try {
+    const res = await fetch(
+      'https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json',
+      {
+        headers: {
+          'User-Agent': 'Science-AI-Charts/1.0',
+          Accept: 'application/json',
+        },
+        signal: AbortSignal.timeout(9000),
+      }
+    );
+    if (!res.ok) return liteLlmCache?.byProvider ?? new Map();
+    const raw = (await res.json()) as Record<string, { litellm_provider?: string; mode?: string }>;
+    const byProviderSets = new Map<string, Set<string>>();
+
+    for (const [key, meta] of Object.entries(raw || {})) {
+      if (meta?.mode && meta.mode !== 'chat' && meta.mode !== 'completion' && meta.mode !== 'responses') {
+        continue;
+      }
+      const classified = classifyLiteLlmProviderAndId(key, meta?.litellm_provider);
+      if (!classified) continue;
+      let set = byProviderSets.get(classified.provider);
+      if (!set) {
+        set = new Set<string>();
+        byProviderSets.set(classified.provider, set);
+      }
+      set.add(classified.id);
+    }
+
+    const byProvider = new Map<string, string[]>();
+    for (const [prov, set] of byProviderSets.entries()) {
+      byProvider.set(prov, Array.from(set));
+    }
+    if (byProvider.size > 0) {
+      liteLlmCache = { fetchedAt: Date.now(), byProvider };
+    }
+    return byProvider;
+  } catch {
+    return liteLlmCache?.byProvider ?? new Map();
+  }
+}
+
+function findBestLiteLlmMatch(
+  byProvider: Map<string, string[]>,
+  companyName: string,
+  targetName: string
+): string | null {
+  const providers = getOfficialModelsDevProviders(companyName, targetName);
+  if (/\bamazon\b|\bnova\b/i.test(`${companyName} ${targetName}`)) {
+    if (!providers.includes('amazon')) providers.push('amazon');
+  }
+  if (providers.length === 0) return null;
+
+  const needle = normalizeCompact(targetName);
+  if (!needle || needle.length < 3) return null;
+  const targetWantsSpecialty = LITELLM_NON_CHAT_RE.test(targetName);
+
+  const candidates: Array<{ id: string; score: number }> = [];
+
+  for (let pIdx = 0; pIdx < providers.length; pIdx++) {
+    const ids = byProvider.get(providers[pIdx]) ?? [];
+    for (const id of ids) {
+      const cId = normalizeCompact(id);
+      const idNoDate = id
+        .replace(/-(?:20\d{2}-?\d{2}-?\d{2}|\d{4}|preview|latest|exp|instruct|chat)$/i, '')
+        .trim();
+      const cIdNoDate = normalizeCompact(idNoDate);
+
+      let score = 0;
+      if (cId === needle) {
+        score = 1000;
+      } else if (cIdNoDate === needle) {
+        score = 920;
+      } else if (
+        needle.length >= 5 &&
+        cId.startsWith(needle) &&
+        /^(?:preview|latest|exp|v\d|0\d{3}|\d{4,8}|12|20\d{6})$/i.test(cId.slice(needle.length))
+      ) {
+        score = 860;
+      }
+
+      if (score === 0) continue;
+      if (!targetWantsSpecialty && LITELLM_NON_CHAT_RE.test(id)) score -= 450;
+      if (/-20\d{2}/.test(id) || /-\d{4}$/.test(id)) score -= 45;
+      if (/-preview\b|-exp\b/i.test(id)) score -= 25;
+      if (/-latest$/i.test(id) && cId !== needle) score -= 15;
+      if (pIdx === 0) score += 15;
+      score -= Math.min(20, id.length * 0.2);
+
+      candidates.push({ id, score });
+    }
+  }
+
+  if (candidates.length === 0) return null;
+  candidates.sort((a, b) => b.score - a.score);
+  return candidates[0].score >= 700 ? candidates[0].id : null;
+}
+
+function buildLookupNameCandidates(
+  name: string,
+  aaModelName?: string,
+  companyName?: string
+): string[] {
+  const out: string[] = [];
+  const push = (raw: string | undefined) => {
+    const cleaned = String(raw || '').replace(/\s+/g, ' ').trim();
+    if (cleaned.length >= 2 && !out.includes(cleaned)) out.push(cleaned);
+  };
+
+  const expandAbbrev = (s: string) =>
+    s
+      .replace(/\bprev\.?$/i, 'Preview')
+      .replace(/\bprev\b/i, 'Preview')
+      .replace(/\bChatGPT[-\s]+/i, 'GPT-')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  const stripAllParens = (s: string) =>
+    s
+      .replace(/\([^)]*\)/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  if (aaModelName) {
+    push(cleanCanonicalModelName(aaModelName));
+    push(stripAllParens(aaModelName));
+  }
+  push(cleanCanonicalModelName(name));
+  push(expandAbbrev(cleanCanonicalModelName(name)));
+  push(stripAllParens(name));
+  push(expandAbbrev(stripAllParens(name)));
+
+  for (const base of [...out]) {
+    // Swap "Claude 4.5 Sonnet" <-> "Claude Sonnet 4.5"
+    const claudeVerTier = base.match(/^Claude\s+(\d+(?:\.\d+)?)\s+(Opus|Sonnet|Haiku|Fable)(.*)$/i);
+    if (claudeVerTier) {
+      push(`Claude ${claudeVerTier[2]} ${claudeVerTier[1]}${claudeVerTier[3]}`);
+    }
+    const claudeTierVer = base.match(/^Claude\s+(Opus|Sonnet|Haiku|Fable)\s+(\d+(?:\.\d+)?)(.*)$/i);
+    if (claudeTierVer) {
+      push(`Claude ${claudeTierVer[2]} ${claudeTierVer[1]}${claudeTierVer[3]}`);
+    }
+
+    // Strip leading company name if duplicated in model name (e.g. "Tencent Hy4" -> "Hy4", "Baidu ERNIE 5.0" -> "ERNIE 5.0")
+    if (companyName) {
+      const escapedComp = companyName.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      if (escapedComp.length >= 3) {
+        const stripped = base.replace(new RegExp(`^${escapedComp}\\s+`, 'i'), '').trim();
+        if (stripped && stripped.length >= 3 && stripped !== base) push(stripped);
+      }
+    }
+
+    // Strip trailing 4-digit month/day code like "Qwen3.8 Max 0902" -> "Qwen3.8 Max"
+    const noShortDate = base.replace(/\s+(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])$/, '').trim();
+    if (noShortDate && noShortDate !== base) push(noShortDate);
+  }
+
+  return out;
+}
+
+function inferOpenWeightsForBatchRow(
+  item: BatchApiModelIdInput,
+  aaMatch: AaLeaderboardModel | null,
+  orMatch: OpenRouterRawModel | null,
+  nvidiaMatch: NvidiaNimEntry | null
+): boolean {
+  if (typeof aaMatch?.isOpenWeights === 'boolean') return aaMatch.isOpenWeights;
+  if (orMatch?.hugging_face_id) return true;
+
+  const combined = `${item.companyName} ${item.name} ${item.aaModelName || ''}`.toLowerCase();
+
+  // Explicitly closed-weight flagship families
+  if (/\bgpt-oss\b/.test(combined)) return true;
+  if (/\bgemma\b/.test(combined)) return true;
+  if (/\b(?:openai|chatgpt|gpt-[34567]|o1|o3|o4)\b/.test(combined)) return false;
+  if (/\b(?:anthropic|claude)\b/.test(combined)) return false;
+  if (/\b(?:google|gemini|bard|palm)\b/.test(combined)) return false;
+  if (/\b(?:xai|x\.ai|spacex|grok)\b/.test(combined) && !/\bgrok[-\s]?1\b/.test(combined)) {
+    return false;
+  }
+  if (/\b(?:perplexity|sonar|amazon|nova|cohere|command\s*a)\b/.test(combined)) return false;
+  if (/\bqwen[\d.]*\s*(?:max|plus|turbo|flash)\b/.test(combined)) return false;
+
+  if (nvidiaMatch) return true;
+
+  if (
+    /\b(?:llama|deepseek|kimi|nemotron|mixtral|mistral\s*7b|mistral\s*small\s*3|mistral\s*large\s*4|qwen|glm|minimax|phi-|olmo|mimo|step|ling-|dbrx|yi-|falcon|solar|arctic|command\s*r)\b/.test(
+      combined
+    )
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+export async function resolveBatchApiModelIds(
+  inputs: BatchApiModelIdInput[]
+): Promise<{
+  results: BatchApiModelIdResult[];
+  stats: {
+    total: number;
+    matched: number;
+    matchedDeterministic: number;
+    matchedGemini: number;
+    unmatched: number;
+  };
+}> {
+  const cleanInputs = inputs.filter((item) => item && item.name && item.sheetRowNumber > 0);
+  if (cleanInputs.length === 0) {
+    return {
+      results: [],
+      stats: { total: 0, matched: 0, matchedDeterministic: 0, matchedGemini: 0, unmatched: 0 },
+    };
+  }
+
+  // Load all live public catalogs ONCE in parallel
+  const [aaStatus, orCatalog, modelsDevByProvider, liteLlmByProvider] = await Promise.all([
+    getAaMonitorStatus().catch(() => null),
+    fetchOpenRouterCatalog(),
+    fetchModelsDevCatalog(),
+    fetchLiteLlmOfficialCatalog(),
+  ]);
+
+  let aaModels: AaLeaderboardModel[] = aaStatus?.report?.models ?? [];
+  if (aaModels.length === 0) {
+    try {
+      const liveAa = await fetchLiveAaLeaderboard([]);
+      aaModels = liveAa.models;
+    } catch {
+      aaModels = [];
+    }
+  }
+
+  const nvidiaCatalog = await fetchNvidiaNimCatalog(modelsDevByProvider);
+
+  const results: BatchApiModelIdResult[] = [];
+  const unresolvedIndices: number[] = [];
+
+  for (let idx = 0; idx < cleanInputs.length; idx++) {
+    const item = cleanInputs[idx];
+    const candidates = buildLookupNameCandidates(item.name, item.aaModelName, item.companyName);
+
+    let aaMatch: AaLeaderboardModel | null = null;
+    for (const cand of candidates) {
+      aaMatch = findBestNamedMatch(
+        aaModels,
+        cand,
+        (m) => m.releaseName || m.name,
+        (m) => m.scores.iq ?? -1
+      );
+      if (aaMatch) break;
+    }
+
+    let orMatch: OpenRouterRawModel | null = null;
+    for (const cand of candidates) {
+      const found = findBestOpenRouterMatch(orCatalog, cand);
+      if (found.primary) {
+        orMatch = found.primary;
+        break;
+      }
+    }
+
+    let nvidiaMatch: NvidiaNimEntry | null = null;
+    for (const cand of candidates) {
+      nvidiaMatch = findBestNvidiaNimMatch(nvidiaCatalog, cand);
+      if (nvidiaMatch) break;
+    }
+
+    let officialMatch: ModelsDevCompactEntry | null = null;
+    for (const cand of candidates) {
+      officialMatch = findBestOfficialProviderMatch(modelsDevByProvider, item.companyName, cand);
+      if (officialMatch) break;
+    }
+
+    let liteLlmId: string | null = null;
+    if (!officialMatch) {
+      for (const cand of candidates) {
+        liteLlmId = findBestLiteLlmMatch(liteLlmByProvider, item.companyName, cand);
+        if (liteLlmId) break;
+      }
+    }
+
+    const openRouterId = orMatch?.id ? orMatch.id.split(':')[0] : null;
+    const isOpenWeights = inferOpenWeightsForBatchRow(item, aaMatch, orMatch, nvidiaMatch);
+    const derivedOfficial = deriveOfficialApiIdFromOpenRouter(openRouterId, item.companyName);
+
+    let apiModelId = '';
+    let apiModelIdSource: string | undefined;
+
+    if (!isOpenWeights) {
+      if (officialMatch?.id) {
+        apiModelId = officialMatch.id;
+        apiModelIdSource = 'Official API';
+      } else if (liteLlmId) {
+        apiModelId = liteLlmId;
+        apiModelIdSource = 'Official API (LiteLLM)';
+      } else if (derivedOfficial) {
+        apiModelId = derivedOfficial;
+        apiModelIdSource = 'Official API (OpenRouter)';
+      } else if (openRouterId) {
+        apiModelId = openRouterId;
+        apiModelIdSource = 'OpenRouter';
+      }
+    } else {
+      if (nvidiaMatch?.id) {
+        apiModelId = nvidiaMatch.id;
+        apiModelIdSource = 'NVIDIA NIM';
+      } else if (openRouterId) {
+        apiModelId = openRouterId;
+        apiModelIdSource = 'OpenRouter';
+      } else if (officialMatch?.id) {
+        apiModelId = officialMatch.id;
+        apiModelIdSource = 'Official API';
+      } else if (liteLlmId) {
+        apiModelId = liteLlmId;
+        apiModelIdSource = 'Official API (LiteLLM)';
+      }
+    }
+
+    results.push({
+      sheetRowNumber: item.sheetRowNumber,
+      name: item.name,
+      companyName: item.companyName,
+      ...(item.releaseDate ? { releaseDate: item.releaseDate } : {}),
+      isOpenWeights,
+      apiModelId,
+      ...(apiModelIdSource ? { apiModelIdSource } : {}),
+      ...(item.existingApiModelId ? { existingApiModelId: item.existingApiModelId } : {}),
+    });
+
+    if (!apiModelId) {
+      unresolvedIndices.push(idx);
+    }
+  }
+
+  let matchedDeterministic = results.length - unresolvedIndices.length;
+  let matchedGemini = 0;
+
+  // Stage 2: Optional Gemini batch fallback ONLY for unresolved released models
+  const ai = getGeminiClient();
+  if (ai && unresolvedIndices.length > 0) {
+    const CHUNK_SIZE = 35;
+    const chunks: number[][] = [];
+    for (let i = 0; i < unresolvedIndices.length; i += CHUNK_SIZE) {
+      chunks.push(unresolvedIndices.slice(i, i + CHUNK_SIZE));
+    }
+
+    const resolveChunk = async (chunkIndices: number[]) => {
+      const payloadList = chunkIndices.map((idx) => {
+        const item = cleanInputs[idx];
+        const resRow = results[idx];
+        return {
+          row: item.sheetRowNumber,
+          name: item.name,
+          aaName: item.aaModelName || '',
+          company: item.companyName,
+          releaseDate: item.releaseDate || '',
+          openWeights: resRow.isOpenWeights,
+        };
+      });
+
+      const prompt = `Return exact API model identifier strings for the following AI models.
+STRICT PRIORITY RULES:
+1. If openWeights is false (closed-weight): return the official first-party provider API model ID (e.g. "gemini-3.1-flash-lite", "claude-sonnet-4-6", "gpt-4.5-preview", "grok-3", "ernie-4.5-turbo-128k", "qwen-max").
+2. If openWeights is true (open-weight): return the NVIDIA NIM model ID from build.nvidia.com/models if known (format "publisher/model"), otherwise the OpenRouter model ID from openrouter.ai/models (format "publisher/model", e.g. "meta-llama/llama-3.3-70b-instruct", "deepseek/deepseek-r1").
+3. CRITICAL: If a model has NO public API model ID (e.g. research-only, browser-only consumer product like Bard/Pi, unreleased, or you are unsure of the exact API string), return "" (empty string). NEVER invent or guess fake IDs.
+
+Models:
+${JSON.stringify(payloadList)}`;
+
+      for (const model of ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'] as const) {
+        try {
+          const response = await ai.models.generateContent({
+            model,
+            contents: prompt,
+            config: {
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  items: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        row: { type: Type.INTEGER },
+                        apiModelId: { type: Type.STRING },
+                      },
+                      required: ['row', 'apiModelId'],
+                    },
+                  },
+                },
+                required: ['items'],
+              },
+            },
+          });
+          const parsed = extractJsonObject(response.text || '') as {
+            items?: Array<{ row?: number; apiModelId?: string }>;
+          } | null;
+          if (!Array.isArray(parsed?.items)) continue;
+          const byRow = new Map<number, string>();
+          for (const entry of parsed.items) {
+            const rNum = Number(entry?.row);
+            const cleanId = sanitizeApiModelId(entry?.apiModelId);
+            if (Number.isFinite(rNum) && cleanId) {
+              byRow.set(rNum, cleanId);
+            }
+          }
+          for (const idx of chunkIndices) {
+            const rowNum = results[idx].sheetRowNumber;
+            const foundId = byRow.get(rowNum);
+            if (foundId && !results[idx].apiModelId) {
+              results[idx].apiModelId = foundId;
+              results[idx].apiModelIdSource = results[idx].isOpenWeights
+                ? 'Gemini (Open-Weight)'
+                : 'Gemini (Official)';
+              matchedGemini++;
+            }
+          }
+          break;
+        } catch {
+          // Try fallback model
+        }
+      }
+    };
+
+    // Process up to 2 chunks concurrently to stay fast and gentle on rate limits
+    for (let i = 0; i < chunks.length; i += 2) {
+      await Promise.all(chunks.slice(i, i + 2).map((ch) => resolveChunk(ch)));
+    }
+  }
+
+  const matched = matchedDeterministic + matchedGemini;
+  return {
+    results,
+    stats: {
+      total: results.length,
+      matched,
+      matchedDeterministic,
+      matchedGemini,
+      unmatched: results.length - matched,
+    },
+  };
+}
+

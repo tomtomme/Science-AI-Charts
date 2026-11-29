@@ -93,6 +93,7 @@ export interface ModelRecord {
   storyline: string;
   chatLink?: string;
   apiLink?: string;
+  apiModelName?: string; // Col AO: canonical API model identifier (e.g. gemini-3.1-flash-lite)
   modelUrl?: string;
   isAvailable: boolean;
   companyDomain: string;
@@ -136,6 +137,7 @@ export interface SheetColumnLayout {
   colFlag: number;
   colAaModelName?: number; // default 33 (Col AH: exact Artificial Analysis model name)
   colIntegrity: number; // default 39 (Col AN: Integrity-Bench)
+  colApiModelName?: number; // default 40 (Col AO: API model name / identifier)
 }
 
 export interface CompanyInfo {
