@@ -160,6 +160,7 @@ export interface NewModelRowDraft {
   releaseDateSource?: string;
   apiModelId: string;
   apiModelIdSource?: string;
+  apiEndpointUrl?: string;
   isPaidOnly: boolean;
   hasFreeApi: boolean;
   isOpenWeights: boolean;
@@ -203,6 +204,8 @@ export interface BatchApiModelIdInput {
   companyName: string;
   releaseDate?: string;
   existingApiModelId?: string;
+  existingApiModelSource?: string;
+  existingApiEndpointUrl?: string;
 }
 
 export interface BatchApiModelIdResult {
@@ -213,6 +216,9 @@ export interface BatchApiModelIdResult {
   isOpenWeights: boolean;
   apiModelId: string;
   apiModelIdSource?: string;
+  apiEndpointUrl?: string;
   existingApiModelId?: string;
+  existingApiModelSource?: string;
+  existingApiEndpointUrl?: string;
 }
 

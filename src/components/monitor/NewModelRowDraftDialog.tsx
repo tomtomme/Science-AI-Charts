@@ -242,6 +242,33 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
             </label>
           </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="space-y-1">
+              <span className="font-semibold text-slate-700 dark:text-slate-300">
+                {lang === 'de' ? 'API-Quelle (Spalte AP)' : 'API Source (Col AP)'}
+              </span>
+              <input
+                type="text"
+                value={form.apiModelIdSource ?? ''}
+                onChange={(e) => setForm((p) => ({ ...p, apiModelIdSource: e.target.value }))}
+                placeholder="z.B. Official API / NVIDIA NIM / OpenRouter"
+                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-slate-900 dark:text-white"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="font-semibold text-slate-700 dark:text-slate-300">
+                {lang === 'de' ? 'API Endpoint URL (Spalte AQ)' : 'API Endpoint URL (Col AQ)'}
+              </span>
+              <input
+                type="text"
+                value={form.apiEndpointUrl ?? ''}
+                onChange={(e) => setForm((p) => ({ ...p, apiEndpointUrl: e.target.value }))}
+                placeholder="https://…"
+                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-slate-900 dark:text-white"
+              />
+            </label>
+          </div>
+
           {/* Flags */}
           <div className="flex flex-wrap items-center gap-4">
             <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">

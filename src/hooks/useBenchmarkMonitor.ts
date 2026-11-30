@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import type { User } from 'firebase/auth';
 import { BenchmarkMonitorApiClient } from '../services/monitorApiClient';
-import { isStaticPreviewError } from '../services/pricingMonitorService';
+import { isGitHubPagesHost, isStaticPreviewError } from '../services/pricingMonitorService';
 import { ManualRowMapping } from '../types/integrityMonitor';
 import {
   MonitorPreferencesState,
@@ -64,7 +64,7 @@ export function useBenchmarkMonitor<
   const [report, setReport] = useState<TReport | null>(null);
   const [isChecking, setIsChecking] = useState<boolean>(false);
   const [checkError, setCheckError] = useState<string | null>(null);
-  const [apiAvailable, setApiAvailable] = useState<boolean>(true);
+  const [apiAvailable, setApiAvailable] = useState<boolean>(() => !isGitHubPagesHost());
   const [hasAutoCheckedSession, setHasAutoCheckedSession] = useState<boolean>(false);
   const [loadedUid, setLoadedUid] = useState<string | null>(null);
 
@@ -311,6 +311,10 @@ export function useBenchmarkMonitor<
   }, [isSheetsConnected, report, doesReportMatchLiveSheet]);
 
   const checkStatus = useCallback(async () => {
+    if (isGitHubPagesHost()) {
+      setApiAvailable(false);
+      return null;
+    }
     try {
       const status = await api.fetchStatus();
       setApiAvailable(true);

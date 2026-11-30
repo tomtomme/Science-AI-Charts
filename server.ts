@@ -479,6 +479,14 @@ async function createAppServer() {
             typeof m?.existingApiModelId === 'string'
               ? m.existingApiModelId.trim().slice(0, 160)
               : undefined,
+          existingApiModelSource:
+            typeof m?.existingApiModelSource === 'string'
+              ? m.existingApiModelSource.trim().slice(0, 120)
+              : undefined,
+          existingApiEndpointUrl:
+            typeof m?.existingApiEndpointUrl === 'string'
+              ? m.existingApiEndpointUrl.trim().slice(0, 260)
+              : undefined,
         }))
         .filter((m: { sheetRowNumber: number; name: string }) => m.sheetRowNumber > 0 && m.name);
 

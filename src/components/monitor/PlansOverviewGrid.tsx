@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight, CreditCard, ExternalLink } from 'lucide-react';
 import { MonitoredLab, LabPlanInfo, GroundingSource } from '../../types/pricingMonitor';
 import { Language } from '../../utils/i18n';
@@ -44,14 +44,22 @@ interface PlansOverviewGridProps {
   lang: Language;
   displayedLabs: LabPlanInfo[];
   displayedSources: GroundingSource[];
+  defaultExpanded?: boolean;
 }
 
 export const PlansOverviewGrid: React.FC<PlansOverviewGridProps> = ({
   lang,
   displayedLabs,
   displayedSources,
+  defaultExpanded = false,
 }) => {
-  const [isExpanded, setIsExpanded] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(Boolean(defaultExpanded));
+
+  useEffect(() => {
+    if (defaultExpanded) {
+      setIsExpanded(true);
+    }
+  }, [defaultExpanded]);
 
   return (
     <div className="space-y-2">

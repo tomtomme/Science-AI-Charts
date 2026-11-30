@@ -6,6 +6,7 @@ import { PricingCheckReport } from '../types/pricingMonitor';
 import {
   extractMonitoredModelSnapshots,
   fetchPricingMonitorStatus,
+  isGitHubPagesHost,
   isStaticPreviewError,
   triggerPricingCheck,
 } from '../services/pricingMonitorService';
@@ -57,7 +58,9 @@ export function useAllMonitors({
   const [pricingReport, setPricingReport] = useState<PricingCheckReport | null>(null);
   const [isCheckingPricing, setIsCheckingPricing] = useState<boolean>(false);
   const [pricingCheckError, setPricingCheckError] = useState<string | null>(null);
-  const [pricingApiAvailable, setPricingApiAvailable] = useState<boolean>(true);
+  const [pricingApiAvailable, setPricingApiAvailable] = useState<boolean>(
+    () => !isGitHubPagesHost()
+  );
   const [dailyAutoCheckEnabled, setDailyAutoCheckEnabled] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem('science_iq_daily_pricing_auto');
@@ -133,6 +136,10 @@ export function useAllMonitors({
   }, [isSheetsConnected, pricingReport, loadedData.allModels, doesReportMatchLiveSheet]);
 
   const checkPricingMonitorStatus = useCallback(async () => {
+    if (isGitHubPagesHost()) {
+      setPricingApiAvailable(false);
+      return null;
+    }
     try {
       const status = await fetchPricingMonitorStatus();
       setPricingApiAvailable(true);

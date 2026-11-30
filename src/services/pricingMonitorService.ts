@@ -78,6 +78,11 @@ export function isStaticPreviewError(err: unknown): boolean {
   return err instanceof StaticPreviewApiError || (err as { isStaticPreview?: boolean })?.isStaticPreview === true;
 }
 
+export function isGitHubPagesHost(): boolean {
+  if (typeof window === 'undefined') return false;
+  return /(^|\.)github\.io$/i.test(window.location.hostname);
+}
+
 async function parseJsonResponse<T>(res: Response): Promise<T> {
   const contentType = res.headers.get('content-type') || '';
   if (!contentType.includes('application/json')) {

@@ -22,6 +22,7 @@ import {
   CellBoldSpec,
   CellUpdateSpec,
   columnIndexToA1,
+  ensureSheetColumnCount,
   fetchMultiRowFormulas,
   FormulaCopySpec,
   insertRowAndWriteSparseCells,
@@ -30,6 +31,7 @@ import {
 } from '../services/googleSheetsService';
 import { getCompanyMeta } from '../data/companies';
 import { PricingCheckReport } from '../types/pricingMonitor';
+import { isGitHubPagesHost } from '../services/pricingMonitorService';
 import { GdpxCheckReport, GdpxDiffItem } from '../types/gdpxMonitor';
 import { GDPX_COL_INDEX } from '../services/gdpxMonitorService';
 import {
@@ -93,7 +95,10 @@ import {
   ArtificialAnalysisDiffSection,
   ResolvedAaTarget,
 } from './monitor/ArtificialAnalysisDiffSection';
-import { BackfillApiIdsDialog } from './monitor/BackfillApiIdsDialog';
+import {
+  BackfillApiIdsDialog,
+  BackfillApiRowWriteItem,
+} from './monitor/BackfillApiIdsDialog';
 import { NewModelRowDraftDialog } from './monitor/NewModelRowDraftDialog';
 import { SheetWriteConfirmDialog } from './monitor/SheetWriteConfirmDialog';
 
@@ -248,7 +253,6 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
   onRefreshFromSheets,
   isSheetsConnected,
   apiAvailable = true,
-  onRetryConnection,
 }) => {
   const [selectedPriceIds, setSelectedPriceIds] = useState<Record<string, boolean>>({});
   const [selectedAaCells, setSelectedAaCells] = useState<Record<string, boolean>>({});
@@ -294,7 +298,11 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
   const simpleBenchColIdx = layout?.colTrickOld ?? DEFAULT_SIMPLEBENCH_COL_INDEX;
   const integrityColIdx = layout?.colIntegrity ?? INTEGRITY_COL_INDEX;
   const colApiModelNameIdx = layout?.colApiModelName ?? Math.max(40, integrityColIdx + 1);
+  const colApiModelSourceIdx = colApiModelNameIdx + 1;
+  const colApiEndpointUrlIdx = colApiModelNameIdx + 2;
   const colApiModelNameLetter = columnIndexToA1(colApiModelNameIdx);
+  const colApiModelSourceLetter = columnIndexToA1(colApiModelSourceIdx);
+  const colApiEndpointUrlLetter = columnIndexToA1(colApiEndpointUrlIdx);
   const colDeLetter = columnIndexToA1(colDeIdx);
   const colUsLetter = colUsIdx !== null ? columnIndexToA1(colUsIdx) : null;
   const gdpxColLetter = columnIndexToA1(gdpxColIdx);
@@ -303,22 +311,26 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
   const integrityColLetter = columnIndexToA1(integrityColIdx);
   const sheetTitle = loadedData.activeSheetTitle || 'Sheet1';
 
+  const isGitHubPages = isGitHubPagesHost();
+  const isStaticPublicView = isGitHubPages || !apiAvailable;
+  const showBackendControls = apiAvailable && !isGitHubPages;
+
   const effectiveDiffReport =
-    apiAvailable && isSheetsConnected && isDiffValid && report ? report : null;
+    showBackendControls && isSheetsConnected && isDiffValid && report ? report : null;
   const effectiveAaDiffReport =
-    apiAvailable && isSheetsConnected && isAaDiffValid && aaReport && aaReport.diffs.length > 0
+    showBackendControls && isSheetsConnected && isAaDiffValid && aaReport && aaReport.diffs.length > 0
       ? aaReport
       : null;
   const effectiveGdpxDiffReport =
-    apiAvailable && isSheetsConnected && isGdpxDiffValid && gdpxReport && gdpxReport.diffs.length > 0
+    showBackendControls && isSheetsConnected && isGdpxDiffValid && gdpxReport && gdpxReport.diffs.length > 0
       ? gdpxReport
       : null;
   const effectiveValsDiffReport =
-    apiAvailable && isSheetsConnected && isValsDiffValid && valsReport && valsReport.diffs.length > 0
+    showBackendControls && isSheetsConnected && isValsDiffValid && valsReport && valsReport.diffs.length > 0
       ? valsReport
       : null;
   const effectiveSimpleBenchDiffReport =
-    apiAvailable &&
+    showBackendControls &&
     isSheetsConnected &&
     isSimpleBenchDiffValid &&
     simpleBenchReport &&
@@ -326,7 +338,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       ? simpleBenchReport
       : null;
   const effectiveIntegrityDiffReport =
-    apiAvailable &&
+    showBackendControls &&
     isSheetsConnected &&
     isIntegrityDiffValid &&
     integrityReport &&
@@ -1841,6 +1853,17 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       const colCreatorIdx = layout?.colModelCreator ?? 26;
       const colAaModelNameIdx = layout?.colAaModelName ?? 33;
       const colApiModelNameIdx = layout?.colApiModelName ?? Math.max(40, integrityColIdx + 1);
+      const colApiModelSourceIdx = colApiModelNameIdx + 1;
+      const colApiEndpointUrlIdx = colApiModelNameIdx + 2;
+
+      if (draft.apiModelId?.trim() || draft.apiModelIdSource?.trim() || draft.apiEndpointUrl?.trim()) {
+        await ensureSheetColumnCount(
+          activeSpreadsheetId,
+          targetSheetId,
+          colApiEndpointUrlIdx + 1,
+          accessToken
+        );
+      }
 
       // Clone existing Sheet formulas (Col A Logo, Col B Label, Col L/M/N composite scores, etc.) verbatim
       const templateFormulaOffsets = new Map<number, number>();
@@ -1848,7 +1871,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         const maxInspectCol = Math.max(
           colCreatorIdx,
           integrityColIdx,
-          colApiModelNameIdx,
+          colApiEndpointUrlIdx,
           layout?.colWorstCaseScore ?? 13,
           layout?.colFlag ?? 37,
           45
@@ -1899,6 +1922,8 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       if (chatLinkVal) pushCell(colChatLinkIdx, chatLinkVal);
       if (draft.apiLink.trim()) pushCell(colApiLinkIdx, draft.apiLink.trim());
       if (draft.apiModelId?.trim()) pushCell(colApiModelNameIdx, draft.apiModelId.trim());
+      if (draft.apiModelIdSource?.trim()) pushCell(colApiModelSourceIdx, draft.apiModelIdSource.trim());
+      if (draft.apiEndpointUrl?.trim()) pushCell(colApiEndpointUrlIdx, draft.apiEndpointUrl.trim());
       if (draft.priceDeMonthly.trim()) pushCell(colDeIdx, draft.priceDeMonthly.trim());
       if (colUsIdx !== null && draft.priceUsMonthly.trim()) {
         pushCell(colUsIdx, draft.priceUsMonthly.trim());
@@ -2007,7 +2032,9 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
 
         const rowCells = rawRows[rowNum - 1] || [];
         const existingAo = String(rowCells[colApiModelNameIdx] || '').trim();
-        if (existingAo) continue; // Only backfill currently empty Column AO cells
+        const existingAp = String(rowCells[colApiModelSourceIdx] || '').trim();
+        const existingAq = String(rowCells[colApiEndpointUrlIdx] || '').trim();
+        if (existingAo && existingAp && existingAq) continue; // Only backfill rows missing AO, AP, or AQ
 
         seenRows.add(rowNum);
         const aaModelName = String(rowCells[colAaIdx] || '').trim() || undefined;
@@ -2018,14 +2045,16 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
           companyName: m.companyName,
           releaseDate: rel,
           existingApiModelId: existingAo || undefined,
+          existingApiModelSource: existingAp || undefined,
+          existingApiEndpointUrl: existingAq || undefined,
         });
       }
 
       if (inputs.length === 0) {
         setWriteSuccess(
           lang === 'de'
-            ? `Alle veröffentlichten Modelle haben bereits einen Eintrag in Spalte ${colApiModelNameLetter}.`
-            : `All released models already have an entry in Column ${colApiModelNameLetter}.`
+            ? `Alle veröffentlichten Modelle haben bereits Einträge in den Spalten ${colApiModelNameLetter}–${colApiEndpointUrlLetter}.`
+            : `All released models already have entries in Columns ${colApiModelNameLetter}–${colApiEndpointUrlLetter}.`
         );
         return;
       }
@@ -2046,13 +2075,13 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
   };
 
   const handleConfirmWriteApiIdBackfill = async (
-    selectedRows: Array<{ sheetRowNumber: number; apiModelId: string }>
+    selectedRows: BackfillApiRowWriteItem[]
   ) => {
     if (!accessToken) {
       setWriteError(
         lang === 'de'
-          ? `Bitte zuerst mit Google anmelden, um Spalte ${colApiModelNameLetter} ins Sheet zu schreiben.`
-          : `Please sign in with Google first to write Column ${colApiModelNameLetter} to Google Sheets.`
+          ? `Bitte zuerst mit Google anmelden, um die Spalten ${colApiModelNameLetter}–${colApiEndpointUrlLetter} ins Sheet zu schreiben.`
+          : `Please sign in with Google first to write Columns ${colApiModelNameLetter}–${colApiEndpointUrlLetter} to Google Sheets.`
       );
       return;
     }
@@ -2063,12 +2092,52 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
     setWriteSuccess(null);
 
     try {
+      const targetSheetId = loadedData.activeSheetId ?? MAIN_SHEET_GID;
+      // Ensure the sheet grid has enough columns for AO, AP, and AQ before reading/writing
+      await ensureSheetColumnCount(
+        activeSpreadsheetId,
+        targetSheetId,
+        colApiEndpointUrlIdx + 1,
+        accessToken
+      );
+
       const quotedTitle = quoteSheetTitle(sheetTitle);
       const minRow = Math.min(...selectedRows.map((r) => r.sheetRowNumber));
       const maxRow = Math.max(...selectedRows.map((r) => r.sheetRowNumber));
 
-      // Guard: inspect existing Column AO values/formulas so we never overwrite a formula or existing manual entry
-      const protectedRows = new Set<number>();
+      const updates: CellUpdateSpec[] = [];
+
+      // Populate empty Row 2 headers for AP (API source) and AQ (API endpoint URL) if blank
+      try {
+        const headerRows = await fetchMultiRowFormulas(
+          activeSpreadsheetId,
+          sheetTitle,
+          2,
+          2,
+          accessToken,
+          colApiEndpointUrlLetter
+        );
+        const headerRow2 = headerRows[0] || [];
+        if (!String(headerRow2[colApiModelSourceIdx] || '').trim()) {
+          updates.push({
+            range: `${quotedTitle}!${colApiModelSourceLetter}2`,
+            value: 'API source',
+          });
+        }
+        if (!String(headerRow2[colApiEndpointUrlIdx] || '').trim()) {
+          updates.push({
+            range: `${quotedTitle}!${colApiEndpointUrlLetter}2`,
+            value: 'API endpoint URL',
+          });
+        }
+      } catch {
+        // Proceed safely without modifying headers if inspection fails
+      }
+
+      // Guard: inspect existing AO, AP, AQ values/formulas per cell so we never overwrite a formula or existing manual entry
+      const protectedAo = new Set<number>();
+      const protectedAp = new Set<number>();
+      const protectedAq = new Set<number>();
       try {
         const existingMatrix = await fetchMultiRowFormulas(
           activeSpreadsheetId,
@@ -2076,39 +2145,68 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
           minRow,
           maxRow,
           accessToken,
-          colApiModelNameLetter
+          colApiEndpointUrlLetter
         );
         for (let offset = 0; offset < existingMatrix.length; offset++) {
-          const val = String(existingMatrix[offset]?.[colApiModelNameIdx] || '').trim();
-          if (val) {
-            protectedRows.add(minRow + offset);
-          }
+          const row = existingMatrix[offset] || [];
+          const absRow = minRow + offset;
+          if (String(row[colApiModelNameIdx] || '').trim()) protectedAo.add(absRow);
+          if (String(row[colApiModelSourceIdx] || '').trim()) protectedAp.add(absRow);
+          if (String(row[colApiEndpointUrlIdx] || '').trim()) protectedAq.add(absRow);
         }
       } catch {
         // Proceed safely if formula check fails
       }
 
-      const updates: CellUpdateSpec[] = [];
       let skippedCount = 0;
+      let dataCellsQueued = 0;
       for (const item of selectedRows) {
-        if (protectedRows.has(item.sheetRowNumber)) {
-          skippedCount++;
-          continue;
-        }
+        const rowNum = item.sheetRowNumber;
         const cleanId = item.apiModelId.trim();
-        if (!cleanId) continue;
-        updates.push({
-          range: `${quotedTitle}!${colApiModelNameLetter}${item.sheetRowNumber}`,
-          value: cleanId,
-        });
+        const cleanSource = item.apiModelSource.trim();
+        const cleanUrl = item.apiEndpointUrl.trim();
+
+        if (cleanId) {
+          if (protectedAo.has(rowNum)) {
+            skippedCount++;
+          } else {
+            updates.push({
+              range: `${quotedTitle}!${colApiModelNameLetter}${rowNum}`,
+              value: cleanId,
+            });
+            dataCellsQueued++;
+          }
+        }
+        if (cleanSource) {
+          if (protectedAp.has(rowNum)) {
+            skippedCount++;
+          } else {
+            updates.push({
+              range: `${quotedTitle}!${colApiModelSourceLetter}${rowNum}`,
+              value: cleanSource,
+            });
+            dataCellsQueued++;
+          }
+        }
+        if (cleanUrl) {
+          if (protectedAq.has(rowNum)) {
+            skippedCount++;
+          } else {
+            updates.push({
+              range: `${quotedTitle}!${colApiEndpointUrlLetter}${rowNum}`,
+              value: cleanUrl,
+            });
+            dataCellsQueued++;
+          }
+        }
       }
 
-      if (updates.length === 0) {
+      if (dataCellsQueued === 0) {
         setApiIdBackfillState(null);
         setWriteSuccess(
           lang === 'de'
-            ? `Keine leeren Zellen in Spalte ${colApiModelNameLetter} zum Beschreiben übrig.`
-            : `No empty cells left to write in Column ${colApiModelNameLetter}.`
+            ? `Keine leeren Zellen in den Spalten ${colApiModelNameLetter}–${colApiEndpointUrlLetter} zum Beschreiben übrig.`
+            : `No empty cells left to write in Columns ${colApiModelNameLetter}–${colApiEndpointUrlLetter}.`
         );
         return;
       }
@@ -2117,10 +2215,10 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       setApiIdBackfillState(null);
       setWriteSuccess(
         lang === 'de'
-          ? `${res.totalUpdatedCells} API-Modellnamen erfolgreich in Spalte ${colApiModelNameLetter} geschrieben${
+          ? `${res.totalUpdatedCells} Zellen erfolgreich in die Spalten ${colApiModelNameLetter}–${colApiEndpointUrlLetter} geschrieben${
               skippedCount > 0 ? ` (${skippedCount} bereits belegte Zellen übersprungen)` : ''
             }.`
-          : `Successfully wrote ${res.totalUpdatedCells} API model names to Column ${colApiModelNameLetter}${
+          : `Successfully wrote ${res.totalUpdatedCells} cells to Columns ${colApiModelNameLetter}–${colApiEndpointUrlLetter}${
               skippedCount > 0 ? ` (${skippedCount} already-filled cells skipped)` : ''
             }.`
       );
@@ -2130,8 +2228,8 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         err instanceof Error
           ? err.message
           : lang === 'de'
-          ? `Konnte Spalte ${colApiModelNameLetter} nicht ins Google Sheet schreiben.`
-          : `Failed to write Column ${colApiModelNameLetter} to Google Sheets.`
+          ? `Konnte Spalten ${colApiModelNameLetter}–${colApiEndpointUrlLetter} nicht ins Google Sheet schreiben.`
+          : `Failed to write Columns ${colApiModelNameLetter}–${colApiEndpointUrlLetter} to Google Sheets.`
       );
     } finally {
       setIsWritingApiIdBackfill(false);
@@ -2180,7 +2278,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5">
-            {apiAvailable && (
+            {showBackendControls && (
               <>
                 <label className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer select-none">
                   <input
@@ -2202,8 +2300,8 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                         ? 'Bitte zuerst mit Google anmelden'
                         : 'Sign in with Google first'
                       : lang === 'de'
-                      ? `Leere Zellen in Spalte ${colApiModelNameLetter} (API model name) für alle bestehenden Modelle automatisch recherchieren & befüllen`
-                      : `Auto-research & backfill empty Column ${colApiModelNameLetter} (API model name) cells for all existing models`
+                      ? `Leere Zellen in ${colApiModelNameLetter} (API-Modellname), ${colApiModelSourceLetter} (Quelle) & ${colApiEndpointUrlLetter} (Endpoint URL) für alle bestehenden Modelle automatisch recherchieren & befüllen`
+                      : `Auto-research & backfill empty ${colApiModelNameLetter} (API model name), ${colApiModelSourceLetter} (source) & ${colApiEndpointUrlLetter} (endpoint URL) cells for all existing models`
                   }
                   className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-blue-300 dark:border-blue-700 bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-blue-800 dark:text-blue-200 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
@@ -2215,11 +2313,11 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                   <span>
                     {isLoadingApiIdBackfill
                       ? lang === 'de'
-                        ? `Suche ${colApiModelNameLetter}…`
-                        : `Lookup ${colApiModelNameLetter}…`
+                        ? `Suche ${colApiModelNameLetter}–${colApiEndpointUrlLetter}…`
+                        : `Lookup ${colApiModelNameLetter}–${colApiEndpointUrlLetter}…`
                       : lang === 'de'
-                      ? `Spalte ${colApiModelNameLetter} füllen`
-                      : `Fill Col ${colApiModelNameLetter}`}
+                      ? `Spalten ${colApiModelNameLetter}–${colApiEndpointUrlLetter} füllen`
+                      : `Fill Cols ${colApiModelNameLetter}–${colApiEndpointUrlLetter}`}
                   </span>
                 </button>
 
@@ -2275,7 +2373,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
               </>
             )}
 
-            {(accessToken || authUser) && onSignOut && (
+            {showBackendControls && (accessToken || authUser) && onSignOut && (
               <button
                 type="button"
                 onClick={() => void onSignOut()}
@@ -2321,29 +2419,10 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
             lang={lang}
             displayedLabs={displayedLabs}
             displayedSources={displayedSources}
+            defaultExpanded={isStaticPublicView}
           />
 
-          {!apiAvailable && (
-            <div className="px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
-              <span>
-                {lang === 'de'
-                  ? 'Statische Vorschau ohne Server-Backend: Live-Prüfungen & Google-Sheet-Diffs stehen nur mit dem Full-Stack-Server zur Verfügung.'
-                  : 'Static preview without backend server: live checks and Google Sheet diffs require the full-stack server.'}
-              </span>
-              {onRetryConnection && (
-                <button
-                  type="button"
-                  onClick={() => void onRetryConnection()}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer shrink-0"
-                >
-                  <RefreshCw className="w-3 h-3" />
-                  <span>{lang === 'de' ? 'Server prüfen' : 'Retry Server'}</span>
-                </button>
-              )}
-            </div>
-          )}
-
-          {apiAvailable && isSheetsConnected && isChecking && !effectiveDiffReport && (
+          {showBackendControls && isSheetsConnected && isChecking && !effectiveDiffReport && (
             <div className="px-3.5 py-2 rounded-xl border border-blue-200 dark:border-blue-900 bg-blue-50/70 dark:bg-blue-950/30 flex items-center gap-2.5 text-xs">
               <RefreshCw className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 animate-spin shrink-0" />
               <span className="font-medium text-slate-800 dark:text-slate-200">
@@ -2364,7 +2443,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
             />
           )}
 
-          {apiAvailable && (
+          {showBackendControls && (
             <>
               {/* Artificial Analysis 6-Column Section (Columns D–I) */}
               <ArtificialAnalysisDiffSection
@@ -2715,7 +2794,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         </div>
 
         {/* Sticky Sheet Update Action Footer */}
-        {apiAvailable && isSheetsConnected && hasAnyActionable && accessToken && (
+        {showBackendControls && isSheetsConnected && hasAnyActionable && accessToken && (
           <div className="flex items-center justify-between gap-3 px-3.5 py-2 border-t border-slate-200 dark:border-slate-800 bg-slate-50/95 dark:bg-slate-900/95 shrink-0">
             <span className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400">
               {totalSelectedCount}{' '}
@@ -2767,6 +2846,8 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         <BackfillApiIdsDialog
           lang={lang}
           colLetter={colApiModelNameLetter}
+          sourceColLetter={colApiModelSourceLetter}
+          endpointColLetter={colApiEndpointUrlLetter}
           items={apiIdBackfillState.results}
           stats={apiIdBackfillState.stats}
           isWriting={isWritingApiIdBackfill}

@@ -766,6 +766,120 @@ function sanitizeApiModelId(raw: unknown): string {
   return s;
 }
 
+const OFFICIAL_PROVIDER_ENDPOINTS: Record<string, string> = {
+  google: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+  openai: 'https://api.openai.com/v1/chat/completions',
+  anthropic: 'https://api.anthropic.com/v1/messages',
+  xai: 'https://api.x.ai/v1/chat/completions',
+  mistral: 'https://api.mistral.ai/v1/chat/completions',
+  cohere: 'https://api.cohere.com/v2/chat',
+  perplexity: 'https://api.perplexity.ai/chat/completions',
+  deepseek: 'https://api.deepseek.com/chat/completions',
+  alibaba: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions',
+  moonshotai: 'https://api.moonshot.ai/v1/chat/completions',
+  zhipuai: 'https://api.z.ai/api/paas/v4/chat/completions',
+  zai: 'https://api.z.ai/api/paas/v4/chat/completions',
+  minimax: 'https://api.minimax.io/v1/chat/completions',
+  stepfun: 'https://api.stepfun.com/v1/chat/completions',
+  'stepfun-ai': 'https://api.stepfun.com/v1/chat/completions',
+  xiaomi: 'https://api.xiaomimimo.com/v1/chat/completions',
+  meta: 'https://api.llama.com/v1/chat/completions',
+  nvidia: 'https://integrate.api.nvidia.com/v1/chat/completions',
+  amazon: 'https://api.nova.amazon.com/v1/chat/completions',
+  baidu: 'https://qianfan.baidubce.com/v2/chat/completions',
+  bytedance: 'https://ark.cn-beijing.volces.com/api/v3/chat/completions',
+  tencent: 'https://api.hunyuan.cloud.tencent.com/v1/chat/completions',
+  upstage: 'https://api.upstage.ai/v1/chat/completions',
+  ai21: 'https://api.ai21.com/studio/v1/chat/completions',
+  zeroone: 'https://api.lingyiwanwu.com/v1/chat/completions',
+  reka: 'https://api.reka.ai/v1/chat',
+  writer: 'https://api.writer.com/v1/chat',
+  inception: 'https://api.inceptionlabs.ai/v1/chat/completions',
+  inflection: 'https://api.inflection.ai/external/api/inference',
+};
+
+export function resolveApiEndpointUrl(
+  apiModelId: string,
+  apiModelIdSource: string | undefined,
+  companyName: string,
+  modelName: string
+): string {
+  const cleanId = (apiModelId || '').trim();
+  if (!cleanId) return '';
+
+  const srcLow = (apiModelIdSource || '').toLowerCase();
+  if (srcLow.includes('nvidia')) {
+    return 'https://integrate.api.nvidia.com/v1/chat/completions';
+  }
+  if (srcLow.includes('openrouter') && !srcLow.includes('official api')) {
+    return 'https://openrouter.ai/api/v1/chat/completions';
+  }
+  if (srcLow.includes('hugging face') || srcLow.includes('huggingface')) {
+    return 'https://router.huggingface.co/v1/chat/completions';
+  }
+  if (srcLow.includes('open-weight') && cleanId.includes('/')) {
+    return 'https://openrouter.ai/api/v1/chat/completions';
+  }
+
+  // Official first-party provider endpoint resolution
+  const idLow = cleanId.toLowerCase();
+  const combined = `${companyName} ${modelName} ${cleanId}`.toLowerCase();
+
+  // Direct ID prefix checks take highest precedence
+  if (/^(?:gemini|gemma)-/.test(idLow)) return OFFICIAL_PROVIDER_ENDPOINTS.google;
+  if (/^(?:gpt-|chatgpt-|o[134](?:-|$))/.test(idLow)) return OFFICIAL_PROVIDER_ENDPOINTS.openai;
+  if (/^claude-/.test(idLow)) return OFFICIAL_PROVIDER_ENDPOINTS.anthropic;
+  if (/^grok-/.test(idLow)) return OFFICIAL_PROVIDER_ENDPOINTS.xai;
+  if (/^(?:mistral|mixtral|codestral|magistral|devstral|pixtral|ministral)/.test(idLow)) {
+    return OFFICIAL_PROVIDER_ENDPOINTS.mistral;
+  }
+  if (/^command/.test(idLow)) return OFFICIAL_PROVIDER_ENDPOINTS.cohere;
+  if (/^sonar/.test(idLow)) return OFFICIAL_PROVIDER_ENDPOINTS.perplexity;
+  if (/^deepseek-/.test(idLow)) return OFFICIAL_PROVIDER_ENDPOINTS.deepseek;
+  if (/^qwen/.test(idLow)) return OFFICIAL_PROVIDER_ENDPOINTS.alibaba;
+  if (/^(?:kimi-|moonshot-)/.test(idLow)) return OFFICIAL_PROVIDER_ENDPOINTS.moonshotai;
+  if (/^glm-/.test(idLow)) return OFFICIAL_PROVIDER_ENDPOINTS.zai;
+  if (/^minimax/i.test(idLow)) return OFFICIAL_PROVIDER_ENDPOINTS.minimax;
+  if (/^step-/.test(idLow)) return OFFICIAL_PROVIDER_ENDPOINTS.stepfun;
+  if (/^mimo/.test(idLow)) return OFFICIAL_PROVIDER_ENDPOINTS.xiaomi;
+  if (/^ernie/.test(idLow)) return OFFICIAL_PROVIDER_ENDPOINTS.baidu;
+  if (/^(?:doubao|seed-)/.test(idLow)) return OFFICIAL_PROVIDER_ENDPOINTS.bytedance;
+  if (/^hunyuan/.test(idLow)) return OFFICIAL_PROVIDER_ENDPOINTS.tencent;
+  if (/^(?:nova-|amazon\.nova)/.test(idLow)) return OFFICIAL_PROVIDER_ENDPOINTS.amazon;
+  if (/^solar-/.test(idLow)) return OFFICIAL_PROVIDER_ENDPOINTS.upstage;
+  if (/^jamba-/.test(idLow)) return OFFICIAL_PROVIDER_ENDPOINTS.ai21;
+  if (/^yi-/.test(idLow)) return OFFICIAL_PROVIDER_ENDPOINTS.zeroone;
+  if (/^reka-/.test(idLow)) return OFFICIAL_PROVIDER_ENDPOINTS.reka;
+  if (/^palmyra-/.test(idLow)) return OFFICIAL_PROVIDER_ENDPOINTS.writer;
+  if (/^mercury/.test(idLow)) return OFFICIAL_PROVIDER_ENDPOINTS.inception;
+  if (/^inflection/.test(idLow)) return OFFICIAL_PROVIDER_ENDPOINTS.inflection;
+
+  // If still namespaced ("org/model") and not matched above, treat as OpenRouter
+  if (cleanId.includes('/')) {
+    return 'https://openrouter.ai/api/v1/chat/completions';
+  }
+
+  // Fallback to company/model provider inference
+  const providers = getOfficialModelsDevProviders(companyName, `${modelName} ${cleanId}`);
+  for (const p of providers) {
+    if (OFFICIAL_PROVIDER_ENDPOINTS[p]) return OFFICIAL_PROVIDER_ENDPOINTS[p];
+  }
+
+  if (/\bbaidu\b|\bernie\b/.test(combined)) return OFFICIAL_PROVIDER_ENDPOINTS.baidu;
+  if (/\bbytedance\b|\bdoubao\b/.test(combined)) return OFFICIAL_PROVIDER_ENDPOINTS.bytedance;
+  if (/\btencent\b|\bhunyuan\b/.test(combined)) return OFFICIAL_PROVIDER_ENDPOINTS.tencent;
+  if (/\bamazon\b|\bnova\b/.test(combined)) return OFFICIAL_PROVIDER_ENDPOINTS.amazon;
+  if (/\bupstage\b|\bsolar\b/.test(combined)) return OFFICIAL_PROVIDER_ENDPOINTS.upstage;
+  if (/\bai21\b|\bjamba\b/.test(combined)) return OFFICIAL_PROVIDER_ENDPOINTS.ai21;
+  if (/\b01\.ai\b|\byi-\b/.test(combined)) return OFFICIAL_PROVIDER_ENDPOINTS.zeroone;
+  if (/\breka\b/.test(combined)) return OFFICIAL_PROVIDER_ENDPOINTS.reka;
+  if (/\bwriter\b|\bpalmyra\b/.test(combined)) return OFFICIAL_PROVIDER_ENDPOINTS.writer;
+  if (/\binception\b|\bmercury\b/.test(combined)) return OFFICIAL_PROVIDER_ENDPOINTS.inception;
+  if (/\binflection\b/.test(combined)) return OFFICIAL_PROVIDER_ENDPOINTS.inflection;
+
+  return '';
+}
+
 function stripOpenRouterVendorPrefix(name: string): string {
   const idx = name.indexOf(':');
   return idx !== -1 && idx < 28 ? name.slice(idx + 1).trim() : name.trim();
@@ -1512,6 +1626,13 @@ ${contextLines}`;
   const finalPriceDe = (String(aiResult?.priceDeMonthly || '').trim() || defaultPriceDe).slice(0, 30);
   const finalPriceUs = (String(aiResult?.priceUsMonthly || '').trim() || defaultPriceUs).slice(0, 30);
 
+  const finalApiEndpointUrl = resolveApiEndpointUrl(
+    finalApiModelId,
+    finalApiModelIdSource,
+    finalCompany,
+    finalCanonical
+  );
+
   return {
     sourceMonitor: req.sourceMonitor,
     sourceId: req.sourceId,
@@ -1524,6 +1645,7 @@ ${contextLines}`;
     ...(finalReleaseDateSource ? { releaseDateSource: finalReleaseDateSource } : {}),
     apiModelId: finalApiModelId,
     ...(finalApiModelIdSource ? { apiModelIdSource: finalApiModelIdSource } : {}),
+    ...(finalApiEndpointUrl ? { apiEndpointUrl: finalApiEndpointUrl } : {}),
     isPaidOnly: finalIsPaidOnly,
     hasFreeApi: finalHasFreeApi,
     isOpenWeights: finalIsOpenWeights,
@@ -1878,6 +2000,42 @@ export async function resolveBatchApiModelIds(
   }
 
   const nvidiaCatalog = await fetchNvidiaNimCatalog(modelsDevByProvider);
+  const nvidiaIdSet = new Set(nvidiaCatalog.map((e) => e.id.toLowerCase()));
+  const openRouterIdSet = new Set(orCatalog.map((m) => (m.id || '').split(':')[0].toLowerCase()).filter(Boolean));
+  const modelsDevIdSet = new Set<string>();
+  for (const list of modelsDevByProvider.values()) {
+    for (const entry of list) {
+      modelsDevIdSet.add(entry.id.toLowerCase());
+    }
+  }
+  const liteLlmIdSet = new Set<string>();
+  for (const list of liteLlmByProvider.values()) {
+    for (const id of list) {
+      liteLlmIdSet.add(id.toLowerCase());
+    }
+  }
+
+  const inferSourceForKnownId = (
+    knownId: string,
+    isOpenWeights: boolean,
+    existingSource?: string
+  ): string => {
+    if (existingSource?.trim()) return existingSource.trim();
+    const low = knownId.trim().toLowerCase();
+    if (!low) return '';
+    if (isOpenWeights) {
+      if (nvidiaIdSet.has(low)) return 'NVIDIA NIM';
+      if (openRouterIdSet.has(low)) return 'OpenRouter';
+      if (modelsDevIdSet.has(low)) return 'Official API';
+      if (liteLlmIdSet.has(low)) return 'Official API (LiteLLM)';
+      return low.includes('/') ? 'OpenRouter' : 'Official API';
+    }
+    if (modelsDevIdSet.has(low)) return 'Official API';
+    if (liteLlmIdSet.has(low)) return 'Official API (LiteLLM)';
+    if (nvidiaIdSet.has(low)) return 'NVIDIA NIM';
+    if (openRouterIdSet.has(low)) return 'OpenRouter';
+    return low.includes('/') ? 'OpenRouter' : 'Official API';
+  };
 
   const results: BatchApiModelIdResult[] = [];
   const unresolvedIndices: number[] = [];
@@ -1930,10 +2088,14 @@ export async function resolveBatchApiModelIds(
     const isOpenWeights = inferOpenWeightsForBatchRow(item, aaMatch, orMatch, nvidiaMatch);
     const derivedOfficial = deriveOfficialApiIdFromOpenRouter(openRouterId, item.companyName);
 
-    let apiModelId = '';
-    let apiModelIdSource: string | undefined;
+    let apiModelId = (item.existingApiModelId || '').trim();
+    let apiModelIdSource: string | undefined = (item.existingApiModelSource || '').trim() || undefined;
 
-    if (!isOpenWeights) {
+    if (apiModelId) {
+      if (!apiModelIdSource) {
+        apiModelIdSource = inferSourceForKnownId(apiModelId, isOpenWeights, item.existingApiModelSource);
+      }
+    } else if (!isOpenWeights) {
       if (officialMatch?.id) {
         apiModelId = officialMatch.id;
         apiModelIdSource = 'Official API';
@@ -1963,6 +2125,10 @@ export async function resolveBatchApiModelIds(
       }
     }
 
+    const apiEndpointUrl =
+      (item.existingApiEndpointUrl || '').trim() ||
+      resolveApiEndpointUrl(apiModelId, apiModelIdSource, item.companyName, item.name);
+
     results.push({
       sheetRowNumber: item.sheetRowNumber,
       name: item.name,
@@ -1971,7 +2137,10 @@ export async function resolveBatchApiModelIds(
       isOpenWeights,
       apiModelId,
       ...(apiModelIdSource ? { apiModelIdSource } : {}),
+      ...(apiEndpointUrl ? { apiEndpointUrl } : {}),
       ...(item.existingApiModelId ? { existingApiModelId: item.existingApiModelId } : {}),
+      ...(item.existingApiModelSource ? { existingApiModelSource: item.existingApiModelSource } : {}),
+      ...(item.existingApiEndpointUrl ? { existingApiEndpointUrl: item.existingApiEndpointUrl } : {}),
     });
 
     if (!apiModelId) {
@@ -2057,9 +2226,23 @@ ${JSON.stringify(payloadList)}`;
             const foundId = byRow.get(rowNum);
             if (foundId && !results[idx].apiModelId) {
               results[idx].apiModelId = foundId;
-              results[idx].apiModelIdSource = results[idx].isOpenWeights
+              const matchedSource = nvidiaIdSet.has(foundId.toLowerCase())
+                ? 'NVIDIA NIM'
+                : openRouterIdSet.has(foundId.toLowerCase())
+                ? 'OpenRouter'
+                : results[idx].isOpenWeights
                 ? 'Gemini (Open-Weight)'
                 : 'Gemini (Official)';
+              results[idx].apiModelIdSource = matchedSource;
+              const resolvedUrl = resolveApiEndpointUrl(
+                foundId,
+                matchedSource,
+                results[idx].companyName,
+                results[idx].name
+              );
+              if (resolvedUrl) {
+                results[idx].apiEndpointUrl = resolvedUrl;
+              }
               matchedGemini++;
             }
           }

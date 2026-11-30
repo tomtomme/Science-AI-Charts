@@ -483,6 +483,64 @@ export async function batchUpdateSheetCells(
 }
 
 /**
+ * Ensures the target sheet tab has at least `minColumnCount` columns so writes to new rightmost
+ * columns (e.g. AP, AQ) never fail with "exceeds grid limits".
+ */
+export async function ensureSheetColumnCount(
+  spreadsheetId: string,
+  sheetId: number,
+  minColumnCount: number,
+  accessToken: string
+): Promise<void> {
+  if (minColumnCount <= 0) return;
+
+  const metaUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+    spreadsheetId
+  )}?fields=sheets(properties(sheetId,gridProperties(columnCount)))`;
+  const metaRes = await fetch(metaUrl, {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+  if (!metaRes.ok) {
+    throw await parseApiError(metaRes, 'Failed to inspect sheet column count');
+  }
+
+  const metaData = await metaRes.json();
+  const sheetsList: any[] = Array.isArray(metaData?.sheets) ? metaData.sheets : [];
+  const target = sheetsList.find((s) => Number(s?.properties?.sheetId) === sheetId) ?? sheetsList[0];
+  const currentCols = Number(target?.properties?.gridProperties?.columnCount ?? 0);
+  if (currentCols >= minColumnCount) return;
+
+  const extraCols = minColumnCount - currentCols;
+  const batchUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+    spreadsheetId
+  )}:batchUpdate`;
+  const appendRes = await fetch(batchUrl, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      requests: [
+        {
+          appendDimension: {
+            sheetId: Number(target?.properties?.sheetId ?? sheetId),
+            dimension: 'COLUMNS',
+            length: extraCols,
+          },
+        },
+      ],
+    }),
+  });
+
+  if (!appendRes.ok) {
+    throw await parseApiError(appendRes, 'Failed to expand sheet columns');
+  }
+}
+
+/**
  * Inserts a new column at a 0-based index (e.g. index 20 = Column U right after Column T)
  * and then populates specific cell updates inside that newly created column.
  */
