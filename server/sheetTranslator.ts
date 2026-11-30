@@ -5,6 +5,7 @@ import path from 'node:path';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 
 const CACHE_FILE_PATH = path.join(os.tmpdir(), 'science-iq-weekly-translations-v2.json');
+const REPO_SNAPSHOT_PATH = path.resolve(process.cwd(), 'src/data/sheetTranslationSnapshot.json');
 const WEEKLY_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 export interface SheetTranslationPayload {
@@ -56,15 +57,11 @@ function getGeminiClient(): GoogleGenAI | null {
   });
 }
 
-async function readCache(): Promise<PersistedTranslationCache | null> {
-  if (inMemoryCache) {
-    return inMemoryCache;
-  }
+async function readCacheFile(filePath: string): Promise<PersistedTranslationCache | null> {
   try {
-    const raw = await fs.readFile(CACHE_FILE_PATH, 'utf-8');
+    const raw = await fs.readFile(filePath, 'utf-8');
     const parsed = JSON.parse(raw) as PersistedTranslationCache;
     if (parsed && parsed.translatedAt && parsed.translated) {
-      inMemoryCache = parsed;
       return parsed;
     }
   } catch {
@@ -73,12 +70,33 @@ async function readCache(): Promise<PersistedTranslationCache | null> {
   return null;
 }
 
+async function readCache(): Promise<PersistedTranslationCache | null> {
+  if (inMemoryCache) {
+    return inMemoryCache;
+  }
+  const parsed = (await readCacheFile(CACHE_FILE_PATH)) || (await readCacheFile(REPO_SNAPSHOT_PATH));
+  if (parsed) {
+    inMemoryCache = parsed;
+    return parsed;
+  }
+  return null;
+}
+
 async function writeCache(cache: PersistedTranslationCache): Promise<void> {
   inMemoryCache = cache;
+  const serialized = JSON.stringify(cache, null, 2) + '\n';
   try {
-    await fs.writeFile(CACHE_FILE_PATH, JSON.stringify(cache, null, 2), 'utf-8');
+    await fs.writeFile(CACHE_FILE_PATH, serialized, 'utf-8');
   } catch (err) {
     console.warn('Could not persist weekly sheet translation cache:', err);
+  }
+  // Also mirror into src/data/sheetTranslationSnapshot.json so static builds (GitHub Pages)
+  // automatically receive the latest Gemini backend translations when synced to GitHub.
+  try {
+    await fs.access(path.dirname(REPO_SNAPSHOT_PATH));
+    await fs.writeFile(REPO_SNAPSHOT_PATH, serialized, 'utf-8');
+  } catch {
+    // Ignore on read-only production filesystems
   }
 }
 
@@ -259,23 +277,32 @@ ${JSON.stringify(payload, null, 2)}`;
 }
 
 const LAB_TIERS_CACHE_FILE_PATH = path.join(os.tmpdir(), 'science-iq-lab-tiers-en-v1.json');
+const REPO_LAB_TIERS_SNAPSHOT_PATH = path.resolve(
+  process.cwd(),
+  'src/data/labTiersTranslationSnapshot.json'
+);
 
 interface PersistedLabTiersCache {
   translatedAt: string;
   sourceHash: string;
+  sources?: Record<string, string>;
   translations: Record<string, string>;
 }
 
 let inMemoryLabTiersCache: PersistedLabTiersCache | null = null;
 let inFlightLabTiersTranslation: Promise<PersistedLabTiersCache | null> | null = null;
 
-async function readLabTiersCache(): Promise<PersistedLabTiersCache | null> {
-  if (inMemoryLabTiersCache) return inMemoryLabTiersCache;
+async function readLabTiersCacheFile(filePath: string): Promise<PersistedLabTiersCache | null> {
   try {
-    const raw = await fs.readFile(LAB_TIERS_CACHE_FILE_PATH, 'utf-8');
+    const raw = await fs.readFile(filePath, 'utf-8');
     const parsed = JSON.parse(raw) as PersistedLabTiersCache;
-    if (parsed && parsed.sourceHash && parsed.translations && typeof parsed.translations === 'object') {
-      inMemoryLabTiersCache = parsed;
+    if (
+      parsed &&
+      parsed.sourceHash &&
+      parsed.translations &&
+      typeof parsed.translations === 'object' &&
+      Object.keys(parsed.translations).length > 0
+    ) {
       return parsed;
     }
   } catch {
@@ -284,12 +311,31 @@ async function readLabTiersCache(): Promise<PersistedLabTiersCache | null> {
   return null;
 }
 
+async function readLabTiersCache(): Promise<PersistedLabTiersCache | null> {
+  if (inMemoryLabTiersCache) return inMemoryLabTiersCache;
+  const parsed =
+    (await readLabTiersCacheFile(LAB_TIERS_CACHE_FILE_PATH)) ||
+    (await readLabTiersCacheFile(REPO_LAB_TIERS_SNAPSHOT_PATH));
+  if (parsed) {
+    inMemoryLabTiersCache = parsed;
+    return parsed;
+  }
+  return null;
+}
+
 async function writeLabTiersCache(cache: PersistedLabTiersCache): Promise<void> {
   inMemoryLabTiersCache = cache;
+  const serialized = JSON.stringify(cache, null, 2) + '\n';
   try {
-    await fs.writeFile(LAB_TIERS_CACHE_FILE_PATH, JSON.stringify(cache, null, 2), 'utf-8');
+    await fs.writeFile(LAB_TIERS_CACHE_FILE_PATH, serialized, 'utf-8');
   } catch (err) {
     console.warn('Could not persist lab tiers EN translation cache:', err);
+  }
+  try {
+    await fs.access(path.dirname(REPO_LAB_TIERS_SNAPSHOT_PATH));
+    await fs.writeFile(REPO_LAB_TIERS_SNAPSHOT_PATH, serialized, 'utf-8');
+  } catch {
+    // Ignore on read-only production filesystems
   }
 }
 
@@ -307,10 +353,12 @@ export async function getOrRefreshLabTiersEnTranslation(
     return { available: true, translatedAt: null, translations: {} };
   }
 
-  const orderedEntries: Array<{ id: string; text: string }> = normalizedKeys.map((id) => ({
-    id,
-    text: entries[id].trim(),
-  }));
+  const normalizedSources: Record<string, string> = {};
+  const orderedEntries: Array<{ id: string; text: string }> = normalizedKeys.map((id) => {
+    const text = entries[id].trim();
+    normalizedSources[id] = text;
+    return { id, text };
+  });
 
   const sourceHash = crypto
     .createHash('sha256')
@@ -430,6 +478,7 @@ ${JSON.stringify(orderedEntries, null, 2)}`;
       const nextCache: PersistedLabTiersCache = {
         translatedAt: new Date().toISOString(),
         sourceHash,
+        sources: normalizedSources,
         translations,
       };
       await writeLabTiersCache(nextCache);

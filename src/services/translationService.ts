@@ -1,5 +1,8 @@
 import type { CsvNotesMetadata } from '../types';
 import type { CsvHeaderMetadata } from '../utils/csvParser';
+import sheetTranslationSnapshot from '../data/sheetTranslationSnapshot.json';
+import labTiersTranslationSnapshot from '../data/labTiersTranslationSnapshot.json';
+import { isGitHubPagesHost } from './pricingMonitorService';
 
 export interface WeeklyTranslationRequest {
   a1: string;
@@ -32,6 +35,24 @@ export interface WeeklyTranslationApiResponse {
   translation: WeeklyTranslationResult | null;
 }
 
+interface BundledSheetTranslationSnapshot {
+  translatedAt?: string;
+  sourceHash?: string;
+  translated?: WeeklyTranslationResult;
+}
+
+export function getBundledSheetTranslation(): WeeklyTranslationApiResponse | null {
+  const snapshot = sheetTranslationSnapshot as BundledSheetTranslationSnapshot;
+  if (!snapshot?.translated?.titleDe) {
+    return null;
+  }
+  return {
+    available: true,
+    translatedAt: snapshot.translatedAt ?? null,
+    translation: snapshot.translated,
+  };
+}
+
 export async function fetchWeeklySheetTranslations(
   headerMeta: CsvHeaderMetadata,
   notesMeta: CsvNotesMetadata
@@ -39,6 +60,10 @@ export async function fetchWeeklySheetTranslations(
   const categoryNames = headerMeta.categoryNames || [];
   if (categoryNames.length !== 8 && !headerMeta.cellA1 && !notesMeta.section1Content) {
     return null;
+  }
+
+  if (isGitHubPagesHost()) {
+    return getBundledSheetTranslation();
   }
 
   try {
@@ -58,13 +83,15 @@ export async function fetchWeeklySheetTranslations(
       } satisfies WeeklyTranslationRequest),
     });
 
-    if (!res.ok) return null;
+    if (!res.ok) return getBundledSheetTranslation();
     const ct = res.headers.get('content-type') || '';
-    if (!ct.includes('application/json')) return null;
+    if (!ct.includes('application/json')) return getBundledSheetTranslation();
 
-    return (await res.json()) as WeeklyTranslationApiResponse;
+    const data = (await res.json()) as WeeklyTranslationApiResponse;
+    if (data?.translation) return data;
+    return getBundledSheetTranslation();
   } catch {
-    return null;
+    return getBundledSheetTranslation();
   }
 }
 
@@ -75,6 +102,51 @@ interface LabTiersEnLocalCache {
   translations: Record<string, string>;
 }
 
+interface BundledLabTiersSnapshot {
+  translatedAt?: string;
+  sourceHash?: string;
+  sources?: Record<string, string>;
+  translations?: Record<string, string>;
+}
+
+export function getBundledLabTiersEnTranslations(
+  entries: Record<string, string>
+): Record<string, string> | null {
+  const snapshot = labTiersTranslationSnapshot as BundledLabTiersSnapshot;
+  const bundledTranslations = snapshot?.translations;
+  if (!bundledTranslations || Object.keys(bundledTranslations).length === 0) {
+    return null;
+  }
+
+  const bundledSources = snapshot.sources || {};
+  const bySourceText = new Map<string, string>();
+  for (const [id, src] of Object.entries(bundledSources)) {
+    const trimmed = (src || '').trim();
+    const tr = bundledTranslations[id];
+    if (trimmed && tr) {
+      bySourceText.set(trimmed, tr);
+    }
+  }
+
+  const matched: Record<string, string> = {};
+  for (const [id, rawText] of Object.entries(entries)) {
+    const trimmed = (rawText || '').trim();
+    if (!trimmed) continue;
+    const direct = bundledTranslations[id];
+    const directSource = bundledSources[id]?.trim();
+    if (direct && (!directSource || directSource === trimmed)) {
+      matched[id] = direct;
+      continue;
+    }
+    const byText = bySourceText.get(trimmed);
+    if (byText) {
+      matched[id] = byText;
+    }
+  }
+
+  return Object.keys(matched).length > 0 ? matched : null;
+}
+
 export async function fetchLabTiersEnTranslations(
   entries: Record<string, string>
 ): Promise<Record<string, string> | null> {
@@ -82,6 +154,10 @@ export async function fetchLabTiersEnTranslations(
     .filter((k) => entries[k]?.trim())
     .sort();
   if (keys.length === 0) return null;
+
+  if (isGitHubPagesHost()) {
+    return getBundledLabTiersEnTranslations(entries);
+  }
 
   const fingerprint = JSON.stringify(keys.map((k) => [k, entries[k].trim()]));
 
@@ -105,16 +181,16 @@ export async function fetchLabTiersEnTranslations(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ entries }),
     });
-    if (!res.ok) return null;
+    if (!res.ok) return getBundledLabTiersEnTranslations(entries);
     const ct = res.headers.get('content-type') || '';
-    if (!ct.includes('application/json')) return null;
+    if (!ct.includes('application/json')) return getBundledLabTiersEnTranslations(entries);
 
     const data = (await res.json()) as {
       available?: boolean;
       translations?: Record<string, string>;
     };
     if (!data?.translations || Object.keys(data.translations).length === 0) {
-      return null;
+      return getBundledLabTiersEnTranslations(entries);
     }
 
     if (typeof window !== 'undefined') {
@@ -133,7 +209,7 @@ export async function fetchLabTiersEnTranslations(
 
     return data.translations;
   } catch {
-    return null;
+    return getBundledLabTiersEnTranslations(entries);
   }
 }
 

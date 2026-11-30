@@ -21,7 +21,10 @@ import {
   looksGermanSubscriptionTiers,
   normalizePricingLabKey,
 } from '../utils/labMatrixPricing';
-import { fetchLabTiersEnTranslations } from '../services/translationService';
+import {
+  fetchLabTiersEnTranslations,
+  getBundledLabTiersEnTranslations,
+} from '../services/translationService';
 import { LabMatrixCard } from './labs/LabMatrixCard';
 import { LabWeightsAndGlossary } from './labs/LabWeightsAndGlossary';
 import { CountryFlag } from './labs/CountryFlag';
@@ -96,10 +99,15 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
     }
     if (Object.keys(entriesToTranslate).length === 0) return;
 
+    const bundled = getBundledLabTiersEnTranslations(entriesToTranslate);
+    if (bundled) {
+      setDynamicLabTiersEn((prev) => ({ ...bundled, ...prev }));
+    }
+
     let cancelled = false;
     void fetchLabTiersEnTranslations(entriesToTranslate).then((translations) => {
       if (!cancelled && translations) {
-        setDynamicLabTiersEn(translations);
+        setDynamicLabTiersEn((prev) => ({ ...prev, ...translations }));
       }
     });
     return () => {

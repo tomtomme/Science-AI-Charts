@@ -14,28 +14,75 @@ import {
 } from '../utils/csvParser';
 import { LoadedDatasets, loadModelsData } from '../services/dataService';
 import { fetchLiveLabEntries } from '../services/labDataService';
-import { fetchWeeklySheetTranslations } from '../services/translationService';
+import {
+  fetchWeeklySheetTranslations,
+  getBundledSheetTranslation,
+  WeeklyTranslationApiResponse,
+} from '../services/translationService';
 import { initGoogleAuth, googleSignIn, googleSignOut, clearAccessToken } from '../services/googleAuthService';
 import { DEFAULT_SPREADSHEET_ID } from '../services/googleSheetsService';
 
 const SYNC_INTERVAL_SECONDS = 3600;
 
+function applySheetTranslation(
+  data: LoadedDatasets,
+  tr: WeeklyTranslationApiResponse | null
+): LoadedDatasets {
+  const translated = tr?.translation;
+  if (!translated) return data;
+  return {
+    ...data,
+    headerMeta: {
+      ...data.headerMeta,
+      titleDe: translated.titleDe || data.headerMeta.titleDe,
+      subtitleDe: translated.subtitleDe || data.headerMeta.subtitleDe,
+      categoryNamesDe:
+        Array.isArray(translated.categoryNamesDe) && translated.categoryNamesDe.length === 8
+          ? translated.categoryNamesDe
+          : data.headerMeta.categoryNamesDe,
+      compositeScoreNamesDe:
+        Array.isArray(translated.compositeScoreNamesDe) && translated.compositeScoreNamesDe.length === 3
+          ? translated.compositeScoreNamesDe
+          : data.headerMeta.compositeScoreNamesDe,
+      retiredCategoryNamesDe:
+        Array.isArray(translated.retiredCategoryNamesDe) && translated.retiredCategoryNamesDe.length === 4
+          ? translated.retiredCategoryNamesDe
+          : data.headerMeta.retiredCategoryNamesDe,
+      translatedAt: tr.translatedAt ?? data.headerMeta.translatedAt,
+      translationSource: 'gemini_weekly',
+    },
+    notesMeta: {
+      ...data.notesMeta,
+      section1TitleDe: translated.section1TitleDe || data.notesMeta.section1TitleDe,
+      section1ContentDe: translated.section1ContentDe || data.notesMeta.section1ContentDe,
+      section2TitleDe: translated.section2TitleDe || data.notesMeta.section2TitleDe,
+      section2ContentDe: translated.section2ContentDe || data.notesMeta.section2ContentDe,
+      section2ContentEn: translated.section2ContentEn || data.notesMeta.section2ContentEn,
+    },
+  };
+}
+
 export function useSheetSyncAndAuth(onSignedOut?: () => void) {
-  const [loadedData, setLoadedData] = useState<LoadedDatasets>(() => ({
-    models: parseModelDataset(FALLBACK_CSV_CONTENT, 'new'),
-    allModels: parseAllModels(FALLBACK_CSV_CONTENT),
-    newModels: parseModelDataset(FALLBACK_CSV_CONTENT, 'new'),
-    oldModels: parseModelDataset(FALLBACK_CSV_CONTENT, 'old'),
-    worstCaseModels: parseModelDataset(FALLBACK_CSV_CONTENT, 'worstCase'),
-    sheetFileDate: extractSheetDate(FALLBACK_CSV_CONTENT),
-    sheetHeaderDate: null,
-    lastSyncedAt: new Date(),
-    isLive: false,
-    columnLayout: detectSheetColumns(parseCsvRows(FALLBACK_CSV_CONTENT)),
-    error: null,
-    headerMeta: extractHeaderMetadata(FALLBACK_CSV_CONTENT),
-    notesMeta: extractCsvNotesMetadata(FALLBACK_CSV_CONTENT),
-  }));
+  const [loadedData, setLoadedData] = useState<LoadedDatasets>(() =>
+    applySheetTranslation(
+      {
+        models: parseModelDataset(FALLBACK_CSV_CONTENT, 'new'),
+        allModels: parseAllModels(FALLBACK_CSV_CONTENT),
+        newModels: parseModelDataset(FALLBACK_CSV_CONTENT, 'new'),
+        oldModels: parseModelDataset(FALLBACK_CSV_CONTENT, 'old'),
+        worstCaseModels: parseModelDataset(FALLBACK_CSV_CONTENT, 'worstCase'),
+        sheetFileDate: extractSheetDate(FALLBACK_CSV_CONTENT),
+        sheetHeaderDate: null,
+        lastSyncedAt: new Date(),
+        isLive: false,
+        columnLayout: detectSheetColumns(parseCsvRows(FALLBACK_CSV_CONTENT)),
+        error: null,
+        headerMeta: extractHeaderMetadata(FALLBACK_CSV_CONTENT),
+        notesMeta: extractCsvNotesMetadata(FALLBACK_CSV_CONTENT),
+      },
+      getBundledSheetTranslation()
+    )
+  );
 
   const [labs, setLabs] = useState<LabEntry[]>(FALLBACK_LAB_ENTRIES);
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
@@ -73,41 +120,11 @@ export function useSheetSyncAndAuth(onSignedOut?: () => void) {
           setOauthAccessToken(null);
         }
         if (result.newModels.length > 0 || result.oldModels.length > 0) {
-          setLoadedData(result);
+          setLoadedData(applySheetTranslation(result, getBundledSheetTranslation()));
           if (result.isLive) {
             fetchWeeklySheetTranslations(result.headerMeta, result.notesMeta).then((tr) => {
               if (!tr?.translation) return;
-              const translated = tr.translation;
-              setLoadedData((prev) => ({
-                ...prev,
-                headerMeta: {
-                  ...prev.headerMeta,
-                  titleDe: translated.titleDe || prev.headerMeta.titleDe,
-                  subtitleDe: translated.subtitleDe || prev.headerMeta.subtitleDe,
-                  categoryNamesDe:
-                    Array.isArray(translated.categoryNamesDe) && translated.categoryNamesDe.length === 8
-                      ? translated.categoryNamesDe
-                      : prev.headerMeta.categoryNamesDe,
-                  compositeScoreNamesDe:
-                    Array.isArray(translated.compositeScoreNamesDe) && translated.compositeScoreNamesDe.length === 3
-                      ? translated.compositeScoreNamesDe
-                      : prev.headerMeta.compositeScoreNamesDe,
-                  retiredCategoryNamesDe:
-                    Array.isArray(translated.retiredCategoryNamesDe) && translated.retiredCategoryNamesDe.length === 4
-                      ? translated.retiredCategoryNamesDe
-                      : prev.headerMeta.retiredCategoryNamesDe,
-                  translatedAt: tr.translatedAt ?? prev.headerMeta.translatedAt,
-                  translationSource: 'gemini_weekly',
-                },
-                notesMeta: {
-                  ...prev.notesMeta,
-                  section1TitleDe: translated.section1TitleDe || prev.notesMeta.section1TitleDe,
-                  section1ContentDe: translated.section1ContentDe || prev.notesMeta.section1ContentDe,
-                  section2TitleDe: translated.section2TitleDe || prev.notesMeta.section2TitleDe,
-                  section2ContentDe: translated.section2ContentDe || prev.notesMeta.section2ContentDe,
-                  section2ContentEn: translated.section2ContentEn || prev.notesMeta.section2ContentEn,
-                },
-              }));
+              setLoadedData((prev) => applySheetTranslation(prev, tr));
             });
           }
         }

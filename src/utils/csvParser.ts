@@ -331,6 +331,7 @@ export function parseCellO1(
  */
 export function translateHeaderToDe(titleEn: string, subtitleEn: string): { titleDe: string; subtitleDe: string } {
   let titleDe = titleEn;
+  titleDe = titleDe.replace(/Science[\s-]+IQ\s+of\s+AI\s*\/\s*Chat[bB]ots/gi, 'Wissenschaftlicher KI-IQ von Chatbots');
   titleDe = titleDe.replace(/Science[\s-]+IQ\s+of\s+Chat[bB]ots/gi, 'Wissenschafts-IQ von Chatbots');
   titleDe = titleDe.replace(/Science[\s-]+IQ\s+von\s+Chat[bB]ots/gi, 'Wissenschafts-IQ von Chatbots');
   titleDe = titleDe.replace(/Science[\s-]+IQ/gi, 'Wissenschafts-IQ');
