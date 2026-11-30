@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight, CreditCard, ExternalLink } from 'lucide-react';
 import { MonitoredLab, LabPlanInfo, GroundingSource } from '../../types/pricingMonitor';
 import { Language } from '../../utils/i18n';
-import { roundCurrencyString, roundCurrencyTokensInText } from '../../utils/priceFormat';
+import { roundCurrencyString } from '../../utils/priceFormat';
 
 const LAB_ORDER: MonitoredLab[] = [
   'OpenAI',
@@ -14,12 +14,12 @@ const LAB_ORDER: MonitoredLab[] = [
 ];
 
 const LAB_DISPLAY_LABEL: Record<MonitoredLab, string> = {
-  OpenAI: 'OpenAI',
-  Anthropic: 'Anthropic',
-  Google: 'Google',
-  Meta: 'Meta',
-  xAI: 'xAI (Grok)',
-  Moonshot: 'Moonshot (Kimi)',
+  OpenAI: 'OpenAI - ChatGPT',
+  Anthropic: 'Anthropic - Claude',
+  Google: 'Google - Gemini',
+  Meta: 'Meta - Muse',
+  xAI: 'xAI - Grok',
+  Moonshot: 'Moonshot - Kimi',
 };
 
 export const LAB_ACCENT: Record<MonitoredLab, string> = {
@@ -122,7 +122,7 @@ export const PlansOverviewGrid: React.FC<PlansOverviewGridProps> = ({
                 ) : (
                   <div className="divide-y divide-slate-200/70 dark:divide-slate-800/70 rounded-md bg-white/85 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 px-2">
                     {labPlans.map((plan, idx) => (
-                      <div key={`${lab}-${plan.planName}-${idx}`} className="py-1 text-xs">
+                      <div key={`${lab}-${plan.planName}-${idx}`} className="py-1.5 text-xs">
                         <div className="flex items-baseline justify-between gap-1.5">
                           {plan.sourceUrl ? (
                             <a
@@ -130,23 +130,12 @@ export const PlansOverviewGrid: React.FC<PlansOverviewGridProps> = ({
                               target="_blank"
                               rel="noopener noreferrer"
                               className="font-semibold text-slate-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 truncate"
-                              title={
-                                plan.billingNotes
-                                  ? roundCurrencyTokensInText(plan.billingNotes)
-                                  : plan.sourceUrl
-                              }
+                              title={plan.sourceUrl}
                             >
                               {plan.planName.replace(/^(ChatGPT|Claude|Google AI|Grok|Kimi)\s+/i, '')}
                             </a>
                           ) : (
-                            <span
-                              className="font-semibold text-slate-900 dark:text-white truncate"
-                              title={
-                                plan.billingNotes
-                                  ? roundCurrencyTokensInText(plan.billingNotes)
-                                  : undefined
-                              }
-                            >
+                            <span className="font-semibold text-slate-900 dark:text-white truncate">
                               {plan.planName.replace(/^(ChatGPT|Claude|Google AI|Grok|Kimi)\s+/i, '')}
                             </span>
                           )}
@@ -156,14 +145,6 @@ export const PlansOverviewGrid: React.FC<PlansOverviewGridProps> = ({
                             <span>{plan.usMonthly ? roundCurrencyString(plan.usMonthly) : '—'}</span>
                           </span>
                         </div>
-                        {plan.billingNotes && (
-                          <p
-                            className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight truncate"
-                            title={roundCurrencyTokensInText(plan.billingNotes)}
-                          >
-                            {roundCurrencyTokensInText(plan.billingNotes)}
-                          </p>
-                        )}
                       </div>
                     ))}
                   </div>

@@ -29,21 +29,122 @@ import { useAllMonitors } from './hooks/useAllMonitors';
 export type { ThemePreference, GeoCoords, AutoThemeResult } from './hooks/useAutoTheme';
 export { getSolarDayNight, computeAutoTheme } from './hooks/useAutoTheme';
 
-const LabMatrixView = lazy(() =>
+const CHUNK_RELOAD_GUARD_KEY = 'science_iq_chunk_reload_at';
+
+function lazyWithRetry<T extends React.ComponentType<any>>(
+  factory: () => Promise<{ default: T }>
+): React.LazyExoticComponent<T> {
+  return lazy(async () => {
+    try {
+      return await factory();
+    } catch (firstError) {
+      // Transient server restart / network hiccup: retry once after a short delay
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      try {
+        return await factory();
+      } catch (secondError) {
+        // Stale ES module graph (dev server restart without HMR) or rotated Vite chunk hash after deploy:
+        // Perform a single guarded reload so the browser fetches the fresh module graph.
+        if (typeof window !== 'undefined') {
+          try {
+            const lastReload = Number(window.sessionStorage.getItem(CHUNK_RELOAD_GUARD_KEY) || '0');
+            if (!Number.isFinite(lastReload) || Date.now() - lastReload > 15_000) {
+              window.sessionStorage.setItem(CHUNK_RELOAD_GUARD_KEY, String(Date.now()));
+              window.location.reload();
+              return new Promise<{ default: T }>(() => {});
+            }
+          } catch {
+            // Ignore sessionStorage errors and fall through to error boundary
+          }
+        }
+        throw secondError ?? firstError;
+      }
+    }
+  });
+}
+
+interface ChunkErrorBoundaryProps {
+  lang: Language;
+  onReset?: () => void;
+  children: React.ReactNode;
+}
+
+interface ChunkErrorBoundaryState {
+  hasError: boolean;
+}
+
+class ChunkErrorBoundary extends React.Component<
+  ChunkErrorBoundaryProps,
+  ChunkErrorBoundaryState
+> {
+  state: ChunkErrorBoundaryState = { hasError: false };
+
+  static getDerivedStateFromError(): ChunkErrorBoundaryState {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: Error): void {
+    console.warn('Lazy module load failed:', error);
+  }
+
+  render(): React.ReactNode {
+    if (!this.state.hasError) {
+      return this.props.children;
+    }
+    const isDe = this.props.lang === 'de';
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
+        <div className="max-w-sm w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-2xl space-y-3 text-center">
+          <p className="text-sm font-semibold text-slate-900 dark:text-white">
+            {isDe ? 'Modul konnte nicht geladen werden' : 'Could not load module'}
+          </p>
+          <p className="text-xs text-slate-600 dark:text-slate-400">
+            {isDe
+              ? 'Die Anwendung wurde vermutlich gerade aktualisiert. Bitte lade die Seite kurz neu.'
+              : 'The app was likely updated in the background. Please reload the page.'}
+          </p>
+          <div className="flex items-center justify-center gap-2 pt-1">
+            {this.props.onReset && (
+              <button
+                type="button"
+                onClick={() => {
+                  this.setState({ hasError: false });
+                  this.props.onReset?.();
+                }}
+                className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                {isDe ? 'Schließen' : 'Close'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer"
+            >
+              {isDe ? 'Neu laden' : 'Reload'}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+}
+
+const LabMatrixView = lazyWithRetry(() =>
   import('./components/LabMatrixView').then((m) => ({ default: m.LabMatrixView }))
 );
-const TimelineScatterplot = lazy(() =>
+const TimelineScatterplot = lazyWithRetry(() =>
   import('./components/TimelineScatterplot').then((m) => ({ default: m.TimelineScatterplot }))
 );
-const CorrelationsScatterplot = lazy(() =>
+const CorrelationsScatterplot = lazyWithRetry(() =>
   import('./components/CorrelationsScatterplot').then((m) => ({
     default: m.CorrelationsScatterplot,
   }))
 );
-const CompareView = lazy(() =>
+const CompareView = lazyWithRetry(() =>
   import('./components/CompareView').then((m) => ({ default: m.CompareView }))
 );
-const PricingMonitorModal = lazy(() =>
+const PricingMonitorModal = lazyWithRetry(() =>
   import('./components/PricingMonitorModal').then((m) => ({ default: m.PricingMonitorModal }))
 );
 
@@ -852,79 +953,81 @@ export default function App() {
 
       {/* Unified Plans, Pricing, AA (6), GDPx, Vals, SimpleBench & Integrity Monitor Modal */}
       {isPricingModalOpen && (
-        <Suspense fallback={null}>
-          <PricingMonitorModal
-            isOpen={isPricingModalOpen}
-            onClose={handleCloseCheckerModal}
-            lang={lang}
-            report={monitors.pricingReport}
-            isDiffValid={monitors.isPricingDiffValidForSheet}
-            isChecking={monitors.isCheckingPricing}
-            checkError={monitors.pricingCheckError}
-            onRunCheck={() => monitors.handleRunPricingCheck('manual')}
-            aaReport={monitors.aaReport}
-            isAaDiffValid={monitors.isAaDiffValidForSheet}
-            isCheckingAa={monitors.isCheckingAa}
-            aaCheckError={monitors.aaCheckError}
-            onRunAaCheck={() => monitors.handleRunAaCheck('manual')}
-            onIgnoreAaModel={monitors.handleIgnoreAaModel}
-            onRestoreAaModel={monitors.handleRestoreAaModel}
-            onPersistAaMapping={monitors.handlePersistAaMapping}
-            onRemoveAaMapping={monitors.handleRemoveAaMapping}
-            gdpxReport={monitors.gdpxReport}
-            isGdpxDiffValid={monitors.isGdpxDiffValidForSheet}
-            isCheckingGdpx={monitors.isCheckingGdpx}
-            gdpxCheckError={monitors.gdpxCheckError}
-            onRunGdpxCheck={() => monitors.handleRunGdpxCheck('manual')}
-            valsReport={monitors.valsReport}
-            isValsDiffValid={monitors.isValsDiffValidForSheet}
-            isCheckingVals={monitors.isCheckingVals}
-            valsCheckError={monitors.valsCheckError}
-            onRunValsCheck={() => monitors.handleRunValsCheck('manual')}
-            simpleBenchReport={monitors.simpleBenchReport}
-            isSimpleBenchDiffValid={monitors.isSimpleBenchDiffValidForSheet}
-            isCheckingSimpleBench={monitors.isCheckingSimpleBench}
-            simpleBenchCheckError={monitors.simpleBenchCheckError}
-            onRunSimpleBenchCheck={() => monitors.handleRunSimpleBenchCheck('manual')}
-            integrityReport={monitors.integrityReport}
-            isIntegrityDiffValid={monitors.isIntegrityDiffValidForSheet}
-            isCheckingIntegrity={monitors.isCheckingIntegrity}
-            integrityCheckError={monitors.integrityCheckError}
-            onRunIntegrityCheck={() => monitors.handleRunIntegrityCheck('manual')}
-            onIgnoreGdpxModel={monitors.handleIgnoreGdpxModel}
-            onRestoreGdpxModel={monitors.handleRestoreGdpxModel}
-            onPersistGdpxMapping={monitors.handlePersistGdpxMapping}
-            onRemoveGdpxMapping={monitors.handleRemoveGdpxMapping}
-            onIgnoreValsModel={monitors.handleIgnoreValsModel}
-            onRestoreValsModel={monitors.handleRestoreValsModel}
-            onPersistValsMapping={monitors.handlePersistValsMapping}
-            onRemoveValsMapping={monitors.handleRemoveValsMapping}
-            onIgnoreSimpleBenchModel={monitors.handleIgnoreSimpleBenchModel}
-            onRestoreSimpleBenchModel={monitors.handleRestoreSimpleBenchModel}
-            onPersistSimpleBenchMapping={monitors.handlePersistSimpleBenchMapping}
-            onRemoveSimpleBenchMapping={monitors.handleRemoveSimpleBenchMapping}
-            onIgnoreIntegrityModel={monitors.handleIgnoreIntegrityModel}
-            onRestoreIntegrityModel={monitors.handleRestoreIntegrityModel}
-            onPersistIntegrityMapping={monitors.handlePersistIntegrityMapping}
-            onRemoveIntegrityMapping={monitors.handleRemoveIntegrityMapping}
-            onSaveManualMappings={monitors.handleSaveManualMappings}
-            dailyAutoEnabled={monitors.dailyAutoCheckEnabled}
-            onToggleDailyAuto={monitors.handleToggleDailyAutoCheck}
-            loadedData={syncAuth.loadedData}
-            accessToken={syncAuth.oauthAccessToken}
-            authUser={syncAuth.authUser}
-            isSigningIn={syncAuth.isSigningIn}
-            onSignIn={syncAuth.handleGoogleSignIn}
-            onSignOut={syncAuth.handleGoogleSignOut}
-            activeSpreadsheetId={syncAuth.activeSpreadsheetId}
-            onRefreshFromSheets={(sheetIdOverride) =>
-              syncAuth.refreshData(syncAuth.oauthAccessToken, sheetIdOverride)
-            }
-            isSheetsConnected={syncAuth.isSheetsConnected}
-            apiAvailable={monitors.apiAvailable}
-            onRetryConnection={monitors.retryAllConnections}
-          />
-        </Suspense>
+        <ChunkErrorBoundary lang={lang} onReset={handleCloseCheckerModal}>
+          <Suspense fallback={null}>
+            <PricingMonitorModal
+              isOpen={isPricingModalOpen}
+              onClose={handleCloseCheckerModal}
+              lang={lang}
+              report={monitors.pricingReport}
+              isDiffValid={monitors.isPricingDiffValidForSheet}
+              isChecking={monitors.isCheckingPricing}
+              checkError={monitors.pricingCheckError}
+              onRunCheck={() => monitors.handleRunPricingCheck('manual')}
+              aaReport={monitors.aaReport}
+              isAaDiffValid={monitors.isAaDiffValidForSheet}
+              isCheckingAa={monitors.isCheckingAa}
+              aaCheckError={monitors.aaCheckError}
+              onRunAaCheck={() => monitors.handleRunAaCheck('manual')}
+              onIgnoreAaModel={monitors.handleIgnoreAaModel}
+              onRestoreAaModel={monitors.handleRestoreAaModel}
+              onPersistAaMapping={monitors.handlePersistAaMapping}
+              onRemoveAaMapping={monitors.handleRemoveAaMapping}
+              gdpxReport={monitors.gdpxReport}
+              isGdpxDiffValid={monitors.isGdpxDiffValidForSheet}
+              isCheckingGdpx={monitors.isCheckingGdpx}
+              gdpxCheckError={monitors.gdpxCheckError}
+              onRunGdpxCheck={() => monitors.handleRunGdpxCheck('manual')}
+              valsReport={monitors.valsReport}
+              isValsDiffValid={monitors.isValsDiffValidForSheet}
+              isCheckingVals={monitors.isCheckingVals}
+              valsCheckError={monitors.valsCheckError}
+              onRunValsCheck={() => monitors.handleRunValsCheck('manual')}
+              simpleBenchReport={monitors.simpleBenchReport}
+              isSimpleBenchDiffValid={monitors.isSimpleBenchDiffValidForSheet}
+              isCheckingSimpleBench={monitors.isCheckingSimpleBench}
+              simpleBenchCheckError={monitors.simpleBenchCheckError}
+              onRunSimpleBenchCheck={() => monitors.handleRunSimpleBenchCheck('manual')}
+              integrityReport={monitors.integrityReport}
+              isIntegrityDiffValid={monitors.isIntegrityDiffValidForSheet}
+              isCheckingIntegrity={monitors.isCheckingIntegrity}
+              integrityCheckError={monitors.integrityCheckError}
+              onRunIntegrityCheck={() => monitors.handleRunIntegrityCheck('manual')}
+              onIgnoreGdpxModel={monitors.handleIgnoreGdpxModel}
+              onRestoreGdpxModel={monitors.handleRestoreGdpxModel}
+              onPersistGdpxMapping={monitors.handlePersistGdpxMapping}
+              onRemoveGdpxMapping={monitors.handleRemoveGdpxMapping}
+              onIgnoreValsModel={monitors.handleIgnoreValsModel}
+              onRestoreValsModel={monitors.handleRestoreValsModel}
+              onPersistValsMapping={monitors.handlePersistValsMapping}
+              onRemoveValsMapping={monitors.handleRemoveValsMapping}
+              onIgnoreSimpleBenchModel={monitors.handleIgnoreSimpleBenchModel}
+              onRestoreSimpleBenchModel={monitors.handleRestoreSimpleBenchModel}
+              onPersistSimpleBenchMapping={monitors.handlePersistSimpleBenchMapping}
+              onRemoveSimpleBenchMapping={monitors.handleRemoveSimpleBenchMapping}
+              onIgnoreIntegrityModel={monitors.handleIgnoreIntegrityModel}
+              onRestoreIntegrityModel={monitors.handleRestoreIntegrityModel}
+              onPersistIntegrityMapping={monitors.handlePersistIntegrityMapping}
+              onRemoveIntegrityMapping={monitors.handleRemoveIntegrityMapping}
+              onSaveManualMappings={monitors.handleSaveManualMappings}
+              dailyAutoEnabled={monitors.dailyAutoCheckEnabled}
+              onToggleDailyAuto={monitors.handleToggleDailyAutoCheck}
+              loadedData={syncAuth.loadedData}
+              accessToken={syncAuth.oauthAccessToken}
+              authUser={syncAuth.authUser}
+              isSigningIn={syncAuth.isSigningIn}
+              onSignIn={syncAuth.handleGoogleSignIn}
+              onSignOut={syncAuth.handleGoogleSignOut}
+              activeSpreadsheetId={syncAuth.activeSpreadsheetId}
+              onRefreshFromSheets={(sheetIdOverride) =>
+                syncAuth.refreshData(syncAuth.oauthAccessToken, sheetIdOverride)
+              }
+              isSheetsConnected={syncAuth.isSheetsConnected}
+              apiAvailable={monitors.apiAvailable}
+              onRetryConnection={monitors.retryAllConnections}
+            />
+          </Suspense>
+        </ChunkErrorBoundary>
       )}
     </div>
   );
