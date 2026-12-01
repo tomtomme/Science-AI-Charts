@@ -2,48 +2,11 @@ import 'dotenv/config';
 import express from 'express';
 import http from 'node:http';
 import path from 'node:path';
-import {
-  getPricingMonitorStatus,
-  runPricingCheck,
-} from './server/pricingMonitor.ts';
-import {
-  getGdpxMonitorStatus,
-  runGdpxCheck,
-  updateGdpxPreferences,
-} from './server/gdpxMonitor.ts';
-import {
-  getIntegrityMonitorStatus,
-  runIntegrityCheck,
-  updateIntegrityPreferences,
-} from './server/integrityMonitor.ts';
-import {
-  getValsMonitorStatus,
-  runValsCheck,
-  updateValsPreferences,
-} from './server/valsMonitor.ts';
-import {
-  getSimpleBenchMonitorStatus,
-  runSimpleBenchCheck,
-  updateSimpleBenchPreferences,
-} from './server/simpleBenchMonitor.ts';
-import {
-  getAaMonitorStatus,
-  runAaCheck,
-  updateAaPreferences,
-} from './server/aaMonitor.ts';
-import {
-  researchNewModelRowDraft,
-  resolveBatchApiModelIds,
-} from './server/modelRowResearcher.ts';
-import {
-  getOrRefreshLabTiersEnTranslation,
-  getOrRefreshWeeklyTranslation,
-} from './server/sheetTranslator.ts';
-import { fetchLabsGridFromPublishedHtml, fetchMainO1LinksFromPublishedHtml } from './server/labsGrid.ts';
-import {
-  getWeeklyFallbackSnapshot,
-  startWeeklySnapshotMaintenance,
-} from './server/weeklySnapshot.ts';
+
+// Keep background fetch/network glitches from crashing the long-running dev server
+process.on('unhandledRejection', (reason) => {
+  console.error('Unhandled promise rejection in server:', reason);
+});
 
 async function createAppServer() {
   const app = express();
@@ -64,6 +27,7 @@ async function createAppServer() {
 
   app.get('/api/labs-grid', async (req, res) => {
     try {
+      const { fetchLabsGridFromPublishedHtml } = await import('./server/labsGrid.ts');
       const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
       const grid = await fetchLabsGridFromPublishedHtml(forceRefresh);
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
@@ -76,6 +40,7 @@ async function createAppServer() {
 
   app.get('/api/sheet-o1-links', async (req, res) => {
     try {
+      const { fetchMainO1LinksFromPublishedHtml } = await import('./server/labsGrid.ts');
       const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
       const data = await fetchMainO1LinksFromPublishedHtml(forceRefresh);
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
@@ -88,6 +53,7 @@ async function createAppServer() {
 
   app.get('/api/snapshots/weekly', async (req, res) => {
     try {
+      const { getWeeklyFallbackSnapshot } = await import('./server/weeklySnapshot.ts');
       const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
       const snapshot = await getWeeklyFallbackSnapshot(forceRefresh);
       if (!snapshot) {
@@ -103,6 +69,7 @@ async function createAppServer() {
 
   app.post('/api/translations/sheet', async (req, res) => {
     try {
+      const { getOrRefreshWeeklyTranslation } = await import('./server/sheetTranslator.ts');
       const body = req.body || {};
       const payload = {
         a1: String(body.a1 || ''),
@@ -126,6 +93,7 @@ async function createAppServer() {
 
   app.post('/api/translations/lab-tiers', async (req, res) => {
     try {
+      const { getOrRefreshLabTiersEnTranslation } = await import('./server/sheetTranslator.ts');
       const rawEntries = req.body?.entries;
       const entries: Record<string, string> = {};
       if (rawEntries && typeof rawEntries === 'object') {
@@ -145,6 +113,7 @@ async function createAppServer() {
 
   app.get('/api/pricing-monitor/status', async (_req, res) => {
     try {
+      const { getPricingMonitorStatus } = await import('./server/pricingMonitor.ts');
       const status = await getPricingMonitorStatus();
       res.json(status);
     } catch (err) {
@@ -155,6 +124,7 @@ async function createAppServer() {
 
   app.post('/api/pricing-monitor/check', async (req, res) => {
     try {
+      const { runPricingCheck } = await import('./server/pricingMonitor.ts');
       const models = Array.isArray(req.body?.models) ? req.body.models : undefined;
       const trigger = req.body?.trigger === 'daily_auto' ? 'daily_auto' : 'manual';
       const report = await runPricingCheck({ models, trigger });
@@ -173,6 +143,7 @@ async function createAppServer() {
 
   app.get('/api/gdpx-monitor/status', async (_req, res) => {
     try {
+      const { getGdpxMonitorStatus } = await import('./server/gdpxMonitor.ts');
       const status = await getGdpxMonitorStatus();
       res.json(status);
     } catch (err) {
@@ -183,6 +154,7 @@ async function createAppServer() {
 
   app.post('/api/gdpx-monitor/check', async (req, res) => {
     try {
+      const { runGdpxCheck } = await import('./server/gdpxMonitor.ts');
       const models = Array.isArray(req.body?.models) ? req.body.models : undefined;
       const trigger = req.body?.trigger === 'daily_auto' ? 'daily_auto' : 'manual';
       const replaceAll = req.body?.replaceAll === true;
@@ -201,6 +173,7 @@ async function createAppServer() {
 
   app.post('/api/gdpx-monitor/preferences', async (req, res) => {
     try {
+      const { updateGdpxPreferences } = await import('./server/gdpxMonitor.ts');
       const report = await updateGdpxPreferences({
         replaceAll: req.body?.replaceAll === true,
         ignoredIds: Array.isArray(req.body?.ignoredIds) ? req.body.ignoredIds : undefined,
@@ -222,6 +195,7 @@ async function createAppServer() {
 
   app.get('/api/integrity-monitor/status', async (_req, res) => {
     try {
+      const { getIntegrityMonitorStatus } = await import('./server/integrityMonitor.ts');
       const status = await getIntegrityMonitorStatus();
       res.json(status);
     } catch (err) {
@@ -233,6 +207,7 @@ async function createAppServer() {
 
   app.post('/api/integrity-monitor/check', async (req, res) => {
     try {
+      const { runIntegrityCheck } = await import('./server/integrityMonitor.ts');
       const models = Array.isArray(req.body?.models) ? req.body.models : undefined;
       const trigger = req.body?.trigger === 'daily_auto' ? 'daily_auto' : 'manual';
       const replaceAll = req.body?.replaceAll === true;
@@ -251,6 +226,7 @@ async function createAppServer() {
 
   app.post('/api/integrity-monitor/preferences', async (req, res) => {
     try {
+      const { updateIntegrityPreferences } = await import('./server/integrityMonitor.ts');
       const report = await updateIntegrityPreferences({
         replaceAll: req.body?.replaceAll === true,
         ignoredIds: Array.isArray(req.body?.ignoredIds) ? req.body.ignoredIds : undefined,
@@ -273,6 +249,7 @@ async function createAppServer() {
 
   app.get('/api/vals-monitor/status', async (_req, res) => {
     try {
+      const { getValsMonitorStatus } = await import('./server/valsMonitor.ts');
       const status = await getValsMonitorStatus();
       res.json(status);
     } catch (err) {
@@ -284,6 +261,7 @@ async function createAppServer() {
 
   app.post('/api/vals-monitor/check', async (req, res) => {
     try {
+      const { runValsCheck } = await import('./server/valsMonitor.ts');
       const models = Array.isArray(req.body?.models) ? req.body.models : undefined;
       const trigger = req.body?.trigger === 'daily_auto' ? 'daily_auto' : 'manual';
       const replaceAll = req.body?.replaceAll === true;
@@ -302,6 +280,7 @@ async function createAppServer() {
 
   app.post('/api/vals-monitor/preferences', async (req, res) => {
     try {
+      const { updateValsPreferences } = await import('./server/valsMonitor.ts');
       const report = await updateValsPreferences({
         replaceAll: req.body?.replaceAll === true,
         ignoredIds: Array.isArray(req.body?.ignoredIds) ? req.body.ignoredIds : undefined,
@@ -324,6 +303,7 @@ async function createAppServer() {
 
   app.get('/api/simplebench-monitor/status', async (_req, res) => {
     try {
+      const { getSimpleBenchMonitorStatus } = await import('./server/simpleBenchMonitor.ts');
       const status = await getSimpleBenchMonitorStatus();
       res.json(status);
     } catch (err) {
@@ -335,6 +315,7 @@ async function createAppServer() {
 
   app.post('/api/simplebench-monitor/check', async (req, res) => {
     try {
+      const { runSimpleBenchCheck } = await import('./server/simpleBenchMonitor.ts');
       const models = Array.isArray(req.body?.models) ? req.body.models : undefined;
       const trigger = req.body?.trigger === 'daily_auto' ? 'daily_auto' : 'manual';
       const replaceAll = req.body?.replaceAll === true;
@@ -353,6 +334,7 @@ async function createAppServer() {
 
   app.post('/api/simplebench-monitor/preferences', async (req, res) => {
     try {
+      const { updateSimpleBenchPreferences } = await import('./server/simpleBenchMonitor.ts');
       const report = await updateSimpleBenchPreferences({
         replaceAll: req.body?.replaceAll === true,
         ignoredIds: Array.isArray(req.body?.ignoredIds) ? req.body.ignoredIds : undefined,
@@ -375,6 +357,7 @@ async function createAppServer() {
 
   app.get('/api/aa-monitor/status', async (_req, res) => {
     try {
+      const { getAaMonitorStatus } = await import('./server/aaMonitor.ts');
       const status = await getAaMonitorStatus();
       res.json(status);
     } catch (err) {
@@ -386,6 +369,7 @@ async function createAppServer() {
 
   app.post('/api/aa-monitor/check', async (req, res) => {
     try {
+      const { runAaCheck } = await import('./server/aaMonitor.ts');
       const models = Array.isArray(req.body?.models) ? req.body.models : undefined;
       const trigger = req.body?.trigger === 'daily_auto' ? 'daily_auto' : 'manual';
       const replaceAll = req.body?.replaceAll === true;
@@ -404,6 +388,7 @@ async function createAppServer() {
 
   app.post('/api/aa-monitor/preferences', async (req, res) => {
     try {
+      const { updateAaPreferences } = await import('./server/aaMonitor.ts');
       const report = await updateAaPreferences({
         replaceAll: req.body?.replaceAll === true,
         ignoredIds: Array.isArray(req.body?.ignoredIds) ? req.body.ignoredIds : undefined,
@@ -428,6 +413,7 @@ async function createAppServer() {
 
   app.post('/api/model-research/draft', async (req, res) => {
     try {
+      const { researchNewModelRowDraft } = await import('./server/modelRowResearcher.ts');
       const body = req.body || {};
       const validMonitors = new Set(['aa', 'gdpx', 'vals', 'simpleBench', 'integrity']);
       const sourceMonitor = validMonitors.has(body.sourceMonitor) ? body.sourceMonitor : 'aa';
@@ -460,6 +446,7 @@ async function createAppServer() {
 
   app.post('/api/model-research/backfill-api-ids', async (req, res) => {
     try {
+      const { resolveBatchApiModelIds } = await import('./server/modelRowResearcher.ts');
       const body = req.body || {};
       const rawModels = Array.isArray(body.models) ? body.models : [];
       if (rawModels.length === 0) {
@@ -504,20 +491,29 @@ async function createAppServer() {
 
   if (process.env.NODE_ENV !== 'production') {
     const isHmrDisabled = process.env.DISABLE_HMR === 'true';
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: {
-        middlewareMode: true,
-        allowedHosts: true,
-        hmr: isHmrDisabled ? false : { server: httpServer },
-        ws: isHmrDisabled ? (false as const) : undefined,
-      },
-      appType: 'spa',
+
+    // Initialize Vite asynchronously so port 3000 binds immediately on cold starts
+    const viteReady = import('vite').then(({ createServer: createViteServer }) =>
+      createViteServer({
+        server: {
+          middlewareMode: true,
+          allowedHosts: true,
+          hmr: isHmrDisabled ? false : { server: httpServer },
+          ws: isHmrDisabled ? (false as const) : undefined,
+        },
+        appType: 'spa',
+      })
+    );
+
+    viteReady.catch((err) => {
+      console.error('Failed to initialize Vite middleware:', err);
+      process.exit(1);
     });
 
     if (isHmrDisabled) {
       app.get('/@vite/client', async (_req, res, next) => {
         try {
+          const vite = await viteReady;
           const result = await vite.transformRequest('/@vite/client');
           if (!result) return next();
           const code = result.code.replace(
@@ -531,7 +527,14 @@ async function createAppServer() {
       });
     }
 
-    app.use(vite.middlewares);
+    app.use(async (req, res, next) => {
+      try {
+        const vite = await viteReady;
+        vite.middlewares(req, res, next);
+      } catch (err) {
+        next(err);
+      }
+    });
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
     app.use(express.static(distDir));
@@ -547,7 +550,13 @@ async function createAppServer() {
 
   httpServer.listen(port, '0.0.0.0', () => {
     console.log(`Server listening on http://0.0.0.0:${port}`);
-    startWeeklySnapshotMaintenance();
+    // Defer importing weeklySnapshot (and rawCsvFallback) until after startup settles
+    const initTimer = setTimeout(() => {
+      import('./server/weeklySnapshot.ts')
+        .then(({ startWeeklySnapshotMaintenance }) => startWeeklySnapshotMaintenance())
+        .catch((err) => console.warn('Could not start weekly snapshot maintenance:', err));
+    }, 5_000);
+    initTimer.unref();
   });
 }
 

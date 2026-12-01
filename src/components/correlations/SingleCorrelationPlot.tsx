@@ -605,7 +605,7 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
               setOpenAxisMenu(openAxisMenu === 'y' ? null : 'y');
               setHoveredPoint(null);
             }}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-white shadow-xs hover:ring-2 hover:ring-blue-400/50 transition-all cursor-pointer font-sans font-bold text-[15px]"
+            className="flex items-center gap-1.5 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-md text-white shadow-xs hover:ring-2 hover:ring-blue-400/50 transition-all cursor-pointer font-sans font-bold text-xs sm:text-sm xl:text-[15px]"
             style={{ backgroundColor: yDim.color }}
             title={
               lang === 'de'
@@ -725,7 +725,7 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
               setOpenAxisMenu(openAxisMenu === 'x' ? null : 'x');
               setHoveredPoint(null);
             }}
-            className="flex items-center gap-1.5 px-3 py-1 rounded-md text-white shadow-xs hover:ring-2 hover:ring-blue-400/50 transition-all cursor-pointer font-sans font-bold text-[15px]"
+            className="flex items-center gap-1.5 px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-md text-white shadow-xs hover:ring-2 hover:ring-blue-400/50 transition-all cursor-pointer font-sans font-bold text-xs sm:text-sm xl:text-[15px]"
             style={{ backgroundColor: xDim.color }}
             title={
               lang === 'de'

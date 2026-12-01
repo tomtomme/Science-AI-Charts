@@ -163,10 +163,10 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
 
   return (
     <div className="border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 relative md:sticky md:top-0 z-30 px-3 sm:px-6 shadow-2xs">
-      <div className="w-full max-w-[1720px] mx-auto flex flex-col lg:flex-row lg:items-center justify-between gap-2 sm:gap-2.5 py-2">
-        {/* Segmented Tab Controls: responsive grid on mobile, compact single strip on sm+ */}
-        <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl w-full lg:w-auto min-w-0 max-w-full">
-          <div className="grid grid-cols-2 min-[460px]:grid-cols-4 sm:flex sm:items-center gap-1 sm:gap-0.5 bg-slate-200/70 dark:bg-slate-700/60 rounded-lg p-0.5 min-w-0">
+      <div className="w-full max-w-[1720px] mx-auto flex flex-col lg:flex-row lg:flex-wrap lg:items-center justify-between gap-2 sm:gap-2.5 py-2">
+        {/* Segmented Tab Controls: responsive grid on mobile, non-shrinking strip on sm+ so labels never overlap */}
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl w-full sm:w-fit sm:shrink-0 max-w-full">
+          <div className="grid grid-cols-2 min-[500px]:grid-cols-4 sm:flex sm:flex-wrap sm:items-center gap-1 sm:gap-0.5 bg-slate-200/70 dark:bg-slate-700/60 rounded-lg p-0.5 sm:shrink-0 max-w-full">
             <button
               type="button"
               onClick={() => onSelectBenchmarkView('barchart')}
@@ -603,7 +603,7 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
           {/* Ecosystem / Lab Matrix View Header Controls */}
           {activeTab === 'labs' && (
             <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full lg:w-auto min-w-0 max-w-full">
-              <div className="grid grid-cols-2 min-[440px]:grid-cols-3 sm:flex sm:items-center gap-1 sm:gap-0.5 bg-slate-100 dark:bg-slate-800/90 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700/80 w-full sm:w-auto min-w-0 max-w-full sm:order-2">
+              <div className="grid grid-cols-2 min-[440px]:grid-cols-3 sm:flex sm:flex-wrap sm:items-center gap-1 sm:gap-0.5 bg-slate-100 dark:bg-slate-800/90 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700/80 w-full sm:w-auto min-w-0 max-w-full sm:order-2">
                 <button
                   type="button"
                   onClick={() => onLabActiveGroupChange('all')}

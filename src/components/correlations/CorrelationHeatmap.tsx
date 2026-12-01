@@ -219,7 +219,7 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
 
       {/* Matrix Container */}
       <div className="relative p-3 pt-2 bg-white dark:bg-slate-900 rounded-b-2xl select-none flex-1 flex flex-col justify-between">
-        <div className="w-full overflow-x-auto sm:overflow-visible flex-1 flex flex-col justify-center">
+        <div className="w-full overflow-x-auto flex-1 flex flex-col justify-center">
           <div className="min-w-[500px] w-full pr-6">
             {/* Rotated Column Headers */}
             <div

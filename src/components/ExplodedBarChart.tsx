@@ -1003,7 +1003,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
   return (
     <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 sm:p-3.5 shadow-xs transition-colors">
       {/* Sleek locked 2-row explainer & info bar above chart: locked 54px height for zero layout shift with complete readability */}
-      <div className="relative z-20 flex flex-row items-center justify-between gap-2.5 h-[54px] min-h-[54px] max-h-[54px] px-2.5 mb-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 text-xs overflow-visible">
+      <div className="relative z-20 flex flex-row items-center justify-between gap-2.5 min-h-[54px] md:h-[54px] md:max-h-[54px] px-2.5 py-1 md:py-0 mb-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 text-xs overflow-visible">
         <div className="flex-1 min-w-0 overflow-visible flex flex-col justify-center gap-0.5">
           {displayedModel ? (
             <>

@@ -562,7 +562,7 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
 
             <div className="flex flex-wrap items-center gap-2.5 max-w-full">
               {/* Open / Hybrid / Closed Weights Segmented Toggle Button */}
-              <div className="flex items-center gap-1 bg-white dark:bg-slate-900 p-1 rounded-lg border border-slate-200 dark:border-slate-800 shadow-xs shrink-0">
+              <div className="flex flex-wrap items-center gap-1 bg-white dark:bg-slate-900 p-1 rounded-lg border border-slate-200 dark:border-slate-800 shadow-xs max-w-full">
                 <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 px-2 flex items-center gap-1.5">
                   <Layers className="w-3.5 h-3.5 text-slate-400" />
                   <span>{lang === 'de' ? 'Gewichte:' : 'Weights:'}</span>

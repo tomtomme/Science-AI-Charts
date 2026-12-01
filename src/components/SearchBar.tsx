@@ -214,7 +214,7 @@ export const SearchBar: React.FC<SearchBarProps> = React.memo(({
           {explosionMode && onExplosionModeChange && (
             <div className="flex flex-wrap items-center justify-between sm:justify-start gap-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-2 py-1 w-full sm:w-auto min-w-0 max-w-full font-mono text-xs self-center">
               <span className="text-xs font-mono font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap shrink-0">
-                {t.explosionToggle}:
+                {t.explosionToggle}
               </span>
               <div className="flex flex-wrap items-center bg-slate-200/60 dark:bg-slate-800/60 rounded p-0.5 gap-0.5 min-w-0 max-w-full">
                 {/* an */}
