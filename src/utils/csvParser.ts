@@ -331,13 +331,13 @@ export function parseCellO1(
  */
 export function translateHeaderToDe(titleEn: string, subtitleEn: string): { titleDe: string; subtitleDe: string } {
   let titleDe = titleEn;
-  titleDe = titleDe.replace(/Science[\s-]+IQ\s+of\s+AI\s*\/\s*Chat[bB]ots/gi, 'Wissenschaftlicher KI-IQ von Chatbots');
+  titleDe = titleDe.replace(/Science[\s-]+IQ\s+of\s+AI\s*\/\s*Chat[bB]ots/gi, 'Wissenschaftlicher IQ von KI bzw. Chatbots');
   titleDe = titleDe.replace(/Science[\s-]+IQ\s+of\s+Chat[bB]ots/gi, 'Wissenschafts-IQ von Chatbots');
   titleDe = titleDe.replace(/Science[\s-]+IQ\s+von\s+Chat[bB]ots/gi, 'Wissenschafts-IQ von Chatbots');
   titleDe = titleDe.replace(/Science[\s-]+IQ/gi, 'Wissenschafts-IQ');
   titleDe = titleDe.replace(/Ranking\s+of\s+chatbots(?:'|\s+)?\s*science\s+capabilities/gi, 'Ranking der wissenschaftlichen Fähigkeiten von Chatbots');
   titleDe = titleDe.replace(/with\s+scores\s+from\s+three\s+different\s+sources\s+for\s+robustness/gi, 'mit Scores aus drei verschiedenen Quellen für höhere Robustheit');
-  titleDe = titleDe.replace(/An\s+Interactive\s+Info[\s-]*Graph/gi, 'Eine interaktive Infografik');
+  titleDe = titleDe.replace(/An\s+Interactive\s+Info[\s-]*Graph/gi, 'Eine Interaktive Infografik');
   titleDe = titleDe.replace(/Interactive\s+Info[\s-]*Graph/gi, 'Interaktive Infografik');
   titleDe = titleDe.replace(/An\s+Interactive\s+Dashboard/gi, 'Ein interaktives Dashboard');
   titleDe = titleDe.replace(/Interactive\s+Dashboard/gi, 'Interaktives Dashboard');

@@ -11,7 +11,7 @@ export type Language = 'de' | 'en';
 export const TRANSLATIONS = {
   de: {
     // Titel & Untertitel (Zelle A1 sowie C1 der CSV)
-    title: 'Wissenschaftlicher KI-IQ von Chatbots: Eine interaktive Infografik',
+    title: 'Wissenschaftlicher IQ von KI bzw. Chatbots: Eine Interaktive Infografik',
     subtitle: 'Unlike many tests that measure coding skills of AI / chatbots and their pure language capabilities the composite scores here focus on science capabilities wie faktische Genauigkeit (Non-Hallucination), Datenanalyse, Diagrammverständnis und automatisierte mehrstufige Workflows wie Diagnostik. To counter potential dependencies of AI test-suite developers on AI companies, tests / werden Benchmarks verschiedener Anbieter einbezogen. Die finalen Gesamt-Scores (Alt, Neu, Worst Case) sind Durchschnitte, wobei einige Teilwerte an die Ratewahrscheinlichkeit angepasst wurden. Weitere Details unten.',
     headerPopupIntro:
       'Im Gegensatz zu herkömmlichen Benchmarks, die primär textbasierte Programmieraufgaben oder reine Sprachfähigkeiten messen, legt dieser Benchmark-Parcours den Fokus gezielt auf Forschungs- und Wissenschaftsrelevanz:',
