@@ -174,7 +174,7 @@ export const ArtificialAnalysisDiffSection: React.FC<ArtificialAnalysisDiffSecti
           </a>
           {rawReport && (
             <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap hidden sm:inline">
-              · {rawReport.totalUniqueReleases} Rel.
+              · {rawReport.totalUniqueReleases} {lang === 'de' ? 'Mod.' : 'Rel.'}
             </span>
           )}
           {isChecking && !effectiveReport && (
@@ -501,7 +501,7 @@ export const ArtificialAnalysisDiffSection: React.FC<ArtificialAnalysisDiffSecti
                                         : 'Saved manual override'
                                     }
                                   >
-                                    {lang === 'de' ? 'Override' : 'Override'}
+                                    {lang === 'de' ? 'Manuell' : 'Override'}
                                   </span>
                                 )}
                                 <button
@@ -567,7 +567,7 @@ export const ArtificialAnalysisDiffSection: React.FC<ArtificialAnalysisDiffSecti
                                           ? lang === 'de'
                                             ? `${label.de}: Fehlenden AA-Wert eintragen`
                                             : `${label.en}: Fill missing AA score`
-                                          : `${label.de}: ${diffInfo?.pctFormatted || ''}`
+                                          : `${lang === 'de' ? label.de : label.en}: ${diffInfo?.pctFormatted || ''}`
                                       }
                                     >
                                       <input

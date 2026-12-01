@@ -128,7 +128,15 @@ export const TIMELINE_MAIN_LAB_LEVELS: TimelineLabLevel[] = [
     match: (m) => {
       const comp = (m.companyName || '').toLowerCase();
       const raw = `${m.company || ''} ${m.displayName} ${m.name || ''}`.toLowerCase();
-      return comp === 'spacexai' || comp === 'xai' || raw.includes('grok') || /\bxai\b/.test(raw);
+      return (
+        comp === 'spacexsi' ||
+        comp === 'spacexai' ||
+        comp === 'xai' ||
+        raw.includes('spacexsi') ||
+        raw.includes('spacexai') ||
+        raw.includes('grok') ||
+        /\bxai\b/.test(raw)
+      );
     },
   },
   {

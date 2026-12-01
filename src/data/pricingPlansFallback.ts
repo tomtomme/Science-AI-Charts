@@ -6,10 +6,10 @@ export const DEFAULT_LAB_PLANS: LabPlanInfo[] = [
   {
     "lab": "OpenAI",
     "planName": "ChatGPT Go",
-    "tierKey": "free",
+    "tierKey": "standard",
     "usMonthly": "$8",
     "deMonthly": "8€",
-    "billingNotes": "10x message/upload limits, GPT-5.2 Instant",
+    "billingNotes": "Expanded limits, GPT-6 Luna",
     "sourceUrl": "https://openai.com/index/introducing-chatgpt-go/"
   },
   {
@@ -92,6 +92,24 @@ export const DEFAULT_LAB_PLANS: LabPlanInfo[] = [
     "deMonthly": "US only",
     "billingNotes": "muse.ai agent, browser access, 500M tok/wk",
     "sourceUrl": "https://about.fb.com/news/2026/09/introducing-muse-personal-ai-agent/"
+  },
+  {
+    "lab": "Meta",
+    "planName": "Muse Maximum",
+    "tierKey": "ultra",
+    "usMonthly": "$100",
+    "deMonthly": "US only",
+    "billingNotes": "muse.ai highest limits, Muse Wonder Full",
+    "sourceUrl": "https://en.wikipedia.org/wiki/Meta_Muse"
+  },
+  {
+    "lab": "Meta",
+    "planName": "Muse Maximum",
+    "tierKey": "ultra",
+    "usMonthly": "$100",
+    "deMonthly": "US only",
+    "billingNotes": "muse.ai highest limits, Muse Wonder Full",
+    "sourceUrl": "https://en.wikipedia.org/wiki/Meta_Muse"
   },
   {
     "lab": "xAI",

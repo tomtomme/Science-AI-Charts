@@ -26,6 +26,7 @@ interface ScoreSliderProps {
   lang: Language;
   allowRetiredScores?: boolean;
   row33Meta?: Row33Metadata;
+  oldScoreModelCount?: number;
 }
 
 export const ScoreSlider: React.FC<ScoreSliderProps> = ({
@@ -44,6 +45,7 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
   lang,
   allowRetiredScores = false,
   row33Meta,
+  oldScoreModelCount,
 }) => {
   const t = TRANSLATIONS[lang];
   const maxVal = allowRetiredScores ? 14 : 10;
@@ -253,8 +255,12 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
         ),
         desc:
           lang === 'de'
-            ? 'Historischer Gesamt-Score basierend auf den ursprünglichen 5 Benchmarks. Ermöglicht den Vergleich über einen längeren Zeitraum mit bis zu 224 Modellen.'
-            : 'Historical final score based on the original 5 benchmarks. Enables long-term tracking across up to 224 models.',
+            ? oldScoreModelCount
+              ? `Historischer Gesamt-Score basierend auf den ursprünglichen 5 Benchmarks. Ermöglicht den Langzeitvergleich über ${oldScoreModelCount} Modelle.`
+              : 'Historischer Gesamt-Score basierend auf den ursprünglichen 5 Benchmarks für den Langzeitvergleich.'
+            : oldScoreModelCount
+            ? `Historical final score based on the original 5 benchmarks. Enables long-term tracking across ${oldScoreModelCount} models.`
+            : 'Historical final score based on the original 5 benchmarks for long-term tracking.',
       };
     }
     if (unifiedSliderValue === 2) {

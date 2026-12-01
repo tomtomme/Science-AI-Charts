@@ -126,7 +126,6 @@ export const CompareModelsCard: React.FC<CompareModelsCardProps> = ({
             .trim();
 
           const edge = summaryStats.bestEdge[slot];
-          const winsCount = summaryStats.wins[slot];
 
           const deltaVsTop =
             score !== null && topPrimaryScore !== null ? score - topPrimaryScore : null;
@@ -350,10 +349,6 @@ export const CompareModelsCard: React.FC<CompareModelsCardProps> = ({
                     </span>
                   </>
                 )}
-                <span className="text-slate-300 dark:text-slate-700">·</span>
-                <span className="font-mono tabular-nums font-semibold text-slate-700 dark:text-slate-300">
-                  {lang === 'de' ? 'Siege' : 'Wins'}: {winsCount}
-                </span>
                 {edge && (
                   <>
                     <span className="text-slate-300 dark:text-slate-700">·</span>

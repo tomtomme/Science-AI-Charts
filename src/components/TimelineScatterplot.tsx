@@ -1189,10 +1189,12 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
           item?.text || (lang === 'de' ? '5 Benchmarks' : '5 Benchmarks'),
           item?.sourceUrl || '#note-col-l'
         ),
-        desc:
-          lang === 'de'
-            ? 'Historischer Gesamt-Score basierend auf den ursprünglichen 5 Benchmarks. Ermöglicht den Vergleich über einen längeren Zeitraum mit bis zu 224 Modellen.'
-            : 'Historical final score based on the original 5 benchmarks. Enables long-term tracking across up to 224 models.',
+        desc: (() => {
+          const oldCount = allModels.filter((m) => m.scoreOld !== null).length;
+          return lang === 'de'
+            ? `Historischer Gesamt-Score basierend auf den ursprünglichen 5 Benchmarks. Ermöglicht den Langzeitvergleich über ${oldCount} Modelle.`
+            : `Historical final score based on the original 5 benchmarks. Enables long-term tracking across ${oldCount} models.`;
+        })(),
       };
     }
     if (unifiedSliderValue === 2) {
@@ -1408,65 +1410,67 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
 
           {/* Right Group: When hideHeaderControls is true, show Pearson & Spearman badges directly here on Row 1. Otherwise show Regression Model Slider + Param */}
           {hideHeaderControls ? (
-            <div className="flex flex-wrap items-center gap-1.5 text-xs sm:ml-auto">
-              {/* Pearson r Badge */}
-              <Tooltip
-                title="Pearson r"
-                badge="Linear"
-                align="center"
-                width="w-64"
-                content={
-                  lang === 'de'
-                    ? 'Pearson-Korrelationskoeffizient r misst den linearen Zusammenhang über die Zeit.'
-                    : 'Pearson correlation coefficient r measures the linear relationship over time.'
-                }
-              >
-                <div
-                  className={`flex items-baseline gap-1 px-2 py-0.5 rounded-lg border transition-all ${
-                    isLinearModel
-                      ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-400 dark:border-blue-700 ring-2 ring-blue-500/20'
-                      : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800'
-                  }`}
+            !isMultiLevelActive ? (
+              <div className="flex flex-wrap items-center gap-1.5 text-xs sm:ml-auto">
+                {/* Pearson r Badge */}
+                <Tooltip
+                  title="Pearson r"
+                  badge="Linear"
+                  align="center"
+                  width="w-64"
+                  content={
+                    lang === 'de'
+                      ? 'Pearson-Korrelationskoeffizient r misst den linearen Zusammenhang über die Zeit.'
+                      : 'Pearson correlation coefficient r measures the linear relationship over time.'
+                  }
                 >
-                  <span className="text-xs font-bold text-slate-500 uppercase">r:</span>
-                  <span className="text-xs font-extrabold tabular-nums" style={{ color: pearsonResult.color }}>
-                    {formatCorrelationDecimal(pearsonResult.value)}
-                  </span>
-                  <span className="text-xs text-slate-500 dark:text-slate-400 hidden xl:inline">
-                    ({lang === 'de' ? pearsonResult.strengthDe : pearsonResult.strengthEn})
-                  </span>
-                </div>
-              </Tooltip>
+                  <div
+                    className={`flex items-baseline gap-1 px-2 py-0.5 rounded-lg border transition-all ${
+                      isLinearModel
+                        ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-400 dark:border-blue-700 ring-2 ring-blue-500/20'
+                        : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800'
+                    }`}
+                  >
+                    <span className="text-xs font-bold text-slate-500 uppercase">r:</span>
+                    <span className="text-xs font-extrabold tabular-nums" style={{ color: pearsonResult.color }}>
+                      {formatCorrelationDecimal(pearsonResult.value)}
+                    </span>
+                    <span className="text-xs text-slate-500 dark:text-slate-400 hidden xl:inline">
+                      ({lang === 'de' ? pearsonResult.strengthDe : pearsonResult.strengthEn})
+                    </span>
+                  </div>
+                </Tooltip>
 
-              {/* Spearmans Rho Badge */}
-              <Tooltip
-                title="Spearman Rho"
-                badge="Rangfolge"
-                align="center"
-                width="w-64"
-                content={
-                  lang === 'de'
-                    ? 'Spearmans Rho misst den monotonen Rangzusammenhang über die Zeit, unempfindlicher gegenüber Ausreißern.'
-                    : 'Spearman rank correlation measures monotonic rank relationship over time, more robust against outliers.'
-                }
-              >
-                <div
-                  className={`flex items-baseline gap-1 px-2 py-0.5 rounded-lg border transition-all ${
-                    !isLinearModel
-                      ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-400 dark:border-rose-700 ring-2 ring-rose-500/20'
-                      : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800'
-                  }`}
+                {/* Spearmans Rho Badge */}
+                <Tooltip
+                  title="Spearman Rho"
+                  badge="Rangfolge"
+                  align="center"
+                  width="w-64"
+                  content={
+                    lang === 'de'
+                      ? 'Spearmans Rho misst den monotonen Rangzusammenhang über die Zeit, unempfindlicher gegenüber Ausreißern.'
+                      : 'Spearman rank correlation measures monotonic rank relationship over time, more robust against outliers.'
+                  }
                 >
-                  <span className="text-xs font-bold text-slate-500 uppercase">Rho:</span>
-                  <span className="text-xs font-extrabold tabular-nums" style={{ color: spearmanResult.color }}>
-                    {formatCorrelationDecimal(spearmanResult.value)}
-                  </span>
-                  <span className="text-xs text-slate-500 dark:text-slate-400 hidden xl:inline">
-                    ({lang === 'de' ? spearmanResult.strengthDe : spearmanResult.strengthEn})
-                  </span>
-                </div>
-              </Tooltip>
-            </div>
+                  <div
+                    className={`flex items-baseline gap-1 px-2 py-0.5 rounded-lg border transition-all ${
+                      !isLinearModel
+                        ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-400 dark:border-rose-700 ring-2 ring-rose-500/20'
+                        : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800'
+                    }`}
+                  >
+                    <span className="text-xs font-bold text-slate-500 uppercase">Rho:</span>
+                    <span className="text-xs font-extrabold tabular-nums" style={{ color: spearmanResult.color }}>
+                      {formatCorrelationDecimal(spearmanResult.value)}
+                    </span>
+                    <span className="text-xs text-slate-500 dark:text-slate-400 hidden xl:inline">
+                      ({lang === 'de' ? spearmanResult.strengthDe : spearmanResult.strengthEn})
+                    </span>
+                  </div>
+                </Tooltip>
+              </div>
+            ) : null
           ) : (
             <div className="flex flex-wrap items-center gap-2 shrink-0 sm:ml-auto">
               <RegressionModelControls
@@ -1525,7 +1529,12 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                   }`}
                 >
                   <Layers className="w-3.5 h-3.5 shrink-0" />
-                  <span>Multi-level</span>
+                  <span>
+                    Multi-level
+                    {isMultiLevelActive
+                      ? ` · R² ${(multiLevelResult.overallR2 * 100).toFixed(0)}%`
+                      : ''}
+                  </span>
                   <span
                     className={`w-2 h-2 rounded-full shrink-0 ${
                       !isMultiLevelFeasible
@@ -1584,66 +1593,68 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
               </div>
             </div>
 
-            {/* Side-by-Side Pearson r & Spearmans Rho Badges (Matching Correlations Tab) */}
-            <div className="flex flex-wrap items-center gap-1.5 text-xs sm:ml-auto">
-              {/* Pearson r Badge */}
-              <Tooltip
-                title="Pearson r"
-                badge="Linear"
-                align="center"
-                width="w-64"
-                content={
-                  lang === 'de'
-                    ? 'Pearson-Korrelationskoeffizient r misst den linearen Zusammenhang über die Zeit.'
-                    : 'Pearson correlation coefficient r measures the linear relationship over time.'
-                }
-              >
-                <div
-                  className={`flex items-baseline gap-1 px-2 py-0.5 rounded-lg border font-mono transition-all ${
-                    isLinearModel
-                      ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-400 dark:border-blue-700 ring-2 ring-blue-500/20'
-                      : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800'
-                  }`}
+            {/* Side-by-Side Pearson r & Spearmans Rho Badges (hidden when Multi-level is active) */}
+            {!isMultiLevelActive && (
+              <div className="flex flex-wrap items-center gap-1.5 text-xs sm:ml-auto">
+                {/* Pearson r Badge */}
+                <Tooltip
+                  title="Pearson r"
+                  badge="Linear"
+                  align="center"
+                  width="w-64"
+                  content={
+                    lang === 'de'
+                      ? 'Pearson-Korrelationskoeffizient r misst den linearen Zusammenhang über die Zeit.'
+                      : 'Pearson correlation coefficient r measures the linear relationship over time.'
+                  }
                 >
-                  <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase">r:</span>
-                  <span className="text-xs font-extrabold tabular-nums" style={{ color: pearsonResult.color }}>
-                    {formatCorrelationDecimal(pearsonResult.value)}
-                  </span>
-                  <span className="text-xs text-slate-600 dark:text-slate-300 hidden xl:inline">
-                    ({lang === 'de' ? pearsonResult.strengthDe : pearsonResult.strengthEn})
-                  </span>
-                </div>
-              </Tooltip>
+                  <div
+                    className={`flex items-baseline gap-1 px-2 py-0.5 rounded-lg border font-mono transition-all ${
+                      isLinearModel
+                        ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-400 dark:border-blue-700 ring-2 ring-blue-500/20'
+                        : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800'
+                    }`}
+                  >
+                    <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase">r:</span>
+                    <span className="text-xs font-extrabold tabular-nums" style={{ color: pearsonResult.color }}>
+                      {formatCorrelationDecimal(pearsonResult.value)}
+                    </span>
+                    <span className="text-xs text-slate-600 dark:text-slate-300 hidden xl:inline">
+                      ({lang === 'de' ? pearsonResult.strengthDe : pearsonResult.strengthEn})
+                    </span>
+                  </div>
+                </Tooltip>
 
-              {/* Spearmans Rho Badge */}
-              <Tooltip
-                title="Spearman Rho"
-                badge="Rangfolge"
-                align="center"
-                width="w-64"
-                content={
-                  lang === 'de'
-                    ? 'Spearmans Rho misst den monotonen Rangzusammenhang über die Zeit, unempfindlicher gegenüber Ausreißern.'
-                    : 'Spearman rank correlation measures monotonic rank relationship over time, more robust against outliers.'
-                }
-              >
-                <div
-                  className={`flex items-baseline gap-1 px-2 py-0.5 rounded-lg border font-mono transition-all ${
-                    !isLinearModel
-                      ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-400 dark:border-rose-700 ring-2 ring-rose-500/20'
-                      : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800'
-                  }`}
+                {/* Spearmans Rho Badge */}
+                <Tooltip
+                  title="Spearman Rho"
+                  badge="Rangfolge"
+                  align="center"
+                  width="w-64"
+                  content={
+                    lang === 'de'
+                      ? 'Spearmans Rho misst den monotonen Rangzusammenhang über die Zeit, unempfindlicher gegenüber Ausreißern.'
+                      : 'Spearman rank correlation measures monotonic rank relationship over time, more robust against outliers.'
+                  }
                 >
-                  <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase">Rho:</span>
-                  <span className="text-xs font-extrabold tabular-nums" style={{ color: spearmanResult.color }}>
-                    {formatCorrelationDecimal(spearmanResult.value)}
-                  </span>
-                  <span className="text-xs text-slate-600 dark:text-slate-300 hidden xl:inline">
-                    ({lang === 'de' ? spearmanResult.strengthDe : spearmanResult.strengthEn})
-                  </span>
-                </div>
-              </Tooltip>
-            </div>
+                  <div
+                    className={`flex items-baseline gap-1 px-2 py-0.5 rounded-lg border font-mono transition-all ${
+                      !isLinearModel
+                        ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-400 dark:border-rose-700 ring-2 ring-rose-500/20'
+                        : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800'
+                    }`}
+                  >
+                    <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase">Rho:</span>
+                    <span className="text-xs font-extrabold tabular-nums" style={{ color: spearmanResult.color }}>
+                      {formatCorrelationDecimal(spearmanResult.value)}
+                    </span>
+                    <span className="text-xs text-slate-600 dark:text-slate-300 hidden xl:inline">
+                      ({lang === 'de' ? spearmanResult.strengthDe : spearmanResult.strengthEn})
+                    </span>
+                  </div>
+                </Tooltip>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -1727,7 +1738,12 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                     }`}
                   >
                     <Layers className="w-3.5 h-3.5 shrink-0" />
-                    <span>Multi-level</span>
+                    <span>
+                      Multi-level
+                      {isMultiLevelActive
+                        ? ` · R² ${(multiLevelResult.overallR2 * 100).toFixed(0)}%`
+                        : ''}
+                    </span>
                     <span
                       className={`w-2 h-2 rounded-full shrink-0 ${
                         !isMultiLevelFeasible
@@ -1742,69 +1758,67 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
               </>
             )}
 
-            {isMultiLevelActive && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border bg-indigo-50 dark:bg-indigo-950/40 border-indigo-300 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300 font-mono font-bold text-xs">
-                <Layers className="w-3 h-3" />
-                <span>Multi-level R²: {(multiLevelResult.overallR2 * 100).toFixed(0)}%</span>
-              </span>
-            )}
-            {/* Pearson r Badge */}
-            <Tooltip
-              title="Pearson r"
-              badge="Linear"
-              align="center"
-              width="w-64"
-              content={
-                lang === 'de'
-                  ? 'Pearson-Korrelationskoeffizient r misst den linearen Zusammenhang über die Zeit.'
-                  : 'Pearson correlation coefficient r measures the linear relationship over time.'
-              }
-            >
-              <div
-                className={`flex items-baseline gap-1 px-2 py-0.5 rounded-lg border font-mono transition-all ${
-                  isLinearModel
-                    ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-400 dark:border-blue-700 ring-2 ring-blue-500/20'
-                    : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800'
-                }`}
-              >
-                <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase">r:</span>
-                <span className="text-xs font-extrabold tabular-nums" style={{ color: pearsonResult.color }}>
-                  {formatCorrelationDecimal(pearsonResult.value)}
-                </span>
-                <span className="text-xs text-slate-600 dark:text-slate-300 hidden xl:inline">
-                  ({lang === 'de' ? pearsonResult.strengthDe : pearsonResult.strengthEn})
-                </span>
-              </div>
-            </Tooltip>
+            {!isMultiLevelActive && (
+              <>
+                {/* Pearson r Badge */}
+                <Tooltip
+                  title="Pearson r"
+                  badge="Linear"
+                  align="center"
+                  width="w-64"
+                  content={
+                    lang === 'de'
+                      ? 'Pearson-Korrelationskoeffizient r misst den linearen Zusammenhang über die Zeit.'
+                      : 'Pearson correlation coefficient r measures the linear relationship over time.'
+                  }
+                >
+                  <div
+                    className={`flex items-baseline gap-1 px-2 py-0.5 rounded-lg border font-mono transition-all ${
+                      isLinearModel
+                        ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-400 dark:border-blue-700 ring-2 ring-blue-500/20'
+                        : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800'
+                    }`}
+                  >
+                    <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase">r:</span>
+                    <span className="text-xs font-extrabold tabular-nums" style={{ color: pearsonResult.color }}>
+                      {formatCorrelationDecimal(pearsonResult.value)}
+                    </span>
+                    <span className="text-xs text-slate-600 dark:text-slate-300 hidden xl:inline">
+                      ({lang === 'de' ? pearsonResult.strengthDe : pearsonResult.strengthEn})
+                    </span>
+                  </div>
+                </Tooltip>
 
-            {/* Spearmans Rho Badge */}
-            <Tooltip
-              title="Spearman Rho"
-              badge="Rangfolge"
-              align="center"
-              width="w-64"
-              content={
-                lang === 'de'
-                  ? 'Spearmans Rho misst den monotonen Rangzusammenhang über die Zeit, unempfindlicher gegenüber Ausreißern.'
-                  : 'Spearman rank correlation measures monotonic rank relationship over time, more robust against outliers.'
-              }
-            >
-              <div
-                className={`flex items-baseline gap-1 px-2 py-0.5 rounded-lg border font-mono transition-all ${
-                  !isLinearModel
-                    ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-400 dark:border-rose-700 ring-2 ring-rose-500/20'
-                    : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800'
-                }`}
-              >
-                <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase">Rho:</span>
-                <span className="text-xs font-extrabold tabular-nums" style={{ color: spearmanResult.color }}>
-                  {formatCorrelationDecimal(spearmanResult.value)}
-                </span>
-                <span className="text-xs text-slate-600 dark:text-slate-300 hidden xl:inline">
-                  ({lang === 'de' ? spearmanResult.strengthDe : spearmanResult.strengthEn})
-                </span>
-              </div>
-            </Tooltip>
+                {/* Spearmans Rho Badge */}
+                <Tooltip
+                  title="Spearman Rho"
+                  badge="Rangfolge"
+                  align="center"
+                  width="w-64"
+                  content={
+                    lang === 'de'
+                      ? 'Spearmans Rho misst den monotonen Rangzusammenhang über die Zeit, unempfindlicher gegenüber Ausreißern.'
+                      : 'Spearman rank correlation measures monotonic rank relationship over time, more robust against outliers.'
+                  }
+                >
+                  <div
+                    className={`flex items-baseline gap-1 px-2 py-0.5 rounded-lg border font-mono transition-all ${
+                      !isLinearModel
+                        ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-400 dark:border-rose-700 ring-2 ring-rose-500/20'
+                        : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800'
+                    }`}
+                  >
+                    <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase">Rho:</span>
+                    <span className="text-xs font-extrabold tabular-nums" style={{ color: spearmanResult.color }}>
+                      {formatCorrelationDecimal(spearmanResult.value)}
+                    </span>
+                    <span className="text-xs text-slate-600 dark:text-slate-300 hidden xl:inline">
+                      ({lang === 'de' ? spearmanResult.strengthDe : spearmanResult.strengthEn})
+                    </span>
+                  </div>
+                </Tooltip>
+              </>
+            )}
           </div>
         </div>
 
@@ -1871,6 +1885,8 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                     isSelected
                       ? 'text-white font-bold shadow-2xs'
                       : 'bg-slate-100 dark:bg-slate-800/80 border-transparent text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  } ${
+                    isSelected && hoveredLabId && hoveredLabId !== lab.id ? 'opacity-60' : 'opacity-100'
                   }`}
                   style={
                     isSelected
@@ -1889,44 +1905,13 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                 </button>
               );
             })}
-          </div>
-        )}
 
-        {/* Multi-Level Active Curves Legend */}
-        {isMultiLevelActive && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1.5 bg-slate-50/40 dark:bg-slate-950/40 border-b border-slate-100 dark:border-slate-800/80 text-xs font-mono">
-            {multiLevelSvgCurves.length === 0 ? (
-              <span className="text-slate-600 dark:text-slate-400">
+            {multiLevelSvgCurves.length === 0 && (
+              <span className="text-xs font-mono text-slate-600 dark:text-slate-400 ml-1">
                 {lang === 'de'
-                  ? 'Bitte mindestens eine Lab-Ebene oben auswählen.'
-                  : 'Select at least one lab level above to display regression lines.'}
+                  ? '· Bitte mindestens ein Lab wählen.'
+                  : '· Select at least one lab.'}
               </span>
-            ) : (
-              multiLevelSvgCurves.map((curve) => {
-                const hasLine = curve.path.length > 0;
-                return (
-                  <div
-                    key={curve.levelId}
-                    onMouseEnter={() => hasLine && setHoveredLabId(curve.levelId)}
-                    onMouseLeave={() => setHoveredLabId(null)}
-                    className={`inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded transition-opacity ${
-                      hasLine ? 'cursor-pointer' : 'opacity-50'
-                    } ${
-                      hoveredLabId && hoveredLabId !== curve.levelId ? 'opacity-40' : 'opacity-100'
-                    }`}
-                  >
-                    <span
-                      className="w-3.5 h-1 rounded-full shrink-0"
-                      style={{ backgroundColor: curve.color }}
-                    />
-                    <span className="font-bold text-slate-900 dark:text-slate-100">{curve.label}</span>
-                    <span className="text-slate-700 dark:text-slate-300">
-                      (n={curve.count}
-                      {hasLine ? `, R²=${curve.regression.r2.toFixed(1)}` : ', n<2'})
-                    </span>
-                  </div>
-                );
-              })
             )}
           </div>
         )}

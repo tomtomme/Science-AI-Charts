@@ -67,13 +67,10 @@ export const LabWeightsAndGlossary: React.FC<LabWeightsAndGlossaryProps> = React
             id="weights-open"
             className="p-4 rounded-xl border border-cyan-200 dark:border-cyan-900/60 bg-cyan-50/40 dark:bg-cyan-950/20 transition-all scroll-mt-20"
           >
-            <div className="flex items-center justify-between mb-2.5">
+            <div className="flex items-center mb-2.5">
               <span className="text-sm font-bold text-cyan-800 dark:text-cyan-300 flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-full bg-cyan-500 shrink-0" />
                 <span>{lang === 'de' ? WEIGHTS_CONCEPTS.open.titleDe : WEIGHTS_CONCEPTS.open.titleEn}</span>
-              </span>
-              <span className="text-xs font-semibold px-2 py-0.5 rounded-full border bg-cyan-50 text-cyan-700 border-cyan-200 dark:bg-cyan-950/60 dark:text-cyan-300 dark:border-cyan-800">
-                {lang === 'de' ? 'Offen' : 'Open'}
               </span>
             </div>
             <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-300 mb-3">
@@ -97,13 +94,10 @@ export const LabWeightsAndGlossary: React.FC<LabWeightsAndGlossaryProps> = React
             id="weights-hybrid"
             className="p-4 rounded-xl border border-purple-200 dark:border-purple-900/60 bg-purple-50/40 dark:bg-purple-950/20 transition-all scroll-mt-20"
           >
-            <div className="flex items-center justify-between mb-2.5">
+            <div className="flex items-center mb-2.5">
               <span className="text-sm font-bold text-purple-800 dark:text-purple-300 flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-full bg-purple-500 shrink-0" />
                 <span>{lang === 'de' ? WEIGHTS_CONCEPTS.hybrid.titleDe : WEIGHTS_CONCEPTS.hybrid.titleEn}</span>
-              </span>
-              <span className="text-xs font-semibold px-2 py-0.5 rounded-full border bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/60 dark:text-purple-300 dark:border-purple-800">
-                Hybrid
               </span>
             </div>
             <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-300 mb-3">
@@ -127,13 +121,10 @@ export const LabWeightsAndGlossary: React.FC<LabWeightsAndGlossaryProps> = React
             id="weights-closed"
             className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 transition-all scroll-mt-20"
           >
-            <div className="flex items-center justify-between mb-2.5">
+            <div className="flex items-center mb-2.5">
               <span className="text-sm font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-full bg-slate-500 shrink-0" />
                 <span>{lang === 'de' ? WEIGHTS_CONCEPTS.closed.titleDe : WEIGHTS_CONCEPTS.closed.titleEn}</span>
-              </span>
-              <span className="text-xs font-semibold px-2 py-0.5 rounded-full border bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700">
-                {lang === 'de' ? 'Geschlossen' : 'Closed'}
               </span>
             </div>
             <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-300 mb-3">

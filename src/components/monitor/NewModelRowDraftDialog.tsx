@@ -159,7 +159,7 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
           <div className="px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 flex flex-wrap items-center justify-between gap-2">
             <div>
               <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 mr-2">
-                Col B:
+                {lang === 'de' ? 'Spalte B:' : 'Col B:'}
               </span>
               <span className="text-slate-600 dark:text-slate-300 italic">
                 {lang === 'de'
@@ -169,7 +169,7 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
             </div>
             <div>
               <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 mr-2">
-                Col C:
+                {lang === 'de' ? 'Spalte C:' : 'Col C:'}
               </span>
               <span className="font-mono text-slate-800 dark:text-slate-200">{previewColC}</span>
             </div>
@@ -236,7 +236,9 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
                 type="text"
                 value={form.apiModelId ?? ''}
                 onChange={(e) => setForm((p) => ({ ...p, apiModelId: e.target.value }))}
-                placeholder="z.B. gemini-3.1-flash-lite"
+                placeholder={
+                  lang === 'de' ? 'z. B. gemini-3.1-flash-lite' : 'e.g. gemini-3.1-flash-lite'
+                }
                 className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-slate-900 dark:text-white"
               />
             </label>
@@ -251,7 +253,11 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
                 type="text"
                 value={form.apiModelIdSource ?? ''}
                 onChange={(e) => setForm((p) => ({ ...p, apiModelIdSource: e.target.value }))}
-                placeholder="z.B. Official API / NVIDIA NIM / OpenRouter"
+                placeholder={
+                  lang === 'de'
+                    ? 'z. B. Official API / NVIDIA NIM / OpenRouter'
+                    : 'e.g. Official API / NVIDIA NIM / OpenRouter'
+                }
                 className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-slate-900 dark:text-white"
               />
             </label>
@@ -286,7 +292,7 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
                 className="rounded border-slate-300 text-violet-600 focus:ring-violet-500"
               />
               <span className="text-slate-800 dark:text-slate-200">
-                💲 {lang === 'de' ? 'Paid-Only Chat (setzt Spalte P auf „paid“)' : 'Paid-only chat (sets Col P to "paid")'}
+                💲 {lang === 'de' ? 'Bezahl-Chat (setzt Spalte P auf „paid“)' : 'Paid-only chat (sets Col P to "paid")'}
               </span>
             </label>
 
@@ -398,7 +404,7 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
                 type="text"
                 value={form.chatLink}
                 onChange={(e) => setForm((p) => ({ ...p, chatLink: e.target.value }))}
-                placeholder="https://... oder paid"
+                placeholder={lang === 'de' ? 'https://… oder paid' : 'https://… or paid'}
                 className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-slate-900 dark:text-white"
               />
             </label>
@@ -424,7 +430,11 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
                 type="text"
                 value={form.priceDeMonthly}
                 onChange={(e) => setForm((p) => ({ ...p, priceDeMonthly: e.target.value }))}
-                placeholder="z.B. 0-8€ oder 23€ (leer = kostenlos/API)"
+                placeholder={
+                  lang === 'de'
+                    ? 'z. B. 0-8€ oder 23€ (leer = kostenlos/API)'
+                    : 'e.g. 0-8€ or 23€ (empty = free/API)'
+                }
                 className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-slate-900 dark:text-white"
               />
             </label>
@@ -437,7 +447,11 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
                 type="text"
                 value={form.priceUsMonthly}
                 onChange={(e) => setForm((p) => ({ ...p, priceUsMonthly: e.target.value }))}
-                placeholder="e.g. $0-8 or $20 (empty = free/API)"
+                placeholder={
+                  lang === 'de'
+                    ? 'z. B. $0-8 oder $20 (leer = kostenlos/API)'
+                    : 'e.g. $0-8 or $20 (empty = free/API)'
+                }
                 className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-slate-900 dark:text-white"
               />
             </label>

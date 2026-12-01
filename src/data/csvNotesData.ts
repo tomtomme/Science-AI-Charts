@@ -22,7 +22,7 @@ export const CSV_NOTES_DATA: {
       },
       {
         heading: 'Current',
-        text: 'Current is limited to chatbots that are currently free to use in germany (for some amount of time or requests per day). Also the list is limited to bots with "vision" capabilities aka image input. This means, that the bot actually can analyze all kinds of images, not just scan the text that might be within the image. Beware: Free chat does not mean free API - so to use a bot for free e.g. in JASP look out for the blue background.',
+        text: 'Current is limited to chatbots that are currently accessible from Germany (free or via subscription). Also the list is limited to bots with "vision" capabilities aka image input. This means that the bot actually can analyze all kinds of images, not just scan the text that might be within the image. Beware: Free chat does not mean free API – to use a bot for free via API (e.g. in JASP), look out for the blue 🌐 planet-grid icon.',
       },
       {
         heading: 'History',

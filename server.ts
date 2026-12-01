@@ -485,6 +485,57 @@ async function createAppServer() {
     }
   });
 
+  app.post('/api/lab-research/missing', async (req, res) => {
+    try {
+      const { researchMissingLabs } = await import('./server/labResearcher.ts');
+      const rawLabs = Array.isArray(req.body?.missingLabs) ? req.body.missingLabs : [];
+      if (rawLabs.length === 0) {
+        return res.status(400).json({ error: 'missingLabs array is required.' });
+      }
+      const sanitized = rawLabs
+        .slice(0, 25)
+        .map((item: any) => ({
+          companyName: String(item?.companyName || '').trim().slice(0, 120),
+          sampleModels: Array.isArray(item?.sampleModels)
+            ? item.sampleModels.slice(0, 8).map((m: unknown) => String(m || '').trim().slice(0, 120)).filter(Boolean)
+            : [],
+          sampleUrls: Array.isArray(item?.sampleUrls)
+            ? item.sampleUrls.slice(0, 6).map((u: unknown) => String(u || '').trim().slice(0, 240)).filter(Boolean)
+            : [],
+          existingDomain:
+            typeof item?.existingDomain === 'string'
+              ? item.existingDomain.trim().slice(0, 120)
+              : undefined,
+          existingFlag:
+            typeof item?.existingFlag === 'string'
+              ? item.existingFlag.trim().slice(0, 16)
+              : undefined,
+          knownCountry:
+            typeof item?.knownCountry === 'string'
+              ? item.knownCountry.trim().slice(0, 60)
+              : undefined,
+        }))
+        .filter((item: { companyName: string }) => Boolean(item.companyName));
+
+      if (sanitized.length === 0) {
+        return res.status(400).json({ error: 'No valid company names provided.' });
+      }
+
+      const drafts = await researchMissingLabs(sanitized);
+      res.json({ drafts });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Missing lab research failed.';
+      const statusCode = message.includes('GEMINI_API_KEY')
+        ? 400
+        : message.includes('429') || message.includes('RESOURCE_EXHAUSTED')
+        ? 429
+        : message.includes('503') || message.includes('high demand') || message.includes('UNAVAILABLE')
+        ? 503
+        : 500;
+      res.status(statusCode).json({ error: message });
+    }
+  });
+
   app.all('/api/*', (_req, res) => {
     res.status(404).json({ error: 'API endpoint not found.' });
   });

@@ -707,6 +707,7 @@ export default function App() {
         onCompareScopeChange={setCompareScope}
         availableModelCount={availableModelCount}
         totalModelCount={syncAuth.loadedData.allModels.length}
+        oldScoreModelCount={syncAuth.loadedData.oldModels.length}
         labActiveGroup={labActiveGroup}
         onLabActiveGroupChange={handleLabActiveGroupChangeFromTabBar}
         labCounts={labCounts}
@@ -1015,6 +1016,7 @@ export default function App() {
               dailyAutoEnabled={monitors.dailyAutoCheckEnabled}
               onToggleDailyAuto={monitors.handleToggleDailyAutoCheck}
               loadedData={syncAuth.loadedData}
+              labs={syncAuth.labs}
               accessToken={syncAuth.oauthAccessToken}
               authUser={syncAuth.authUser}
               isSigningIn={syncAuth.isSigningIn}

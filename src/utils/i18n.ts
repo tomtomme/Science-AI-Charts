@@ -12,7 +12,7 @@ export const TRANSLATIONS = {
   de: {
     // Titel & Untertitel (Zelle A1 sowie C1 der CSV)
     title: 'Wissenschaftlicher IQ von KI bzw. Chatbots: Eine Interaktive Infografik',
-    subtitle: 'Unlike many tests that measure coding skills of AI / chatbots and their pure language capabilities the composite scores here focus on science capabilities wie faktische Genauigkeit (Non-Hallucination), Datenanalyse, Diagrammverständnis und automatisierte mehrstufige Workflows wie Diagnostik. To counter potential dependencies of AI test-suite developers on AI companies, tests / werden Benchmarks verschiedener Anbieter einbezogen. Die finalen Gesamt-Scores (Alt, Neu, Worst Case) sind Durchschnitte, wobei einige Teilwerte an die Ratewahrscheinlichkeit angepasst wurden. Weitere Details unten.',
+    subtitle: 'Im Gegensatz zu vielen Tests, die primär Programmier- und reine Sprachfähigkeiten von KI / Chatbots messen, konzentrieren sich die Gesamt-Scores hier auf wissenschaftliche Fähigkeiten wie faktische Genauigkeit (Non-Hallucination), Datenanalyse, Diagrammverständnis und automatisierte mehrstufige Workflows wie Diagnostik. Um möglichen Abhängigkeiten von Benchmark-Entwicklern von KI-Unternehmen entgegenzuwirken, werden Benchmarks verschiedener Anbieter einbezogen. Die finalen Gesamt-Scores (Alt, Neu, Worst Case) sind Durchschnitte, wobei einige Teilwerte an die Ratewahrscheinlichkeit angepasst wurden. Weitere Details unten.',
     headerPopupIntro:
       'Im Gegensatz zu herkömmlichen Benchmarks, die primär textbasierte Programmieraufgaben oder reine Sprachfähigkeiten messen, legt dieser Benchmark-Parcours den Fokus gezielt auf Forschungs- und Wissenschaftsrelevanz:',
     headerPopupItems: [
@@ -52,7 +52,7 @@ export const TRANSLATIONS = {
     scoreModeOld: 'Alter Score',
     scoreModeWorstCase: 'Worst Case',
     scoreModeNewDesc: 'Neuer Score: 8 Benchmarks',
-    scoreModeOldDesc: 'Alter Score: 5 Benchmarks, bis zu 224 Modelle',
+    scoreModeOldDesc: 'Alter Score: 5 Benchmarks (Langzeitvergleich)',
     scoreModeWorstCaseDesc: 'Worst-Case: 7-Benchmark-Durchschnitt multipliziert mit Non-Hallucination-Rate (Spalte N)',
     scoreModeHintTitle: 'Bedeutung der Scores',
     scoreModeHintText: 'Mehr Infos zur Bedeutung & Berechnung der Scores finden Sie im Text unter dem Diagramm.',
@@ -177,7 +177,7 @@ export const TRANSLATIONS = {
     scoreModeOld: 'Old Score',
     scoreModeWorstCase: 'Worst Case',
     scoreModeNewDesc: 'New Score: 8 benchmarks',
-    scoreModeOldDesc: 'Old Score: 5 benchmarks, up to 224 models',
+    scoreModeOldDesc: 'Old Score: 5 benchmarks (long-term tracking)',
     scoreModeWorstCaseDesc: 'Worst Case: 7-benchmark average multiplied by Non-Hallucination Rate (Column N)',
     scoreModeHintTitle: 'Meaning of the Scores',
     scoreModeHintText: 'More info on the meaning & calculation of the scores can be found in the text below the chart.',

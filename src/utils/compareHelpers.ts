@@ -291,7 +291,7 @@ function getPreferredPaletteKeys(model: ModelRecord): PaletteKey[] {
   if (hay.includes('minimax')) {
     return ['pink', 'fuchsia', 'rose', 'purple'];
   }
-  if (hay.includes('xai') || hay.includes('spacexai') || hay.includes('grok')) {
+  if (hay.includes('xai') || hay.includes('spacex') || hay.includes('grok')) {
     return ['purple', 'slate', 'violet', 'indigo'];
   }
   if (hay.includes('xiaomi') || hay.includes('mimo')) {

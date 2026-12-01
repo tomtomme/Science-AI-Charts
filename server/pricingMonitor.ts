@@ -21,7 +21,7 @@ import {
   isStarterSubscriptionFreeModel,
 } from '../src/utils/starterPlanPricing.ts';
 
-const CACHE_FILE_PATH = path.join(os.tmpdir(), 'science-iq-pricing-monitor-cache-v11.json');
+const CACHE_FILE_PATH = path.join(os.tmpdir(), 'science-iq-pricing-monitor-cache-v12.json');
 const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const GEMINI_OVERLOAD_COOLDOWN_MS = 30 * 60 * 1000; // 30 min on 503
 const GEMINI_QUOTA_COOLDOWN_MS = 6 * 60 * 60 * 1000; // 6 h on 429 / free-tier search restriction
@@ -585,10 +585,10 @@ function buildLiveLabPlansFromPages(pages: OfficialPageFetchResult[]): {
     {
       lab: 'OpenAI',
       planName: 'ChatGPT Go',
-      tierKey: 'free',
+      tierKey: 'standard',
       usMonthly: `$${finalGoUsd}`,
       deMonthly: `${finalGoEur}€`,
-      billingNotes: 'Expanded free limits, GPT-6 Luna',
+      billingNotes: 'Expanded limits, GPT-6 Luna',
       sourceUrl: 'https://openai.com/index/introducing-chatgpt-go/',
     },
     {
@@ -682,7 +682,16 @@ function buildLiveLabPlansFromPages(pages: OfficialPageFetchResult[]): {
       tierKey: 'pro',
       usMonthly: `$${finalMusePowerUsd}`,
       deMonthly: 'US only',
-      billingNotes: `muse.ai browser agent ($${finalMusePowerUsd}/$${finalMuseMaxUsd})`,
+      billingNotes: 'muse.ai browser agent, 500M tok/wk',
+      sourceUrl: 'https://en.wikipedia.org/wiki/Meta_Muse',
+    },
+    {
+      lab: 'Meta',
+      planName: 'Muse Maximum',
+      tierKey: 'ultra',
+      usMonthly: `$${finalMuseMaxUsd}`,
+      deMonthly: 'US only',
+      billingNotes: 'muse.ai highest limits, Muse Wonder Full',
       sourceUrl: 'https://en.wikipedia.org/wiki/Meta_Muse',
     },
     ...xaiAndMoonshotDefaults,

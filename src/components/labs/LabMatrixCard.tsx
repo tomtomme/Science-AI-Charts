@@ -227,17 +227,17 @@ export const LabMatrixCard: React.FC<LabMatrixCardProps> = React.memo(({
                 className="text-sm font-semibold whitespace-nowrap truncate flex items-baseline gap-1.5"
                 title={
                   (lab.famousFor || lab.specialties) && lab.specialties !== `Based on ${lab.basedOn}`
-                    ? `${lab.engineName} chatbot family ${
+                    ? `${lab.engineName} ${lang === 'de' ? 'Chatbot-Familie' : 'chatbot family'} ${
                         lang === 'de' ? 'bekannt für' : 'famous for'
                       } ${lab.famousFor || lab.specialties}`
-                    : `${lab.engineName} chatbot family`
+                    : `${lab.engineName} ${lang === 'de' ? 'Chatbot-Familie' : 'chatbot family'}`
                 }
               >
                 <span className="text-blue-600 dark:text-blue-400 shrink-0">
                   {lab.engineName}
                 </span>
                 <span className="text-xs font-normal text-slate-600 dark:text-slate-400 shrink-0">
-                  chatbot family
+                  {lang === 'de' ? 'Chatbot-Familie' : 'chatbot family'}
                 </span>
                 {(lab.famousFor || lab.specialties) && lab.specialties !== `Based on ${lab.basedOn}` && (
                   <span className="text-xs font-normal text-slate-600 dark:text-slate-400 truncate flex items-baseline gap-1 min-w-0">

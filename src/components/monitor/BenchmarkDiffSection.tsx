@@ -566,7 +566,7 @@ function BenchmarkDiffSectionInner<TRaw>({
                       </th>
                       <th className="py-1 px-2">{scoreColumnHeader}</th>
                       <th className="py-1 px-2">
-                        {lang === 'de' ? 'Diff' : 'Diff'}
+                        {lang === 'de' ? 'Abw.' : 'Diff'}
                       </th>
                     </tr>
                   </thead>
@@ -609,7 +609,7 @@ function BenchmarkDiffSectionInner<TRaw>({
                               </span>
                               {item.isSiteNew && (
                                 <span className="px-1 py-0.2 rounded text-[10px] font-mono font-bold bg-teal-100 dark:bg-teal-900/60 text-teal-800 dark:text-teal-300 shrink-0">
-                                  NEW
+                                  {lang === 'de' ? 'NEU' : 'NEW'}
                                 </span>
                               )}
                               {renderStatusBadge(item.status)}

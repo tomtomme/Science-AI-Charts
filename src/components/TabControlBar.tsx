@@ -75,6 +75,7 @@ interface TabControlBarProps {
   onCompareScopeChange: (scope: ModelScope) => void;
   availableModelCount: number;
   totalModelCount: number;
+  oldScoreModelCount?: number;
 
   // Labs controls
   labActiveGroup: LabGroup;
@@ -131,6 +132,7 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
   onCompareScopeChange,
   availableModelCount,
   totalModelCount,
+  oldScoreModelCount,
   labActiveGroup,
   onLabActiveGroupChange,
   labCounts,
@@ -272,6 +274,7 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                 onHoverCategory={onHoverCategory}
                 onScrollToParagraph={onScrollToParagraph}
                 lang={lang}
+                oldScoreModelCount={oldScoreModelCount}
               />
 
               {/* Price Filter Switcher: Free(API|Chat)Paid|All */}
@@ -508,6 +511,7 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                 onScrollToParagraph={onScrollToParagraph}
                 lang={lang}
                 allowRetiredScores={true}
+                oldScoreModelCount={oldScoreModelCount}
               />
 
               <RegressionModelControls

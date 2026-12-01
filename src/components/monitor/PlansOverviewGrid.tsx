@@ -18,7 +18,7 @@ const LAB_DISPLAY_LABEL: Record<MonitoredLab, string> = {
   Anthropic: 'Anthropic - Claude',
   Google: 'Google - Gemini',
   Meta: 'Meta - Muse',
-  xAI: 'xAI - Grok',
+  xAI: 'SpaceXSI (xAI) - Grok',
   Moonshot: 'Moonshot - Kimi',
 };
 
@@ -39,6 +39,18 @@ export const LAB_BADGE: Record<MonitoredLab, string> = {
   xAI: 'bg-slate-200 dark:bg-slate-700 text-slate-900 dark:text-slate-100',
   Moonshot: 'bg-cyan-100 dark:bg-cyan-900/60 text-cyan-800 dark:text-cyan-300',
 };
+
+function formatRegionalPlanPrice(plan: LabPlanInfo, lang: Language): { text: string; muted: boolean } {
+  const raw = lang === 'de' ? plan.deMonthly : plan.usMonthly;
+  if (!raw || !raw.trim()) {
+    return { text: '—', muted: true };
+  }
+  if (/\bus\s*only\b/i.test(raw)) {
+    return { text: lang === 'de' ? 'Nur US' : 'US only', muted: true };
+  }
+  const rounded = roundCurrencyString(raw);
+  return { text: rounded || '—', muted: !rounded };
+}
 
 interface PlansOverviewGridProps {
   lang: Language;
@@ -80,7 +92,7 @@ export const PlansOverviewGrid: React.FC<PlansOverviewGridProps> = ({
             <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
           )}
           <CreditCard className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-          <span>{lang === 'de' ? 'Tarif-Übersicht (DE / US)' : 'Plan Overview (DE / US)'}</span>
+          <span>{lang === 'de' ? 'Tarif-Übersicht (DE)' : 'Plan Overview (US)'}</span>
         </span>
         <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
           {LAB_ORDER.length} Labs · {displayedLabs.length}{' '}
@@ -121,32 +133,39 @@ export const PlansOverviewGrid: React.FC<PlansOverviewGridProps> = ({
                   </p>
                 ) : (
                   <div className="divide-y divide-slate-200/70 dark:divide-slate-800/70 rounded-md bg-white/85 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 px-2">
-                    {labPlans.map((plan, idx) => (
-                      <div key={`${lab}-${plan.planName}-${idx}`} className="py-1.5 text-xs">
-                        <div className="flex items-baseline justify-between gap-1.5">
-                          {plan.sourceUrl ? (
-                            <a
-                              href={plan.sourceUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="font-semibold text-slate-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 truncate"
-                              title={plan.sourceUrl}
+                    {labPlans.map((plan, idx) => {
+                      const priceInfo = formatRegionalPlanPrice(plan, lang);
+                      return (
+                        <div key={`${lab}-${plan.planName}-${idx}`} className="py-1.5 text-xs">
+                          <div className="flex items-baseline justify-between gap-1.5">
+                            {plan.sourceUrl ? (
+                              <a
+                                href={plan.sourceUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="font-semibold text-slate-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 truncate"
+                                title={plan.sourceUrl}
+                              >
+                                {plan.planName.replace(/^(ChatGPT|Claude|Google AI|Grok|Kimi)\s+/i, '')}
+                              </a>
+                            ) : (
+                              <span className="font-semibold text-slate-900 dark:text-white truncate">
+                                {plan.planName.replace(/^(ChatGPT|Claude|Google AI|Grok|Kimi)\s+/i, '')}
+                              </span>
+                            )}
+                            <span
+                              className={`font-mono tabular-nums text-[11px] shrink-0 ${
+                                priceInfo.muted
+                                  ? 'text-slate-500 dark:text-slate-400'
+                                  : 'font-bold text-slate-800 dark:text-slate-100'
+                              }`}
                             >
-                              {plan.planName.replace(/^(ChatGPT|Claude|Google AI|Grok|Kimi)\s+/i, '')}
-                            </a>
-                          ) : (
-                            <span className="font-semibold text-slate-900 dark:text-white truncate">
-                              {plan.planName.replace(/^(ChatGPT|Claude|Google AI|Grok|Kimi)\s+/i, '')}
+                              {priceInfo.text}
                             </span>
-                          )}
-                          <span className="font-mono tabular-nums text-[11px] shrink-0 text-slate-700 dark:text-slate-200">
-                            <strong>{plan.deMonthly ? roundCurrencyString(plan.deMonthly) : '—'}</strong>
-                            <span className="text-slate-500 dark:text-slate-400 mx-0.5">/</span>
-                            <span>{plan.usMonthly ? roundCurrencyString(plan.usMonthly) : '—'}</span>
-                          </span>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>

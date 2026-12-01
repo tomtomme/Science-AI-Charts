@@ -1,5 +1,5 @@
 import { BENCHMARK_COMPONENTS } from '../data/benchmarks';
-import { getCompanyMeta, getFaviconUrl, normalizeCompanyLookupKey } from '../data/companies';
+import { expandCompanyLookupCandidates, getCompanyMeta, getFaviconUrl } from '../data/companies';
 import { AuthorHeadlineSegment, AuthorSocialLink, BenchmarkWeights, ComponentBreakdown, ModelRecord, RawBenchmarkScores, ScoreMode, CsvNotesMetadata, Row33Metadata, SheetAuthorMeta, SheetColumnLayout } from '../types';
 import { computeWeightedBreakdown, isCustomWeighted } from './weighting';
 
@@ -1356,17 +1356,17 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
     let lookupDomain = '';
     let lookupCompName = '';
     const creatorLow = cleanedCreator.toLowerCase().trim();
-    const colZLow = (row[layout.colModelCreator] || '').toLowerCase().trim(); // Dynamic model creator column (Z or AA)
+    const rawModelCreator = (row[layout.colModelCreator] || '').trim();
+    const colZLow = rawModelCreator.toLowerCase(); // Dynamic model creator column (Z or AA)
     const nameLow = cleanedName.toLowerCase().trim();
 
-    const normalizedCandidates = [
-      normalizeCompanyLookupKey(creatorLow),
-      creatorLow,
-      normalizeCompanyLookupKey(colZLow),
-      colZLow,
-      normalizeCompanyLookupKey(nameLow),
-      nameLow,
-    ].filter(Boolean);
+    const normalizedCandidates = Array.from(
+      new Set([
+        ...expandCompanyLookupCandidates(colZLow),
+        ...expandCompanyLookupCandidates(creatorLow),
+        ...expandCompanyLookupCandidates(nameLow),
+      ])
+    );
 
     for (const candidate of normalizedCandidates) {
       if (companyLookupMap[candidate]) {
@@ -1381,7 +1381,12 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
     if (!lookupDomain && !lookupCompName) {
       for (const [key, info] of Object.entries(companyLookupMap)) {
         if (
-          normalizedCandidates.some((cand) => cand === key || cand.includes(key) || key.includes(cand))
+          normalizedCandidates.some(
+            (cand) =>
+              cand === key ||
+              (key.length >= 4 && cand.includes(key)) ||
+              (cand.length >= 4 && key.includes(cand))
+          )
         ) {
           if (info.flag && !lookupFlag) lookupFlag = info.flag;
           if (info.domain && !lookupDomain) lookupDomain = info.domain;
@@ -1391,7 +1396,7 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
       }
     }
 
-    const fallbackCompany = getCompanyMeta(cleanedCreator);
+    const fallbackCompany = getCompanyMeta(rawModelCreator || cleanedCreator);
     const company = {
       name: lookupCompName || fallbackCompany.name,
       domain: lookupDomain || fallbackCompany.domain,

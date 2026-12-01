@@ -7,7 +7,8 @@ import { CompanyInfo } from '../types';
  */
 export const COMPANY_LOOKUP_ALIASES: Record<string, string> = {
   chatgpt: 'openai',
-  xai: 'spacexai',
+  xai: 'spacexsi',
+  spacexai: 'spacexsi',
   'z.ai': 'z ai',
   'z ai': 'z ai',
   moonshot: 'kimi',
@@ -20,9 +21,25 @@ export const COMPANY_LOOKUP_ALIASES: Record<string, string> = {
   motif: 'motif technologies',
   multiverse: 'multiverse computing',
   'china mobile': 'china mobile',
+  chinamobile: 'china mobile',
   'thinking machines': 'thinking machines',
   thinking: 'thinking machines',
+  'institute of foundation models': 'mbzuai',
+  mbzuai: 'mbzuai',
+  'joy future academy': 'joy future academy',
+  joyai: 'joy future academy',
 };
+
+export function stripCreatorDateSuffix(raw: string): string {
+  return (raw || '')
+    .trim()
+    .replace(
+      /\s+(?:Jan|Feb|Mär|Mar|Apr|Mai|May|Jun|Juni|Jul|Juli|Aug|Sep|Sept|Okt|Oct|Nov|Dez|Dec)\.?\s*['’]?\d{2,4}$/i,
+      ''
+    )
+    .replace(/\s+\d{4}$/, '')
+    .trim();
+}
 
 export function normalizeCompanyLookupKey(raw: string): string {
   const norm = raw.toLowerCase().trim();
@@ -34,10 +51,39 @@ export function normalizeCompanyLookupKey(raw: string): string {
   return norm;
 }
 
+export function expandCompanyLookupCandidates(raw: string): string[] {
+  const norm = stripCreatorDateSuffix(raw).toLowerCase().trim();
+  const rawLow = (raw || '').toLowerCase().trim();
+  if (!norm && !rawLow) return [];
+  const primary = normalizeCompanyLookupKey(norm || rawLow);
+  const out = [primary, norm, rawLow];
+  if (primary === 'spacexsi' || norm === 'spacexsi' || norm === 'spacexai' || norm === 'xai') {
+    out.push('spacexsi', 'spacexai', 'xai');
+  }
+  if (
+    primary === 'mbzuai' ||
+    norm.includes('mbzuai') ||
+    norm.includes('institute of foundation models')
+  ) {
+    out.push('mbzuai', 'institute of foundation models', 'ifm');
+  }
+  if (
+    primary === 'joy future academy' ||
+    norm.includes('joy future') ||
+    norm.includes('joyai')
+  ) {
+    out.push('joy future academy', 'joyai');
+  }
+  if (primary === 'china mobile' || norm.includes('chinamobile')) {
+    out.push('china mobile', 'chinamobile');
+  }
+  return Array.from(new Set(out.filter(Boolean)));
+}
+
 export function getCompanyMeta(creatorStr: string): CompanyInfo {
-  const clean = creatorStr.trim();
+  const clean = stripCreatorDateSuffix(creatorStr);
   return {
-    name: clean.split(' ')[0] || 'Unknown',
+    name: clean || 'Unknown',
     domain: '',
     flag: '🌐',
   };
@@ -47,3 +93,4 @@ export function getFaviconUrl(domain: string): string {
   if (!domain) return '';
   return `https://www.google.com/s2/favicons?domain=${domain}&sz=64`;
 }
+

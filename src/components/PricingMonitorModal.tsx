@@ -13,6 +13,7 @@ import {
   HelpCircle,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
+import { LabEntry } from '../types';
 import { LoadedDatasets } from '../services/dataService';
 import {
   applyCellsBoldFormatting,
@@ -90,6 +91,7 @@ import {
 } from './monitor/ArtificialAnalysisDiffSection';
 import { NewModelRowDraftDialog } from './monitor/NewModelRowDraftDialog';
 import { SheetWriteConfirmDialog } from './monitor/SheetWriteConfirmDialog';
+import { MissingLabsSection } from './monitor/MissingLabsSection';
 
 interface PricingMonitorModalProps {
   isOpen: boolean;
@@ -163,6 +165,7 @@ interface PricingMonitorModalProps {
   dailyAutoEnabled: boolean;
   onToggleDailyAuto: (enabled: boolean) => void;
   loadedData: LoadedDatasets;
+  labs?: LabEntry[];
   accessToken: string | null;
   authUser: User | null;
   isSigningIn: boolean;
@@ -233,6 +236,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
   dailyAutoEnabled,
   onToggleDailyAuto,
   loadedData,
+  labs = [],
   accessToken,
   authUser,
   isSigningIn,
@@ -2034,7 +2038,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                     onChange={(e) => onToggleDailyAuto(e.target.checked)}
                     className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
                   />
-                  <span>Auto (24h)</span>
+                  <span>{lang === 'de' ? 'Auto (24 Std.)' : 'Auto (24h)'}</span>
                 </label>
 
                 <button
@@ -2105,7 +2109,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
               type="button"
               onClick={onClose}
               className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-              aria-label="Close"
+              aria-label={lang === 'de' ? 'Schließen' : 'Close'}
             >
               <X className="w-4 h-4" />
             </button>
@@ -2287,7 +2291,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                 sourceDomainLabel="vals.ai/benchmarks/vals_index"
                 headerCountText={
                   valsReport
-                    ? `${valsReport.totalSourceModels} Einträge${
+                    ? `${valsReport.totalSourceModels} ${lang === 'de' ? 'Einträge' : 'entries'}${
                         valsReport.sourceUpdatedAt ? ` · ${valsReport.sourceUpdatedAt}` : ''
                       }`
                     : undefined
@@ -2507,6 +2511,28 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
               />
             </>
           )}
+
+          {/* Missing Labs Audit: Lookup Table (AJ:AL) & Ecosystem Sheet */}
+          <MissingLabsSection
+            lang={lang}
+            models={loadedData.allModels}
+            labs={labs}
+            rawRows={loadedData.rawRows}
+            columnLayout={loadedData.columnLayout}
+            activeSpreadsheetId={activeSpreadsheetId}
+            activeSheetTitle={loadedData.activeSheetTitle}
+            accessToken={accessToken}
+            apiAvailable={showBackendControls}
+            onRefreshFromSheets={onRefreshFromSheets}
+            onWriteSuccess={(msg) => {
+              setWriteError(null);
+              setWriteSuccess(msg);
+            }}
+            onWriteError={(msg) => {
+              setWriteSuccess(null);
+              setWriteError(msg);
+            }}
+          />
         </div>
 
         {/* Sticky Sheet Update Action Footer */}

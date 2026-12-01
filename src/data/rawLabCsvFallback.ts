@@ -161,7 +161,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "codingAgent": "Codex + Workspace"
   },
   {
-    "id": "spacexai",
+    "id": "spacexsi",
     "group": "top10",
     "country": "America (US)",
     "countryFlag": "🇺🇸",

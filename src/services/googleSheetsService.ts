@@ -829,3 +829,531 @@ export async function listUserSpreadsheets(accessToken: string): Promise<DriveSp
   const data = await res.json();
   return Array.isArray(data.files) ? data.files : [];
 }
+
+export interface LookupTableEntry {
+  company: string;
+  domain: string;
+  flag: string;
+}
+
+/**
+ * Merges new lab entries into the Main Sheet's Favicon & Link Lookup Table (Columns AJ:AL),
+ * sorts all entries alphabetically by company name, and writes them back cleanly starting at
+ * the existing first data row (e.g. row 281 after row insertions above) without touching rows above.
+ */
+export async function upsertLookupTableEntriesSorted(
+  spreadsheetId: string,
+  sheetTitle: string,
+  colCompany0Based: number,
+  colDomain0Based: number,
+  colFlag0Based: number,
+  newEntries: LookupTableEntry[],
+  accessToken: string
+): Promise<{
+  totalEntries: number;
+  addedCount: number;
+  updatedCount: number;
+  startRow1Based: number;
+  endRow1Based: number;
+}> {
+  const cleanedNew = newEntries
+    .map((e) => {
+      const rawFlag = e.flag.trim();
+      return {
+        company: e.company.trim(),
+        domain: e.domain
+          .trim()
+          .replace(/^https?:\/\//i, '')
+          .replace(/^www\./i, '')
+          .split('/')[0]
+          .trim(),
+        flag: rawFlag === '🌐' ? '' : rawFlag,
+      };
+    })
+    .filter((e) => Boolean(e.company));
+
+  if (cleanedNew.length === 0) {
+    return { totalEntries: 0, addedCount: 0, updatedCount: 0, startRow1Based: 3, endRow1Based: 3 };
+  }
+
+  const minCol = Math.min(colCompany0Based, colDomain0Based, colFlag0Based);
+  const maxCol = Math.max(colCompany0Based, colDomain0Based, colFlag0Based);
+  const startColA1 = columnIndexToA1(minCol);
+  const endColA1 = columnIndexToA1(maxCol);
+  const readRange = `${quoteSheetTitle(sheetTitle)}!${startColA1}1:${endColA1}600`;
+
+  const readUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+    spreadsheetId
+  )}/values/${encodeURIComponent(readRange)}?majorDimension=ROWS&valueRenderOption=FORMATTED_VALUE`;
+
+  const readRes = await fetch(readUrl, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!readRes.ok) {
+    throw await parseApiError(readRes, `Failed to read Lookup Table (${startColA1}:${endColA1})`);
+  }
+
+  const readData = await readRes.json();
+  const rows: string[][] = Array.isArray(readData.values)
+    ? readData.values.map((r: unknown) =>
+        Array.isArray(r) ? r.map((c) => (c === null || c === undefined ? '' : String(c))) : []
+      )
+    : [];
+
+  const offCompany = colCompany0Based - minCol;
+  const offDomain = colDomain0Based - minCol;
+  const offFlag = colFlag0Based - minCol;
+
+  let headerRowIdx = 1; // default row 2 (0-based 1)
+  for (let r = 0; r < Math.min(10, rows.length); r++) {
+    const cVal = (rows[r]?.[offCompany] || '').trim().toLowerCase();
+    if (cVal === 'company') {
+      headerRowIdx = r;
+      break;
+    }
+  }
+
+  let firstDataRowIdx = -1;
+  let lastDataRowIdx = -1;
+  const mergedMap = new Map<string, LookupTableEntry>();
+
+  for (let r = headerRowIdx + 1; r < rows.length; r++) {
+    const company = (rows[r]?.[offCompany] || '').trim();
+    const domain = (rows[r]?.[offDomain] || '').trim();
+    const flag = (rows[r]?.[offFlag] || '').trim();
+    if (!company && !domain && !flag) continue;
+    if (firstDataRowIdx === -1) firstDataRowIdx = r;
+    lastDataRowIdx = r;
+    if (company) {
+      mergedMap.set(company.toLowerCase(), { company, domain, flag });
+    }
+  }
+
+  if (firstDataRowIdx === -1) {
+    firstDataRowIdx = headerRowIdx + 1;
+    lastDataRowIdx = firstDataRowIdx;
+  }
+
+  let addedCount = 0;
+  let updatedCount = 0;
+  for (const entry of cleanedNew) {
+    const key = entry.company.toLowerCase();
+    const existing = mergedMap.get(key);
+    if (!existing) {
+      mergedMap.set(key, entry);
+      addedCount += 1;
+    } else {
+      const nextDomain = entry.domain || existing.domain;
+      const nextFlag = entry.flag && entry.flag !== '🌐' ? entry.flag : existing.flag || entry.flag;
+      if (nextDomain !== existing.domain || nextFlag !== existing.flag) {
+        mergedMap.set(key, {
+          company: existing.company,
+          domain: nextDomain,
+          flag: nextFlag,
+        });
+        updatedCount += 1;
+      }
+    }
+  }
+
+  const sorted = Array.from(mergedMap.values()).sort((a, b) =>
+    a.company.localeCompare(b.company, 'en', { sensitivity: 'base' })
+  );
+
+  const startRow1Based = firstDataRowIdx + 1;
+  const existingSpanCount = Math.max(0, lastDataRowIdx - firstDataRowIdx + 1);
+  const totalWriteRows = Math.max(sorted.length, existingSpanCount);
+  const endRow1Based = startRow1Based + totalWriteRows - 1;
+
+  const width = maxCol - minCol + 1;
+  const outputMatrix: string[][] = [];
+  for (let i = 0; i < totalWriteRows; i++) {
+    const rowArr = new Array<string>(width).fill('');
+    const entry = sorted[i];
+    if (entry) {
+      rowArr[offCompany] = entry.company;
+      rowArr[offDomain] = entry.domain;
+      rowArr[offFlag] = entry.flag;
+    }
+    outputMatrix.push(rowArr);
+  }
+
+  const writeRange = `${quoteSheetTitle(sheetTitle)}!${startColA1}${startRow1Based}:${endColA1}${endRow1Based}`;
+  const putUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+    spreadsheetId
+  )}/values/${encodeURIComponent(writeRange)}?valueInputOption=USER_ENTERED`;
+
+  const putRes = await fetch(putUrl, {
+    method: 'PUT',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      range: writeRange,
+      majorDimension: 'ROWS',
+      values: outputMatrix,
+    }),
+  });
+
+  if (!putRes.ok) {
+    throw await parseApiError(putRes, `Failed to write sorted Lookup Table (${writeRange})`);
+  }
+
+  return {
+    totalEntries: sorted.length,
+    addedCount,
+    updatedCount,
+    startRow1Based,
+    endRow1Based,
+  };
+}
+
+export type EcosystemInsertGroup = 'contender' | 'small' | 'tweakers';
+export type EcosystemSizeTier =
+  | 'micro'
+  | 'mini'
+  | 'tiny'
+  | 'small'
+  | 'medium'
+  | 'large'
+  | 'massive'
+  | 'colossal'
+  | 'planetary';
+
+export interface EcosystemLabColumnDraft {
+  companyName: string;
+  country: string;
+  group: EcosystemInsertGroup;
+  engineName: string;
+  isOpenWeights: boolean;
+  sizeTier: EcosystemSizeTier;
+  modelLabel: string;
+  notes?: string;
+  basedOn?: string;
+}
+
+/**
+ * Appends one or more new lab columns into the appropriate horizontal section block
+ * (Top Contenders, Model Tweakers, or Small Model Labs) of the Ecosystem Sheet (gid=355721692),
+ * applying mint-green (#d9ead3) background formatting to Open Weights model cells.
+ */
+export async function appendLabColumnsToEcosystemSheet(
+  spreadsheetId: string,
+  drafts: EcosystemLabColumnDraft[],
+  accessToken: string
+): Promise<{
+  addedCount: number;
+  tabTitle: string;
+  writtenColumns: Array<{ companyName: string; group: EcosystemInsertGroup; colLetter: string }>;
+}> {
+  const validDrafts = drafts.filter((d) => d.companyName.trim());
+  if (validDrafts.length === 0) {
+    return { addedCount: 0, tabTitle: '', writtenColumns: [] };
+  }
+
+  const meta = await fetchSpreadsheetMetadata(spreadsheetId, accessToken);
+  const tab =
+    meta.sheets.find((s) => s.sheetId === LABS_SHEET_GID) ||
+    resolveSheetTab(meta, LABS_SHEET_GID);
+  const rows = await fetchSheetValues(spreadsheetId, tab.title, accessToken, 'FORMATTED_VALUE');
+
+  const findRow = (keyword: string): number => {
+    const kw = keyword.toLowerCase();
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i]?.[0]?.toLowerCase().includes(kw)) return i;
+    }
+    return -1;
+  };
+
+  const findRowInRange = (startRow: number, endRow: number, keywords: string[]): number => {
+    for (let i = Math.max(0, startRow); i <= Math.min(endRow, rows.length - 1); i++) {
+      const col0 = (rows[i]?.[0] || '').toLowerCase();
+      if (keywords.some((kw) => col0.includes(kw))) return i;
+    }
+    return -1;
+  };
+
+  const TIER_ORDER: EcosystemSizeTier[] = [
+    'micro',
+    'mini',
+    'tiny',
+    'small',
+    'medium',
+    'large',
+    'massive',
+    'colossal',
+    'planetary',
+  ];
+
+  const resolveTierRows = (
+    startRow: number,
+    endRow: number,
+    defaults: Partial<Record<EcosystemSizeTier, number>>
+  ): Partial<Record<EcosystemSizeTier, number>> => {
+    const map: Partial<Record<EcosystemSizeTier, number>> = {};
+    for (let i = Math.max(0, startRow); i <= Math.min(endRow, rows.length - 1); i++) {
+      const col0 = (rows[i]?.[0] || '').toLowerCase().trim();
+      if (!col0 || col0.includes('notes') || col0.includes('model lab') || col0.includes('local ai') || col0.includes('based on')) {
+        continue;
+      }
+      for (const tier of TIER_ORDER) {
+        if (map[tier] !== undefined) continue;
+        if (col0.startsWith(`${tier} <`) || col0.startsWith(tier) || col0.includes(`${tier} `)) {
+          map[tier] = i;
+          break;
+        }
+      }
+    }
+    for (const [k, v] of Object.entries(defaults)) {
+      const key = k as EcosystemSizeTier;
+      if (map[key] === undefined && v !== undefined) map[key] = v;
+    }
+    return map;
+  };
+
+  const rContenders = findRow('contender') !== -1 ? findRow('contender') : 19;
+  const rTweakers = findRow('tweaker') !== -1 ? findRow('tweaker') : 31;
+  const rSmall = findRow('small model') !== -1 ? findRow('small model') : 42;
+  const rHarness =
+    findRow('harness labs') !== -1
+      ? findRow('harness labs')
+      : findRow('harness only') !== -1
+      ? findRow('harness only')
+      : 54;
+
+  const contenderEnd = Math.max(rContenders + 10, rTweakers - 1);
+  const tweakerEnd = Math.max(rTweakers + 9, rSmall - 1);
+  const smallEnd = Math.max(rSmall + 9, rHarness - 1);
+
+  interface SectionGeometry {
+    headerRow: number;
+    creatorRow: number;
+    engineRow: number;
+    basedOnRow: number | null;
+    notesRow: number | null;
+    tierRows: Partial<Record<EcosystemSizeTier, number>>;
+    nextFreeCol: number;
+  }
+
+  const findNextFreeCol = (creatorRow: number): number => {
+    const rowArr = rows[creatorRow] || [];
+    let lastPopulated = 0;
+    for (let c = 1; c < rowArr.length; c++) {
+      if ((rowArr[c] || '').trim()) {
+        lastPopulated = c;
+      }
+    }
+    return lastPopulated + 1;
+  };
+
+  const sections: Record<EcosystemInsertGroup, SectionGeometry> = {
+    contender: (() => {
+      const creatorRow =
+        findRowInRange(rContenders + 1, contenderEnd, ['creator']) !== -1
+          ? findRowInRange(rContenders + 1, contenderEnd, ['creator'])
+          : rContenders + 1;
+      const engineRow =
+        findRowInRange(rContenders + 1, contenderEnd, ['chatbot family', 'engine']) !== -1
+          ? findRowInRange(rContenders + 1, contenderEnd, ['chatbot family', 'engine'])
+          : rContenders + 2;
+      const notesFound = findRowInRange(rContenders + 1, contenderEnd, ['note', 'famous']);
+      const tierRows = resolveTierRows(rContenders + 1, contenderEnd, {
+        tiny: rContenders + 3,
+        small: rContenders + 4,
+        medium: rContenders + 5,
+        large: rContenders + 6,
+        massive: rContenders + 7,
+        colossal: rContenders + 8,
+        planetary: rContenders + 9,
+      });
+      return {
+        headerRow: rContenders,
+        creatorRow,
+        engineRow,
+        basedOnRow: null,
+        notesRow: notesFound !== -1 ? notesFound : rContenders + 10,
+        tierRows,
+        nextFreeCol: findNextFreeCol(creatorRow),
+      };
+    })(),
+    tweakers: (() => {
+      const creatorRow =
+        findRowInRange(rTweakers + 1, tweakerEnd, ['players building', 'creator']) !== -1
+          ? findRowInRange(rTweakers + 1, tweakerEnd, ['players building', 'creator'])
+          : rTweakers + 1;
+      const engineRow =
+        findRowInRange(rTweakers + 1, tweakerEnd, ['chatbot family', 'engine']) !== -1
+          ? findRowInRange(rTweakers + 1, tweakerEnd, ['chatbot family', 'engine'])
+          : rTweakers + 2;
+      const basedOnFound = findRowInRange(rTweakers + 1, tweakerEnd, ['based on']);
+      const tierRows = resolveTierRows(rTweakers + 1, tweakerEnd, {
+        small: rTweakers + 4,
+        medium: rTweakers + 5,
+        large: rTweakers + 6,
+        massive: rTweakers + 7,
+        colossal: rTweakers + 8,
+        planetary: rTweakers + 9,
+      });
+      return {
+        headerRow: rTweakers,
+        creatorRow,
+        engineRow,
+        basedOnRow: basedOnFound !== -1 ? basedOnFound : rTweakers + 3,
+        notesRow: null,
+        tierRows,
+        nextFreeCol: findNextFreeCol(creatorRow),
+      };
+    })(),
+    small: (() => {
+      const creatorRow =
+        findRowInRange(rSmall + 1, smallEnd, ['creator']) !== -1
+          ? findRowInRange(rSmall + 1, smallEnd, ['creator'])
+          : rSmall + 1;
+      const engineRow =
+        findRowInRange(rSmall + 1, smallEnd, ['chatbot family', 'engine']) !== -1
+          ? findRowInRange(rSmall + 1, smallEnd, ['chatbot family', 'engine'])
+          : rSmall + 2;
+      const notesFound = findRowInRange(rSmall + 1, smallEnd, ['note', 'famous']);
+      const tierRows = resolveTierRows(rSmall + 1, smallEnd, {
+        micro: rSmall + 3,
+        mini: rSmall + 4,
+        tiny: rSmall + 5,
+        small: rSmall + 6,
+        medium: rSmall + 7,
+        large: rSmall + 8,
+      });
+      return {
+        headerRow: rSmall,
+        creatorRow,
+        engineRow,
+        basedOnRow: null,
+        notesRow: notesFound !== -1 ? notesFound : rSmall + 9,
+        tierRows,
+        nextFreeCol: findNextFreeCol(creatorRow),
+      };
+    })(),
+  };
+
+  const resolveClosestTierRow = (
+    tierRows: Partial<Record<EcosystemSizeTier, number>>,
+    requested: EcosystemSizeTier
+  ): number | null => {
+    if (tierRows[requested] !== undefined) return tierRows[requested]!;
+    const reqIdx = TIER_ORDER.indexOf(requested);
+    let bestRow: number | null = null;
+    let bestDist = Infinity;
+    for (const [k, rowIdx] of Object.entries(tierRows)) {
+      if (rowIdx === undefined) continue;
+      const idx = TIER_ORDER.indexOf(k as EcosystemSizeTier);
+      const dist = Math.abs(idx - reqIdx);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestRow = rowIdx;
+      }
+    }
+    return bestRow;
+  };
+
+  const quotedTab = quoteSheetTitle(tab.title);
+  const updates: CellUpdateSpec[] = [];
+  const greenCells: Array<{ row0Based: number; col0Based: number }> = [];
+  const writtenColumns: Array<{
+    companyName: string;
+    group: EcosystemInsertGroup;
+    colLetter: string;
+  }> = [];
+  let maxNeededCols = tab.columnCount;
+
+  for (const draft of validDrafts) {
+    const geom = sections[draft.group];
+    const col0 = geom.nextFreeCol;
+    geom.nextFreeCol += 1;
+    maxNeededCols = Math.max(maxNeededCols, col0 + 1);
+    const colLetter = columnIndexToA1(col0);
+
+    const push = (row0: number, val: string) => {
+      if (row0 < 0 || !val.trim()) return;
+      updates.push({
+        range: `${quotedTab}!${colLetter}${row0 + 1}`,
+        value: val.trim(),
+      });
+    };
+
+    push(geom.headerRow, draft.country || 'Unknown');
+    push(geom.creatorRow, draft.companyName);
+    push(geom.engineRow, draft.engineName || draft.companyName);
+    if (geom.basedOnRow !== null && draft.basedOn?.trim()) {
+      push(geom.basedOnRow, draft.basedOn);
+    }
+    if (geom.notesRow !== null && draft.notes?.trim()) {
+      push(geom.notesRow, draft.notes);
+    }
+
+    const tierRow = resolveClosestTierRow(geom.tierRows, draft.sizeTier);
+    if (tierRow !== null && draft.modelLabel.trim()) {
+      push(tierRow, draft.modelLabel);
+      if (draft.isOpenWeights) {
+        greenCells.push({ row0Based: tierRow, col0Based: col0 });
+      }
+    }
+
+    writtenColumns.push({
+      companyName: draft.companyName.trim(),
+      group: draft.group,
+      colLetter,
+    });
+  }
+
+  await ensureSheetColumnCount(spreadsheetId, tab.sheetId, maxNeededCols, accessToken);
+  await batchUpdateSheetCells(spreadsheetId, updates, accessToken);
+
+  if (greenCells.length > 0) {
+    const batchUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+      spreadsheetId
+    )}:batchUpdate`;
+    const formatRequests = greenCells.map((cell) => ({
+      repeatCell: {
+        range: {
+          sheetId: tab.sheetId,
+          startRowIndex: cell.row0Based,
+          endRowIndex: cell.row0Based + 1,
+          startColumnIndex: cell.col0Based,
+          endColumnIndex: cell.col0Based + 1,
+        },
+        cell: {
+          userEnteredFormat: {
+            backgroundColor: {
+              red: 217 / 255,
+              green: 234 / 255,
+              blue: 211 / 255,
+            },
+          },
+        },
+        fields: 'userEnteredFormat.backgroundColor',
+      },
+    }));
+
+    const fmtRes = await fetch(batchUrl, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ requests: formatRequests }),
+    });
+    if (!fmtRes.ok) {
+      throw await parseApiError(
+        fmtRes,
+        'Lab column(s) written, but applying Open Weights mint-green highlight failed'
+      );
+    }
+  }
+
+  return {
+    addedCount: writtenColumns.length,
+    tabTitle: tab.title,
+    writtenColumns,
+  };
+}
+

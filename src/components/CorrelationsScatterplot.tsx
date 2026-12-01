@@ -79,12 +79,12 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
   const [plot1XDimIndex, setPlot1XDimIndex] = useState<number>(3);
   const [plot1YDimIndex, setPlot1YDimIndex] = useState<number>(4);
 
-  // Plot 2 Dimension selection (Default: X = Old Score, Y = New Score)
-  const [plot2XDimIndex, setPlot2XDimIndex] = useState<number>(1);
-  const [plot2YDimIndex, setPlot2YDimIndex] = useState<number>(0);
+  // Plot 2 Dimension selection (Default: X = #7 Trick Questions, Y = #2 Non-Hallucination)
+  const [plot2XDimIndex, setPlot2XDimIndex] = useState<number>(9);
+  const [plot2YDimIndex, setPlot2YDimIndex] = useState<number>(4);
 
-  // Plot 1 & Plot 2 Mode Toggles: Scatterplot vs Correlation Heatmap (with R / Rho switch)
-  const [plot1Mode, setPlot1Mode] = useState<'scatter' | 'heatmap'>('scatter');
+  // Plot 1 & Plot 2 Mode Toggles: Left defaults to Correlation Heatmap, Right defaults to Scatterplot
+  const [plot1Mode, setPlot1Mode] = useState<'scatter' | 'heatmap'>('heatmap');
   const [plot1HeatmapMetric, setPlot1HeatmapMetric] = useState<'pearson' | 'spearman'>('pearson');
   const [plot2Mode, setPlot2Mode] = useState<'scatter' | 'heatmap'>('scatter');
   const [plot2HeatmapMetric, setPlot2HeatmapMetric] = useState<'pearson' | 'spearman'>('pearson');

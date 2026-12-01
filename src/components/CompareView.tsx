@@ -768,20 +768,13 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
             <span>{lang === 'de' ? 'Gleiche Größenklasse' : 'Same Size Class'}</span>
           </button>
 
-          {activePreset && (presetSubLabel || activePreset === 'newest') && (
+          {activePreset && activePreset !== 'newest' && presetSubLabel && (
             <span className="text-xs font-mono font-semibold text-slate-700 dark:text-slate-300 pl-1">
-              ·{' '}
-              {activePreset === 'newest'
-                ? lang === 'de'
-                  ? 'Aktuellste Releases'
-                  : 'Latest releases'
-                : presetSubLabel}
-              {activePreset !== 'newest' && (
-                <span className="text-slate-600 dark:text-slate-400 font-normal">
-                  {' '}
-                  ({lang === 'de' ? 'nochmal klicken = nächstes' : 'click again = next'})
-                </span>
-              )}
+              · {presetSubLabel}
+              <span className="text-slate-600 dark:text-slate-400 font-normal">
+                {' '}
+                ({lang === 'de' ? 'nochmal klicken = nächstes' : 'click again = next'})
+              </span>
             </span>
           )}
         </div>

@@ -13,6 +13,25 @@ interface PricingDiffSectionProps {
   onTogglePriceItem: (modelId: string) => void;
 }
 
+function formatRegionalPriceCell(val: string | null | undefined, lang: Language): string {
+  if (!val || !val.trim()) return '—';
+  if (/\bus\s*only\b/i.test(val)) return lang === 'de' ? 'Nur US' : 'US only';
+  return roundCurrencyString(val) || '—';
+}
+
+function localizePriceReason(reason: string | undefined, lang: Language): string {
+  if (!reason) return 'OK';
+  let text = roundCurrencyTokensInText(reason);
+  if (lang === 'de') {
+    text = text
+      .replace(/\bUS only\b/gi, 'Nur US')
+      .replace(/\bprice changed\b/gi, 'Preis geändert')
+      .replace(/\bmissing in sheet\b/gi, 'fehlt im Sheet')
+      .replace(/\bMatched\b/g, 'Zugeordnet');
+  }
+  return text;
+}
+
 export const PricingDiffSection: React.FC<PricingDiffSectionProps> = ({
   lang,
   report,
@@ -59,7 +78,7 @@ export const PricingDiffSection: React.FC<PricingDiffSectionProps> = ({
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
           )}
           <span className="text-xs font-bold text-slate-900 dark:text-white whitespace-nowrap">
-            {lang === 'de' ? 'Preise (DE / US)' : 'Prices (DE / US)'}
+            {lang === 'de' ? 'Preise (DE)' : 'Prices (US)'}
           </span>
         </div>
 
@@ -89,14 +108,22 @@ export const PricingDiffSection: React.FC<PricingDiffSectionProps> = ({
                   <th className="py-1 px-2 w-7"></th>
                   <th className="py-1 px-2">{lang === 'de' ? 'Modell' : 'Model'}</th>
                   <th className="py-1 px-2">{lang === 'de' ? 'Lab · Tarif' : 'Lab · Plan'}</th>
-                  <th className="py-1 px-2">DE</th>
-                  <th className="py-1 px-2">US</th>
+                  <th className="py-1 px-2">{lang === 'de' ? 'Preis (DE)' : 'Price (US)'}</th>
                   <th className="py-1 px-2">{lang === 'de' ? 'Notiz' : 'Note'}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800/80">
                 {actionableDiffs.map((item) => {
                   const isChanged = item.deStatus === 'changed' || item.usStatus === 'changed';
+                  const activeStatus = lang === 'de' ? item.deStatus : item.usStatus;
+                  const activeCurrent = lang === 'de' ? item.currentDe : item.currentUs;
+                  const activeLive = lang === 'de' ? item.liveDe : item.liveUs;
+                  const otherStatus = lang === 'de' ? item.usStatus : item.deStatus;
+                  const otherLabel = lang === 'de' ? 'US' : 'DE';
+                  const otherCurrent = lang === 'de' ? item.currentUs : item.currentDe;
+                  const otherLive = lang === 'de' ? item.liveUs : item.liveDe;
+                  const reasonText = localizePriceReason(item.reason, lang);
+
                   return (
                     <tr
                       key={item.modelId}
@@ -123,7 +150,7 @@ export const PricingDiffSection: React.FC<PricingDiffSectionProps> = ({
                         <span
                           className={`inline-block px-1.5 py-0.5 rounded text-xs font-bold ${LAB_BADGE[item.lab]}`}
                         >
-                          {item.lab}
+                          {item.lab === 'xAI' ? 'SpaceXSI' : item.lab}
                         </span>
                         {item.matchedPlanName && (
                           <span className="ml-1.5 text-xs text-slate-700 dark:text-slate-300">
@@ -133,50 +160,38 @@ export const PricingDiffSection: React.FC<PricingDiffSectionProps> = ({
                       </td>
                       <td className="py-1.5 px-3 align-middle font-mono tabular-nums whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">
-                          {item.deStatus === 'unchanged' ? (
+                          {activeStatus === 'unchanged' ? (
                             <span className="text-slate-700 dark:text-slate-200">
-                              {item.currentDe ? roundCurrencyString(item.currentDe) : '—'}
+                              {formatRegionalPriceCell(activeCurrent, lang)}
                             </span>
                           ) : (
                             <>
                               <span className="text-slate-600 dark:text-slate-400 line-through">
-                                {item.currentDe ? roundCurrencyString(item.currentDe) : '—'}
+                                {formatRegionalPriceCell(activeCurrent, lang)}
                               </span>
                               <ArrowRight className="w-3 h-3 text-slate-600 dark:text-slate-400" />
                               <span className="font-bold text-slate-900 dark:text-white">
-                                {item.liveDe ? roundCurrencyString(item.liveDe) : '—'}
+                                {formatRegionalPriceCell(activeLive, lang)}
                               </span>
-                              {renderPriceStatusLabel(item.deStatus)}
+                              {renderPriceStatusLabel(activeStatus)}
                             </>
                           )}
-                        </div>
-                      </td>
-                      <td className="py-1.5 px-3 align-middle font-mono tabular-nums whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1.5">
-                          {item.usStatus === 'unchanged' ? (
-                            <span className="text-slate-700 dark:text-slate-200">
-                              {item.currentUs ? roundCurrencyString(item.currentUs) : '—'}
+                          {otherStatus !== 'unchanged' && (
+                            <span
+                              className="px-1 py-0.5 rounded text-[10px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                              title={`${otherLabel}: ${otherCurrent || '—'} → ${otherLive || '—'}`}
+                            >
+                              +{otherLabel}
                             </span>
-                          ) : (
-                            <>
-                              <span className="text-slate-600 dark:text-slate-400 line-through">
-                                {item.currentUs ? roundCurrencyString(item.currentUs) : '—'}
-                              </span>
-                              <ArrowRight className="w-3 h-3 text-slate-600 dark:text-slate-400" />
-                              <span className="font-bold text-slate-900 dark:text-white">
-                                {item.liveUs ? roundCurrencyString(item.liveUs) : '—'}
-                              </span>
-                              {renderPriceStatusLabel(item.usStatus)}
-                            </>
                           )}
                         </div>
                       </td>
-                      <td className="py-1.5 px-3 align-middle max-w-[200px]">
+                      <td className="py-1.5 px-3 align-middle max-w-[220px]">
                         <span
                           className="block truncate text-xs text-slate-600 dark:text-slate-400"
-                          title={item.reason ? roundCurrencyTokensInText(item.reason) : ''}
+                          title={reasonText}
                         >
-                          {item.reason ? roundCurrencyTokensInText(item.reason) : 'OK'}
+                          {reasonText}
                         </span>
                       </td>
                     </tr>
