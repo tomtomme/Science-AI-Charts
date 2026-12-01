@@ -220,9 +220,14 @@ export function parseLabRows(rows: string[][], greenMask?: boolean[][]): LabEntr
   };
 
   const fallbackMap = new Map<string, LabEntry>(FALLBACK_LAB_ENTRIES.map((l) => [l.id, l]));
-  const fallbackByCreator = new Map<string, LabEntry>(
-    FALLBACK_LAB_ENTRIES.map((l) => [l.creator.toLowerCase().trim(), l])
+  const fallbackByGroupCreator = new Map<string, LabEntry>(
+    FALLBACK_LAB_ENTRIES.map((l) => [`${l.group}:${l.creator.toLowerCase().trim()}`, l])
   );
+  const fallbackByCreator = new Map<string, LabEntry>();
+  for (const l of FALLBACK_LAB_ENTRIES) {
+    const key = l.creator.toLowerCase().trim();
+    if (!fallbackByCreator.has(key)) fallbackByCreator.set(key, l);
+  }
 
   // Locate section header rows dynamically so row insertions never shift parsing
   const rTop10 =
@@ -272,9 +277,12 @@ export function parseLabRows(rows: string[][], greenMask?: boolean[][]): LabEntr
     const creator = getCell(rTopCreator, c);
     if (!creator) continue;
 
+    const creatorKey = creator.toLowerCase().trim();
+    const slugId = slugifyLabId(creator, c);
     const fb =
-      fallbackByCreator.get(creator.toLowerCase()) ||
-      fallbackMap.get(slugifyLabId(creator, c));
+      fallbackByGroupCreator.get(`top10:${creatorKey}`) ||
+      fallbackMap.get(slugId) ||
+      fallbackByCreator.get(creatorKey);
     const { country, flag } = normalizeCountry(curCountryTop10);
 
     const { parameterSizes, tierRowsForGrid } = buildTierValuesAndGrid(topTierRows, c);
@@ -286,8 +294,13 @@ export function parseLabRows(rows: string[][], greenMask?: boolean[][]): LabEntr
       'hybrid'
     );
 
+    const top10Id =
+      fb?.group === 'top10' && fb.id && !/^(small|contender|tweaker|harness)-/.test(fb.id)
+        ? fb.id
+        : slugId;
+
     top10Entries.push({
-      id: fb?.id || slugifyLabId(creator, c),
+      id: top10Id,
       group: 'top10',
       country,
       countryFlag: flag,
@@ -514,7 +527,18 @@ export function parseLabRows(rows: string[][], greenMask?: boolean[][]): LabEntr
   }
 
   const all = [...top10Entries, ...contenders, ...tweakers, ...smallLabs, ...harnessLabs];
-  return all.length > 0 ? all : FALLBACK_LAB_ENTRIES;
+  if (all.length === 0) return FALLBACK_LAB_ENTRIES;
+
+  const seenIds = new Set<string>();
+  return all.map((entry) => {
+    let uniqueId = entry.id;
+    let suffix = 2;
+    while (seenIds.has(uniqueId)) {
+      uniqueId = `${entry.id}-${suffix++}`;
+    }
+    seenIds.add(uniqueId);
+    return uniqueId === entry.id ? entry : { ...entry, id: uniqueId };
+  });
 }
 
 export function parseLabCsv(csvText: string): LabEntry[] {

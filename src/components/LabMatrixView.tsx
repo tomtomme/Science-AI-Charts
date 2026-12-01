@@ -73,9 +73,9 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
   // Default to 'top10' (Top LLM Labs) as requested
   const [internalActiveGroup, setInternalActiveGroup] = useState<LabGroup>('top10');
   const [weightsFilter, setWeightsFilter] = useState<WeightsFilter>('all');
-  const [sizeFilter, setSizeFilter] = useState<string>('all');
+  const [selectedSizeFilters, setSelectedSizeFilters] = useState<string[]>([]);
   const [simplifiedSizeView, setSimplifiedSizeView] = useState<boolean>(true);
-  const [selectedCountry, setSelectedCountry] = useState<string>('all');
+  const [selectedCountries, setSelectedCountries] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const [internalShowAdvanced, setInternalShowAdvanced] = useState<boolean>(false);
@@ -119,16 +119,28 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
   const showAdvanced = controlledShowAdvanced ?? internalShowAdvanced;
   const toggleAdvanced = onToggleAdvanced ?? (() => setInternalShowAdvanced((prev) => !prev));
 
-  const isSimplifiedView = sizeFilter !== 'all' && simplifiedSizeView;
+  const selectedSizeTiers = useMemo(() => {
+    if (selectedSizeFilters.length === 0) return [];
+    const tierSet = new Set<keyof LabEntry['parameterSizes']>();
+    for (const key of selectedSizeFilters) {
+      for (const t of getSizeFilterTiers(key)) {
+        tierSet.add(t);
+      }
+    }
+    return Array.from(tierSet);
+  }, [selectedSizeFilters]);
+
+  const hasActiveSizeFilter = selectedSizeFilters.length > 0;
+  const isSimplifiedView = hasActiveSizeFilter && simplifiedSizeView;
 
   const activeAdvancedFiltersCount = useMemo(() => {
     let count = 0;
     if (weightsFilter !== 'all') count++;
-    if (selectedCountry !== 'all') count++;
+    if (selectedCountries.length > 0) count += selectedCountries.length;
     if (searchQuery.trim() !== '') count++;
-    if (sizeFilter !== 'all') count++;
+    if (selectedSizeFilters.length > 0) count += selectedSizeFilters.length;
     return count;
-  }, [weightsFilter, selectedCountry, searchQuery, sizeFilter]);
+  }, [weightsFilter, selectedCountries, searchQuery, selectedSizeFilters]);
 
   // Group counts
   const allCount = labs.length;
@@ -144,37 +156,67 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
     } else {
       setInternalActiveGroup(group);
     }
-    if (selectedCountry !== 'all') {
+    if (selectedCountries.length > 0) {
       const targetLabs = group === 'all' ? labs : labs.filter((l) => l.group === group);
-      const hasCountry = targetLabs.some((l) => l.country === selectedCountry);
-      if (!hasCountry) {
-        setSelectedCountry('all');
+      const validCountries = new Set(targetLabs.map((l) => l.country));
+      const remaining = selectedCountries.filter((c) => validCountries.has(c));
+      if (remaining.length !== selectedCountries.length) {
+        setSelectedCountries(remaining);
       }
     }
   };
 
+  const toggleCountrySelection = (country: string) => {
+    setSelectedCountries((prev) =>
+      prev.includes(country) ? prev.filter((c) => c !== country) : [...prev, country]
+    );
+  };
+
+  const toggleSizeCategorySelection = (catKey: string) => {
+    if (catKey === 'all') {
+      setSelectedSizeFilters([]);
+      return;
+    }
+    const cat = SIZE_CATEGORIES.find((c) => c.key === catKey);
+    const catSubKeys = new Set<string>(cat ? cat.tiers.map((t) => String(t)) : []);
+    setSelectedSizeFilters((prev) => {
+      if (prev.includes(catKey)) {
+        return prev.filter((k) => k !== catKey);
+      }
+      // Remove any individual granular sub-tiers covered by this combined pill and add the combined pill
+      const cleaned = prev.filter((k) => !catSubKeys.has(k));
+      return [...cleaned, catKey];
+    });
+  };
+
   // Slider helpers: granular single-category steps (0 to 10)
+  const primarySizeFilter = selectedSizeFilters.length === 1 ? selectedSizeFilters[0] : 'all';
+
   const currentSliderIndex = useMemo(() => {
-    const directIdx = GRANULAR_SLIDER_KEYS.indexOf(sizeFilter);
+    if (selectedSizeFilters.length === 0) return 0;
+    const refKey = selectedSizeFilters[selectedSizeFilters.length - 1];
+    const directIdx = GRANULAR_SLIDER_KEYS.indexOf(refKey);
     if (directIdx !== -1) return directIdx;
     // Map 2-category-combined pill selections to their base slider positions
-    if (sizeFilter === 'planetary_singularity') return 9;
-    if (sizeFilter === 'massive_colossal') return 7;
-    if (sizeFilter === 'medium_large') return 5;
-    if (sizeFilter === 'small_tiny') return 3;
-    if (sizeFilter === 'mini_micro') return 1;
-    if (sizeFilter === 'small_micro') return 3; // backward compatibility fallback
+    if (refKey === 'planetary_singularity') return 9;
+    if (refKey === 'massive_colossal') return 7;
+    if (refKey === 'medium_large') return 5;
+    if (refKey === 'small_tiny') return 3;
+    if (refKey === 'mini_micro') return 1;
+    if (refKey === 'small_micro') return 3; // backward compatibility fallback
     return 0;
-  }, [sizeFilter]);
+  }, [selectedSizeFilters]);
 
   const handleSliderChange = (newIndex: number) => {
     const safeIdx = Math.max(0, Math.min(GRANULAR_SLIDER_KEYS.length - 1, newIndex));
-    setSizeFilter(GRANULAR_SLIDER_KEYS[safeIdx]);
+    const key = GRANULAR_SLIDER_KEYS[safeIdx];
+    setSelectedSizeFilters(key === 'all' ? [] : [key]);
   };
 
   const handleSliderStep = (delta: number) => {
     const nextIdx = Math.max(0, Math.min(GRANULAR_SLIDER_KEYS.length - 1, currentSliderIndex + delta));
-    setSizeFilter(GRANULAR_SLIDER_KEYS[nextIdx]);
+    const key = GRANULAR_SLIDER_KEYS[nextIdx];
+    setSelectedSizeFilters(key === 'all' ? [] : [key]);
   };
 
   // Aggregate distinct countries with flags and lab counts for active group
@@ -194,14 +236,14 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
     return Array.from(map.values()).sort((a, b) => b.count - a.count);
   }, [labs, activeGroup]);
 
-  // Aggregate lab counts per model size category based on active group, weights, and country filter
+  // Aggregate lab counts per model size category based on active group, weights, and selected countries
   const sizeCategoryCounts = useMemo(() => {
     const baseLabs = labs.filter((l) => {
       if (activeGroup !== 'all' && l.group !== activeGroup) return false;
       if (weightsFilter === 'open' && l.weightsType !== 'open') return false;
       if (weightsFilter === 'hybrid' && l.weightsType !== 'hybrid') return false;
       if (weightsFilter === 'closed' && l.weightsType !== 'closed') return false;
-      if (selectedCountry !== 'all' && l.country !== selectedCountry) return false;
+      if (selectedCountries.length > 0 && !selectedCountries.includes(l.country)) return false;
       return true;
     });
 
@@ -230,9 +272,9 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
     });
 
     return counts;
-  }, [labs, activeGroup, weightsFilter, selectedCountry]);
+  }, [labs, activeGroup, weightsFilter, selectedCountries]);
 
-  // Filtered labs list based on Group, Weights Filter, Size Filter, Country, and Search Query
+  // Filtered labs list based on Group, Weights Filter, Size Filters, Countries, and Search Query
   const filteredLabs = useMemo(() => {
     const list = labs.filter((lab) => {
       // 1. Group filter
@@ -247,21 +289,18 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
         if (lab.weightsType !== 'closed') return false;
       }
 
-      // 3. Country filter
-      if (selectedCountry !== 'all') {
-        if (lab.country !== selectedCountry) return false;
+      // 3. Country filter (multi-select OR)
+      if (selectedCountries.length > 0) {
+        if (!selectedCountries.includes(lab.country)) return false;
       }
 
-      // 4. Model Size Filter (Parameter Size Category or Granular Single Category)
-      if (sizeFilter !== 'all') {
-        const targetTiers = getSizeFilterTiers(sizeFilter);
-        if (targetTiers.length > 0) {
-          const hasMatchingTier = targetTiers.some((tierKey) => {
-            const val = lab.parameterSizes[tierKey];
-            return Boolean(val && val.trim() && val.trim() !== '-');
-          });
-          if (!hasMatchingTier) return false;
-        }
+      // 4. Model Size Filter (multi-select OR across selected categories / granular tiers)
+      if (selectedSizeTiers.length > 0) {
+        const hasMatchingTier = selectedSizeTiers.some((tierKey) => {
+          const val = lab.parameterSizes[tierKey];
+          return Boolean(val && val.trim() && val.trim() !== '-');
+        });
+        if (!hasMatchingTier) return false;
       }
 
       // 5. Search query
@@ -285,7 +324,7 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
     return [...list].sort((a, b) =>
       a.creator.localeCompare(b.creator, undefined, { sensitivity: 'base', numeric: true })
     );
-  }, [labs, activeGroup, weightsFilter, sizeFilter, selectedCountry, deferredSearchQuery]);
+  }, [labs, activeGroup, weightsFilter, selectedSizeTiers, selectedCountries, deferredSearchQuery]);
 
   // Index benchmark models by normalized lab key so every card gets live pricing/availability metadata
   const modelsByLabKey = useMemo(() => {
@@ -520,17 +559,18 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
       {showAdvanced && (
         <div className="flex flex-col gap-3 bg-slate-50 dark:bg-slate-800/60 p-3 rounded-xl border border-slate-200 dark:border-slate-800 animate-fadeIn">
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2.5">
-            {/* Country Filter Buttons: wrap cleanly instead of being squeezed into horizontal scroll */}
+            {/* Country Filter Buttons (multi-select): wrap cleanly instead of being squeezed into horizontal scroll */}
             <div className="flex flex-wrap items-center gap-1.5 text-xs min-w-0">
               <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 shrink-0 mr-1 flex items-center gap-1">
                 <span>🌐</span>
-                <span>{lang === 'de' ? 'Land:' : 'Country:'}</span>
+                <span>{lang === 'de' ? 'Länder:' : 'Countries:'}</span>
               </span>
               <button
                 type="button"
-                onClick={() => setSelectedCountry('all')}
+                aria-pressed={selectedCountries.length === 0}
+                onClick={() => setSelectedCountries([])}
                 className={`px-2.5 py-1 rounded-md text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
-                  selectedCountry === 'all'
+                  selectedCountries.length === 0
                     ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 shadow-2xs'
                     : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 hover:text-slate-900 dark:hover:text-white'
                 }`}
@@ -538,12 +578,13 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
                 {lang === 'de' ? 'Alle Länder (A-Z)' : 'All Countries (A-Z)'}
               </button>
               {countries.map((c) => {
-                const isSelected = selectedCountry === c.country;
+                const isSelected = selectedCountries.includes(c.country);
                 return (
                   <button
                     key={c.country}
                     type="button"
-                    onClick={() => setSelectedCountry(isSelected ? 'all' : c.country)}
+                    aria-pressed={isSelected}
+                    onClick={() => toggleCountrySelection(c.country)}
                     className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
                       isSelected
                         ? 'bg-blue-600 text-white shadow-2xs'
@@ -558,6 +599,15 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
                   </button>
                 );
               })}
+              {selectedCountries.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedCountries([])}
+                  className="px-2 py-1 text-xs text-rose-600 dark:text-rose-400 hover:underline font-semibold cursor-pointer shrink-0"
+                >
+                  ✕ {lang === 'de' ? 'Zurücksetzen' : 'Reset'}
+                </button>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5 max-w-full">
@@ -808,41 +858,47 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
 
                 {/* Active size indicator badge */}
                 <span className="text-xs font-semibold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 min-w-[84px] text-center whitespace-nowrap">
-                  {sizeFilter === 'all'
+                  {selectedSizeFilters.length === 0
                     ? (lang === 'de' ? 'Alle' : 'All')
-                    : sizeFilter === 'planetary_singularity'
+                    : selectedSizeFilters.length > 1
+                    ? (lang === 'de'
+                        ? `${selectedSizeFilters.length} Klassen`
+                        : `${selectedSizeFilters.length} classes`)
+                    : primarySizeFilter === 'planetary_singularity'
                     ? (lang === 'de' ? 'Planetar / Sing.' : 'Planetary / Sing.')
-                    : sizeFilter === 'massive_colossal'
+                    : primarySizeFilter === 'massive_colossal'
                     ? (lang === 'de' ? 'Massiv / Kolossal' : 'Massive / Colossal')
-                    : sizeFilter === 'medium_large'
+                    : primarySizeFilter === 'medium_large'
                     ? (lang === 'de' ? 'Mittel / Groß' : 'Medium / Large')
-                    : sizeFilter === 'small_tiny'
+                    : primarySizeFilter === 'small_tiny'
                     ? (lang === 'de' ? 'Klein / Winzig' : 'Small / Tiny')
-                    : sizeFilter === 'mini_micro'
+                    : primarySizeFilter === 'mini_micro'
                     ? (lang === 'de' ? 'Mini / Mikro' : 'Mini / Micro')
                     : (lang === 'de'
-                        ? `${GRANULAR_SLIDER_STEPS.find((s) => s.key === sizeFilter)?.nameDe || ''} (${GRANULAR_SLIDER_STEPS.find((s) => s.key === sizeFilter)?.rangeBadgeDe || ''})`
-                        : `${GRANULAR_SLIDER_STEPS.find((s) => s.key === sizeFilter)?.nameEn || ''} (${GRANULAR_SLIDER_STEPS.find((s) => s.key === sizeFilter)?.rangeBadgeEn || ''})`)}
+                        ? `${GRANULAR_SLIDER_STEPS.find((s) => s.key === primarySizeFilter)?.nameDe || ''} (${GRANULAR_SLIDER_STEPS.find((s) => s.key === primarySizeFilter)?.rangeBadgeDe || ''})`
+                        : `${GRANULAR_SLIDER_STEPS.find((s) => s.key === primarySizeFilter)?.nameEn || ''} (${GRANULAR_SLIDER_STEPS.find((s) => s.key === primarySizeFilter)?.rangeBadgeEn || ''})`)}
                 </span>
               </div>
             </div>
 
-            {/* Right: Quick filter buttons for the 5 primary 2-category-combined pills + All */}
+            {/* Right: Quick filter buttons for the 5 primary 2-category-combined pills + All (multi-select) */}
             <div className="flex flex-wrap items-center gap-1.5">
               {SIZE_CATEGORIES.map((cat) => {
-                const isExact = sizeFilter === cat.key;
+                const isExact =
+                  cat.key === 'all'
+                    ? selectedSizeFilters.length === 0
+                    : selectedSizeFilters.includes(cat.key);
                 const isSubSelected =
-                  (cat.key === 'planetary_singularity' && (sizeFilter === 'planetary' || sizeFilter === 'singularity')) ||
-                  (cat.key === 'massive_colossal' && (sizeFilter === 'massive' || sizeFilter === 'colossal')) ||
-                  (cat.key === 'medium_large' && (sizeFilter === 'medium' || sizeFilter === 'large')) ||
-                  (cat.key === 'small_tiny' && (sizeFilter === 'tiny' || sizeFilter === 'small')) ||
-                  (cat.key === 'mini_micro' && (sizeFilter === 'micro' || sizeFilter === 'mini'));
+                  !isExact &&
+                  cat.key !== 'all' &&
+                  cat.tiers.some((tierKey) => selectedSizeFilters.includes(String(tierKey)));
                 const count = sizeCategoryCounts[cat.key] ?? 0;
                 return (
                   <button
                     key={cat.key}
                     type="button"
-                    onClick={() => setSizeFilter(isExact && cat.key !== 'all' ? 'all' : cat.key)}
+                    aria-pressed={isExact || isSubSelected}
+                    onClick={() => toggleSizeCategorySelection(cat.key)}
                     className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
                       isExact
                         ? 'bg-blue-600 text-white shadow-2xs'
@@ -863,10 +919,10 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
               })}
 
               {/* Clear size filter button if active */}
-              {sizeFilter !== 'all' && (
+              {hasActiveSizeFilter && (
                 <button
                   type="button"
-                  onClick={() => setSizeFilter('all')}
+                  onClick={() => setSelectedSizeFilters([])}
                   className="px-2 py-1 text-xs text-rose-600 dark:text-rose-400 hover:underline font-semibold cursor-pointer shrink-0"
                 >
                   ✕ {lang === 'de' ? 'Zurücksetzen' : 'Reset'}
@@ -875,27 +931,46 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
             </div>
           </div>
 
-          {/* Informative banner when a specific size filter is active */}
-          {sizeFilter !== 'all' && (() => {
-            const activeInfo =
-              GRANULAR_SLIDER_STEPS.find((s) => s.key === sizeFilter) ||
-              SIZE_CATEGORIES.find((c) => c.key === sizeFilter);
+          {/* Informative banner when one or more size filters are active */}
+          {hasActiveSizeFilter && (() => {
+            const activeInfos = selectedSizeFilters
+              .map(
+                (key) =>
+                  GRANULAR_SLIDER_STEPS.find((s) => s.key === key) ||
+                  SIZE_CATEGORIES.find((c) => c.key === key)
+              )
+              .filter((info): info is NonNullable<typeof info> => Boolean(info));
+            const isSingle = activeInfos.length === 1;
+            const singleInfo = isSingle ? activeInfos[0] : null;
+            const combinedTitle = activeInfos
+              .map((info) => (lang === 'de' ? info.nameDe : info.nameEn))
+              .join(' + ');
+
             return (
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs px-2.5 py-1.5 rounded-lg bg-blue-50/70 dark:bg-blue-950/40 border border-blue-200/80 dark:border-blue-900/60 text-blue-900 dark:text-blue-200">
                 <div className="flex items-center gap-2 overflow-hidden text-ellipsis">
                   <span className="font-bold shrink-0">
-                    {lang === 'de' ? activeInfo?.nameDe : activeInfo?.nameEn}:
+                    {combinedTitle}
+                    {isSingle ? ':' : ''}
                   </span>
-                  <span className="text-blue-700 dark:text-blue-300 truncate">
-                    {lang === 'de' ? activeInfo?.descDe : activeInfo?.descEn}
-                  </span>
+                  {singleInfo ? (
+                    <span className="text-blue-700 dark:text-blue-300 truncate">
+                      {lang === 'de' ? singleInfo.descDe : singleInfo.descEn}
+                    </span>
+                  ) : (
+                    <span className="text-blue-700 dark:text-blue-300 truncate">
+                      {lang === 'de'
+                        ? 'Zeigt Labore mit mindestens einem Modell in den gewählten Größenklassen.'
+                        : 'Shows labs with at least one model in any of the selected size classes.'}
+                    </span>
+                  )}
                 </div>
                 <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
                   <Tooltip
                     content={
                       lang === 'de'
-                        ? 'Karten auf Vendor, Modellfamilie & gewähltes Modell reduzieren oder Vollansicht anzeigen'
-                        : 'Toggle reduced cards (Vendor, chatbot family & selected model) vs. full cards'
+                        ? 'Karten auf Vendor, Modellfamilie & gewählte Modelle reduzieren oder Vollansicht anzeigen'
+                        : 'Toggle reduced cards (Vendor, chatbot family & selected models) vs. full cards'
                     }
                     align="right"
                     width="w-64"
@@ -931,7 +1006,7 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
             isExpanded={expandedLabId === lab.id}
             onToggleExpand={handleToggleExpandLab}
             isSimplifiedView={isSimplifiedView}
-            sizeFilter={sizeFilter}
+            selectedSizeTiers={selectedSizeTiers}
             modelsByLabKey={modelsByLabKey}
             pricingPlans={pricingPlans}
             onSelectLabForBenchmark={onSelectLabForBenchmark}
@@ -953,9 +1028,9 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
             onClick={() => {
               setSearchQuery('');
               handleGroupChange('all');
-              setSelectedCountry('all');
+              setSelectedCountries([]);
               setWeightsFilter('all');
-              setSizeFilter('all');
+              setSelectedSizeFilters([]);
             }}
             className="mt-3 px-3 py-1.5 text-xs font-semibold text-blue-600 hover:underline cursor-pointer"
           >

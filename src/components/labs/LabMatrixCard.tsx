@@ -4,7 +4,7 @@ import { LabEntry, ModelRecord } from '../../types';
 import { LabPlanInfo } from '../../types/pricingMonitor';
 import { matchMonitoredLabKey } from '../../data/pricingPlansFallback';
 import { getSubscriptionBookingUrl, resolveLabTierChatUrl } from '../../data/subscriptionLinks';
-import { getSizeFilterTiers, PARAMETER_TIERS, WEIGHTS_CONCEPTS } from '../../data/labMatrixData';
+import { PARAMETER_TIERS, WEIGHTS_CONCEPTS } from '../../data/labMatrixData';
 import {
   isZeroPriceString,
   normalizePricingLabKey,
@@ -50,7 +50,7 @@ export interface LabMatrixCardProps {
   isExpanded: boolean;
   onToggleExpand: (labId: string) => void;
   isSimplifiedView: boolean;
-  sizeFilter: string;
+  selectedSizeTiers: Array<keyof LabEntry['parameterSizes']>;
   modelsByLabKey: Map<string, ModelRecord[]>;
   pricingPlans: LabPlanInfo[];
   onSelectLabForBenchmark?: (creatorName: string) => void;
@@ -64,7 +64,7 @@ export const LabMatrixCard: React.FC<LabMatrixCardProps> = React.memo(({
   isExpanded,
   onToggleExpand,
   isSimplifiedView,
-  sizeFilter,
+  selectedSizeTiers,
   modelsByLabKey,
   pricingPlans,
   onSelectLabForBenchmark,
@@ -76,11 +76,10 @@ export const LabMatrixCard: React.FC<LabMatrixCardProps> = React.memo(({
     return Boolean(val && val.trim() && val.trim() !== '-');
   });
 
-  // In simplified view (when size filter is active), show only the models in the selected size category or granular step
-  const targetTiers = getSizeFilterTiers(sizeFilter);
+  // In simplified view (when size filter is active), show only the models in the selected size categories or granular step
   const displayTiers =
-    isSimplifiedView && targetTiers.length > 0
-      ? availableTiers.filter((tier) => targetTiers.includes(tier.key))
+    isSimplifiedView && selectedSizeTiers.length > 0
+      ? availableTiers.filter((tier) => selectedSizeTiers.includes(tier.key))
       : availableTiers;
 
   const labModelKey =
@@ -317,10 +316,10 @@ export const LabMatrixCard: React.FC<LabMatrixCardProps> = React.memo(({
                     ? lab.openWeights[tier.key]
                     : lab.weightsType === 'open';
 
-                // Check if this tier matches the active size category or granular step filter
+                // Check if this tier matches any active size category or granular step filter
                 const isMatchingSizeFilter =
-                  sizeFilter !== 'all' &&
-                  getSizeFilterTiers(sizeFilter).includes(tier.key);
+                  selectedSizeTiers.length > 0 &&
+                  selectedSizeTiers.includes(tier.key);
 
                 const rowPriceInfo = tierRowPrices.get(tier.key);
                 const rowPrice = rowPriceInfo?.price;

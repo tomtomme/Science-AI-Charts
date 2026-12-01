@@ -36,7 +36,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "codingAgent": "Claude Code & Cowork"
   },
   {
-    "id": "small-18",
+    "id": "google",
     "group": "top10",
     "country": "America (US)",
     "countryFlag": "🇺🇸",
@@ -69,7 +69,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "codingAgent": "Antigravity; Build"
   },
   {
-    "id": "small-19",
+    "id": "meta",
     "group": "top10",
     "country": "America (US)",
     "countryFlag": "🇺🇸",
@@ -192,7 +192,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "codingAgent": "Cursor Agent, Grok Build"
   },
   {
-    "id": "small-16",
+    "id": "alibaba",
     "group": "top10",
     "country": "China",
     "countryFlag": "🇨🇳",
@@ -222,7 +222,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "codingAgent": "Qwen Code; Tongyi Lingma"
   },
   {
-    "id": "small-17",
+    "id": "deepseek",
     "group": "top10",
     "country": "China",
     "countryFlag": "🇨🇳",
