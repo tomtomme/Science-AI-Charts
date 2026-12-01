@@ -253,7 +253,7 @@ export default function App() {
   );
   const [timelinePolyDegree, setTimelinePolyDegree] = useState<number>(2);
   const [timelineLoessSpan, setTimelineLoessSpan] = useState<number>(50);
-  const [timelineMultiLevel, setTimelineMultiLevel] = useState<boolean>(false);
+  const [timelineMultiLevel, setTimelineMultiLevel] = useState<boolean>(true);
   const [timelineSelectedLabLevels, setTimelineSelectedLabLevels] = useState<string[]>(
     DEFAULT_TIMELINE_LAB_LEVELS
   );
@@ -586,6 +586,8 @@ export default function App() {
       setTimelineRegressionIndex(DEFAULT_TIMELINE_REGRESSION_INDEX);
       setTimelinePolyDegree(2);
       setTimelineLoessSpan(50);
+      setTimelineMultiLevel(true);
+      setTimelineSelectedLabLevels(DEFAULT_TIMELINE_LAB_LEVELS);
       setCorrelationsRegressionIndex(DEFAULT_CORRELATION_REGRESSION_INDEX);
       setCorrelationsPolyDegree(2);
       setCorrelationsLoessSpan(50);

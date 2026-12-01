@@ -113,7 +113,7 @@ export const TIMELINE_REGRESSION_OPTIONS: RegressionOption[] = [
 
 export const DEFAULT_TIMELINE_REGRESSION_INDEX = Math.max(
   0,
-  TIMELINE_REGRESSION_OPTIONS.findIndex((o) => o.id === 'loess')
+  TIMELINE_REGRESSION_OPTIONS.findIndex((o) => o.id === 'frontier')
 );
 
 // Guarantee identical slider ordering as TIMELINE_REGRESSION_OPTIONS (linear -> exponential -> power -> polynomial -> loess -> frontier)

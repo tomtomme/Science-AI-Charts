@@ -55,17 +55,13 @@ export const WeightingPanel: React.FC<WeightingPanelProps> = React.memo(({
           <div className="flex flex-wrap items-center gap-2">
             <Sliders className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
             <h2 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight">
-              {isDe ? 'Personalisierter Benchmark (Gewichtung)' : 'Personalized Benchmark (Weights)'}
+              {isDe ? 'Personalisierter Benchmark' : 'Personalized Benchmark'}
             </h2>
-            <span className="text-xs font-mono text-slate-600 dark:text-slate-400 tabular-nums">
-              {customActive
-                ? isDe
-                  ? '· Aktiv auf New Score'
-                  : '· Active on New Score'
-                : isDe
-                ? '· Standard: 1/8 (12,5 %) je Kriterium'
-                : '· Default: 1/8 (12.5%) per criterion'}
-            </span>
+            {customActive && (
+              <span className="text-xs font-mono text-slate-600 dark:text-slate-400 tabular-nums">
+                {isDe ? '· Aktiv auf New Score' : '· Active on New Score'}
+              </span>
+            )}
           </div>
           <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5 leading-snug">
             {isDe
@@ -102,7 +98,7 @@ export const WeightingPanel: React.FC<WeightingPanelProps> = React.memo(({
               type="button"
               onClick={onReset}
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-mono font-semibold text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              title={isDe ? 'Alle Faktoren auf Standard (1/8) zurücksetzen' : 'Reset all factors to default (1/8)'}
+              title={isDe ? 'Alle Faktoren auf Standard zurücksetzen' : 'Reset all factors to default'}
             >
               <RotateCcw className="w-3 h-3" />
               <span>{isDe ? 'Zurücksetzen' : 'Reset'}</span>
@@ -135,7 +131,7 @@ export const WeightingPanel: React.FC<WeightingPanelProps> = React.memo(({
             onClick={() => onApplyWeights({ ...DEFAULT_BENCHMARK_WEIGHTS })}
             className="font-mono font-bold underline cursor-pointer shrink-0"
           >
-            {isDe ? 'Standard (1/8)' : 'Default (1/8)'}
+            {isDe ? 'Standard' : 'Default'}
           </button>
         </div>
       )}

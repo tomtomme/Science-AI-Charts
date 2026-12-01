@@ -572,7 +572,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
   const [internalPolyDegree, setInternalPolyDegree] = useState<number>(2); // Default: degree 2
   const [internalLoessSpan, setInternalLoessSpan] = useState<number>(50); // Default: 50% smoothing span
   const [internalTimelineScope, setInternalTimelineScope] = useState<'all' | 'frontier'>('all');
-  const [internalMultiLevel, setInternalMultiLevel] = useState<boolean>(false);
+  const [internalMultiLevel, setInternalMultiLevel] = useState<boolean>(true);
   const [internalSelectedLabLevels, setInternalSelectedLabLevels] = useState<string[]>(DEFAULT_TIMELINE_LAB_LEVELS);
   const [hoveredLabId, setHoveredLabId] = useState<string | null>(null);
 

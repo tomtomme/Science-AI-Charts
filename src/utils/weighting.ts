@@ -73,8 +73,8 @@ export interface WeightPreset {
 export const WEIGHT_PRESETS: WeightPreset[] = [
   {
     id: 'standard',
-    labelDe: 'Standard (1/8)',
-    labelEn: 'Default (1/8)',
+    labelDe: 'Standard',
+    labelEn: 'Default',
     weights: { ...DEFAULT_BENCHMARK_WEIGHTS },
   },
   {
