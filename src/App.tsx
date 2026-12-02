@@ -85,6 +85,22 @@ class ChunkErrorBoundary extends React.Component<
 
   componentDidCatch(error: Error): void {
     console.warn('Lazy module load failed:', error);
+    const msg = error?.message || '';
+    const isStaleReactGraph =
+      /resolveDispatcher|Invalid hook call|useMemo|useState|useEffect|useContext|useRef/i.test(
+        msg
+      );
+    if (isStaleReactGraph && typeof window !== 'undefined') {
+      try {
+        const lastReload = Number(window.sessionStorage.getItem(CHUNK_RELOAD_GUARD_KEY) || '0');
+        if (!Number.isFinite(lastReload) || Date.now() - lastReload > 15_000) {
+          window.sessionStorage.setItem(CHUNK_RELOAD_GUARD_KEY, String(Date.now()));
+          window.location.reload();
+        }
+      } catch {
+        // Ignore sessionStorage errors and show reload UI
+      }
+    }
   }
 
   render(): React.ReactNode {
@@ -268,6 +284,7 @@ export default function App() {
   // Ecosystem / Lab matrix view state
   const [labActiveGroup, setLabActiveGroup] = useState<LabGroup>('top10');
   const [showLabAdvanced, setShowLabAdvanced] = useState<boolean>(false);
+  const [labActiveAdvancedFiltersCount, setLabActiveAdvancedFiltersCount] = useState<number>(0);
 
   // Checker modal visibility
   const [isPricingModalOpen, setIsPricingModalOpen] = useState<boolean>(false);
@@ -713,52 +730,59 @@ export default function App() {
         labCounts={labCounts}
         showLabAdvanced={showLabAdvanced}
         onToggleLabAdvanced={handleToggleLabAdvancedFromTabBar}
+        labActiveAdvancedFiltersCount={labActiveAdvancedFiltersCount}
       />
 
       {/* Main Content Area */}
       {activeTab === 'benchmark' ? (
         benchmarkView === 'timeline' ? (
           <main className="flex-1 w-full max-w-[1720px] mx-auto px-3 sm:px-6 py-4 flex flex-col space-y-4">
-            <Suspense
-              fallback={
-                <div className="min-h-[80vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center text-xs font-mono text-slate-600 dark:text-slate-400">
-                  {lang === 'de' ? 'Lade Verlaufsdiagramm…' : 'Loading timeline chart…'}
-                </div>
-              }
+            <ChunkErrorBoundary
+              key="timeline"
+              lang={lang}
+              onReset={() => setBenchmarkView('barchart')}
             >
-              <OnTabReadyEffect onReady={flushPendingTabAnchorScroll} />
-              <TimelineScatterplot
-                models={filters.fullTimelineModels}
-                allModels={filters.fullTimelineModels}
-                scoreMode={timelineScoreMode}
-                onScoreModeChange={setTimelineScoreMode}
-                selectedCategoryIndex={timelineCategoryIndex}
-                onCategoryIndexChange={handleTimelineCategoryIndexChange}
-                categoryNames={resolvedCategoryNames}
-                isPreTranslatedCategoryNames={isPreTranslatedCategoryNames}
-                compositeScoreNames={resolvedCompositeScoreNames}
-                isPreTranslatedCompositeScoreNames={isPreTranslatedCompositeScoreNames}
-                retiredCategoryNames={resolvedRetiredCategoryNames}
-                isPreTranslatedRetiredCategoryNames={isPreTranslatedRetiredCategoryNames}
-                onScrollToParagraph={scrollToParagraph}
-                onScrollToFinalScores={scrollToFinalScores}
-                lang={lang}
-                timelineScope={timelineScope}
-                onTimelineScopeChange={setTimelineScope}
-                regressionIndex={timelineRegressionIndex}
-                onRegressionIndexChange={setTimelineRegressionIndex}
-                polyDegree={timelinePolyDegree}
-                onPolyDegreeChange={setTimelinePolyDegree}
-                loessSpan={timelineLoessSpan}
-                onLoessSpanChange={setTimelineLoessSpan}
-                multiLevelEnabled={timelineMultiLevel}
-                onMultiLevelEnabledChange={setTimelineMultiLevel}
-                selectedLabLevels={timelineSelectedLabLevels}
-                onSelectedLabLevelsChange={setTimelineSelectedLabLevels}
-                hideHeaderControls={true}
-                row33Meta={syncAuth.loadedData.headerMeta?.row33}
-              />
-            </Suspense>
+              <Suspense
+                fallback={
+                  <div className="min-h-[80vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center text-xs font-mono text-slate-600 dark:text-slate-400">
+                    {lang === 'de' ? 'Lade Verlaufsdiagramm…' : 'Loading timeline chart…'}
+                  </div>
+                }
+              >
+                <OnTabReadyEffect onReady={flushPendingTabAnchorScroll} />
+                <TimelineScatterplot
+                  models={filters.fullTimelineModels}
+                  allModels={filters.fullTimelineModels}
+                  scoreMode={timelineScoreMode}
+                  onScoreModeChange={setTimelineScoreMode}
+                  selectedCategoryIndex={timelineCategoryIndex}
+                  onCategoryIndexChange={handleTimelineCategoryIndexChange}
+                  categoryNames={resolvedCategoryNames}
+                  isPreTranslatedCategoryNames={isPreTranslatedCategoryNames}
+                  compositeScoreNames={resolvedCompositeScoreNames}
+                  isPreTranslatedCompositeScoreNames={isPreTranslatedCompositeScoreNames}
+                  retiredCategoryNames={resolvedRetiredCategoryNames}
+                  isPreTranslatedRetiredCategoryNames={isPreTranslatedRetiredCategoryNames}
+                  onScrollToParagraph={scrollToParagraph}
+                  onScrollToFinalScores={scrollToFinalScores}
+                  lang={lang}
+                  timelineScope={timelineScope}
+                  onTimelineScopeChange={setTimelineScope}
+                  regressionIndex={timelineRegressionIndex}
+                  onRegressionIndexChange={setTimelineRegressionIndex}
+                  polyDegree={timelinePolyDegree}
+                  onPolyDegreeChange={setTimelinePolyDegree}
+                  loessSpan={timelineLoessSpan}
+                  onLoessSpanChange={setTimelineLoessSpan}
+                  multiLevelEnabled={timelineMultiLevel}
+                  onMultiLevelEnabledChange={setTimelineMultiLevel}
+                  selectedLabLevels={timelineSelectedLabLevels}
+                  onSelectedLabLevelsChange={setTimelineSelectedLabLevels}
+                  hideHeaderControls={true}
+                  row33Meta={syncAuth.loadedData.headerMeta?.row33}
+                />
+              </Suspense>
+            </ChunkErrorBoundary>
 
             <div className="w-full pt-1 pb-4">
               <CsvNotesSection appLang={lang} notesMeta={syncAuth.loadedData.notesMeta} />
@@ -766,35 +790,41 @@ export default function App() {
           </main>
         ) : benchmarkView === 'correlations' ? (
           <main className="flex-1 w-full max-w-[1720px] mx-auto px-3 sm:px-6 py-4 flex flex-col space-y-4">
-            <Suspense
-              fallback={
-                <div className="min-h-[80vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center text-xs font-mono text-slate-600 dark:text-slate-400">
-                  {lang === 'de' ? 'Lade Korrelationsdiagramm…' : 'Loading correlation chart…'}
-                </div>
-              }
+            <ChunkErrorBoundary
+              key="correlations"
+              lang={lang}
+              onReset={() => setBenchmarkView('barchart')}
             >
-              <OnTabReadyEffect onReady={flushPendingTabAnchorScroll} />
-              <CorrelationsScatterplot
-                models={filters.fullTimelineModels}
-                allModels={filters.fullTimelineModels}
-                onScrollToParagraph={scrollToParagraph}
-                onScrollToFinalScores={scrollToFinalScores}
-                lang={lang}
-                categoryNames={resolvedCategoryNames}
-                isPreTranslatedCategoryNames={isPreTranslatedCategoryNames}
-                compositeScoreNames={resolvedCompositeScoreNames}
-                isPreTranslatedCompositeScoreNames={isPreTranslatedCompositeScoreNames}
-                retiredCategoryNames={resolvedRetiredCategoryNames}
-                isPreTranslatedRetiredCategoryNames={isPreTranslatedRetiredCategoryNames}
-                regressionIndex={correlationsRegressionIndex}
-                onRegressionIndexChange={setCorrelationsRegressionIndex}
-                polyDegree={correlationsPolyDegree}
-                onPolyDegreeChange={setCorrelationsPolyDegree}
-                loessSpan={correlationsLoessSpan}
-                onLoessSpanChange={setCorrelationsLoessSpan}
-                hideHeaderControls={true}
-              />
-            </Suspense>
+              <Suspense
+                fallback={
+                  <div className="min-h-[80vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center text-xs font-mono text-slate-600 dark:text-slate-400">
+                    {lang === 'de' ? 'Lade Korrelationsdiagramm…' : 'Loading correlation chart…'}
+                  </div>
+                }
+              >
+                <OnTabReadyEffect onReady={flushPendingTabAnchorScroll} />
+                <CorrelationsScatterplot
+                  models={filters.fullTimelineModels}
+                  allModels={filters.fullTimelineModels}
+                  onScrollToParagraph={scrollToParagraph}
+                  onScrollToFinalScores={scrollToFinalScores}
+                  lang={lang}
+                  categoryNames={resolvedCategoryNames}
+                  isPreTranslatedCategoryNames={isPreTranslatedCategoryNames}
+                  compositeScoreNames={resolvedCompositeScoreNames}
+                  isPreTranslatedCompositeScoreNames={isPreTranslatedCompositeScoreNames}
+                  retiredCategoryNames={resolvedRetiredCategoryNames}
+                  isPreTranslatedRetiredCategoryNames={isPreTranslatedRetiredCategoryNames}
+                  regressionIndex={correlationsRegressionIndex}
+                  onRegressionIndexChange={setCorrelationsRegressionIndex}
+                  polyDegree={correlationsPolyDegree}
+                  onPolyDegreeChange={setCorrelationsPolyDegree}
+                  loessSpan={correlationsLoessSpan}
+                  onLoessSpanChange={setCorrelationsLoessSpan}
+                  hideHeaderControls={true}
+                />
+              </Suspense>
+            </ChunkErrorBoundary>
 
             <div className="w-full pt-1 pb-4">
               <CsvNotesSection appLang={lang} notesMeta={syncAuth.loadedData.notesMeta} />
@@ -802,34 +832,40 @@ export default function App() {
           </main>
         ) : benchmarkView === 'compare' ? (
           <main className="flex-1 w-full max-w-[1720px] mx-auto px-3 sm:px-6 py-4 flex flex-col space-y-4">
-            <Suspense
-              fallback={
-                <div className="min-h-[80vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center text-xs font-mono text-slate-600 dark:text-slate-400">
-                  {lang === 'de' ? 'Lade Modellvergleich…' : 'Loading model comparison…'}
-                </div>
-              }
+            <ChunkErrorBoundary
+              key="compare"
+              lang={lang}
+              onReset={() => setBenchmarkView('barchart')}
             >
-              <OnTabReadyEffect onReady={flushPendingTabAnchorScroll} />
-              <CompareView
-                allModels={filters.weightedDataset.allModels}
-                rankedModels={compareRankedModels}
-                labs={syncAuth.labs}
-                scoreMode={filters.scoreMode}
-                scope={compareScope}
-                lang={lang}
-                categoryNames={resolvedCategoryNames}
-                isPreTranslatedCategoryNames={isPreTranslatedCategoryNames}
-                compositeScoreNames={resolvedCompositeScoreNames}
-                isPreTranslatedCompositeScoreNames={isPreTranslatedCompositeScoreNames}
-                retiredCategoryNames={resolvedRetiredCategoryNames}
-                isPreTranslatedRetiredCategoryNames={isPreTranslatedRetiredCategoryNames}
-                row33Meta={syncAuth.loadedData.headerMeta?.row33}
-                benchmarkWeights={filters.deferredBenchmarkWeights}
-                isCustomWeighted={filters.weightedDataset.isWeighted}
-                onScrollToParagraph={scrollToParagraph}
-                onSelectCompany={handleCompareSelectCompany}
-              />
-            </Suspense>
+              <Suspense
+                fallback={
+                  <div className="min-h-[80vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center text-xs font-mono text-slate-600 dark:text-slate-400">
+                    {lang === 'de' ? 'Lade Modellvergleich…' : 'Loading model comparison…'}
+                  </div>
+                }
+              >
+                <OnTabReadyEffect onReady={flushPendingTabAnchorScroll} />
+                <CompareView
+                  allModels={filters.weightedDataset.allModels}
+                  rankedModels={compareRankedModels}
+                  labs={syncAuth.labs}
+                  scoreMode={filters.scoreMode}
+                  scope={compareScope}
+                  lang={lang}
+                  categoryNames={resolvedCategoryNames}
+                  isPreTranslatedCategoryNames={isPreTranslatedCategoryNames}
+                  compositeScoreNames={resolvedCompositeScoreNames}
+                  isPreTranslatedCompositeScoreNames={isPreTranslatedCompositeScoreNames}
+                  retiredCategoryNames={resolvedRetiredCategoryNames}
+                  isPreTranslatedRetiredCategoryNames={isPreTranslatedRetiredCategoryNames}
+                  row33Meta={syncAuth.loadedData.headerMeta?.row33}
+                  benchmarkWeights={filters.deferredBenchmarkWeights}
+                  isCustomWeighted={filters.weightedDataset.isWeighted}
+                  onScrollToParagraph={scrollToParagraph}
+                  onSelectCompany={handleCompareSelectCompany}
+                />
+              </Suspense>
+            </ChunkErrorBoundary>
 
             <div className="w-full pt-1 pb-4">
               <CsvNotesSection appLang={lang} notesMeta={syncAuth.loadedData.notesMeta} />
@@ -890,6 +926,7 @@ export default function App() {
                 pricingPlans={mergedPricingPlans}
                 categoryNames={resolvedCategoryNames}
                 isPreTranslatedCategoryNames={isPreTranslatedCategoryNames}
+                row33Meta={syncAuth.loadedData.headerMeta?.row33}
                 onScrollToParagraph={scrollToParagraph}
               />
             </div>
@@ -901,30 +938,40 @@ export default function App() {
         )
       ) : (
         <main className="flex-1 w-full">
-          <Suspense
-            fallback={
-              <div className="max-w-[1720px] mx-auto px-3 sm:px-6 py-4">
-                <div className="min-h-[80vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center text-xs font-mono text-slate-600 dark:text-slate-400">
-                  {lang === 'de' ? 'Lade Ökosystem-Ansicht…' : 'Loading ecosystem matrix…'}
-                </div>
-              </div>
-            }
+          <ChunkErrorBoundary
+            key="labs"
+            lang={lang}
+            onReset={() => {
+              setActiveTab('benchmark');
+              setBenchmarkView('barchart');
+            }}
           >
-            <OnTabReadyEffect onReady={flushPendingTabAnchorScroll} />
-            <LabMatrixView
-              labs={syncAuth.labs}
-              models={filters.weightedDataset.newModels}
-              allModels={filters.weightedDataset.allModels}
-              pricingPlans={mergedPricingPlans}
-              onSelectLabForBenchmark={handleSelectLabFromMatrix}
-              lang={lang}
-              activeGroup={labActiveGroup}
-              onActiveGroupChange={setLabActiveGroup}
-              showAdvanced={showLabAdvanced}
-              onToggleAdvanced={handleToggleLabAdvancedSimple}
-              hideHeaderControls={true}
-            />
-          </Suspense>
+            <Suspense
+              fallback={
+                <div className="max-w-[1720px] mx-auto px-3 sm:px-6 py-4">
+                  <div className="min-h-[80vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center text-xs font-mono text-slate-600 dark:text-slate-400">
+                    {lang === 'de' ? 'Lade Ökosystem-Ansicht…' : 'Loading ecosystem matrix…'}
+                  </div>
+                </div>
+              }
+            >
+              <OnTabReadyEffect onReady={flushPendingTabAnchorScroll} />
+              <LabMatrixView
+                labs={syncAuth.labs}
+                models={filters.weightedDataset.newModels}
+                allModels={filters.weightedDataset.allModels}
+                pricingPlans={mergedPricingPlans}
+                onSelectLabForBenchmark={handleSelectLabFromMatrix}
+                lang={lang}
+                activeGroup={labActiveGroup}
+                onActiveGroupChange={setLabActiveGroup}
+                showAdvanced={showLabAdvanced}
+                onToggleAdvanced={handleToggleLabAdvancedSimple}
+                hideHeaderControls={true}
+                onActiveAdvancedFiltersCountChange={setLabActiveAdvancedFiltersCount}
+              />
+            </Suspense>
+          </ChunkErrorBoundary>
         </main>
       )}
 

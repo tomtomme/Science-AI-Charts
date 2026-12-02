@@ -53,7 +53,7 @@ export const LabWeightsAndGlossary: React.FC<LabWeightsAndGlossaryProps> = React
           <div className="flex items-center gap-2">
             <Layers className="w-4 h-4 text-slate-500" />
             <h3 className="text-sm font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
-              {lang === 'de' ? 'Konzepte: Open vs. Hybrid vs. Closed' : 'Concepts: Open vs. Hybrid vs. Closed'}
+              {lang === 'de' ? 'Konzepte: Offen vs. Hybrid vs. Geschlossen' : 'Concepts: Open vs. Hybrid vs. Closed'}
             </h3>
           </div>
           <span className="text-xs text-slate-600 dark:text-slate-400">
@@ -219,7 +219,7 @@ export const LabWeightsAndGlossary: React.FC<LabWeightsAndGlossaryProps> = React
                 type="button"
                 onClick={() => onGlossarySearchChange('')}
                 className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 text-xs font-bold"
-                title="Suche leeren"
+                title={lang === 'de' ? 'Suche leeren' : 'Clear search'}
               >
                 ×
               </button>

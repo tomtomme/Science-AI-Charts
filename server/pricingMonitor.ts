@@ -148,7 +148,7 @@ function normalizeLab(raw: string): MonitoredLab | null {
   if (low.includes('anthropic')) return 'Anthropic';
   if (low.includes('google')) return 'Google';
   if (low.includes('meta')) return 'Meta';
-  if (low.includes('xai') || low.includes('spacex') || low.includes('grok')) return 'xAI';
+  if (low.includes('xai') || low.includes('spacex') || low.includes('grok')) return 'SpaceXSI';
   if (low.includes('moonshot') || low.includes('kimi')) return 'Moonshot';
   return null;
 }
@@ -366,8 +366,8 @@ async function fetchOfficialPricingPages(): Promise<OfficialPageFetchResult[]> {
     },
     {
       key: 'xai_plans',
-      lab: 'xAI',
-      title: 'xAI Grok Plans',
+      lab: 'SpaceXSI',
+      title: 'SpaceXSI Grok Plans',
       url: 'https://grok.com/plans',
     },
     {
@@ -572,9 +572,9 @@ function buildLiveLabPlansFromPages(pages: OfficialPageFetchResult[]): {
   const finalMusePowerUsd = musePowerUsd ?? 20;
   const finalMuseMaxUsd = museMaxUsd ?? 100;
 
-  // --- 5 & 6. xAI & Moonshot (SPA baseline — always queued for optional Gemini Search verification) ---
+  // --- 5 & 6. SpaceXSI & Moonshot (SPA baseline — always queued for optional Gemini Search verification) ---
   const xaiAndMoonshotDefaults = DEFAULT_LAB_PLANS.filter(
-    (p) => p.lab === 'xAI' || p.lab === 'Moonshot'
+    (p) => p.lab === 'SpaceXSI' || p.lab === 'Moonshot'
   ).map((p) => ({
     ...p,
     usMonthly: roundCurrencyString(p.usMonthly),
@@ -642,7 +642,7 @@ function buildLiveLabPlansFromPages(pages: OfficialPageFetchResult[]): {
     {
       lab: 'Google',
       planName: 'Google AI Plus',
-      tierKey: 'pro',
+      tierKey: 'standard',
       usMonthly: `$${finalGooglePlusUs}`,
       deMonthly: `${finalGooglePlusDe}€`,
       billingNotes: '2x Gemini 4 Hydrogen limits, 400GB storage',
@@ -697,7 +697,7 @@ function buildLiveLabPlansFromPages(pages: OfficialPageFetchResult[]): {
     ...xaiAndMoonshotDefaults,
   ];
 
-  const allLabs: MonitoredLab[] = ['OpenAI', 'Anthropic', 'Google', 'Meta', 'xAI', 'Moonshot'];
+  const allLabs: MonitoredLab[] = ['OpenAI', 'Anthropic', 'Google', 'Meta', 'SpaceXSI', 'Moonshot'];
   const unresolvedLabs = allLabs.filter((lab) => !directVerifiedLabs.has(lab));
 
   return { labs, directVerifiedLabs, unresolvedLabs };
@@ -1134,13 +1134,13 @@ function matchPaidModelToPlan(
     };
   }
 
-  if (lab === 'xAI') {
+  if (lab === 'SpaceXSI') {
     const plan =
       /\bultra\b/i.test(nameLow)
-        ? findPlan('xAI', /\bultra\b/i)
+        ? findPlan('SpaceXSI', /\bultra\b/i)
         : /\bsuper\b/i.test(nameLow)
-        ? findPlan('xAI', /\bsuper\b/i)
-        : findPlan('xAI', /\bpremium\b/i);
+        ? findPlan('SpaceXSI', /\bsuper\b/i)
+        : findPlan('SpaceXSI', /\bpremium\b/i);
     return {
       planName: plan?.planName || 'Grok Premium',
       liveDe: plan?.deMonthly || '25-30€',
@@ -1238,7 +1238,7 @@ export async function runPricingCheck(options?: {
             'Anthropic',
             'Google',
             'Meta',
-            'xAI',
+            'SpaceXSI',
             'Moonshot',
           ];
           for (const lab of allOrder) {

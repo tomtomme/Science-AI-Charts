@@ -564,7 +564,7 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
           {/* Spearmans Rho Badge */}
           <Tooltip
             title="Spearman Rho"
-            badge="Rangfolge"
+            badge={lang === 'de' ? 'Rangfolge' : 'Rank'}
             align="center"
             width="w-64"
             content={
@@ -627,7 +627,7 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
               className="p-1.5 rounded-md bg-white/95 dark:bg-slate-800/95 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors shadow-2xs border border-slate-200/80 dark:border-slate-700 cursor-pointer"
               title={
                 lang === 'de'
-                  ? `${yDimLabel}: Zur Erläuterung in „How to read this“ springen`
+                  ? `${yDimLabel}: Zur Erläuterung in „Anleitung & Methodik“ springen`
                   : `${yDimLabel}: Jump to explanation in "How to read this"`
               }
             >
@@ -747,7 +747,7 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
               className="p-1.5 rounded-md bg-white/95 dark:bg-slate-800/95 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors shadow-2xs border border-slate-200/80 dark:border-slate-700 cursor-pointer"
               title={
                 lang === 'de'
-                  ? `${xDimLabel}: Zur Erläuterung in „How to read this“ springen`
+                  ? `${xDimLabel}: Zur Erläuterung in „Anleitung & Methodik“ springen`
                   : `${xDimLabel}: Jump to explanation in "How to read this"`
               }
             >
@@ -825,7 +825,7 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
               </span>
               <span className="shrink-0 text-slate-400 font-mono">
                 {hoveredPoint.dot.point.releaseDate ? hoveredPoint.dot.point.releaseDate.slice(0, 7) : ''}
-                {hoveredPoint.dot.point.isPaid ? ' · Paid' : ''}
+                {hoveredPoint.dot.point.isPaid ? (lang === 'de' ? ' · Bezahlt' : ' · Paid') : ''}
               </span>
             </div>
 

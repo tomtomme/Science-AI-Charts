@@ -14,8 +14,14 @@ import {
   translateSubscriptionTiersToEn,
 } from '../../utils/labMatrixPricing';
 import { roundCurrencyString, roundCurrencyTokensInText } from '../../utils/priceFormat';
+import { translateCountryName } from '../../utils/countryNames';
 import { Tooltip } from '../Tooltip';
 import { CountryFlag } from './CountryFlag';
+
+function isMeaningfulText(val?: string | null): boolean {
+  const trimmed = (val || '').trim();
+  return Boolean(trimmed && !/^[-–—]+$/.test(trimmed));
+}
 
 /**
  * Visual mini scale meter gauge indicating model parameter size (1 to 5 bars)
@@ -118,6 +124,28 @@ export const LabMatrixCard: React.FC<LabMatrixCardProps> = React.memo(({
     translatedTiersEn
   );
 
+  const translatedCountry = translateCountryName(lab.country, lang);
+  const rawSubtitleNote = (lab.famousFor || lab.specialties || '').trim();
+  const hasSubtitleNote =
+    isMeaningfulText(rawSubtitleNote) &&
+    rawSubtitleNote !== `Based on ${lab.basedOn}`;
+  const knownForPrefixMatch = rawSubtitleNote.match(
+    /^(?:known\s+for|famous\s+for|bekannt\s+f[üu]r)\b[:\s-]*/i
+  );
+  const cleanedSubtitleNote = knownForPrefixMatch
+    ? rawSubtitleNote.slice(knownForPrefixMatch[0].length).trim()
+    : rawSubtitleNote;
+  const useFamousForPrefix = Boolean(
+    hasSubtitleNote &&
+      cleanedSubtitleNote &&
+      (knownForPrefixMatch || (lab.group === 'top10' && Boolean(lab.famousFor)))
+  );
+
+  const hasCodingAgent = isMeaningfulText(lab.codingAgent);
+  const hasDailyAgent = isMeaningfulText(lab.dailyAgent);
+  const hasHarnessSdk = isMeaningfulText(lab.harnessSdk);
+  const hasNonTop10Tiers = lab.group !== 'top10' && isMeaningfulText(lab.subscriptionTiers);
+
   return (
     <div
       className={`flex flex-col justify-between bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-blue-400 dark:hover:border-blue-600 transition-all shadow-xs hover:shadow-md ${
@@ -128,7 +156,7 @@ export const LabMatrixCard: React.FC<LabMatrixCardProps> = React.memo(({
         {/* Lab Card Header */}
         <div className="flex items-start justify-between gap-2 mb-2.5">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="inline-flex items-center justify-center shrink-0" title={lab.country}>
+            <span className="inline-flex items-center justify-center shrink-0" title={translatedCountry}>
               <CountryFlag country={lab.country} fallbackEmoji={lab.countryFlag} size="md" />
             </span>
             <div className="min-w-0">
@@ -147,7 +175,7 @@ export const LabMatrixCard: React.FC<LabMatrixCardProps> = React.memo(({
                 </h3>
               )}
               <div className="text-xs text-slate-600 dark:text-slate-400">
-                {lab.country}
+                {translatedCountry}
               </div>
             </div>
           </div>
@@ -225,10 +253,12 @@ export const LabMatrixCard: React.FC<LabMatrixCardProps> = React.memo(({
               <div
                 className="text-sm font-semibold whitespace-nowrap truncate flex items-baseline gap-1.5"
                 title={
-                  (lab.famousFor || lab.specialties) && lab.specialties !== `Based on ${lab.basedOn}`
-                    ? `${lab.engineName} ${lang === 'de' ? 'Chatbot-Familie' : 'chatbot family'} ${
-                        lang === 'de' ? 'bekannt für' : 'famous for'
-                      } ${lab.famousFor || lab.specialties}`
+                  hasSubtitleNote && cleanedSubtitleNote
+                    ? useFamousForPrefix
+                      ? `${lab.engineName} ${lang === 'de' ? 'Chatbot-Familie' : 'chatbot family'} ${
+                          lang === 'de' ? 'bekannt für' : 'famous for'
+                        } ${cleanedSubtitleNote}`
+                      : `${lab.engineName} ${lang === 'de' ? 'Chatbot-Familie' : 'chatbot family'} · ${cleanedSubtitleNote}`
                     : `${lab.engineName} ${lang === 'de' ? 'Chatbot-Familie' : 'chatbot family'}`
                 }
               >
@@ -238,13 +268,17 @@ export const LabMatrixCard: React.FC<LabMatrixCardProps> = React.memo(({
                 <span className="text-xs font-normal text-slate-600 dark:text-slate-400 shrink-0">
                   {lang === 'de' ? 'Chatbot-Familie' : 'chatbot family'}
                 </span>
-                {(lab.famousFor || lab.specialties) && lab.specialties !== `Based on ${lab.basedOn}` && (
+                {hasSubtitleNote && cleanedSubtitleNote && (
                   <span className="text-xs font-normal text-slate-600 dark:text-slate-400 truncate flex items-baseline gap-1 min-w-0">
-                    <span className="text-slate-600 dark:text-slate-400 font-normal shrink-0">
-                      {lang === 'de' ? 'bekannt für' : 'famous for'}
-                    </span>
+                    {useFamousForPrefix ? (
+                      <span className="text-slate-600 dark:text-slate-400 font-normal shrink-0">
+                        {lang === 'de' ? 'bekannt für' : 'famous for'}
+                      </span>
+                    ) : (
+                      <span className="text-slate-400 dark:text-slate-500 shrink-0">·</span>
+                    )}
                     <span className="text-slate-800 dark:text-slate-300 truncate">
-                      {lab.famousFor || lab.specialties}
+                      {cleanedSubtitleNote}
                     </span>
                   </span>
                 )}
@@ -289,16 +323,16 @@ export const LabMatrixCard: React.FC<LabMatrixCardProps> = React.memo(({
         )}
 
         {/* Fallback Famous for / Notes only if not already shown above with engineName */}
-        {!isSimplifiedView && (!lab.engineName || lab.engineName === '-') && lab.group !== 'harness' && (lab.famousFor || lab.specialties) && lab.specialties !== `Based on ${lab.basedOn}` && (
+        {!isSimplifiedView && (!lab.engineName || lab.engineName === '-') && lab.group !== 'harness' && hasSubtitleNote && cleanedSubtitleNote && (
           <div className="text-xs text-slate-600 dark:text-slate-400 mb-2.5 bg-slate-50 dark:bg-slate-800/50 p-2 rounded-lg">
             <span className="font-medium text-slate-700 dark:text-slate-300">
-              {lab.notesLabel?.toLowerCase().includes('note') || lab.group === 'contender' || lab.group === 'small'
-                ? (lang === 'de' ? 'Hinweise: ' : 'Notes: ')
-                : lab.famousFor
+              {useFamousForPrefix
                 ? (lang === 'de' ? 'Bekannt für: ' : 'Famous for: ')
+                : lab.notesLabel?.toLowerCase().includes('note') || lab.group === 'contender' || lab.group === 'small'
+                ? (lang === 'de' ? 'Hinweise: ' : 'Notes: ')
                 : (lang === 'de' ? 'Besonderheiten: ' : 'Specialties: ')}
             </span>
-            <span>{lab.famousFor || lab.specialties}</span>
+            <span>{cleanedSubtitleNote}</span>
           </div>
         )}
 
@@ -585,7 +619,7 @@ export const LabMatrixCard: React.FC<LabMatrixCardProps> = React.memo(({
         )}
 
         {/* Tooling / Agents Collapsible Details (hidden in simplified view) */}
-        {!isSimplifiedView && (lab.codingAgent || lab.dailyAgent || lab.harnessSdk || (lab.group !== 'top10' && lab.subscriptionTiers)) && (
+        {!isSimplifiedView && (hasCodingAgent || hasDailyAgent || hasHarnessSdk || hasNonTop10Tiers) && (
           <div className="border-t border-slate-100 dark:border-slate-800 pt-2 mt-2">
             <button
               type="button"
@@ -607,7 +641,7 @@ export const LabMatrixCard: React.FC<LabMatrixCardProps> = React.memo(({
             {/* Full tooling and agents revealed when clicked */}
             {isExpanded && (
               <div className="text-xs space-y-1.5 pt-2 mt-1.5 border-t border-slate-100 dark:border-slate-800/80 bg-slate-50/70 dark:bg-slate-800/40 p-2.5 rounded-lg transition-all">
-                {lab.codingAgent && (
+                {hasCodingAgent && (
                   <div className="flex items-start gap-1.5">
                     <span className="text-slate-600 dark:text-slate-400 text-xs shrink-0 font-medium">
                       {lang === 'de' ? 'Coding-Agent:' : 'Coding Agent:'}
@@ -617,7 +651,7 @@ export const LabMatrixCard: React.FC<LabMatrixCardProps> = React.memo(({
                     </span>
                   </div>
                 )}
-                {lab.dailyAgent && (
+                {hasDailyAgent && (
                   <div className="flex items-start gap-1.5">
                     <span className="text-slate-600 dark:text-slate-400 text-xs shrink-0 font-medium">
                       {lang === 'de' ? 'Alltags-Agent:' : 'Daily Agent:'}
@@ -627,7 +661,7 @@ export const LabMatrixCard: React.FC<LabMatrixCardProps> = React.memo(({
                     </span>
                   </div>
                 )}
-                {lab.harnessSdk && (
+                {hasHarnessSdk && (
                   <div className="flex items-start gap-1.5 pt-0.5">
                     <span className="text-slate-600 dark:text-slate-400 text-xs shrink-0 font-medium">
                       {lang === 'de' ? 'Agentensteuerung / SDK:' : 'Harness / SDK:'}
@@ -637,7 +671,7 @@ export const LabMatrixCard: React.FC<LabMatrixCardProps> = React.memo(({
                     </span>
                   </div>
                 )}
-                {lab.group !== 'top10' && lab.subscriptionTiers && (
+                {hasNonTop10Tiers && lab.subscriptionTiers && (
                   <div className="flex items-start gap-1.5 pt-0.5">
                     <span className="text-slate-600 dark:text-slate-400 text-xs shrink-0 font-medium">
                       {lang === 'de' ? 'Abo-Stufen:' : 'Subscription Tiers:'}

@@ -90,6 +90,7 @@ interface TabControlBarProps {
   };
   showLabAdvanced: boolean;
   onToggleLabAdvanced: () => void;
+  labActiveAdvancedFiltersCount?: number;
 }
 
 export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
@@ -138,6 +139,7 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
   labCounts,
   showLabAdvanced,
   onToggleLabAdvanced,
+  labActiveAdvancedFiltersCount = 0,
 }) => {
   const t = TRANSLATIONS[lang];
 
@@ -287,14 +289,14 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                   <Tooltip
                     title={
                       <span className="text-emerald-400">
-                        Free ({lang === 'de' ? 'Kostenlos' : 'Free'})
+                        {lang === 'de' ? 'Gratis (Kostenlos)' : 'Free'}
                       </span>
                     }
                     align="left"
                     width="w-60"
                     content={
                       lang === 'de'
-                        ? 'Kostenlose Modelle: Zwischen Free API und Free Chat OR API umschalten.'
+                        ? 'Kostenlose Modelle: Zwischen Gratis-API und Gratis-Chat ODER API umschalten.'
                         : 'Free models: Toggle between Free API and Free Chat OR API.'
                     }
                   >
@@ -309,12 +311,16 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                           : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                       }`}
                     >
-                      Free(
+                      {lang === 'de' ? 'Gratis(' : 'Free('}
                     </button>
                   </Tooltip>
 
                   <Tooltip
-                    title={<span className="text-emerald-400">🌐 Free API</span>}
+                    title={
+                      <span className="text-emerald-400">
+                        {lang === 'de' ? '🌐 Gratis-API' : '🌐 Free API'}
+                      </span>
+                    }
                     badge={lang === 'de' ? 'Schnittstelle' : 'Interface'}
                     align="left"
                     width="w-72"
@@ -362,7 +368,11 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                   </span>
 
                   <Tooltip
-                    title={<span className="text-emerald-400">Free Chat OR API</span>}
+                    title={
+                      <span className="text-emerald-400">
+                        {lang === 'de' ? 'Gratis-Chat ODER API' : 'Free Chat OR API'}
+                      </span>
+                    }
                     align="center"
                     width="w-64"
                     content={
@@ -653,8 +663,8 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                   }`}
                 >
                   {lang === 'de'
-                    ? `Tweakers (${labCounts.tweakers})`
-                    : `Tweakers (${labCounts.tweakers})`}
+                    ? `Modell-Optimierer (${labCounts.tweakers})`
+                    : `Model Tweakers (${labCounts.tweakers})`}
                 </button>
                 <button
                   type="button"
@@ -666,8 +676,8 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                   }`}
                 >
                   {lang === 'de'
-                    ? `Spezialisiert (${labCounts.small})`
-                    : `Specialized (${labCounts.small})`}
+                    ? `Kleine Modelle (${labCounts.small})`
+                    : `Small Models (${labCounts.small})`}
                 </button>
                 <button
                   type="button"
@@ -714,6 +724,15 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                     className={`w-3.5 h-3.5 ${showLabAdvanced ? 'text-white' : 'text-blue-500'}`}
                   />
                   <span>{t.advanced}</span>
+                  {labActiveAdvancedFiltersCount > 0 && (
+                    <span
+                      className={`text-xs px-1.5 py-0.5 leading-none rounded-full font-bold ${
+                        showLabAdvanced ? 'bg-white text-blue-700' : 'bg-blue-600 text-white'
+                      }`}
+                    >
+                      {labActiveAdvancedFiltersCount}
+                    </span>
+                  )}
                   <span
                     className={`text-xs ${
                       showLabAdvanced ? 'text-blue-100' : 'text-slate-600 dark:text-slate-400'

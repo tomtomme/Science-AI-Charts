@@ -253,7 +253,7 @@ export const AppFooter: React.FC<AppFooterProps> = React.memo(({
               aria-label={t.googleSheetOpen}
             >
               <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span>Data Source</span>
+              <span>{lang === 'de' ? 'Datenquelle' : 'Data Source'}</span>
             </a>
           </Tooltip>
 
@@ -267,7 +267,7 @@ export const AppFooter: React.FC<AppFooterProps> = React.memo(({
               aria-label={t.githubRepoOpen}
             >
               <Github className="w-3.5 h-3.5" />
-              <span>Code Source</span>
+              <span>{lang === 'de' ? 'Quellcode' : 'Code Source'}</span>
             </a>
           </Tooltip>
         </div>

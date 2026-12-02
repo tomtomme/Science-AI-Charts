@@ -1151,7 +1151,13 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
             }
           }}
           className="inline-flex items-center gap-1 text-xs font-mono font-semibold px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 border border-slate-700 hover:border-emerald-500/80 hover:text-emerald-300 transition-colors cursor-pointer whitespace-normal break-words text-left leading-tight"
-          title={isInternal ? (lang === 'de' ? 'Zur Erklärung springen' : 'Jump to explanation') : `Quelle: ${sourceUrl}`}
+          title={
+            isInternal
+              ? lang === 'de'
+                ? 'Zur Erklärung springen'
+                : 'Jump to explanation'
+              : `${lang === 'de' ? 'Quelle' : 'Source'}: ${sourceUrl}`
+          }
         >
           <span>{text}</span>
           {!isInternal && <ExternalLink className="w-2.5 h-2.5 opacity-70 shrink-0" />}
@@ -1444,7 +1450,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                 {/* Spearmans Rho Badge */}
                 <Tooltip
                   title="Spearman Rho"
-                  badge="Rangfolge"
+                  badge={lang === 'de' ? 'Rangfolge' : 'Rank'}
                   align="center"
                   width="w-64"
                   content={
@@ -1628,7 +1634,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                 {/* Spearmans Rho Badge */}
                 <Tooltip
                   title="Spearman Rho"
-                  badge="Rangfolge"
+                  badge={lang === 'de' ? 'Rangfolge' : 'Rank'}
                   align="center"
                   width="w-64"
                   content={
@@ -1674,10 +1680,10 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                 {activeCategoryName
                   ? activeCategoryName
                   : scoreMode === 'old'
-                  ? t.scoreModeOld
+                  ? oldScoreLabel
                   : scoreMode === 'worstCase'
-                  ? t.scoreModeWorstCase
-                  : t.scoreModeNew}
+                  ? worstCaseLabel
+                  : newScoreLabel}
               </span>
             </span>
             <span className="text-xs font-mono text-slate-700 dark:text-slate-300 font-semibold">
@@ -1792,7 +1798,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                 {/* Spearmans Rho Badge */}
                 <Tooltip
                   title="Spearman Rho"
-                  badge="Rangfolge"
+                  badge={lang === 'de' ? 'Rangfolge' : 'Rank'}
                   align="center"
                   width="w-64"
                   content={

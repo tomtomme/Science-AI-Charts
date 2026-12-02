@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight, CreditCard, ExternalLink } from 'lucide-react';
 import { MonitoredLab, LabPlanInfo, GroundingSource } from '../../types/pricingMonitor';
+import { normalizeMonitoredLab } from '../../data/pricingPlansFallback';
 import { Language } from '../../utils/i18n';
 import { roundCurrencyString } from '../../utils/priceFormat';
 
@@ -9,7 +10,7 @@ const LAB_ORDER: MonitoredLab[] = [
   'Anthropic',
   'Google',
   'Meta',
-  'xAI',
+  'SpaceXSI',
   'Moonshot',
 ];
 
@@ -18,7 +19,7 @@ const LAB_DISPLAY_LABEL: Record<MonitoredLab, string> = {
   Anthropic: 'Anthropic - Claude',
   Google: 'Google - Gemini',
   Meta: 'Meta - Muse',
-  xAI: 'SpaceXSI (xAI) - Grok',
+  SpaceXSI: 'SpaceXSI - Grok',
   Moonshot: 'Moonshot - Kimi',
 };
 
@@ -27,7 +28,7 @@ export const LAB_ACCENT: Record<MonitoredLab, string> = {
   Anthropic: 'border-amber-200 dark:border-amber-900/70 bg-amber-50/60 dark:bg-amber-950/20',
   Google: 'border-blue-200 dark:border-blue-900/70 bg-blue-50/60 dark:bg-blue-950/20',
   Meta: 'border-indigo-200 dark:border-indigo-900/70 bg-indigo-50/60 dark:bg-indigo-950/20',
-  xAI: 'border-slate-300 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-800/40',
+  SpaceXSI: 'border-slate-300 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-800/40',
   Moonshot: 'border-cyan-200 dark:border-cyan-900/70 bg-cyan-50/60 dark:bg-cyan-950/20',
 };
 
@@ -36,7 +37,7 @@ export const LAB_BADGE: Record<MonitoredLab, string> = {
   Anthropic: 'bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300',
   Google: 'bg-blue-100 dark:bg-blue-900/60 text-blue-800 dark:text-blue-300',
   Meta: 'bg-indigo-100 dark:bg-indigo-900/60 text-indigo-800 dark:text-indigo-300',
-  xAI: 'bg-slate-200 dark:bg-slate-700 text-slate-900 dark:text-slate-100',
+  SpaceXSI: 'bg-slate-200 dark:bg-slate-700 text-slate-900 dark:text-slate-100',
   Moonshot: 'bg-cyan-100 dark:bg-cyan-900/60 text-cyan-800 dark:text-cyan-300',
 };
 
@@ -103,10 +104,14 @@ export const PlansOverviewGrid: React.FC<PlansOverviewGridProps> = ({
       {isExpanded && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
           {LAB_ORDER.map((lab) => {
-            const labPlans = displayedLabs.filter((p) => p.lab === lab);
+            const labPlans = displayedLabs.filter((p) => normalizeMonitoredLab(p.lab) === lab);
             const labUrl =
               labPlans.find((p) => p.sourceUrl)?.sourceUrl ||
-              displayedSources.find((s) => s.title.startsWith(`${lab}:`))?.uri;
+              displayedSources.find(
+                (s) =>
+                  s.title.startsWith(`${lab}:`) ||
+                  (lab === 'SpaceXSI' && s.title.startsWith('xAI:'))
+              )?.uri;
             return (
               <div key={lab} className={`p-2 rounded-lg border ${LAB_ACCENT[lab]} space-y-1.5`}>
                 <div className="flex items-center justify-between gap-2">

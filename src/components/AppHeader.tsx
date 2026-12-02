@@ -257,8 +257,16 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
             </Tooltip>
 
             <Tooltip
-              title="Auto Mode"
-              badge={themePref === 'auto' ? 'Aktiv' : 'Inaktiv'}
+              title={lang === 'de' ? 'Auto-Modus' : 'Auto Mode'}
+              badge={
+                themePref === 'auto'
+                  ? lang === 'de'
+                    ? 'Aktiv'
+                    : 'Active'
+                  : lang === 'de'
+                  ? 'Inaktiv'
+                  : 'Inactive'
+              }
               content={
                 themePref === 'auto'
                   ? lang === 'de'
@@ -286,7 +294,15 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
             </Tooltip>
 
             <Tooltip
-              title={geoCoords ? 'GPS: Aktiv' : 'GPS: Standort'}
+              title={
+                geoCoords
+                  ? lang === 'de'
+                    ? 'GPS: Aktiv'
+                    : 'GPS: Active'
+                  : lang === 'de'
+                  ? 'GPS: Standort'
+                  : 'GPS: Location'
+              }
               content={
                 geoCoords
                   ? lang === 'de'

@@ -182,7 +182,7 @@ export const RegressionModelControls: React.FC<RegressionModelControlsProps> = (
               className="w-full bg-transparent font-mono text-xs font-bold text-slate-800 dark:text-slate-200 focus:outline-hidden text-right pr-1"
             />
             <span className="text-xs font-mono text-slate-600 dark:text-slate-400 select-none">
-              deg
+              {lang === 'de' ? 'Grad' : 'deg'}
             </span>
           </div>
         ) : activeRegression.id === 'loess' ? (

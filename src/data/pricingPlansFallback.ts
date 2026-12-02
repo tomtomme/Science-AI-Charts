@@ -51,7 +51,7 @@ export const DEFAULT_LAB_PLANS: LabPlanInfo[] = [
   {
     "lab": "Google",
     "planName": "Google AI Plus",
-    "tierKey": "pro",
+    "tierKey": "standard",
     "usMonthly": "$5",
     "deMonthly": "5€",
     "billingNotes": "Gemini 4 Hydrogen, 400GB storage",
@@ -103,16 +103,7 @@ export const DEFAULT_LAB_PLANS: LabPlanInfo[] = [
     "sourceUrl": "https://en.wikipedia.org/wiki/Meta_Muse"
   },
   {
-    "lab": "Meta",
-    "planName": "Muse Maximum",
-    "tierKey": "ultra",
-    "usMonthly": "$100",
-    "deMonthly": "US only",
-    "billingNotes": "muse.ai highest limits, Muse Wonder Full",
-    "sourceUrl": "https://en.wikipedia.org/wiki/Meta_Muse"
-  },
-  {
-    "lab": "xAI",
+    "lab": "SpaceXSI",
     "planName": "Grok Plus",
     "tierKey": "standard",
     "usMonthly": "$7-8",
@@ -121,7 +112,7 @@ export const DEFAULT_LAB_PLANS: LabPlanInfo[] = [
     "sourceUrl": "https://grok.com/plans"
   },
   {
-    "lab": "xAI",
+    "lab": "SpaceXSI",
     "planName": "Grok Premium",
     "tierKey": "pro",
     "usMonthly": "$25-30",
@@ -130,7 +121,7 @@ export const DEFAULT_LAB_PLANS: LabPlanInfo[] = [
     "sourceUrl": "https://grok.com/plans"
   },
   {
-    "lab": "xAI",
+    "lab": "SpaceXSI",
     "planName": "Grok Super",
     "tierKey": "ultra",
     "usMonthly": "$84-100",
@@ -139,7 +130,7 @@ export const DEFAULT_LAB_PLANS: LabPlanInfo[] = [
     "sourceUrl": "https://grok.com/plans"
   },
   {
-    "lab": "xAI",
+    "lab": "SpaceXSI",
     "planName": "Grok Ultra",
     "tierKey": "ultra",
     "usMonthly": "$167-200",
@@ -190,7 +181,7 @@ export const MONITORED_LAB_ORDER: MonitoredLab[] = [
   'Anthropic',
   'Google',
   'Meta',
-  'xAI',
+  'SpaceXSI',
   'Moonshot',
 ];
 
@@ -200,15 +191,28 @@ export function matchMonitoredLabKey(creatorOrId: string): MonitoredLab | null {
   if (low.includes('anthropic')) return 'Anthropic';
   if (low.includes('google')) return 'Google';
   if (low.includes('meta')) return 'Meta';
-  if (low.includes('xai') || low.includes('spacex') || low.includes('grok')) return 'xAI';
+  if (low.includes('xai') || low.includes('spacex') || low.includes('grok')) return 'SpaceXSI';
   if (low.includes('moonshot') || low.includes('kimi')) return 'Moonshot';
   return null;
 }
 
+export function normalizeMonitoredLab(rawLab: string): MonitoredLab {
+  return matchMonitoredLabKey(rawLab) || (rawLab as MonitoredLab);
+}
+
 export function mergePricingPlansWithDefaults(livePlans?: LabPlanInfo[] | null): LabPlanInfo[] {
   if (!livePlans || livePlans.length === 0) return DEFAULT_LAB_PLANS;
-  const presentLabs = new Set(livePlans.map((p) => p.lab));
+  const seen = new Set<string>();
+  const normalizedLive: LabPlanInfo[] = [];
+  for (const plan of livePlans) {
+    const lab = normalizeMonitoredLab(plan.lab);
+    const dedupeKey = `${lab}|${(plan.planName || '').trim().toLowerCase()}`;
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+    normalizedLive.push(lab === plan.lab ? plan : { ...plan, lab });
+  }
+  const presentLabs = new Set(normalizedLive.map((p) => p.lab));
   const missingDefaults = DEFAULT_LAB_PLANS.filter((p) => !presentLabs.has(p.lab));
-  return missingDefaults.length > 0 ? [...livePlans, ...missingDefaults] : livePlans;
+  return missingDefaults.length > 0 ? [...normalizedLive, ...missingDefaults] : normalizedLive;
 }
 

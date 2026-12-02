@@ -1,4 +1,4 @@
-export type MonitoredLab = 'OpenAI' | 'Anthropic' | 'Google' | 'Meta' | 'xAI' | 'Moonshot';
+export type MonitoredLab = 'OpenAI' | 'Anthropic' | 'Google' | 'Meta' | 'SpaceXSI' | 'Moonshot';
 
 export type PriceDiffStatus = 'changed' | 'missing' | 'unchanged';
 

@@ -1,5 +1,5 @@
 import React from 'react';
-import { RotateCcw, Sliders } from 'lucide-react';
+import { Sliders } from 'lucide-react';
 import { BENCHMARK_COMPONENTS, getBenchmarkCategoryLabel } from '../data/benchmarks';
 import { ActiveBenchmarkKey, BenchmarkWeights } from '../types';
 import { Language } from '../utils/i18n';
@@ -27,7 +27,6 @@ export const WeightingPanel: React.FC<WeightingPanelProps> = React.memo(({
   weights,
   onWeightChange,
   onApplyWeights,
-  onReset,
   categoryNames,
   isPreTranslatedCategoryNames = false,
   lang,
@@ -92,18 +91,6 @@ export const WeightingPanel: React.FC<WeightingPanelProps> = React.memo(({
               </button>
             );
           })}
-
-          {customActive && (
-            <button
-              type="button"
-              onClick={onReset}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-mono font-semibold text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              title={isDe ? 'Alle Faktoren auf Standard zurücksetzen' : 'Reset all factors to default'}
-            >
-              <RotateCcw className="w-3 h-3" />
-              <span>{isDe ? 'Zurücksetzen' : 'Reset'}</span>
-            </button>
-          )}
 
           {onClose && (
             <button

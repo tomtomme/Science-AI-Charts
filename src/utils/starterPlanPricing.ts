@@ -41,7 +41,7 @@ export function findStarterPlanForLab(
   if (monitoredLab === 'Anthropic') {
     return labPlans.find((p) => /\bpro\b/i.test(p.planName));
   }
-  if (monitoredLab === 'xAI') {
+  if (monitoredLab === 'SpaceXSI') {
     return labPlans.find((p) => /\bplus\b/i.test(p.planName));
   }
   if (monitoredLab === 'Moonshot') {
@@ -68,7 +68,7 @@ export function resolveStarterLabForFreeModel(
   if (monitoredLab === 'OpenAI' && /\bluna\b/i.test(haystack)) return monitoredLab;
   if (monitoredLab === 'Google' && /\bhydrogen\b/i.test(haystack)) return monitoredLab;
   if (monitoredLab === 'Anthropic' && /\bsonnet\b/i.test(haystack)) return monitoredLab;
-  if (monitoredLab === 'xAI' && /\bgrok\s*4(\.\d+)?\b/i.test(haystack)) return monitoredLab;
+  if (monitoredLab === 'SpaceXSI' && /\bgrok\s*4(\.\d+)?\b/i.test(haystack)) return monitoredLab;
   if (monitoredLab === 'Moonshot' && /\bkimi\s*k3(\.\d+)?\b/i.test(haystack)) return monitoredLab;
 
   return null;

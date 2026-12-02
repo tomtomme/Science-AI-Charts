@@ -147,11 +147,19 @@ export const PricingDiffSection: React.FC<PricingDiffSectionProps> = ({
                         </span>
                       </td>
                       <td className="py-1.5 px-3 align-middle whitespace-nowrap">
-                        <span
-                          className={`inline-block px-1.5 py-0.5 rounded text-xs font-bold ${LAB_BADGE[item.lab]}`}
-                        >
-                          {item.lab === 'xAI' ? 'SpaceXSI' : item.lab}
-                        </span>
+                        {(() => {
+                          const normalizedLab =
+                            (item.lab as string) === 'xAI' ? 'SpaceXSI' : item.lab;
+                          return (
+                            <span
+                              className={`inline-block px-1.5 py-0.5 rounded text-xs font-bold ${
+                                LAB_BADGE[normalizedLab] || LAB_BADGE.SpaceXSI
+                              }`}
+                            >
+                              {normalizedLab}
+                            </span>
+                          );
+                        })()}
                         {item.matchedPlanName && (
                           <span className="ml-1.5 text-xs text-slate-700 dark:text-slate-300">
                             {item.matchedPlanName.replace(/^(ChatGPT|Claude|Google AI|Grok|Kimi)\s+/i, '')}

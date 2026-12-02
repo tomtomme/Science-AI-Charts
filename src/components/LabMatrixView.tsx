@@ -28,6 +28,7 @@ import {
 import { LabMatrixCard } from './labs/LabMatrixCard';
 import { LabWeightsAndGlossary } from './labs/LabWeightsAndGlossary';
 import { CountryFlag } from './labs/CountryFlag';
+import { translateCountryName } from '../utils/countryNames';
 
 export {
   WEIGHTS_CONCEPTS,
@@ -53,6 +54,7 @@ export interface LabMatrixViewProps {
   showAdvanced?: boolean;
   onToggleAdvanced?: () => void;
   hideHeaderControls?: boolean;
+  onActiveAdvancedFiltersCountChange?: (count: number) => void;
 }
 
 type WeightsFilter = 'all' | 'open' | 'hybrid' | 'closed';
@@ -69,6 +71,7 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
   showAdvanced: controlledShowAdvanced,
   onToggleAdvanced,
   hideHeaderControls = false,
+  onActiveAdvancedFiltersCountChange,
 }) => {
   // Default to 'top10' (Top LLM Labs) as requested
   const [internalActiveGroup, setInternalActiveGroup] = useState<LabGroup>('top10');
@@ -141,6 +144,10 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
     if (selectedSizeFilters.length > 0) count += selectedSizeFilters.length;
     return count;
   }, [weightsFilter, selectedCountries, searchQuery, selectedSizeFilters]);
+
+  useEffect(() => {
+    onActiveAdvancedFiltersCountChange?.(activeAdvancedFiltersCount);
+  }, [activeAdvancedFiltersCount, onActiveAdvancedFiltersCountChange]);
 
   // Group counts
   const allCount = labs.length;
@@ -309,6 +316,7 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
       return (
         lab.creator.toLowerCase().includes(q) ||
         lab.country.toLowerCase().includes(q) ||
+        translateCountryName(lab.country, lang).toLowerCase().includes(q) ||
         (lab.engineName && lab.engineName.toLowerCase().includes(q)) ||
         (lab.basedOn && lab.basedOn.toLowerCase().includes(q)) ||
         (lab.harness && lab.harness.toLowerCase().includes(q)) ||
@@ -324,7 +332,7 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
     return [...list].sort((a, b) =>
       a.creator.localeCompare(b.creator, undefined, { sensitivity: 'base', numeric: true })
     );
-  }, [labs, activeGroup, weightsFilter, selectedSizeTiers, selectedCountries, deferredSearchQuery]);
+  }, [labs, activeGroup, weightsFilter, selectedSizeTiers, selectedCountries, deferredSearchQuery, lang]);
 
   // Index benchmark models by normalized lab key so every card gets live pricing/availability metadata
   const modelsByLabKey = useMemo(() => {
@@ -592,7 +600,7 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
                     }`}
                   >
                     <CountryFlag country={c.country} fallbackEmoji={c.flag} size="sm" />
-                    <span>{c.country}</span>
+                    <span>{translateCountryName(c.country, lang)}</span>
                     <span className={`text-xs ${isSelected ? 'text-blue-100' : 'text-slate-400'}`}>
                       ({c.count})
                     </span>
@@ -622,7 +630,7 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
                     width="w-60"
                     content={
                       lang === 'de'
-                        ? 'Erklärung zu Open, Hybrid und Closed anzeigen.'
+                        ? 'Erklärung zu Offen, Hybrid und Geschlossen anzeigen.'
                         : 'Show explanation of Open, Hybrid, and Closed weights.'
                     }
                   >
@@ -784,7 +792,7 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder={
                     lang === 'de'
-                      ? 'Lab, Modellfamilie, Tooling oder Land filtern...'
+                      ? 'Lab, Modellfamilie, Werkzeuge oder Land filtern...'
                       : 'Filter by lab, model family, tooling or country...'
                   }
                   className="w-full pl-9 pr-8 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-slate-800 dark:text-slate-200 placeholder-slate-500 dark:placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -969,7 +977,7 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
                   <Tooltip
                     content={
                       lang === 'de'
-                        ? 'Karten auf Vendor, Modellfamilie & gewählte Modelle reduzieren oder Vollansicht anzeigen'
+                        ? 'Karten auf Anbieter, Modellfamilie & gewählte Modelle reduzieren oder Vollansicht anzeigen'
                         : 'Toggle reduced cards (Vendor, chatbot family & selected models) vs. full cards'
                     }
                     align="right"

@@ -195,14 +195,14 @@ function inferCountryFromDomain(domain: string): { flag: string; country: string
 }
 
 const TIER_OPTIONS: Array<{ value: EcosystemSizeTier; labelDe: string; labelEn: string }> = [
-  { value: 'micro', labelDe: 'Micro (<1B)', labelEn: 'Micro (<1B)' },
-  { value: 'mini', labelDe: 'Mini (<3B)', labelEn: 'Mini (<3B)' },
+  { value: 'micro', labelDe: 'Micro (<0.5B)', labelEn: 'Micro (<0.5B)' },
+  { value: 'mini', labelDe: 'Mini (<2B)', labelEn: 'Mini (<2B)' },
   { value: 'tiny', labelDe: 'Tiny (<8B)', labelEn: 'Tiny (<8B)' },
-  { value: 'small', labelDe: 'Small (<25B)', labelEn: 'Small (<25B)' },
-  { value: 'medium', labelDe: 'Medium (<60B)', labelEn: 'Medium (<60B)' },
-  { value: 'large', labelDe: 'Large (<150B)', labelEn: 'Large (<150B)' },
-  { value: 'massive', labelDe: 'Massive (<400B)', labelEn: 'Massive (<400B)' },
-  { value: 'colossal', labelDe: 'Colossal (<1T)', labelEn: 'Colossal (<1T)' },
+  { value: 'small', labelDe: 'Small (<32B)', labelEn: 'Small (<32B)' },
+  { value: 'medium', labelDe: 'Medium (<128B)', labelEn: 'Medium (<128B)' },
+  { value: 'large', labelDe: 'Large (<256B)', labelEn: 'Large (<256B)' },
+  { value: 'massive', labelDe: 'Massive (<512B)', labelEn: 'Massive (<512B)' },
+  { value: 'colossal', labelDe: 'Colossal (<1.5T)', labelEn: 'Colossal (<1.5T)' },
   { value: 'planetary', labelDe: 'Planetary (<5T)', labelEn: 'Planetary (<5T)' },
 ];
 
@@ -226,21 +226,79 @@ function hasAnyBenchmarkScore(model: ModelRecord): boolean {
 }
 
 function inferTierFromModelName(name: string): EcosystemSizeTier {
-  const m = (name || '').match(/\b(\d+(?:\.\d+)?)\s*([bmkt])\b/i);
+  const m = (name || '').match(/(?:^|[\s\-_(])(\d+(?:\.\d+)?)\s*([bmt])\b/i);
   if (!m) return 'medium';
   const num = parseFloat(m[1]);
   const unit = m[2].toLowerCase();
   if (!Number.isFinite(num)) return 'medium';
   const billions = unit === 't' ? num * 1000 : unit === 'm' ? num / 1000 : num;
-  if (billions < 1) return 'micro';
-  if (billions < 3) return 'mini';
+  if (billions < 0.5) return 'micro';
+  if (billions < 2) return 'mini';
   if (billions < 8) return 'tiny';
-  if (billions < 25) return 'small';
-  if (billions < 60) return 'medium';
-  if (billions < 150) return 'large';
-  if (billions < 400) return 'massive';
-  if (billions < 1000) return 'colossal';
+  if (billions < 32) return 'small';
+  if (billions < 128) return 'medium';
+  if (billions < 256) return 'large';
+  if (billions < 512) return 'massive';
+  if (billions < 1500) return 'colossal';
   return 'planetary';
+}
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function inferEngineFamilyFromModels(companyName: string, sampleModels: string[]): string {
+  const first = (sampleModels[0] || '').trim();
+  if (!first) return companyName;
+
+  // Strip redundant leading companyName if present (e.g. "China Mobile JT-4.1" -> "JT-4.1")
+  let cleaned = first;
+  if (companyName.trim()) {
+    const companyRe = new RegExp(`^${escapeRegExp(companyName.trim())}[\\s:\\-_/]+`, 'i');
+    cleaned = cleaned.replace(companyRe, '').trim() || cleaned;
+  }
+
+  // Extract brand/family prefix before version number or hyphenated modifier
+  // e.g. "JoyAI-VL-Preview" -> "JoyAI", "JT-4.1 Flash" -> "JT", "Nanbeige4.3-33B" -> "Nanbeige", "K2 Think" -> "K2"
+  const hyphenOrSpacePrefix = cleaned.match(/^([A-Za-z][A-Za-z0-9]{1,18}?)(?=(?:[\s\-_]+(?:\d|v\d|vl\b|pro\b|flash\b|mini\b|max\b|lite\b|turbo\b|think\b|chat\b|instruct\b|preview\b|reason|coder|math|base\b)|\d+(?:\.\d+)?(?:[\s\-_]|$)))/i);
+  if (hyphenOrSpacePrefix && hyphenOrSpacePrefix[1].length >= 2) {
+    return hyphenOrSpacePrefix[1];
+  }
+
+  const firstToken = cleaned.split(/[\s\-_]+/)[0] || '';
+  if (firstToken.length >= 2 && /[A-Za-z]/.test(firstToken) && !/^\d+(?:\.\d+)?[bmt]$/i.test(firstToken)) {
+    return firstToken;
+  }
+
+  return companyName;
+}
+
+function inferShortModelLabel(flagship: string, engineName: string, companyName: string): string {
+  let label = (flagship || '').trim();
+  if (!label) return flagship;
+
+  // Strip redundant company and engine family prefixes
+  for (const prefix of [companyName, engineName]) {
+    const p = (prefix || '').trim();
+    if (!p) continue;
+    const re = new RegExp(`^${escapeRegExp(p)}(?:[\\s:\\-_/]+|(?=\\d))`, 'i');
+    const stripped = label.replace(re, '').trim();
+    if (stripped) {
+      label = stripped;
+    }
+  }
+
+  // Strip parameter counts like "236B-A21B", "-33B", "(32B)", "A3B"
+  const withoutParams = label
+    .replace(/\(\s*\d+(?:\.\d+)?\s*[bmt](?:\s*[-/]\s*a?\d+(?:\.\d+)?\s*[bm])?\s*\)/gi, '')
+    .replace(/(?:^|[\s\-_])\d+(?:\.\d+)?\s*[bmt](?:[\s\-_]*a\d+(?:\.\d+)?\s*[bm])?(?=$|[\s\-_])/gi, ' ')
+    .replace(/(?:^|[\s\-_])a\d+(?:\.\d+)?\s*[bm](?=$|[\s\-_])/gi, ' ')
+    .replace(/^[\s\-_:/]+|[\s\-_:/]+$/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+
+  if (withoutParams) return withoutParams;
+  return label || flagship;
 }
 
 export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
@@ -507,16 +565,18 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
           };
         } else {
           const flagship = lab.sampleModels[0] || lab.companyName;
+          const inferredEngine = inferEngineFamilyFromModels(lab.companyName, lab.sampleModels);
+          const inferredLabel = inferShortModelLabel(flagship, inferredEngine, lab.companyName);
           next[lab.key] = {
             companyName: lab.companyName,
             domain: lab.existingDomain,
             flag: lab.existingFlag,
             country: lab.existingCountry,
             group: 'contender',
-            engineName: lab.companyName,
+            engineName: inferredEngine,
             isOpenWeights: true,
             sizeTier: inferTierFromModelName(flagship),
-            modelLabel: flagship,
+            modelLabel: inferredLabel,
             notes: '',
             basedOn: '',
             writeLookup: lab.missingInLookup,

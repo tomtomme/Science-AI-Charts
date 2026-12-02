@@ -1128,12 +1128,14 @@ export async function appendLabColumnsToEcosystemSheet(
 
   interface SectionGeometry {
     headerRow: number;
+    sectionEndRow: number;
     creatorRow: number;
     engineRow: number;
     basedOnRow: number | null;
     notesRow: number | null;
     tierRows: Partial<Record<EcosystemSizeTier, number>>;
     nextFreeCol: number;
+    headerCells: string[];
   }
 
   const findNextFreeCol = (creatorRow: number): number => {
@@ -1147,6 +1149,69 @@ export async function appendLabColumnsToEcosystemSheet(
     return lastPopulated + 1;
   };
 
+  const computeSectionEndRow = (
+    headerRow: number,
+    creatorRow: number,
+    engineRow: number,
+    basedOnRow: number | null,
+    notesRow: number | null,
+    tierRows: Partial<Record<EcosystemSizeTier, number>>
+  ): number => {
+    const candidates = [headerRow, creatorRow, engineRow];
+    if (basedOnRow !== null) candidates.push(basedOnRow);
+    if (notesRow !== null) candidates.push(notesRow);
+    for (const r of Object.values(tierRows)) {
+      if (typeof r === 'number') candidates.push(r);
+    }
+    return Math.max(...candidates);
+  };
+
+  const normalizeEcosystemCountry = (raw: string): string => {
+    const low = (raw || '').trim().toLowerCase();
+    if (!low) return '';
+    if (
+      low === 'usa' ||
+      low === 'us' ||
+      low === 'united states' ||
+      low === 'united states of america' ||
+      low === 'america (us)' ||
+      low === 'america'
+    ) {
+      return 'america (us)';
+    }
+    if (low === 'uk' || low === 'united kingdom' || low === 'great britain') {
+      return 'uk';
+    }
+    if (low === 'uae' || low === 'united arab emirates') {
+      return 'uae';
+    }
+    if (low === 'south korea' || low === 'korea') {
+      return 'south korea';
+    }
+    return low;
+  };
+
+  const findCountryBlockEndCol = (
+    headerCells: string[],
+    nextFreeCol: number,
+    targetCountry: string
+  ): number => {
+    const target = normalizeEcosystemCountry(targetCountry);
+    if (!target || target === 'unknown') return -1;
+    let currentCountry = '';
+    let lastMatchCol = -1;
+    for (let c = 1; c < nextFreeCol; c++) {
+      const cell = (headerCells[c] || '').trim();
+      if (cell) {
+        currentCountry = normalizeEcosystemCountry(cell);
+      }
+      if (currentCountry === target) {
+        lastMatchCol = c;
+      }
+    }
+    return lastMatchCol;
+  };
+
   const sections: Record<EcosystemInsertGroup, SectionGeometry> = {
     contender: (() => {
       const creatorRow =
@@ -1158,6 +1223,7 @@ export async function appendLabColumnsToEcosystemSheet(
           ? findRowInRange(rContenders + 1, contenderEnd, ['chatbot family', 'engine'])
           : rContenders + 2;
       const notesFound = findRowInRange(rContenders + 1, contenderEnd, ['note', 'famous']);
+      const notesRow = notesFound !== -1 ? notesFound : rContenders + 10;
       const tierRows = resolveTierRows(rContenders + 1, contenderEnd, {
         tiny: rContenders + 3,
         small: rContenders + 4,
@@ -1169,12 +1235,21 @@ export async function appendLabColumnsToEcosystemSheet(
       });
       return {
         headerRow: rContenders,
+        sectionEndRow: computeSectionEndRow(
+          rContenders,
+          creatorRow,
+          engineRow,
+          null,
+          notesRow,
+          tierRows
+        ),
         creatorRow,
         engineRow,
         basedOnRow: null,
-        notesRow: notesFound !== -1 ? notesFound : rContenders + 10,
+        notesRow,
         tierRows,
         nextFreeCol: findNextFreeCol(creatorRow),
+        headerCells: [...(rows[rContenders] || [])],
       };
     })(),
     tweakers: (() => {
@@ -1187,6 +1262,7 @@ export async function appendLabColumnsToEcosystemSheet(
           ? findRowInRange(rTweakers + 1, tweakerEnd, ['chatbot family', 'engine'])
           : rTweakers + 2;
       const basedOnFound = findRowInRange(rTweakers + 1, tweakerEnd, ['based on']);
+      const basedOnRow = basedOnFound !== -1 ? basedOnFound : rTweakers + 3;
       const tierRows = resolveTierRows(rTweakers + 1, tweakerEnd, {
         small: rTweakers + 4,
         medium: rTweakers + 5,
@@ -1197,12 +1273,21 @@ export async function appendLabColumnsToEcosystemSheet(
       });
       return {
         headerRow: rTweakers,
+        sectionEndRow: computeSectionEndRow(
+          rTweakers,
+          creatorRow,
+          engineRow,
+          basedOnRow,
+          null,
+          tierRows
+        ),
         creatorRow,
         engineRow,
-        basedOnRow: basedOnFound !== -1 ? basedOnFound : rTweakers + 3,
+        basedOnRow,
         notesRow: null,
         tierRows,
         nextFreeCol: findNextFreeCol(creatorRow),
+        headerCells: [...(rows[rTweakers] || [])],
       };
     })(),
     small: (() => {
@@ -1215,6 +1300,7 @@ export async function appendLabColumnsToEcosystemSheet(
           ? findRowInRange(rSmall + 1, smallEnd, ['chatbot family', 'engine'])
           : rSmall + 2;
       const notesFound = findRowInRange(rSmall + 1, smallEnd, ['note', 'famous']);
+      const notesRow = notesFound !== -1 ? notesFound : rSmall + 9;
       const tierRows = resolveTierRows(rSmall + 1, smallEnd, {
         micro: rSmall + 3,
         mini: rSmall + 4,
@@ -1225,12 +1311,21 @@ export async function appendLabColumnsToEcosystemSheet(
       });
       return {
         headerRow: rSmall,
+        sectionEndRow: computeSectionEndRow(
+          rSmall,
+          creatorRow,
+          engineRow,
+          null,
+          notesRow,
+          tierRows
+        ),
         creatorRow,
         engineRow,
         basedOnRow: null,
-        notesRow: notesFound !== -1 ? notesFound : rSmall + 9,
+        notesRow,
         tierRows,
         nextFreeCol: findNextFreeCol(creatorRow),
+        headerCells: [...(rows[rSmall] || [])],
       };
     })(),
   };
@@ -1256,22 +1351,94 @@ export async function appendLabColumnsToEcosystemSheet(
   };
 
   const quotedTab = quoteSheetTitle(tab.title);
-  const updates: CellUpdateSpec[] = [];
-  const greenCells: Array<{ row0Based: number; col0Based: number }> = [];
+  const batchUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+    spreadsheetId
+  )}:batchUpdate`;
   const writtenColumns: Array<{
     companyName: string;
     group: EcosystemInsertGroup;
     colLetter: string;
   }> = [];
-  let maxNeededCols = tab.columnCount;
+  let knownColCount = tab.columnCount;
 
+  // Process each draft sequentially so section-scoped cutPaste shifts stay atomic and collision-free
   for (const draft of validDrafts) {
     const geom = sections[draft.group];
-    const col0 = geom.nextFreeCol;
-    geom.nextFreeCol += 1;
-    maxNeededCols = Math.max(maxNeededCols, col0 + 1);
-    const colLetter = columnIndexToA1(col0);
+    const blockEndCol = findCountryBlockEndCol(geom.headerCells, geom.nextFreeCol, draft.country);
 
+    let insertCol: number;
+    let writeCountryHeader: boolean;
+
+    if (blockEndCol !== -1) {
+      insertCol = blockEndCol + 1;
+      writeCountryHeader = false;
+      const neededCols = geom.nextFreeCol + 1;
+      if (neededCols > knownColCount) {
+        await ensureSheetColumnCount(spreadsheetId, tab.sheetId, neededCols, accessToken);
+        knownColCount = neededCols;
+      }
+
+      // Shift ONLY this horizontal section's rows [headerRow..sectionEndRow] to the right by 1 column,
+      // preserving both values and Open-Weights cell colors without touching vertically stacked sections.
+      if (insertCol < geom.nextFreeCol) {
+        const shiftRes = await fetch(batchUrl, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            requests: [
+              {
+                cutPaste: {
+                  source: {
+                    sheetId: tab.sheetId,
+                    startRowIndex: geom.headerRow,
+                    endRowIndex: geom.sectionEndRow + 1,
+                    startColumnIndex: insertCol,
+                    endColumnIndex: geom.nextFreeCol,
+                  },
+                  destination: {
+                    sheetId: tab.sheetId,
+                    rowIndex: geom.headerRow,
+                    columnIndex: insertCol + 1,
+                  },
+                  pasteType: 'PASTE_NORMAL',
+                },
+              },
+            ],
+          }),
+        });
+        if (!shiftRes.ok) {
+          throw await parseApiError(
+            shiftRes,
+            `Failed to shift section columns right before inserting ${draft.companyName}`
+          );
+        }
+      }
+
+      while (geom.headerCells.length < insertCol) {
+        geom.headerCells.push('');
+      }
+      geom.headerCells.splice(insertCol, 0, '');
+      geom.nextFreeCol += 1;
+    } else {
+      insertCol = geom.nextFreeCol;
+      writeCountryHeader = true;
+      const neededCols = insertCol + 1;
+      if (neededCols > knownColCount) {
+        await ensureSheetColumnCount(spreadsheetId, tab.sheetId, neededCols, accessToken);
+        knownColCount = neededCols;
+      }
+      while (geom.headerCells.length <= insertCol) {
+        geom.headerCells.push('');
+      }
+      geom.headerCells[insertCol] = draft.country || 'Unknown';
+      geom.nextFreeCol += 1;
+    }
+
+    const colLetter = columnIndexToA1(insertCol);
+    const updates: CellUpdateSpec[] = [];
     const push = (row0: number, val: string) => {
       if (row0 < 0 || !val.trim()) return;
       updates.push({
@@ -1280,7 +1447,9 @@ export async function appendLabColumnsToEcosystemSheet(
       });
     };
 
-    push(geom.headerRow, draft.country || 'Unknown');
+    if (writeCountryHeader) {
+      push(geom.headerRow, draft.country || 'Unknown');
+    }
     push(geom.creatorRow, draft.companyName);
     push(geom.engineRow, draft.engineName || draft.companyName);
     if (geom.basedOnRow !== null && draft.basedOn?.trim()) {
@@ -1293,8 +1462,48 @@ export async function appendLabColumnsToEcosystemSheet(
     const tierRow = resolveClosestTierRow(geom.tierRows, draft.sizeTier);
     if (tierRow !== null && draft.modelLabel.trim()) {
       push(tierRow, draft.modelLabel);
-      if (draft.isOpenWeights) {
-        greenCells.push({ row0Based: tierRow, col0Based: col0 });
+    }
+
+    await batchUpdateSheetCells(spreadsheetId, updates, accessToken);
+
+    if (tierRow !== null && draft.modelLabel.trim() && draft.isOpenWeights) {
+      const fmtRes = await fetch(batchUrl, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          requests: [
+            {
+              repeatCell: {
+                range: {
+                  sheetId: tab.sheetId,
+                  startRowIndex: tierRow,
+                  endRowIndex: tierRow + 1,
+                  startColumnIndex: insertCol,
+                  endColumnIndex: insertCol + 1,
+                },
+                cell: {
+                  userEnteredFormat: {
+                    backgroundColor: {
+                      red: 217 / 255,
+                      green: 234 / 255,
+                      blue: 211 / 255,
+                    },
+                  },
+                },
+                fields: 'userEnteredFormat.backgroundColor',
+              },
+            },
+          ],
+        }),
+      });
+      if (!fmtRes.ok) {
+        throw await parseApiError(
+          fmtRes,
+          'Lab column(s) written, but applying Open Weights mint-green highlight failed'
+        );
       }
     }
 
@@ -1303,51 +1512,6 @@ export async function appendLabColumnsToEcosystemSheet(
       group: draft.group,
       colLetter,
     });
-  }
-
-  await ensureSheetColumnCount(spreadsheetId, tab.sheetId, maxNeededCols, accessToken);
-  await batchUpdateSheetCells(spreadsheetId, updates, accessToken);
-
-  if (greenCells.length > 0) {
-    const batchUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
-      spreadsheetId
-    )}:batchUpdate`;
-    const formatRequests = greenCells.map((cell) => ({
-      repeatCell: {
-        range: {
-          sheetId: tab.sheetId,
-          startRowIndex: cell.row0Based,
-          endRowIndex: cell.row0Based + 1,
-          startColumnIndex: cell.col0Based,
-          endColumnIndex: cell.col0Based + 1,
-        },
-        cell: {
-          userEnteredFormat: {
-            backgroundColor: {
-              red: 217 / 255,
-              green: 234 / 255,
-              blue: 211 / 255,
-            },
-          },
-        },
-        fields: 'userEnteredFormat.backgroundColor',
-      },
-    }));
-
-    const fmtRes = await fetch(batchUrl, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ requests: formatRequests }),
-    });
-    if (!fmtRes.ok) {
-      throw await parseApiError(
-        fmtRes,
-        'Lab column(s) written, but applying Open Weights mint-green highlight failed'
-      );
-    }
   }
 
   return {

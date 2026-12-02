@@ -328,10 +328,10 @@ Return ONLY valid JSON matching this exact structure:
       "flag": "🇨🇳",
       "country": "China",
       "group": "contender",
-      "engineName": "Short family name",
+      "engineName": "Short chatbot/model family name (e.g. JoyAI, JT, Nanbeige, K2 — distinct from multi-word org name)",
       "weightsType": "open",
       "sizeTier": "large",
-      "modelLabel": "Concise flagship model name",
+      "modelLabel": "Short version/variant WITHOUT repeating engineName or parameter size (e.g. 4.3, 4.1 Flash, VL-Preview)",
       "notes": "Short 1-phrase English description (max 70 chars)",
       "basedOn": ""
     }
@@ -341,8 +341,10 @@ Return ONLY valid JSON matching this exact structure:
 Valid enum values:
 - group: "contender" | "small" | "tweakers"
 - weightsType: "open" | "closed" | "hybrid"
-- sizeTier: "micro" (<1B) | "mini" (<3B) | "tiny" (<8B) | "small" (<25B) | "medium" (<60B) | "large" (<150B) | "massive" (<400B) | "colossal" (<1T) | "planetary" (<5T)
+- sizeTier: "micro" (<0.5B) | "mini" (<2B) | "tiny" (<8B) | "small" (<32B) | "medium" (<128B) | "large" (<256B) | "massive" (<512B) | "colossal" (<1.5T) | "planetary" (<5T)
 - country: match sheet convention ("America (US)", "China", "UAE", "France", "Germany", "Japan", "South Korea", "UK", "Canada", "Singapore", "Israel", "India", "Spain", "Saudi Arabia", etc.)
+- engineName: use the distinct chatbot/model family brand derived from the model names (e.g. "JoyAI" for "Joy Future Academy", "JT" or "Jiutian" for "China Mobile", "Nanbeige" for "Nanbeige") — do not repeat a multi-word organization name when the models have a distinct brand.
+- modelLabel: omit the engineName prefix and omit parameter counts like "236B", "A21B", or "-33B" because the row already indicates the parameter size tier (e.g. "4.3", "4.1 Flash", "VL-Preview", "v1").
 
 Input labs:
 ${labsListText}`;
@@ -474,16 +476,60 @@ ${labsListText}`;
       mappedFromTld?.country ||
       '';
 
+    const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const inferFamilyFromSample = (): string => {
+      const sample = (input.sampleModels[0] || '').trim();
+      if (!sample) return input.companyName;
+      const stripped = sample
+        .replace(new RegExp(`^${escapeRe(input.companyName.trim())}[\\s:\\-_/]+`, 'i'), '')
+        .trim() || sample;
+      const m = stripped.match(
+        /^([A-Za-z][A-Za-z0-9]{1,18}?)(?=(?:[\s\-_]+(?:\d|v\d|vl\b|pro\b|flash\b|mini\b|max\b|lite\b|turbo\b|think\b|chat\b|instruct\b|preview\b|reason|coder|math|base\b)|\d+(?:\.\d+)?(?:[\s\-_]|$)))/i
+      );
+      if (m && m[1].length >= 2) return m[1];
+      const tok = stripped.split(/[\s\-_]+/)[0] || '';
+      if (tok.length >= 2 && /[A-Za-z]/.test(tok) && !/^\d+(?:\.\d+)?[bmt]$/i.test(tok)) return tok;
+      return input.companyName;
+    };
+
+    const rawEngine = String(found.engineName || '').trim();
+    const isMultiWordOrgEcho =
+      rawEngine.toLowerCase() === input.companyName.trim().toLowerCase() &&
+      input.companyName.trim().includes(' ');
+    const resolvedEngineName =
+      !rawEngine || isMultiWordOrgEcho ? inferFamilyFromSample() : rawEngine;
+
+    const cleanShortModelLabel = (rawVal: string): string => {
+      let lbl = (rawVal || '').trim();
+      if (!lbl) return input.sampleModels[0] || input.companyName;
+      for (const prefix of [input.companyName, resolvedEngineName]) {
+        const p = (prefix || '').trim();
+        if (!p) continue;
+        const stripped = lbl.replace(new RegExp(`^${escapeRe(p)}(?:[\\s:\\-_/]+|(?=\\d))`, 'i'), '').trim();
+        if (stripped) lbl = stripped;
+      }
+      const withoutParams = lbl
+        .replace(/\(\s*\d+(?:\.\d+)?\s*[bmt](?:\s*[-/]\s*a?\d+(?:\.\d+)?\s*[bm])?\s*\)/gi, '')
+        .replace(/(?:^|[\s\-_])\d+(?:\.\d+)?\s*[bmt](?:[\s\-_]*a\d+(?:\.\d+)?\s*[bm])?(?=$|[\s\-_])/gi, ' ')
+        .replace(/(?:^|[\s\-_])a\d+(?:\.\d+)?\s*[bm](?=$|[\s\-_])/gi, ' ')
+        .replace(/^[\s\-_:/]+|[\s\-_:/]+$/g, '')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
+      return withoutParams || lbl;
+    };
+
     return {
       companyName: input.companyName,
       domain: resolvedDomain,
       flag: resolvedFlag,
       country: resolvedCountry,
       group,
-      engineName: String(found.engineName || input.companyName).trim(),
+      engineName: resolvedEngineName,
       weightsType,
       sizeTier,
-      modelLabel: String(found.modelLabel || input.sampleModels[0] || input.companyName).trim(),
+      modelLabel: cleanShortModelLabel(
+        String(found.modelLabel || input.sampleModels[0] || input.companyName)
+      ),
       notes: String(found.notes || '').trim(),
       basedOn: group === 'tweakers' ? String(found.basedOn || '').trim() : '',
     };

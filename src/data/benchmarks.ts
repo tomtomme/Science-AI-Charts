@@ -17,7 +17,7 @@ export const BENCHMARK_COMPONENTS: BenchmarkComponent[] = [
     key: 'actCodeReason',
     nameDe: 'IQ',
     nameEn: 'IQ',
-    sourceName: 'AA-II v4.3',
+    sourceName: 'AA-II v5.x',
     sourceUrl: 'https://artificialanalysis.ai/methodology/intelligence-benchmarking',
     color: '#8B5CF6', // Purple
     darkColor: '#7C3AED',
@@ -129,7 +129,7 @@ export const BENCHMARK_COMPONENTS: BenchmarkComponent[] = [
     key: 'econLegal',
     nameDe: 'Wirtschaft & Recht',
     nameEn: 'Real Econ & Legal Work',
-    sourceName: 'Vals Econ 2',
+    sourceName: 'Vals v2.2',
     sourceUrl: 'https://www.vals.ai',
     color: '#EA580C', // Orange
     darkColor: '#C2410C',

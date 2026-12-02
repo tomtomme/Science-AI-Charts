@@ -1,10 +1,20 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback, memo } from 'react';
-import { ModelRecord, BenchmarkComponent, PriceFilter, ExplosionMode, ScoreMode, BenchmarkWeights } from '../types';
+import {
+  ModelRecord,
+  BenchmarkComponent,
+  PriceFilter,
+  ExplosionMode,
+  ScoreMode,
+  BenchmarkWeights,
+  ActiveBenchmarkKey,
+  Row33Metadata,
+} from '../types';
 import { BENCHMARK_COMPONENTS, getBenchmarkCategoryLabel } from '../data/benchmarks';
 import { Language, TRANSLATIONS } from '../utils/i18n';
 import { matchesSearchQuery } from '../utils/searchUtils';
 import { createModelBreakdown } from '../utils/csvParser';
 import { translateStoryline } from '../utils/storylineHelper';
+import { getNormalizedWeights } from '../utils/weighting';
 import { ExternalLink } from 'lucide-react';
 import { Tooltip } from './Tooltip';
 import { roundCurrencyString, roundCurrencyTokensInText } from '../utils/priceFormat';
@@ -39,6 +49,7 @@ interface ExplodedBarChartProps {
   pricingPlans?: LabPlanInfo[];
   categoryNames?: string[];
   isPreTranslatedCategoryNames?: boolean;
+  row33Meta?: Row33Metadata;
   onScrollToParagraph?: (targetId: string) => void;
   onSelectCompany?: (company: string) => void;
 }
@@ -105,10 +116,74 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
   pricingPlans = DEFAULT_LAB_PLANS,
   categoryNames,
   isPreTranslatedCategoryNames = false,
+  row33Meta,
   onScrollToParagraph,
   onSelectCompany,
 }) => {
   const t = TRANSLATIONS[lang];
+
+  const normalizedWeights = useMemo(
+    () => (benchmarkWeights ? getNormalizedWeights(benchmarkWeights) : null),
+    [benchmarkWeights]
+  );
+
+  const resolveLiveSource = useCallback(
+    (comp: BenchmarkComponent): { name: string; url?: string } => {
+      if (scoreMode === 'old' && row33Meta?.retiredBenchmarks) {
+        const oldKeyMap: Record<string, keyof typeof row33Meta.retiredBenchmarks> = {
+          actCodeReason: 'iqOld',
+          nonHallucination: 'nonHalluOld',
+          scienceKnowledge: 'scienceKnowledgeOld',
+          trickQuestions: 'trickQuestionsOld',
+        };
+        const oldKey = oldKeyMap[comp.id];
+        if (oldKey && row33Meta.retiredBenchmarks[oldKey]?.text) {
+          return {
+            name: row33Meta.retiredBenchmarks[oldKey]!.text,
+            url: row33Meta.retiredBenchmarks[oldKey]!.sourceUrl || comp.sourceUrl,
+          };
+        }
+      }
+      const synced =
+        row33Meta?.benchmarks?.[comp.id as keyof typeof row33Meta.benchmarks];
+      return {
+        name: synced?.text?.trim() || comp.sourceName,
+        url: synced?.sourceUrl || comp.sourceUrl,
+      };
+    },
+    [row33Meta, scoreMode]
+  );
+
+  const formatActiveWeightLabel = useCallback(
+    (comp: BenchmarkComponent): string => {
+      let pct: number;
+      if (scoreMode === 'old') {
+        const inOld = [
+          'actCodeReason',
+          'nonHallucination',
+          'scienceKnowledge',
+          'visionPlot',
+          'trickQuestions',
+        ].includes(comp.id);
+        pct = inOld ? 20 : 0;
+      } else if (scoreMode === 'worstCase') {
+        if (comp.id === 'nonHallucination') {
+          return lang === 'de' ? 'Multiplikator' : 'Multiplier';
+        }
+        pct = 100 / 7;
+      } else if (isCustomWeighted && normalizedWeights) {
+        pct = (normalizedWeights[comp.key as ActiveBenchmarkKey] ?? 1 / 8) * 100;
+      } else {
+        pct = 12.5;
+      }
+      const rounded = Math.round(pct * 10) / 10;
+      const numStr = Number.isInteger(rounded) ? rounded.toFixed(0) : rounded.toFixed(1);
+      return lang === 'de'
+        ? `${numStr.replace('.', ',')} % Gewichtung`
+        : `${numStr}% Weight`;
+    },
+    [scoreMode, isCustomWeighted, normalizedWeights, lang]
+  );
 
   // Explosion state: 'on' (an) | 'hover' (teils) | 'off' (aus)
   const currentExplosionMode: ExplosionMode =
@@ -317,7 +392,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
     return {
       name: isDe ? 'Neuer Score' : 'NEW Score',
       color: '#10B981', // Emerald
-      badgeLabel: isDe ? '8 Benchmarks (12.5% je)' : '8 Benchmarks (12.5% each)',
+      badgeLabel: isDe ? '8 Benchmarks (12,5 % je)' : '8 Benchmarks (12.5% each)',
       sourceName: 'ArtificialAnalysis · SemiAnalysis GDPx · Vals.ai',
       sources: [
         { name: 'ArtificialAnalysis', url: 'https://artificialanalysis.ai' },
@@ -325,7 +400,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
         { name: 'Vals.ai', url: 'https://www.vals.ai' },
       ],
       description: isDe
-        ? 'Gewichteter Gesamtscore über alle 8 wissenschaftlichen Benchmarks mit jeweils 12.5% Gewichtung.'
+        ? 'Gewichteter Gesamtscore über alle 8 wissenschaftlichen Benchmarks mit jeweils 12,5 % Gewichtung.'
         : 'Weighted total score across all 8 scientific benchmarks with 12.5% weight each.',
       targetId: 'note-col-m',
     };
@@ -587,7 +662,19 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
       return 'url(#pattern-germany)';
     }
 
-    // 8. USA (🇺🇸) & Default
+    // 8. UAE (🇦🇪) - e.g. MBZUAI / Institute of Foundation Models (Jais, K2 Think)
+    if (
+      flag.includes('🇦🇪') ||
+      norm.includes('mbzuai') ||
+      norm.includes('institute of foundation models') ||
+      norm.includes('k2 think') ||
+      norm.includes('jais') ||
+      norm.includes('uae')
+    ) {
+      return 'url(#pattern-uae)';
+    }
+
+    // 9. USA (🇺🇸) & Default
     return 'url(#pattern-usa)';
   };
 
@@ -1160,7 +1247,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                     <Tooltip
                       content={
                         lang === 'de'
-                          ? `${displayedSegment.comp.nameDe}: Zur Erläuterung in „How to read this“ springen`
+                          ? `${displayedSegment.comp.nameDe}: Zur Erläuterung in „Anleitung & Methodik“ springen`
                           : `${displayedSegment.comp.nameEn}: Jump to explanation in "How to read this"`
                       }
                       position="bottom"
@@ -1188,28 +1275,31 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                     </Tooltip>
 
                     <span className="text-slate-500 dark:text-slate-400">·</span>
-                    {displayedSegment.comp.sourceUrl ? (
-                      <Tooltip
-                        content={`${displayedSegment.comp.sourceName} · ${t.openWebsite} (${displayedSegment.comp.sourceUrl})`}
-                        position="bottom"
-                        align="left"
-                        width="w-auto max-w-sm"
-                      >
-                        <a
-                          href={displayedSegment.comp.sourceUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-mono text-xs text-slate-700 hover:text-blue-600 dark:text-slate-300 dark:hover:text-blue-300 inline-flex items-center gap-1 transition-colors underline decoration-slate-400 dark:decoration-slate-600 cursor-pointer shrink-0"
+                    {(() => {
+                      const liveSrc = resolveLiveSource(displayedSegment.comp);
+                      return liveSrc.url ? (
+                        <Tooltip
+                          content={`${liveSrc.name} · ${t.openWebsite} (${liveSrc.url})`}
+                          position="bottom"
+                          align="left"
+                          width="w-auto max-w-sm"
                         >
-                          <span>{t.sourceLabel} <strong>{displayedSegment.comp.sourceName}</strong></span>
-                          <ExternalLink className="w-2.5 h-2.5 opacity-60 shrink-0" />
-                        </a>
-                      </Tooltip>
-                    ) : (
-                      <span className="font-mono text-xs text-slate-700 dark:text-slate-300 shrink-0">
-                        {t.sourceLabel} {displayedSegment.comp.sourceName}
-                      </span>
-                    )}
+                          <a
+                            href={liveSrc.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-mono text-xs text-slate-700 hover:text-blue-600 dark:text-slate-300 dark:hover:text-blue-300 inline-flex items-center gap-1 transition-colors underline decoration-slate-400 dark:decoration-slate-600 cursor-pointer shrink-0"
+                          >
+                            <span>{t.sourceLabel} <strong>{liveSrc.name}</strong></span>
+                            <ExternalLink className="w-2.5 h-2.5 opacity-60 shrink-0" />
+                          </a>
+                        </Tooltip>
+                      ) : (
+                        <span className="font-mono text-xs text-slate-700 dark:text-slate-300 shrink-0">
+                          {t.sourceLabel} {liveSrc.name}
+                        </span>
+                      );
+                    })()}
 
                     <span className="text-slate-500 dark:text-slate-400">·</span>
                     <span className="text-slate-700 dark:text-slate-300 truncate">
@@ -1242,7 +1332,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                 <Tooltip
                   content={
                     lang === 'de'
-                      ? `${getBenchmarkCategoryLabel(categoryNames && activeCategoryIndex > 0 ? categoryNames[activeCategoryIndex - 1] : undefined, 'de', displayedCategoryComp, isPreTranslatedCategoryNames)}: Zur Erläuterung in „How to read this“ springen`
+                      ? `${getBenchmarkCategoryLabel(categoryNames && activeCategoryIndex > 0 ? categoryNames[activeCategoryIndex - 1] : undefined, 'de', displayedCategoryComp, isPreTranslatedCategoryNames)}: Zur Erläuterung in „Anleitung & Methodik“ springen`
                       : `${getBenchmarkCategoryLabel(categoryNames && activeCategoryIndex > 0 ? categoryNames[activeCategoryIndex - 1] : undefined, 'en', displayedCategoryComp, false)}: Jump to explanation in "How to read this"`
                   }
                   align="left"
@@ -1272,32 +1362,35 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
 
                 <span className="text-slate-500 dark:text-slate-400">·</span>
                 <span className="font-mono text-xs text-slate-700 dark:text-slate-300 shrink-0">
-                  {lang === 'de' ? '12.5% Gewichtung' : '12.5% Weight'}
+                  {formatActiveWeightLabel(displayedCategoryComp)}
                 </span>
 
                 <span className="text-slate-500 dark:text-slate-400">·</span>
-                {displayedCategoryComp.sourceUrl ? (
-                  <Tooltip
-                    content={`${displayedCategoryComp.sourceName} · ${t.openWebsite} (${displayedCategoryComp.sourceUrl})`}
-                    position="bottom"
-                    align="left"
-                    width="w-auto max-w-sm"
-                  >
-                    <a
-                      href={displayedCategoryComp.sourceUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="font-mono text-xs text-slate-700 hover:text-blue-600 dark:text-slate-300 dark:hover:text-blue-300 inline-flex items-center gap-1 transition-colors underline decoration-slate-400 dark:decoration-slate-600 cursor-pointer shrink-0"
+                {(() => {
+                  const liveSrc = resolveLiveSource(displayedCategoryComp);
+                  return liveSrc.url ? (
+                    <Tooltip
+                      content={`${liveSrc.name} · ${t.openWebsite} (${liveSrc.url})`}
+                      position="bottom"
+                      align="left"
+                      width="w-auto max-w-sm"
                     >
-                      <span>{t.sourceLabel} <strong className="underline">{displayedCategoryComp.sourceName}</strong></span>
-                      <ExternalLink className="w-2.5 h-2.5 opacity-60 shrink-0" />
-                    </a>
-                  </Tooltip>
-                ) : (
-                  <span className="font-mono text-xs text-slate-700 dark:text-slate-300 shrink-0">
-                    {t.sourceLabel} {displayedCategoryComp.sourceName}
-                  </span>
-                )}
+                      <a
+                        href={liveSrc.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-mono text-xs text-slate-700 hover:text-blue-600 dark:text-slate-300 dark:hover:text-blue-300 inline-flex items-center gap-1 transition-colors underline decoration-slate-400 dark:decoration-slate-600 cursor-pointer shrink-0"
+                      >
+                        <span>{t.sourceLabel} <strong className="underline">{liveSrc.name}</strong></span>
+                        <ExternalLink className="w-2.5 h-2.5 opacity-60 shrink-0" />
+                      </a>
+                    </Tooltip>
+                  ) : (
+                    <span className="font-mono text-xs text-slate-700 dark:text-slate-300 shrink-0">
+                      {t.sourceLabel} {liveSrc.name}
+                    </span>
+                  );
+                })()}
 
                 {sortBy === 'date' && (
                   <>
@@ -1324,7 +1417,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                 <Tooltip
                   content={
                     lang === 'de'
-                      ? `${currentScoreInfo.name}: Zur Erläuterung in „How to read this“ springen`
+                      ? `${currentScoreInfo.name}: Zur Erläuterung in „Anleitung & Methodik“ springen`
                       : `${currentScoreInfo.name}: Jump to explanation in "How to read this"`
                   }
                   align="left"
@@ -1631,6 +1724,20 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                 <rect x="0" y="0" width="38" height="14" fill="#000000" />
                 <rect x="0" y="14" width="38" height="14" fill="#DD0000" />
                 <rect x="0" y="28" width="38" height="14" fill="#FFCE00" />
+              </pattern>
+
+              {/* Vereinigte Arabische Emirate (VAE): Roter linker Vertikalstreifen, rechts Grün-Weiß-Schwarz horizontal */}
+              <pattern
+                id="pattern-uae"
+                x={0}
+                width="38"
+                height="42"
+                patternUnits="userSpaceOnUse"
+              >
+                <rect x="0" y="0" width="7" height="42" fill="#EF3340" />
+                <rect x="7" y="0" width="31" height="14" fill="#00732F" />
+                <rect x="7" y="14" width="31" height="14" fill="#FFFFFF" />
+                <rect x="7" y="28" width="31" height="14" fill="#000000" />
               </pattern>
             </defs>
 

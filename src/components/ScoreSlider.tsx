@@ -216,7 +216,13 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
             }
           }}
           className="inline-flex items-center gap-1 text-xs font-mono font-semibold px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 border border-slate-700 hover:border-emerald-500/80 hover:text-emerald-300 transition-colors cursor-pointer whitespace-normal break-words text-left leading-tight"
-          title={isInternal ? (lang === 'de' ? 'Zur Erklärung springen' : 'Jump to explanation') : `Quelle: ${sourceUrl}`}
+          title={
+            isInternal
+              ? lang === 'de'
+                ? 'Zur Erklärung springen'
+                : 'Jump to explanation'
+              : `${lang === 'de' ? 'Quelle' : 'Source'}: ${sourceUrl}`
+          }
         >
           <span>{text}</span>
           {!isInternal && <ExternalLink className="w-2.5 h-2.5 opacity-70 shrink-0" />}

@@ -177,7 +177,7 @@ function findTierBenchmarkModels(
   if (baseTokens.length === 0 || matchedModels.length === 0) return [];
 
   const expandedTokens = [...baseTokens];
-  if (monitoredLab === 'xAI') {
+  if (monitoredLab === 'SpaceXSI') {
     for (const tok of baseTokens) {
       const m = tok.match(/^v(\d+)$/i);
       if (m) expandedTokens.push(`grok ${m[1]}`);
@@ -351,7 +351,7 @@ export function resolveTierRowPrice(
       (monitoredLab === 'OpenAI' && (/\bluna\b/i.test(modelLow) || tierKey === 'medium')) ||
       (monitoredLab === 'Google' && (/\bhydrogen\b/i.test(modelLow) || tierKey === 'massive')) ||
       (monitoredLab === 'Anthropic' && (/\bsonnet\b/i.test(modelLow) || tierKey === 'massive')) ||
-      (monitoredLab === 'xAI' && (/\bv4\b|\bgrok\s*4/i.test(modelLow) || tierKey === 'planetary')) ||
+      (monitoredLab === 'SpaceXSI' && (/\bv4\b|\bgrok\s*4/i.test(modelLow) || tierKey === 'planetary')) ||
       (monitoredLab === 'Moonshot' && (/\bk3\b/i.test(modelLow) || tierKey === 'planetary'));
 
     if (isStarterFreeTier) {

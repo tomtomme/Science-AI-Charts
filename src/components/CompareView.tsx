@@ -515,15 +515,44 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
               weightRatio: 1 / 5,
             },
           ]
-        : BENCHMARK_COMPONENTS.map((comp, idx) => ({
-            comp,
-            rawLabel: categoryNames?.[idx],
-            isPreTranslated: isPreTranslatedCategoryNames,
-            weightRatio:
+        : BENCHMARK_COMPONENTS.map((comp, idx) => {
+            const weightRatio =
               scoreMode === 'new' && isCustomWeighted && normalizedWeights
                 ? normalizedWeights[comp.key as ActiveBenchmarkKey] ?? 1 / 8
-                : 1 / 8,
-          }));
+                : scoreMode === 'worstCase'
+                ? comp.id === 'nonHallucination'
+                  ? 0
+                  : 1 / 7
+                : 1 / 8;
+            const weightPct = weightRatio * 100;
+            const baseColExpr = comp.formulaDesc.replace(/\s*\/\s*8\s*$/, '').trim();
+            const roundedPct = Math.round(weightPct * 10) / 10;
+            const pctStr = Number.isInteger(roundedPct)
+              ? roundedPct.toFixed(0)
+              : roundedPct.toFixed(1);
+            const localizedPct =
+              lang === 'de' ? `${pctStr.replace('.', ',')} %` : `${pctStr}%`;
+            const effectiveFormulaDesc =
+              scoreMode === 'new' && isCustomWeighted
+                ? `${baseColExpr} × ${localizedPct}`
+                : scoreMode === 'worstCase'
+                ? comp.id === 'nonHallucination'
+                  ? lang === 'de'
+                    ? 'Multiplikator × (Ø 7 Benchmarks)'
+                    : 'Multiplier × (Avg 7 Benchmarks)'
+                  : `${baseColExpr} / 7`
+                : comp.formulaDesc;
+            return {
+              comp: {
+                ...comp,
+                formulaDesc: effectiveFormulaDesc,
+                weightPct,
+              },
+              rawLabel: categoryNames?.[idx],
+              isPreTranslated: isPreTranslatedCategoryNames,
+              weightRatio,
+            };
+          });
 
     return specs.map(({ comp, rawLabel, isPreTranslated, weightRatio }) => {
       const entries = activeSlots.map(({ slot, model }) => {

@@ -40,7 +40,7 @@ export const CSV_NOTES_DATA: {
       },
       {
         heading: 'Non-Hallucination-Rate',
-        text: 'Non-Hallucination Rate in %: The Bots were trained on a fixed set of data / knowledge. There are many things unknown to humanity and thus the bots. If you ask the bot unknown stuff it tends to invent answers / hallucinate. Lower non-hallucination-rate prevents this. This rate is already included in the IQ benchmark, but its weight there is only 5 %. For science it is much more important that a bot sincerely tells us if he does not know something.',
+        text: 'Non-Hallucination Rate in %: The Bots were trained on a fixed set of data / knowledge. There are many things unknown to humanity and thus the bots. If you ask the bot unknown stuff it tends to invent answers / hallucinate. Higher non-hallucination-rate prevents this. This rate is already included in the IQ benchmark, but its weight there is only 5 %. For science it is much more important that a bot sincerely tells us if he does not know something.',
       },
       {
         heading: 'Science Knowledge',
@@ -199,7 +199,7 @@ export const CSV_NOTES_DATA: {
       {
         heading: '"Saturation" Problem',
         text: 'Leaked questions & answers of benchmarks repeatedly enter the training datasets of bots. The percentage of solved tasks can therefore appear more impressive than it really is. To counteract this, completely solved benchmark suites (saturated) are published for everyone (e.g. MMMU-Pro) and revised whenever possible. Only a few manage to keep questions & answers secret over years (e.g. SimpleBench.com).',
-        link: { url: 'https://simplebench.com', label: 'SimpleBench.com' },
+        link: { url: 'https://simple-bench.com', label: 'SimpleBench.com' },
       },
       {
         heading: 'Conversation Tip',
@@ -240,7 +240,7 @@ export const CSV_NOTES_DATA: {
       {
         heading: 'Sättigungs-Problem',
         text: 'Es geraten immer wieder geleakte Fragen & Antworten der Benchmarks in den Trainingsdatensatz der Bots. Die Prozentzahl gelöster Aufgaben kann also beeindruckender erscheinen als Sie wirklich ist. Um dem entgegenzutreten werden vollständig gelöste Benchmark-Parcoure (saturated) für alle veröffentlicht (z.B. MMMU-Pro) und wenn das möglich ist überarbeitet. Nur wenige schaffen es die Fragen & Antworten über Jahre hinweg geheim zu halten (z.B. SimpleBench.com).',
-        link: { url: 'https://simplebench.com', label: 'SimpleBench.com' },
+        link: { url: 'https://simple-bench.com', label: 'SimpleBench.com' },
       },
       {
         heading: 'Konversations-Tipp',
