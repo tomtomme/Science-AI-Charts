@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Language } from '../utils/i18n';
 
 export type ThemePreference = 'auto' | 'light' | 'dark';
@@ -191,13 +191,53 @@ export function useAutoTheme(lang: Language) {
     }
   }, [effectiveTheme]);
 
+  const statusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const scheduleStatusClear = useCallback((delayMs = 4000) => {
+    if (statusTimerRef.current !== null) {
+      clearTimeout(statusTimerRef.current);
+    }
+    statusTimerRef.current = setTimeout(() => {
+      statusTimerRef.current = null;
+      setLocationStatus(null);
+    }, delayMs);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (statusTimerRef.current !== null) {
+        clearTimeout(statusTimerRef.current);
+      }
+    };
+  }, []);
+
   useEffect(() => {
     const update = () => {
       setAutoThemeInfo(computeAutoTheme(geoCoords, lang));
     };
     update();
     const timer = setInterval(update, 60000);
-    return () => clearInterval(timer);
+
+    let mql: MediaQueryList | null = null;
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      mql = window.matchMedia('(prefers-color-scheme: dark)');
+      if (typeof mql.addEventListener === 'function') {
+        mql.addEventListener('change', update);
+      } else if (typeof mql.addListener === 'function') {
+        mql.addListener(update);
+      }
+    }
+
+    return () => {
+      clearInterval(timer);
+      if (mql) {
+        if (typeof mql.removeEventListener === 'function') {
+          mql.removeEventListener('change', update);
+        } else if (typeof mql.removeListener === 'function') {
+          mql.removeListener(update);
+        }
+      }
+    };
   }, [geoCoords, lang]);
 
   const requestGeoLocation = useCallback(
@@ -206,14 +246,19 @@ export function useAutoTheme(lang: Language) {
       if (typeof navigator === 'undefined' || !navigator.geolocation) {
         setLocationStatus(
           lang === 'de'
-            ? 'Geolocation wird von diesem Browser nicht unterstützt.'
+            ? 'Standortbestimmung wird von diesem Browser nicht unterstützt.'
             : 'Geolocation is not supported by this browser.'
         );
+        scheduleStatusClear(4000);
         return;
       }
 
+      if (statusTimerRef.current !== null) {
+        clearTimeout(statusTimerRef.current);
+        statusTimerRef.current = null;
+      }
       setIsLocating(true);
-      setLocationStatus(lang === 'de' ? 'Standort wird ermittelt...' : 'Locating...');
+      setLocationStatus(lang === 'de' ? 'Standort wird ermittelt…' : 'Locating…');
 
       navigator.geolocation.getCurrentPosition(
         (pos) => {
@@ -233,32 +278,30 @@ export function useAutoTheme(lang: Language) {
               ? `Standort aktiv: ${formatGeoCoords(coords, 'de')}`
               : `Location active: ${formatGeoCoords(coords, 'en')}`
           );
-          setTimeout(() => setLocationStatus(null), 4000);
+          scheduleStatusClear(4000);
         },
         (err) => {
           setIsLocating(false);
           console.warn('Geolocation prompt error / denied:', err);
-          setLocationStatus(null);
+          setLocationStatus(
+            lang === 'de'
+              ? 'Standort nicht verfügbar – nutze System-/Ortszeit.'
+              : 'Location unavailable – using system/local time.'
+          );
+          scheduleStatusClear(4000);
         },
         { timeout: 10000, enableHighAccuracy: false }
       );
     },
-    [lang]
+    [lang, scheduleStatusClear]
   );
 
-  const handleSelectTheme = useCallback(
-    (mode: ThemePreference) => {
-      setThemePref(mode);
-      try {
-        localStorage.setItem('science_iq_theme_preference', mode);
-      } catch {}
-
-      if (mode === 'auto' && !geoCoords) {
-        requestGeoLocation();
-      }
-    },
-    [geoCoords, requestGeoLocation]
-  );
+  const handleSelectTheme = useCallback((mode: ThemePreference) => {
+    setThemePref(mode);
+    try {
+      localStorage.setItem('science_iq_theme_preference', mode);
+    } catch {}
+  }, []);
 
   return {
     themePref,

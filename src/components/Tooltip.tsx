@@ -49,15 +49,18 @@ export const Tooltip: React.FC<TooltipProps> = memo(({
     top: number;
     left: number;
     actualPosition: 'top' | 'bottom';
+    arrowLeft: number;
   } | null>(null);
 
   const updatePosition = useCallback(() => {
     if (!triggerRef.current) return;
     const rect = triggerRef.current.getBoundingClientRect();
-    const spaceBelow = window.innerHeight - rect.bottom - 12;
+    const viewportW = window.innerWidth;
+    const viewportH = window.innerHeight;
+    const spaceBelow = viewportH - rect.bottom - 12;
     const spaceAbove = rect.top - 12;
 
-    const measuredHeight = popupRef.current?.offsetHeight || 200;
+    const measuredHeight = Math.min(popupRef.current?.offsetHeight || 200, viewportH - 24);
 
     let actualPosition: 'top' | 'bottom' = position;
     if (position === 'bottom' && spaceBelow < measuredHeight + 8 && spaceAbove > spaceBelow) {
@@ -68,47 +71,43 @@ export const Tooltip: React.FC<TooltipProps> = memo(({
 
     let top = 0;
     if (actualPosition === 'bottom') {
-      top = rect.bottom + 12;
+      top = Math.min(rect.bottom + 12, Math.max(12, viewportH - measuredHeight - 12));
     } else {
-      top = Math.max(8, rect.top - 12 - measuredHeight);
+      top = Math.max(12, rect.top - 12 - measuredHeight);
     }
 
-    let left = rect.left + rect.width / 2;
-    if (align === 'left') {
-      left = rect.left;
-    } else if (align === 'right') {
-      left = rect.right;
-    }
-
-    const measuredWidth =
+    const measuredWidth = Math.min(
       popupRef.current?.offsetWidth ||
-      (width.includes('w-96') ? 384 : width.includes('350') ? 350 : 320);
+        (width.includes('w-96') ? 384 : width.includes('350') ? 350 : 320),
+      Math.round(viewportW * 0.92)
+    );
 
-    if (align === 'center') {
-      const halfWidth = measuredWidth / 2;
-      if (left - halfWidth < 12) {
-        left = halfWidth + 12;
-      } else if (left + halfWidth > window.innerWidth - 12) {
-        left = window.innerWidth - halfWidth - 12;
-      }
-    } else if (align === 'left') {
-      if (left + measuredWidth > window.innerWidth - 12) {
-        left = Math.max(12, window.innerWidth - measuredWidth - 12);
-      }
+    // Compute unclamped popup left edge based on alignment
+    let popupLeft = rect.left + rect.width / 2 - measuredWidth / 2;
+    if (align === 'left') {
+      popupLeft = rect.left;
     } else if (align === 'right') {
-      if (left - measuredWidth < 12) {
-        left = Math.min(window.innerWidth - 12, measuredWidth + 12);
-      }
+      popupLeft = rect.right - measuredWidth;
     }
+
+    // Clamp popup horizontally inside viewport with 12px margin
+    const maxPopupLeft = Math.max(12, viewportW - measuredWidth - 12);
+    popupLeft = Math.max(12, Math.min(maxPopupLeft, popupLeft));
+
+    // Point arrow accurately toward the trigger center even when popup is clamped
+    const triggerCenterX = rect.left + rect.width / 2;
+    const arrowLeft = Math.max(14, Math.min(measuredWidth - 14, triggerCenterX - popupLeft));
 
     setCoords((prev) => {
       const nextTop = Math.round(top);
-      const nextLeft = Math.round(left);
+      const nextLeft = Math.round(popupLeft);
+      const nextArrowLeft = Math.round(arrowLeft);
       if (
         prev &&
         prev.top === nextTop &&
         prev.left === nextLeft &&
-        prev.actualPosition === actualPosition
+        prev.actualPosition === actualPosition &&
+        prev.arrowLeft === nextArrowLeft
       ) {
         return prev;
       }
@@ -116,6 +115,7 @@ export const Tooltip: React.FC<TooltipProps> = memo(({
         top: nextTop,
         left: nextLeft,
         actualPosition,
+        arrowLeft: nextArrowLeft,
       };
     });
   }, [position, align, width]);
@@ -130,6 +130,14 @@ export const Tooltip: React.FC<TooltipProps> = memo(({
       closeTimerRef.current = null;
     }
   }, []);
+
+  const closeImmediately = useCallback(() => {
+    clearTimers();
+    pointerOnTriggerRef.current = false;
+    pointerOnPopupRef.current = false;
+    focusWithinRef.current = false;
+    setIsOpen(false);
+  }, [clearTimers]);
 
   useEffect(() => {
     return () => clearTimers();
@@ -147,22 +155,30 @@ export const Tooltip: React.FC<TooltipProps> = memo(({
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        clearTimers();
-        pointerOnTriggerRef.current = false;
-        pointerOnPopupRef.current = false;
-        focusWithinRef.current = false;
-        setIsOpen(false);
+        closeImmediately();
       }
+    };
+    const handleOutsidePointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (
+        target &&
+        (triggerRef.current?.contains(target) || popupRef.current?.contains(target))
+      ) {
+        return;
+      }
+      closeImmediately();
     };
     window.addEventListener('scroll', handleScrollOrResize, true);
     window.addEventListener('resize', handleScrollOrResize);
     window.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('pointerdown', handleOutsidePointerDown, true);
     return () => {
       window.removeEventListener('scroll', handleScrollOrResize, true);
       window.removeEventListener('resize', handleScrollOrResize);
       window.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('pointerdown', handleOutsidePointerDown, true);
     };
-  }, [isOpen, updatePosition, clearTimers]);
+  }, [isOpen, updatePosition, closeImmediately]);
 
   const scheduleClose = useCallback(() => {
     if (closeTimerRef.current !== null) {
@@ -199,6 +215,22 @@ export const Tooltip: React.FC<TooltipProps> = memo(({
       openTimerRef.current = null;
     }
     scheduleClose();
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (disabled || e.pointerType !== 'touch') return;
+    const target = e.target as HTMLElement | null;
+    const isInteractive = Boolean(
+      target?.closest('button, a, input, select, textarea, [role="button"]')
+    );
+    if (isInteractive) return;
+    clearTimers();
+    if (isOpen) {
+      closeImmediately();
+    } else {
+      updatePosition();
+      setIsOpen(true);
+    }
   };
 
   const handleFocus = () => {
@@ -239,22 +271,13 @@ export const Tooltip: React.FC<TooltipProps> = memo(({
     scheduleClose();
   };
 
-  let alignClass = '-translate-x-1/2';
-  let arrowAlignClass = 'left-1/2 -translate-x-1/2';
-  if (align === 'left') {
-    alignClass = 'translate-x-0';
-    arrowAlignClass = 'left-4';
-  } else if (align === 'right') {
-    alignClass = '-translate-x-full';
-    arrowAlignClass = 'right-4';
-  }
-
   const actualPosition = coords?.actualPosition || position;
 
   return (
     <div
       ref={triggerRef}
       className={`relative inline-flex items-center ${className}`}
+      onPointerDown={handlePointerDown}
       onMouseEnter={handleMouseEnter}
       onMouseMove={() => {
         if (!pointerOnTriggerRef.current) {
@@ -282,7 +305,7 @@ export const Tooltip: React.FC<TooltipProps> = memo(({
               left: `${coords.left}px`,
               zIndex: 9999,
             }}
-            className={`fixed ${alignClass} ${width} max-w-[92vw] p-3 rounded-xl bg-slate-900/[0.97] dark:bg-slate-950/[0.97] text-slate-100 border border-slate-700/80 shadow-2xl text-left text-xs whitespace-normal break-words pointer-events-auto transition-opacity duration-100 ${popupClassName}`}
+            className={`fixed ${width} max-w-[92vw] rounded-xl bg-slate-900/[0.97] dark:bg-slate-950/[0.97] text-slate-100 border border-slate-700/80 shadow-2xl text-left text-xs whitespace-normal break-words pointer-events-auto transition-opacity duration-100 ${popupClassName}`}
           >
             {/* Hover bridge strictly matching the 12px gap between trigger and popover */}
             {actualPosition === 'bottom' ? (
@@ -291,38 +314,42 @@ export const Tooltip: React.FC<TooltipProps> = memo(({
               <div className="absolute -bottom-3 left-0 right-0 h-3 bg-transparent pointer-events-auto" />
             )}
 
-            {/* Pointer indicator arrow */}
+            {/* Pointer indicator arrow dynamically anchored to trigger center */}
             {actualPosition === 'bottom' ? (
               <div
-                className={`absolute -top-1.5 ${arrowAlignClass} w-3 h-3 rotate-45 bg-slate-900 dark:bg-slate-950 border-t border-l border-slate-700/80 pointer-events-none`}
+                style={{ left: `${coords.arrowLeft}px` }}
+                className="absolute -top-1.5 -translate-x-1/2 w-3 h-3 rotate-45 bg-slate-900 dark:bg-slate-950 border-t border-l border-slate-700/80 pointer-events-none"
               />
             ) : (
               <div
-                className={`absolute -bottom-1.5 ${arrowAlignClass} w-3 h-3 rotate-45 bg-slate-900 dark:bg-slate-950 border-b border-r border-slate-700/80 pointer-events-none`}
+                style={{ left: `${coords.arrowLeft}px` }}
+                className="absolute -bottom-1.5 -translate-x-1/2 w-3 h-3 rotate-45 bg-slate-900 dark:bg-slate-950 border-b border-r border-slate-700/80 pointer-events-none"
               />
             )}
 
-            {/* Optional Title Bar with Badge */}
-            {(title || badge) && (
-              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-1.5 pb-1 border-b border-slate-800">
-                {title && <div className="font-bold text-sm text-slate-100 whitespace-normal break-words">{title}</div>}
-                {badge && (
-                  <div className="ml-auto max-w-full">
-                    {React.isValidElement(badge) ? (
-                      badge
-                    ) : (
-                      <span className="text-xs font-mono font-semibold px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700 inline-block whitespace-normal break-words">
-                        {badge}
-                      </span>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
+            <div className="p-3 max-h-[calc(100vh-28px)] overflow-y-auto scrollbar-thin">
+              {/* Optional Title Bar with Badge */}
+              {(title || badge) && (
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-1.5 pb-1 border-b border-slate-800">
+                  {title && <div className="font-bold text-sm text-slate-100 whitespace-normal break-words">{title}</div>}
+                  {badge && (
+                    <div className="ml-auto max-w-full">
+                      {React.isValidElement(badge) ? (
+                        badge
+                      ) : (
+                        <span className="text-xs font-mono font-semibold px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700 inline-block whitespace-normal break-words">
+                          {badge}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
 
-            {/* Body Content */}
-            <div className="text-xs font-normal leading-relaxed text-slate-300 whitespace-normal break-words">
-              {content}
+              {/* Body Content */}
+              <div className="text-xs font-normal leading-relaxed text-slate-300 whitespace-normal break-words">
+                {content}
+              </div>
             </div>
           </div>,
           document.body

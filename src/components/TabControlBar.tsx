@@ -16,7 +16,6 @@ import {
   ScoreMode,
 } from '../types';
 import { CsvHeaderMetadata } from '../utils/csvParser';
-import { BENCHMARK_COMPONENTS, RETIRED_TIMELINE_BENCHMARKS } from '../data/benchmarks';
 import {
   CORRELATION_REGRESSION_OPTIONS,
   TIMELINE_REGRESSION_OPTIONS,
@@ -49,6 +48,7 @@ interface TabControlBarProps {
   onPriceFilterChange: (filter: PriceFilter) => void;
   showAdvanced: boolean;
   onToggleAdvanced: () => void;
+  activeAdvancedFiltersCount?: number;
 
   // Timeline controls
   timelineScoreMode: ScoreMode;
@@ -113,6 +113,7 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
   onPriceFilterChange,
   showAdvanced,
   onToggleAdvanced,
+  activeAdvancedFiltersCount = 0,
   timelineScoreMode,
   onTimelineScoreModeChange,
   timelineCategoryIndex,
@@ -169,10 +170,16 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
     <div className="border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 relative md:sticky md:top-0 z-30 px-3 sm:px-6 shadow-2xs">
       <div className="w-full max-w-[1720px] mx-auto flex flex-col lg:flex-row lg:flex-wrap lg:items-center justify-between gap-2 sm:gap-2.5 py-2">
         {/* Segmented Tab Controls: responsive grid on mobile, non-shrinking strip on sm+ so labels never overlap */}
-        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl w-full sm:w-fit sm:shrink-0 max-w-full">
+        <div
+          role="tablist"
+          aria-label={lang === 'de' ? 'Hauptansichten' : 'Main views'}
+          className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl w-full sm:w-fit sm:shrink-0 max-w-full"
+        >
           <div className="grid grid-cols-2 min-[500px]:grid-cols-4 sm:flex sm:flex-wrap sm:items-center gap-1 sm:gap-0.5 bg-slate-200/70 dark:bg-slate-700/60 rounded-lg p-0.5 sm:shrink-0 max-w-full">
             <button
               type="button"
+              role="tab"
+              aria-selected={activeTab === 'benchmark' && benchmarkView === 'barchart'}
               onClick={() => onSelectBenchmarkView('barchart')}
               className={`flex items-center justify-center sm:justify-start gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                 activeTab === 'benchmark' && benchmarkView === 'barchart'
@@ -186,6 +193,8 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
 
             <button
               type="button"
+              role="tab"
+              aria-selected={activeTab === 'benchmark' && benchmarkView === 'compare'}
               onClick={() => onSelectBenchmarkView('compare')}
               className={`flex items-center justify-center sm:justify-start gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                 activeTab === 'benchmark' && benchmarkView === 'compare'
@@ -199,6 +208,8 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
 
             <button
               type="button"
+              role="tab"
+              aria-selected={activeTab === 'benchmark' && benchmarkView === 'timeline'}
               onClick={() => onSelectBenchmarkView('timeline')}
               className={`flex items-center justify-center sm:justify-start gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                 activeTab === 'benchmark' && benchmarkView === 'timeline'
@@ -212,6 +223,8 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
 
             <button
               type="button"
+              role="tab"
+              aria-selected={activeTab === 'benchmark' && benchmarkView === 'correlations'}
               onClick={() => onSelectBenchmarkView('correlations')}
               className={`flex items-center justify-center sm:justify-start gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                 activeTab === 'benchmark' && benchmarkView === 'correlations'
@@ -226,6 +239,8 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
 
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === 'labs'}
             onClick={onSelectLabsTab}
             className={`flex items-center justify-center sm:justify-start gap-1.5 px-3 py-2 sm:py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer whitespace-nowrap shrink-0 w-full sm:w-auto ${
               activeTab === 'labs'
@@ -243,7 +258,7 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
           {searchFilter && activeTab === 'benchmark' && benchmarkView === 'barchart' && (
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs w-full sm:w-auto min-w-0 max-w-full">
               <span className="text-slate-600 dark:text-slate-400 text-xs flex items-center gap-1 min-w-0">
-                <span className="shrink-0">{lang === 'de' ? 'Aktiver Lab-/Modell-Filter:' : 'Active Lab/Model filter:'}</span>
+                <span className="shrink-0">{lang === 'de' ? 'Aktiver Hersteller-/Modell-Filter:' : 'Active Lab/Model filter:'}</span>
                 <strong className="text-slate-800 dark:text-slate-200 font-semibold truncate max-w-[160px] sm:max-w-[240px]">
                   {searchFilter}
                 </strong>
@@ -482,6 +497,15 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                   className={`w-3.5 h-3.5 ${showAdvanced ? 'text-white' : 'text-blue-500'}`}
                 />
                 <span>{t.advanced}</span>
+                {activeAdvancedFiltersCount > 0 && (
+                  <span
+                    className={`text-xs px-1.5 py-0.5 leading-none rounded-full font-bold ${
+                      showAdvanced ? 'bg-white text-blue-700' : 'bg-blue-600 text-white'
+                    }`}
+                  >
+                    {activeAdvancedFiltersCount}
+                  </span>
+                )}
                 <span
                   className={`text-xs ${
                     showAdvanced ? 'text-blue-100' : 'text-slate-600 dark:text-slate-400'
@@ -500,16 +524,7 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                 scoreMode={timelineScoreMode}
                 onScoreModeChange={onTimelineScoreModeChange}
                 selectedCategoryIndex={timelineCategoryIndex}
-                onSelectCategoryIndex={(idx) => {
-                  onTimelineCategoryIndexChange(idx);
-                  if (idx > 8) {
-                    onHoverCategory(RETIRED_TIMELINE_BENCHMARKS[idx - 9]);
-                  } else if (idx > 0) {
-                    onHoverCategory(BENCHMARK_COMPONENTS[idx - 1]);
-                  } else {
-                    onHoverCategory(null);
-                  }
-                }}
+                onSelectCategoryIndex={onTimelineCategoryIndexChange}
                 categoryNames={categoryNames}
                 isPreTranslatedCategoryNames={isPreTranslatedCategoryNames}
                 compositeScoreNames={compositeScoreNames}
@@ -517,7 +532,6 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                 retiredCategoryNames={retiredCategoryNames}
                 isPreTranslatedRetiredCategoryNames={isPreTranslatedRetiredCategoryNames}
                 row33Meta={headerMeta?.row33}
-                onHoverCategory={onHoverCategory}
                 onScrollToParagraph={onScrollToParagraph}
                 lang={lang}
                 allowRetiredScores={true}

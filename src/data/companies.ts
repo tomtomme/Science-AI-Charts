@@ -89,8 +89,37 @@ export function getCompanyMeta(creatorStr: string): CompanyInfo {
   };
 }
 
-export function getFaviconUrl(domain: string): string {
-  if (!domain) return '';
-  return `https://www.google.com/s2/favicons?domain=${domain}&sz=64`;
+export function isDirectFaviconImageUrl(raw: string): boolean {
+  const trimmed = (raw || '').trim();
+  if (!/^https?:\/\//i.test(trimmed)) return false;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    return (
+      /\.(?:png|jpe?g|svg|webp|ico|gif|avif)$/i.test(parsed.pathname) ||
+      /\/favicons?\b/i.test(parsed.pathname)
+    );
+  } catch {
+    return false;
+  }
 }
+
+export function getFaviconUrl(domainOrUrl: string): string {
+  const trimmed = (domainOrUrl || '').trim();
+  if (!trimmed) return '';
+  if (isDirectFaviconImageUrl(trimmed)) {
+    return trimmed;
+  }
+  const cleanDomain = trimmed
+    .replace(/^https?:\/\//i, '')
+    .replace(/^www\./i, '')
+    .split('/')[0]
+    .split('?')[0]
+    .split('#')[0]
+    .trim()
+    .toLowerCase();
+  if (!cleanDomain) return '';
+  return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(cleanDomain)}&sz=64`;
+}
+
 

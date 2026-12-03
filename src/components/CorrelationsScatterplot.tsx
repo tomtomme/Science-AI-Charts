@@ -1,7 +1,8 @@
-import React, { useMemo, useState, useCallback, memo } from 'react';
+import React, { useMemo, useState, useCallback, useRef, useEffect, memo } from 'react';
 import { Grid3X3 } from 'lucide-react';
 import { ModelRecord } from '../types';
 import { extractFrontierPoints } from '../utils/mathRegression';
+import { getPreferredScrollBehavior, parseIsoDateToUtcMs } from '../utils/dateUtils';
 import { Tooltip } from './Tooltip';
 import { RegressionModelControls } from './RegressionModelControls';
 import {
@@ -106,6 +107,43 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
   const activeRegression = CORRELATION_REGRESSION_OPTIONS[regressionIndex] || CORRELATION_REGRESSION_OPTIONS[0];
   const scope: 'all' | 'frontier' = activeRegression.id === 'frontier' ? 'frontier' : 'all';
 
+  const plot1PanelRef = useRef<HTMLDivElement | null>(null);
+  const plot2PanelRef = useRef<HTMLDivElement | null>(null);
+  const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [highlightedPlot, setHighlightedPlot] = useState<1 | 2 | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+    };
+  }, []);
+
+  const focusPlotPanel = useCallback((targetPlot: 1 | 2) => {
+    setHighlightedPlot(targetPlot);
+    if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+    highlightTimerRef.current = setTimeout(() => {
+      setHighlightedPlot(null);
+    }, 1500);
+
+    if (typeof window === 'undefined') return;
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        const targetEl = targetPlot === 1 ? plot1PanelRef.current : plot2PanelRef.current;
+        if (!targetEl) return;
+        const rect = targetEl.getBoundingClientRect();
+        const isStackedMobile = window.innerWidth < 1024;
+        const isMostlyOffscreen =
+          rect.top < 0 || rect.top > window.innerHeight * 0.72 || rect.bottom > window.innerHeight + 60;
+        if (isStackedMobile || isMostlyOffscreen) {
+          targetEl.scrollIntoView({
+            behavior: getPreferredScrollBehavior(),
+            block: 'start',
+          });
+        }
+      });
+    });
+  }, []);
+
   // Identify genuine historical SOTA breakthrough models
   const frontierPointIds = useMemo(() => {
     const eligible = allModels
@@ -119,11 +157,12 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
         displayName: m.displayName,
         company: m.creatorClean || m.companyName || 'LLM Lab',
         releaseDate: m.releaseDate,
-        timestamp: new Date(m.releaseDate).getTime(),
+        timestamp: parseIsoDateToUtcMs(m.releaseDate),
         score: (m.scoreOld ?? m.scoreNewReported) as number,
         flag: m.flag,
         isPaid: m.isPaid,
-      }));
+      }))
+      .filter((p) => Number.isFinite(p.timestamp));
     const sota = extractFrontierPoints(eligible);
     return new Set(sota.map((p) => p.id));
   }, [allModels]);
@@ -145,11 +184,15 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
   const handleTogglePlot1Metric = useCallback(() => {
     setPlot1HeatmapMetric((prev) => (prev === 'pearson' ? 'spearman' : 'pearson'));
   }, []);
-  const handleSelectPairForPlot2 = useCallback((xIdx: number, yIdx: number) => {
-    setPlot2XDimIndex(xIdx);
-    setPlot2YDimIndex(yIdx);
-    setPlot2Mode('scatter');
-  }, []);
+  const handleSelectPairForPlot2 = useCallback(
+    (xIdx: number, yIdx: number) => {
+      setPlot2XDimIndex(xIdx);
+      setPlot2YDimIndex(yIdx);
+      setPlot2Mode('scatter');
+      focusPlotPanel(2);
+    },
+    [focusPlotPanel]
+  );
 
   const handleTogglePlot2Mode = useCallback(() => {
     setPlot2Mode((m) => (m === 'scatter' ? 'heatmap' : 'scatter'));
@@ -157,11 +200,15 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
   const handleTogglePlot2Metric = useCallback(() => {
     setPlot2HeatmapMetric((prev) => (prev === 'pearson' ? 'spearman' : 'pearson'));
   }, []);
-  const handleSelectPairForPlot1 = useCallback((xIdx: number, yIdx: number) => {
-    setPlot1XDimIndex(xIdx);
-    setPlot1YDimIndex(yIdx);
-    setPlot1Mode('scatter');
-  }, []);
+  const handleSelectPairForPlot1 = useCallback(
+    (xIdx: number, yIdx: number) => {
+      setPlot1XDimIndex(xIdx);
+      setPlot1YDimIndex(yIdx);
+      setPlot1Mode('scatter');
+      focusPlotPanel(1);
+    },
+    [focusPlotPanel]
+  );
 
   const renderPlotPanel = ({
     mode,
@@ -277,31 +324,45 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
 
       {/* 2 CORRELATION PLOTS SIDE-BY-SIDE (Quadratic 1:1 Aspect Ratio) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {renderPlotPanel({
-          mode: plot1Mode,
-          onToggleMode: handleTogglePlot1Mode,
-          heatmapMetric: plot1HeatmapMetric,
-          onToggleHeatmapMetric: handleTogglePlot1Metric,
-          xAxisDimIndex: plot1XDimIndex,
-          yAxisDimIndex: plot1YDimIndex,
-          onXAxisDimChange: setPlot1XDimIndex,
-          onYAxisDimChange: setPlot1YDimIndex,
-          onSwapAxes: handleSwapPlot1,
-          onSelectPairForOtherPlot: handleSelectPairForPlot2,
-        })}
+        <div
+          ref={plot1PanelRef}
+          className={`scroll-mt-24 rounded-2xl transition-shadow duration-300 ${
+            highlightedPlot === 1 ? 'ring-2 ring-blue-500/80 ring-offset-2 ring-offset-slate-100 dark:ring-offset-slate-950' : ''
+          }`}
+        >
+          {renderPlotPanel({
+            mode: plot1Mode,
+            onToggleMode: handleTogglePlot1Mode,
+            heatmapMetric: plot1HeatmapMetric,
+            onToggleHeatmapMetric: handleTogglePlot1Metric,
+            xAxisDimIndex: plot1XDimIndex,
+            yAxisDimIndex: plot1YDimIndex,
+            onXAxisDimChange: setPlot1XDimIndex,
+            onYAxisDimChange: setPlot1YDimIndex,
+            onSwapAxes: handleSwapPlot1,
+            onSelectPairForOtherPlot: handleSelectPairForPlot2,
+          })}
+        </div>
 
-        {renderPlotPanel({
-          mode: plot2Mode,
-          onToggleMode: handleTogglePlot2Mode,
-          heatmapMetric: plot2HeatmapMetric,
-          onToggleHeatmapMetric: handleTogglePlot2Metric,
-          xAxisDimIndex: plot2XDimIndex,
-          yAxisDimIndex: plot2YDimIndex,
-          onXAxisDimChange: setPlot2XDimIndex,
-          onYAxisDimChange: setPlot2YDimIndex,
-          onSwapAxes: handleSwapPlot2,
-          onSelectPairForOtherPlot: handleSelectPairForPlot1,
-        })}
+        <div
+          ref={plot2PanelRef}
+          className={`scroll-mt-24 rounded-2xl transition-shadow duration-300 ${
+            highlightedPlot === 2 ? 'ring-2 ring-blue-500/80 ring-offset-2 ring-offset-slate-100 dark:ring-offset-slate-950' : ''
+          }`}
+        >
+          {renderPlotPanel({
+            mode: plot2Mode,
+            onToggleMode: handleTogglePlot2Mode,
+            heatmapMetric: plot2HeatmapMetric,
+            onToggleHeatmapMetric: handleTogglePlot2Metric,
+            xAxisDimIndex: plot2XDimIndex,
+            yAxisDimIndex: plot2YDimIndex,
+            onXAxisDimChange: setPlot2XDimIndex,
+            onYAxisDimChange: setPlot2YDimIndex,
+            onSwapAxes: handleSwapPlot2,
+            onSelectPairForOtherPlot: handleSelectPairForPlot1,
+          })}
+        </div>
       </div>
     </div>
   );

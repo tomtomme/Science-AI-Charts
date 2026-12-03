@@ -1,5 +1,10 @@
 import { MultiLevelCurveResult, RegressionPoint, RegressionResult, RegressionType, TimelineDataPoint } from '../types';
 
+function fmtFormulaNum(val: number, decimals: number, lang: 'de' | 'en'): string {
+  const formatted = val.toFixed(decimals);
+  return lang === 'de' ? formatted.replace('.', ',') : formatted;
+}
+
 /**
  * Extracts Pareto-frontier data points (breakthrough models that set a new benchmark record).
  */
@@ -96,7 +101,7 @@ export function calculateRegression(
     linearB = b;
 
     predictFn = (nx) => m * nx + b;
-    formula = `y = ${m >= 0 ? '+' : ''}${m.toFixed(2)}·t + ${b.toFixed(1)}`;
+    formula = `y = ${m >= 0 ? '+' : ''}${fmtFormulaNum(m, 2, lang)}·t + ${fmtFormulaNum(b, 1, lang)}`;
   } else if (type === 'exponential') {
     // y = a * e^(b*x) => ln(y) = ln(a) + b*x
     const validExp = normData.filter((d) => d.y > 0);
@@ -119,10 +124,10 @@ export function calculateRegression(
       const a = Math.exp(lnA);
 
       predictFn = (nx) => a * Math.exp(b * nx);
-      formula = `y = ${a.toFixed(1)} · e^(${b.toFixed(2)}·t)`;
+      formula = `y = ${fmtFormulaNum(a, 1, lang)} · e^(${fmtFormulaNum(b, 2, lang)}·t)`;
     } else {
       predictFn = () => meanY;
-      formula = `y = ${meanY.toFixed(1)}`;
+      formula = `y = ${fmtFormulaNum(meanY, 1, lang)}`;
     }
   } else if (type === 'power') {
     // y = a * x^b => map x from [1, 2] to avoid ln(0)
@@ -148,10 +153,10 @@ export function calculateRegression(
       const a = Math.exp(lnA);
 
       predictFn = (nx) => a * Math.pow(1 + nx, b);
-      formula = `y = ${a.toFixed(1)} · (1+t)^${b.toFixed(2)}`;
+      formula = `y = ${fmtFormulaNum(a, 1, lang)} · (1+t)^${fmtFormulaNum(b, 2, lang)}`;
     } else {
       predictFn = () => meanY;
-      formula = `y = ${meanY.toFixed(1)}`;
+      formula = `y = ${fmtFormulaNum(meanY, 1, lang)}`;
     }
   } else if (type === 'polynomial') {
     // Polynomial of degree d (2, 3, or 4)
@@ -207,15 +212,15 @@ export function calculateRegression(
       };
 
       if (degree === 2) {
-        formula = `y = ${B[2].toFixed(1)}·t² + ${B[1].toFixed(1)}·t + ${B[0].toFixed(1)}`;
+        formula = `y = ${fmtFormulaNum(B[2], 1, lang)}·t² + ${fmtFormulaNum(B[1], 1, lang)}·t + ${fmtFormulaNum(B[0], 1, lang)}`;
       } else if (degree === 3) {
-        formula = `y = ${B[3].toFixed(1)}·t³ + ${B[2].toFixed(1)}·t² + ${B[1].toFixed(1)}·t + ${B[0].toFixed(1)}`;
+        formula = `y = ${fmtFormulaNum(B[3], 1, lang)}·t³ + ${fmtFormulaNum(B[2], 1, lang)}·t² + ${fmtFormulaNum(B[1], 1, lang)}·t + ${fmtFormulaNum(B[0], 1, lang)}`;
       } else {
-        formula = `y = ${B[4].toFixed(1)}·t⁴ + ${B[3].toFixed(1)}·t³ + ${B[2].toFixed(1)}·t² + ...`;
+        formula = `y = ${fmtFormulaNum(B[4], 1, lang)}·t⁴ + ${fmtFormulaNum(B[3], 1, lang)}·t³ + ${fmtFormulaNum(B[2], 1, lang)}·t² + …`;
       }
     } else {
       predictFn = () => meanY;
-      formula = `y = ${meanY.toFixed(1)}`;
+      formula = `y = ${fmtFormulaNum(meanY, 1, lang)}`;
     }
   } else if (type === 'movingAverage') {
     // Rolling Window Moving Average
@@ -290,10 +295,10 @@ export function calculateRegression(
     if (bestFit) {
       const { L, k, b } = bestFit;
       predictFn = (nx) => L / (1 + Math.exp(-(k * nx + b)));
-      formula = `y = ${L.toFixed(0)} / (1 + e^(-${k.toFixed(2)}·t ${b >= 0 ? '+' : '-'} ${Math.abs(b).toFixed(1)}))`;
+      formula = `y = ${fmtFormulaNum(L, 0, lang)} / (1 + e^(-${fmtFormulaNum(k, 2, lang)}·t ${b >= 0 ? '+' : '-'} ${fmtFormulaNum(Math.abs(b), 1, lang)}))`;
     } else {
       predictFn = () => meanY;
-      formula = `y = ${meanY.toFixed(1)}`;
+      formula = `y = ${fmtFormulaNum(meanY, 1, lang)}`;
     }
   } else if (type === 'frontier') {
     // SOTA Frontier Envelope: Cumulative maximum progress
@@ -948,7 +953,10 @@ export function calculateMultiLevelRegression(
           type,
           name: modelName,
           r2,
-          formula: `LOESS (Span = ${(span * 100).toFixed(0)}%, Lab-Level)`,
+          formula:
+            lang === 'de'
+              ? `LOESS (Spannweite = ${(span * 100).toFixed(0)}%, Hersteller-Ebene)`
+              : `LOESS (Span = ${(span * 100).toFixed(0)}%, Lab-Level)`,
           points,
           residualStdDev: parseFloat(seGroup.toFixed(2)),
         },
@@ -1144,13 +1152,13 @@ export function calculateMultiLevelRegression(
 
     let formula = '';
     if (type === 'linear') {
-      formula = `y = ${betaGroup[1] >= 0 ? '+' : ''}${betaGroup[1].toFixed(2)}·t + ${betaGroup[0].toFixed(1)}`;
+      formula = `y = ${betaGroup[1] >= 0 ? '+' : ''}${fmtFormulaNum(betaGroup[1], 2, lang)}·t + ${fmtFormulaNum(betaGroup[0], 1, lang)}`;
     } else if (type === 'exponential') {
-      formula = `y = ${Math.exp(betaGroup[0]).toFixed(1)} · e^(${betaGroup[1].toFixed(2)}·t)`;
+      formula = `y = ${fmtFormulaNum(Math.exp(betaGroup[0]), 1, lang)} · e^(${fmtFormulaNum(betaGroup[1], 2, lang)}·t)`;
     } else if (type === 'power') {
-      formula = `y = ${Math.exp(betaGroup[0]).toFixed(1)} · (1+t)^${betaGroup[1].toFixed(2)}`;
+      formula = `y = ${fmtFormulaNum(Math.exp(betaGroup[0]), 1, lang)} · (1+t)^${fmtFormulaNum(betaGroup[1], 2, lang)}`;
     } else {
-      formula = `${modelName} (Lab-Level)`;
+      formula = lang === 'de' ? `${modelName} (Hersteller-Ebene)` : `${modelName} (Lab-Level)`;
     }
 
     return {

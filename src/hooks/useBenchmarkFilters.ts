@@ -263,6 +263,17 @@ export function useBenchmarkFilters(
     setCategoryInfoComp(null);
   }, []);
 
+  const activeAdvancedFiltersCount = useMemo(() => {
+    let count = 0;
+    if (modelScope !== 'current') count++;
+    if (userAdjustedTopCount) count++;
+    if (explosionMode !== 'hover') count++;
+    if (searchFilter.trim() !== '') count++;
+    if (selectedFamilies.length > 0) count += selectedFamilies.length;
+    if (selectedCompany !== null) count++;
+    return count;
+  }, [modelScope, userAdjustedTopCount, explosionMode, searchFilter, selectedFamilies, selectedCompany]);
+
   return {
     scoreMode,
     setScoreMode,
@@ -306,6 +317,7 @@ export function useBenchmarkFilters(
     currentModels,
     displayedModels,
     fullTimelineModels,
+    activeAdvancedFiltersCount,
     resetBenchmarkFilters,
   };
 }

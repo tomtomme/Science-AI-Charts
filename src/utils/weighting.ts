@@ -149,6 +149,18 @@ export function getNormalizedWeights(weights: BenchmarkWeights): Record<ActiveBe
   return result;
 }
 
+export function hasScoresForActiveWeights(
+  rawScores: RawBenchmarkScores,
+  weights: BenchmarkWeights
+): boolean {
+  const activeKeys = ACTIVE_BENCHMARK_KEYS.filter((k) => Math.max(0, weights[k] ?? 0) > 0);
+  if (activeKeys.length === 0) return false;
+  return activeKeys.every((key) => {
+    const raw = rawScores[key];
+    return typeof raw === 'number' && Number.isFinite(raw);
+  });
+}
+
 export function computeWeightedNewScore(
   rawScores: RawBenchmarkScores,
   weights: BenchmarkWeights
@@ -157,9 +169,12 @@ export function computeWeightedNewScore(
   let sum = 0;
   for (const comp of BENCHMARK_COMPONENTS) {
     const key = comp.key as ActiveBenchmarkKey;
-    const raw = rawScores[key] ?? 0;
+    const weight = norm[key];
+    if (weight <= 0) continue;
+    const raw = rawScores[key];
+    if (typeof raw !== 'number' || !Number.isFinite(raw)) continue;
     const transformed = comp.transform(raw);
-    sum += transformed * norm[key];
+    sum += transformed * weight;
   }
   return Math.round(sum * 10) / 10;
 }
@@ -172,9 +187,12 @@ export function computeWeightedBreakdown(
   const norm = getNormalizedWeights(weights);
   const rawContributions = BENCHMARK_COMPONENTS.map((comp) => {
     const key = comp.key as ActiveBenchmarkKey;
-    const raw = rawScores[key] ?? 0;
-    const transformed = comp.transform(raw);
-    const pts = transformed * norm[key];
+    const weight = norm[key];
+    const rawVal = rawScores[key];
+    const hasValidRaw = typeof rawVal === 'number' && Number.isFinite(rawVal);
+    const raw = hasValidRaw ? rawVal : 0;
+    const transformed = hasValidRaw ? comp.transform(rawVal) : 0;
+    const pts = weight > 0 && hasValidRaw ? transformed * weight : 0;
     return { comp, raw, transformed, pts };
   });
 
@@ -205,16 +223,46 @@ export function applyBenchmarkWeightsToModels(
     return { newModels, allModels, isWeighted: false };
   }
 
-  const weightedNewModels = newModels.map((m) => {
-    const weightedScore = computeWeightedNewScore(m.rawScores, weights);
-    return {
+  const totalWeight = getTotalBenchmarkWeight(weights);
+
+  if (totalWeight <= 0) {
+    const zeroNewModels = newModels.map((m) => ({
       ...m,
-      score: weightedScore,
-      scoreNew: weightedScore,
-      scoreNewCalculated: weightedScore,
-      breakdown: computeWeightedBreakdown(m.rawScores, weightedScore, weights),
-    };
-  });
+      score: 0,
+      scoreNew: 0,
+      scoreNewCalculated: 0,
+      breakdown: computeWeightedBreakdown(m.rawScores, 0, weights),
+    }));
+    const zeroAllModels = allModels.map((m) => {
+      if (m.scoreNew === null && !m.hasAll8Benchmarks) return m;
+      const hasNewScore = m.scoreNew !== null;
+      return {
+        ...m,
+        score: hasNewScore ? 0 : m.score,
+        scoreNew: hasNewScore ? 0 : null,
+        scoreNewCalculated: 0,
+        breakdown: hasNewScore ? computeWeightedBreakdown(m.rawScores, 0, weights) : m.breakdown,
+      };
+    });
+    return { newModels: zeroNewModels, allModels: zeroAllModels, isWeighted: true };
+  }
+
+  // Include every model that has valid scores for all benchmarks with weight > 0
+  // (models missing ONLY 0-weighted criteria are now eligible and ranked cleanly).
+  const candidatePool = allModels.length > 0 ? allModels : newModels;
+  const weightedNewModels = candidatePool
+    .filter((m) => hasScoresForActiveWeights(m.rawScores, weights))
+    .map((m) => {
+      const weightedScore = computeWeightedNewScore(m.rawScores, weights);
+      return {
+        ...m,
+        score: weightedScore,
+        scoreNew: weightedScore,
+        scoreNewCalculated: weightedScore,
+        breakdown: computeWeightedBreakdown(m.rawScores, weightedScore, weights),
+      };
+    })
+    .filter((m) => m.score > 0);
 
   weightedNewModels.sort((a, b) => {
     if (b.score !== a.score) return b.score - a.score;
@@ -231,20 +279,21 @@ export function applyBenchmarkWeightsToModels(
   });
 
   const weightedAllModels = allModels.map((m) => {
-    if (m.scoreNew === null && !m.hasAll8Benchmarks) {
-      return m;
+    const eligible = hasScoresForActiveWeights(m.rawScores, weights);
+    if (!eligible) {
+      return {
+        ...m,
+        scoreNew: null,
+      };
     }
     const weightedScore = computeWeightedNewScore(m.rawScores, weights);
-    const hasNewScore = m.scoreNew !== null;
     return {
       ...m,
       rank: rankById.get(m.id) ?? m.rank,
-      score: hasNewScore ? weightedScore : m.score,
-      scoreNew: hasNewScore ? weightedScore : null,
+      score: weightedScore,
+      scoreNew: weightedScore,
       scoreNewCalculated: weightedScore,
-      breakdown: hasNewScore
-        ? computeWeightedBreakdown(m.rawScores, weightedScore, weights)
-        : m.breakdown,
+      breakdown: computeWeightedBreakdown(m.rawScores, weightedScore, weights),
     };
   });
 

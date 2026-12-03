@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import { writeFileAtomic } from './utils/atomicFileWrite.ts';
 
 const CACHE_FILE_PATH = path.join(os.tmpdir(), 'science-iq-weekly-translations-v2.json');
 const REPO_SNAPSHOT_PATH = path.resolve(process.cwd(), 'src/data/sheetTranslationSnapshot.json');
@@ -86,7 +87,7 @@ async function writeCache(cache: PersistedTranslationCache): Promise<void> {
   inMemoryCache = cache;
   const serialized = JSON.stringify(cache, null, 2) + '\n';
   try {
-    await fs.writeFile(CACHE_FILE_PATH, serialized, 'utf-8');
+    await writeFileAtomic(CACHE_FILE_PATH, serialized);
   } catch (err) {
     console.warn('Could not persist weekly sheet translation cache:', err);
   }
@@ -94,7 +95,7 @@ async function writeCache(cache: PersistedTranslationCache): Promise<void> {
   // automatically receive the latest Gemini backend translations when synced to GitHub.
   try {
     await fs.access(path.dirname(REPO_SNAPSHOT_PATH));
-    await fs.writeFile(REPO_SNAPSHOT_PATH, serialized, 'utf-8');
+    await writeFileAtomic(REPO_SNAPSHOT_PATH, serialized);
   } catch {
     // Ignore on read-only production filesystems
   }
@@ -125,7 +126,8 @@ function normalizeTranslatedTitleDe(sourceA1: string, titleDe: string): string {
 
 export async function getOrRefreshWeeklyTranslation(
   payload: SheetTranslationPayload,
-  force = false
+  force = false,
+  allowWriteAndAi = false
 ): Promise<{
   available: boolean;
   translatedAt: string | null;
@@ -141,6 +143,21 @@ export async function getOrRefreshWeeklyTranslation(
         ...cached!.translated,
         titleDe: normalizeTranslatedTitleDe(payload.a1, cached!.translated.titleDe),
       },
+    };
+  }
+
+  // Unauthenticated callers can always read the server's cached translation,
+  // but must never trigger Gemini API calls or overwrite global caches/snapshots.
+  if (!allowWriteAndAi) {
+    return {
+      available: Boolean(cached?.translated),
+      translatedAt: cached?.translatedAt ?? null,
+      translation: cached?.translated
+        ? {
+            ...cached.translated,
+            titleDe: normalizeTranslatedTitleDe(payload.a1, cached.translated.titleDe),
+          }
+        : null,
     };
   }
 
@@ -340,20 +357,21 @@ async function writeLabTiersCache(cache: PersistedLabTiersCache): Promise<void> 
   inMemoryLabTiersCache = cache;
   const serialized = JSON.stringify(cache, null, 2) + '\n';
   try {
-    await fs.writeFile(LAB_TIERS_CACHE_FILE_PATH, serialized, 'utf-8');
+    await writeFileAtomic(LAB_TIERS_CACHE_FILE_PATH, serialized);
   } catch (err) {
     console.warn('Could not persist lab tiers EN translation cache:', err);
   }
   try {
     await fs.access(path.dirname(REPO_LAB_TIERS_SNAPSHOT_PATH));
-    await fs.writeFile(REPO_LAB_TIERS_SNAPSHOT_PATH, serialized, 'utf-8');
+    await writeFileAtomic(REPO_LAB_TIERS_SNAPSHOT_PATH, serialized);
   } catch {
     // Ignore on read-only production filesystems
   }
 }
 
 export async function getOrRefreshLabTiersEnTranslation(
-  entries: Record<string, string>
+  entries: Record<string, string>,
+  allowWriteAndAi = false
 ): Promise<{
   available: boolean;
   translatedAt: string | null;
@@ -390,6 +408,14 @@ export async function getOrRefreshLabTiersEnTranslation(
       available: true,
       translatedAt: cached.translatedAt,
       translations: cached.translations,
+    };
+  }
+
+  if (!allowWriteAndAi) {
+    return {
+      available: Boolean(cached?.translations && Object.keys(cached.translations).length > 0),
+      translatedAt: cached?.translatedAt ?? null,
+      translations: cached?.translations ?? {},
     };
   }
 

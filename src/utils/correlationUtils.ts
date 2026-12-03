@@ -211,12 +211,17 @@ export function calculateSpearman(points: Array<{ x: number; y: number }>): Corr
   return formatCorrelationResult(pearsonOnRanks.value, 'spearman');
 }
 
-export function formatCorrelationDecimal(val: number, decimals = 1): string {
+export function formatCorrelationDecimal(
+  val: number,
+  decimals = 1,
+  lang: 'de' | 'en' = 'en'
+): string {
   const factor = Math.pow(10, decimals);
   const rounded = Math.round(val * factor) / factor;
   const normalized = Object.is(rounded, -0) ? 0 : rounded;
   const prefix = normalized > 0 ? '+' : '';
-  return `${prefix}${normalized.toFixed(decimals)}`;
+  const raw = `${prefix}${normalized.toFixed(decimals)}`;
+  return lang === 'de' ? raw.replace('.', ',') : raw;
 }
 
 function formatCorrelationResult(val: number, type: 'pearson' | 'spearman'): CorrelationMetricResult {
@@ -259,12 +264,13 @@ function formatCorrelationResult(val: number, type: 'pearson' | 'spearman'): Cor
     color = '#64748b';
   }
 
-  const formattedVal = formatCorrelationDecimal(val);
+  const formattedValDe = formatCorrelationDecimal(val, 1, 'de');
+  const formattedValEn = formatCorrelationDecimal(val, 1, 'en');
 
   return {
     value: val,
-    labelDe: `${type === 'pearson' ? "Pearson's r" : 'Spearmans Rho'} = ${formattedVal}`,
-    labelEn: `${type === 'pearson' ? "Pearson's r" : 'Spearmans Rho'} = ${formattedVal}`,
+    labelDe: `${type === 'pearson' ? 'Pearsons r' : 'Spearmans Rho'} = ${formattedValDe}`,
+    labelEn: `${type === 'pearson' ? "Pearson's r" : "Spearman's Rho"} = ${formattedValEn}`,
     strengthDe,
     strengthEn,
     color,

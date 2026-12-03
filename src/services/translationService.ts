@@ -3,6 +3,7 @@ import type { CsvHeaderMetadata } from '../utils/csvParser';
 import sheetTranslationSnapshot from '../data/sheetTranslationSnapshot.json';
 import labTiersTranslationSnapshot from '../data/labTiersTranslationSnapshot.json';
 import { isGitHubPagesHost } from './pricingMonitorService';
+import { buildAuthJsonHeaders } from './monitorApiClient';
 
 export interface WeeklyTranslationRequest {
   a1: string;
@@ -53,6 +54,22 @@ export function getBundledSheetTranslation(): WeeklyTranslationApiResponse | nul
   };
 }
 
+const TRANSLATION_FETCH_TIMEOUT_MS = 15000;
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs = TRANSLATION_FETCH_TIMEOUT_MS
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function fetchWeeklySheetTranslations(
   headerMeta: CsvHeaderMetadata,
   notesMeta: CsvNotesMetadata
@@ -67,9 +84,10 @@ export async function fetchWeeklySheetTranslations(
   }
 
   try {
-    const res = await fetch('/api/translations/sheet', {
+    const headers = await buildAuthJsonHeaders();
+    const res = await fetchWithTimeout('/api/translations/sheet', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({
         a1: headerMeta.cellA1 || '',
         c1: headerMeta.cellC1 || '',
@@ -176,9 +194,10 @@ export async function fetchLabTiersEnTranslations(
   }
 
   try {
-    const res = await fetch('/api/translations/lab-tiers', {
+    const headers = await buildAuthJsonHeaders();
+    const res = await fetchWithTimeout('/api/translations/lab-tiers', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({ entries }),
     });
     if (!res.ok) return getBundledLabTiersEnTranslations(entries);

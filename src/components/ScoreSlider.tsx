@@ -8,6 +8,7 @@ import {
   getCompositeScoreLabel,
 } from '../data/benchmarks';
 import { Language, TRANSLATIONS } from '../utils/i18n';
+import { getPreferredScrollBehavior } from '../utils/dateUtils';
 import { Tooltip } from './Tooltip';
 
 interface ScoreSliderProps {
@@ -177,7 +178,7 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
     } else {
       const container = document.getElementById('csv-notes-section');
       if (container) {
-        container.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        container.scrollIntoView({ behavior: getPreferredScrollBehavior(), block: 'start' });
       }
       const doScrollToTarget = () => {
         const el = document.getElementById(targetId) || document.getElementById('note-col-simplebench') || document.getElementById('note-col-k') || document.getElementById('final-scores-section');
@@ -185,9 +186,9 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
         if (el) {
           if (box) {
             const targetTop = el.offsetTop - box.offsetTop;
-            box.scrollTo({ top: Math.max(0, targetTop - 12), behavior: 'smooth' });
+            box.scrollTo({ top: Math.max(0, targetTop - 12), behavior: getPreferredScrollBehavior() });
           }
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          el.scrollIntoView({ behavior: getPreferredScrollBehavior(), block: 'center' });
           el.classList.add('ring-2', 'ring-emerald-500', 'bg-emerald-500/15', 'rounded-lg', 'transition-all');
           setTimeout(() => {
             el.classList.remove('ring-2', 'ring-emerald-500', 'bg-emerald-500/15');
@@ -212,7 +213,7 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
             e.stopPropagation();
             if (isInternal) {
               const el = document.getElementById(sourceUrl.slice(1));
-              if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              if (el) el.scrollIntoView({ behavior: getPreferredScrollBehavior(), block: 'center' });
             }
           }}
           className="inline-flex items-center gap-1 text-xs font-mono font-semibold px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 border border-slate-700 hover:border-emerald-500/80 hover:text-emerald-300 transition-colors cursor-pointer whitespace-normal break-words text-left leading-tight"
@@ -322,7 +323,7 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
           handleUnifiedStep(-1);
         }}
         disabled={unifiedSliderValue <= 0}
-        aria-label="Previous score criterion"
+        aria-label={lang === 'de' ? 'Vorheriges Score-Kriterium' : 'Previous score criterion'}
         className="w-6 h-6 sm:w-5 sm:h-5 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0 transition-colors"
       >
         <Minus className="w-3 h-3" />
@@ -334,7 +335,7 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
         step={1}
         value={unifiedSliderValue}
         onChange={(e) => handleUnifiedSliderChange(Number(e.target.value))}
-        aria-label="Score criteria slider"
+        aria-label={lang === 'de' ? 'Score-Kriterien-Schieberegler' : 'Score criteria slider'}
         className="flex-1 min-w-[44px] sm:flex-none sm:w-24 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-blue-600"
       />
       <button
@@ -344,7 +345,7 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
           handleUnifiedStep(1);
         }}
         disabled={unifiedSliderValue >= maxVal}
-        aria-label="Next score criterion"
+        aria-label={lang === 'de' ? 'Nächstes Score-Kriterium' : 'Next score criterion'}
         className="w-6 h-6 sm:w-5 sm:h-5 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0 transition-colors"
       >
         <Plus className="w-3 h-3" />

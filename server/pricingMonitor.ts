@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
+import { writeFileAtomic } from './utils/atomicFileWrite.ts';
 import type {
   LabPlanInfo,
   ModelPricingSnapshot,
@@ -104,7 +105,7 @@ async function readCache(): Promise<PersistedMonitorCache> {
 async function writeCache(cache: PersistedMonitorCache): Promise<void> {
   inMemoryCache = cache;
   try {
-    await fs.writeFile(CACHE_FILE_PATH, JSON.stringify(cache, null, 2), 'utf-8');
+    await writeFileAtomic(CACHE_FILE_PATH, JSON.stringify(cache, null, 2));
   } catch (err) {
     console.warn('Could not persist pricing monitor cache to temp dir:', err);
   }

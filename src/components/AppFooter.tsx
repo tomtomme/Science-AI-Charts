@@ -17,6 +17,7 @@ interface AppFooterProps {
   loadedData: LoadedDatasets;
   lastSyncedAt: Date | null;
   isSyncing: boolean;
+  syncWarning?: string | null;
   onSync: () => void;
   activeSpreadsheetId: string;
   onOpenCheckerModal: () => void;
@@ -42,6 +43,7 @@ export const AppFooter: React.FC<AppFooterProps> = React.memo(({
   loadedData,
   lastSyncedAt,
   isSyncing,
+  syncWarning,
   onSync,
   activeSpreadsheetId,
   onOpenCheckerModal,
@@ -114,6 +116,11 @@ export const AppFooter: React.FC<AppFooterProps> = React.memo(({
                       : 'Embedded Snapshot'}
                   </span>
                 </div>
+                {syncWarning && (
+                  <div className="text-xs text-amber-400 border-t border-slate-700/60 pt-1 leading-normal">
+                    {syncWarning}
+                  </div>
+                )}
                 <div className="text-xs text-slate-400 border-t border-slate-700/60 pt-1 leading-normal">
                   {t.autoSyncNotice}
                 </div>

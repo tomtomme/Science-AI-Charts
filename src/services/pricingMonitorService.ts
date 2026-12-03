@@ -6,6 +6,7 @@ import {
   PricingMonitorStatusResponse,
 } from '../types/pricingMonitor';
 import { isStarterSubscriptionFreeModel } from '../utils/starterPlanPricing';
+import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 
 const MONITORED_LAB_KEYWORDS = [
   'openai',
@@ -97,7 +98,7 @@ async function parseJsonResponse<T>(res: Response): Promise<T> {
 }
 
 export async function fetchPricingMonitorStatus(): Promise<PricingMonitorStatusResponse> {
-  const res = await fetch('/api/pricing-monitor/status');
+  const res = await fetchWithTimeout('/api/pricing-monitor/status', {}, 15_000);
   return parseJsonResponse<PricingMonitorStatusResponse>(res);
 }
 
@@ -106,14 +107,18 @@ export async function triggerPricingCheck(
   trigger: 'manual' | 'daily_auto' = 'manual'
 ): Promise<PricingCheckReport> {
   const idToken = await getFirebaseIdToken();
-  const res = await fetch('/api/pricing-monitor/check', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+  const res = await fetchWithTimeout(
+    '/api/pricing-monitor/check',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+      },
+      body: JSON.stringify({ models, trigger }),
     },
-    body: JSON.stringify({ models, trigger }),
-  });
+    120_000
+  );
   const data = await parseJsonResponse<{ report: PricingCheckReport }>(res);
   return data.report;
 }

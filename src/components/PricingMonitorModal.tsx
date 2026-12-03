@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect, useCallback } from 'react';
+import React, { useMemo, useState, useEffect, useCallback, useRef } from 'react';
 import {
   X,
   RefreshCw,
@@ -25,6 +25,7 @@ import {
   ensureSheetColumnCount,
   fetchMultiRowFormulas,
   FormulaCopySpec,
+  GoogleSheetsApiError,
   insertRowAndWriteSparseCells,
   MAIN_SHEET_GID,
   quoteSheetTitle,
@@ -170,8 +171,11 @@ interface PricingMonitorModalProps {
   accessToken: string | null;
   authUser: User | null;
   isSigningIn: boolean;
+  signInError?: string | null;
+  onClearSignInError?: () => void;
   onSignIn: () => Promise<void>;
   onSignOut?: () => Promise<void> | void;
+  onSheetsAuthExpired?: () => void;
   activeSpreadsheetId: string;
   onRefreshFromSheets: (spreadsheetIdOverride?: string) => Promise<void>;
   isSheetsConnected: boolean;
@@ -241,13 +245,17 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
   accessToken,
   authUser,
   isSigningIn,
+  signInError = null,
+  onClearSignInError,
   onSignIn,
   onSignOut,
+  onSheetsAuthExpired,
   activeSpreadsheetId,
   onRefreshFromSheets,
   isSheetsConnected,
   apiAvailable = true,
 }) => {
+  const modalDialogRef = useRef<HTMLDivElement>(null);
   const [selectedPriceIds, setSelectedPriceIds] = useState<Record<string, boolean>>({});
   const [selectedAaCells, setSelectedAaCells] = useState<Record<string, boolean>>({});
   const [aaManualOverrides, setAaManualOverrides] = useState<Record<string, number>>({});
@@ -388,8 +396,9 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       setPendingWrite(null);
       setAaManualOverrides({});
       setActiveRowDraft(null);
+      onClearSignInError?.();
     }
-  }, [isOpen]);
+  }, [isOpen, onClearSignInError]);
 
   const actionablePriceDiffs = useMemo(() => {
     if (!effectiveDiffReport) return [];
@@ -1057,6 +1066,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
   useModalDialog(isOpen, onClose, {
     disableEscape:
       isWriting || isWritingFullRow || Boolean(pendingWrite) || Boolean(activeRowDraft),
+    containerRef: modalDialogRef,
   });
 
   if (!isOpen) return null;
@@ -1542,6 +1552,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
     setWriteError(null);
     setWriteSuccess(null);
 
+    let didMutateSheet = false;
     try {
       const targetSheetId = loadedData.activeSheetId ?? MAIN_SHEET_GID;
       const existingUpdates = pendingWrite.filter((c) => !c.isNewRowInsert);
@@ -1557,6 +1568,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
           value: c.value,
         }));
         const res = await batchUpdateSheetCells(activeSpreadsheetId, updates, accessToken);
+        didMutateSheet = true;
         totalUpdatedCells += res.totalUpdatedCells;
 
         const formatSpecs: CellBoldSpec[] = existingUpdates
@@ -1595,9 +1607,12 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       const colReleaseLetter = columnIndexToA1(colReleaseIdx);
       const colCreatorLetter = columnIndexToA1(colCreatorIdx);
 
+      const colOldScoreIdx = layout?.colOldScore ?? 11;
+
       // Inspect existing Sheet formulas in adjacent released rows so we clone the user's own
-      // formulas (Col A logo, Col B label, Col L/M/N composite scores, etc.) verbatim via PASTE_FORMULA
-      // without ever modifying or generating formula logic.
+      // formulas (Col A logo, Col B label, Col M/N composite scores, etc.) verbatim via PASTE_FORMULA
+      // without ever modifying or generating formula logic. Intentionally skip Col L (Old Score),
+      // because new models lack the legacy sub-benchmark inputs required by that formula.
       const templateFormulaOffsets = new Map<number, number>();
       if (newRowInserts.length > 0) {
         try {
@@ -1619,6 +1634,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
           for (let rowOffset = 0; rowOffset < templateRows.length; rowOffset++) {
             const trow = templateRows[rowOffset] || [];
             for (let colIdx = 0; colIdx < trow.length; colIdx++) {
+              if (colIdx === colOldScoreIdx) continue;
               if (!templateFormulaOffsets.has(colIdx) && String(trow[colIdx] || '').startsWith('=')) {
                 templateFormulaOffsets.set(colIdx, rowOffset);
               }
@@ -1669,7 +1685,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
 
         const formulaCopySpecs: FormulaCopySpec[] = [];
         for (const [colIdx, rowOffset] of templateFormulaOffsets.entries()) {
-          if (!explicitlyWrittenCols.has(colIdx)) {
+          if (colIdx !== colOldScoreIdx && !explicitlyWrittenCols.has(colIdx)) {
             formulaCopySpecs.push({
               sourceRow1BasedAfterInsert: rowNum + 1 + insertedRowsCount + rowOffset,
               col0Based: colIdx,
@@ -1701,6 +1717,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
           accessToken,
           formulaCopySpecs
         );
+        didMutateSheet = true;
         totalUpdatedCells += insertRes.totalUpdatedCells;
         insertedRowsCount += 1;
       }
@@ -1759,8 +1776,22 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       intSel.clearOverrides();
       await onRefreshFromSheets(activeSpreadsheetId);
     } catch (err) {
-      setWriteError(err instanceof Error ? err.message : 'Failed to update Google Sheet.');
+      const isAuthExpired = err instanceof GoogleSheetsApiError && err.isAuthError;
+      if (isAuthExpired) {
+        onSheetsAuthExpired?.();
+        setWriteError(
+          lang === 'de'
+            ? 'Google-Sheets-Sitzung abgelaufen (OAuth-Token nach ca. 60 Min. ungültig). Bitte oben rechts erneut mit Google anmelden.'
+            : 'Google Sheets session expired (OAuth token expires after ~60 min). Please sign in with Google again.'
+        );
+      } else {
+        setWriteError(err instanceof Error ? err.message : 'Failed to update Google Sheet.');
+      }
       setPendingWrite(null);
+      if (didMutateSheet && !isAuthExpired) {
+        // Resync live row numbers from Google Sheets so a retry never writes to shifted rows
+        await onRefreshFromSheets(activeSpreadsheetId).catch(() => {});
+      }
     } finally {
       setIsWriting(false);
     }
@@ -1846,7 +1877,10 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         );
       }
 
-      // Clone existing Sheet formulas (Col A Logo, Col B Label, Col L/M/N composite scores, etc.) verbatim
+      const colOldScoreIdx = layout?.colOldScore ?? 11;
+
+      // Clone existing Sheet formulas (Col A Logo, Col B Label, Col M/N composite scores, etc.) verbatim.
+      // Intentionally skip Col L (Old Score), because new models lack the legacy sub-benchmarks it references.
       const templateFormulaOffsets = new Map<number, number>();
       try {
         const maxInspectCol = Math.max(
@@ -1868,6 +1902,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         for (let rowOffset = 0; rowOffset < templateRows.length; rowOffset++) {
           const trow = templateRows[rowOffset] || [];
           for (let colIdx = 0; colIdx < trow.length; colIdx++) {
+            if (colIdx === colOldScoreIdx) continue;
             if (!templateFormulaOffsets.has(colIdx) && String(trow[colIdx] || '').startsWith('=')) {
               templateFormulaOffsets.set(colIdx, rowOffset);
             }
@@ -1949,7 +1984,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
 
       const formulaCopySpecs: FormulaCopySpec[] = [];
       for (const [colIdx, rowOffset] of templateFormulaOffsets.entries()) {
-        if (!explicitlyWrittenCols.has(colIdx)) {
+        if (colIdx !== colOldScoreIdx && !explicitlyWrittenCols.has(colIdx)) {
           formulaCopySpecs.push({
             sourceRow1BasedAfterInsert: rowNum + 1 + rowOffset,
             col0Based: colIdx,
@@ -1981,13 +2016,23 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       );
       await onRefreshFromSheets(activeSpreadsheetId);
     } catch (err) {
-      setWriteError(
-        err instanceof Error
-          ? err.message
-          : lang === 'de'
-          ? 'Konnte neue Modellzeile nicht in Google Sheets schreiben.'
-          : 'Failed to write new model row to Google Sheets.'
-      );
+      const isAuthExpired = err instanceof GoogleSheetsApiError && err.isAuthError;
+      if (isAuthExpired) {
+        onSheetsAuthExpired?.();
+        setWriteError(
+          lang === 'de'
+            ? 'Google-Sheets-Sitzung abgelaufen (OAuth-Token nach ca. 60 Min. ungültig). Bitte oben rechts erneut mit Google anmelden.'
+            : 'Google Sheets session expired (OAuth token expires after ~60 min). Please sign in with Google again.'
+        );
+      } else {
+        setWriteError(
+          err instanceof Error
+            ? err.message
+            : lang === 'de'
+            ? 'Konnte neue Modellzeile nicht in Google Sheets schreiben.'
+            : 'Failed to write new model row to Google Sheets.'
+        );
+      }
     } finally {
       setIsWritingFullRow(false);
     }
@@ -1995,6 +2040,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
 
   const totalBadgeAlerts =
     (effectiveDiffReport?.changedCount ?? 0) +
+    (effectiveDiffReport?.missingCount ?? 0) +
     (effectiveAaDiffReport?.actionableCount ?? 0) +
     (effectiveGdpxDiffReport?.actionableCount ?? 0) +
     (effectiveValsDiffReport?.actionableCount ?? 0) +
@@ -2002,6 +2048,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
     (effectiveIntegrityDiffReport?.actionableCount ?? 0);
 
   const errorBanners = [
+    signInError,
     checkError,
     aaCheckError,
     gdpxCheckError,
@@ -2021,10 +2068,12 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       }}
     >
       <div
+        ref={modalDialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="pricing-monitor-modal-title"
-        className="relative w-full max-w-[1440px] max-h-[94vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+        className="relative w-full max-w-[1440px] max-h-[94vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden outline-none"
       >
         {/* Compact Single-Line Header */}
         <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/95 shrink-0">
@@ -2094,7 +2143,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                     disabled={isSigningIn}
                     className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-800 dark:text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer disabled:opacity-55 shrink-0"
                   >
-                    <svg className="w-3.5 h-3.5 block shrink-0" viewBox="0 0 48 48">
+                    <svg className="w-3.5 h-3.5 block shrink-0" viewBox="0 0 48 48" aria-hidden="true">
                       <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
                       <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
                       <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />

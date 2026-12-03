@@ -1,6 +1,7 @@
 import { ManualRowMapping } from '../types/integrityMonitor';
 import { getFirebaseIdToken } from './googleAuthService';
 import { StaticPreviewApiError } from './pricingMonitorService';
+import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 
 export async function buildAuthJsonHeaders(): Promise<Record<string, string>> {
   const idToken = await getFirebaseIdToken();
@@ -55,7 +56,7 @@ export function createMonitorApiClient<TStatus, TReport, TSnapshot>(
 ): BenchmarkMonitorApiClient<TStatus, TReport, TSnapshot> {
   return {
     async fetchStatus(): Promise<TStatus> {
-      const res = await fetch(`${basePath}/status`);
+      const res = await fetchWithTimeout(`${basePath}/status`, {}, 15_000);
       return parseMonitorJsonResponse<TStatus>(res);
     },
 
@@ -65,21 +66,25 @@ export function createMonitorApiClient<TStatus, TReport, TSnapshot>(
       preferences?: BenchmarkCheckPreferences
     ): Promise<TReport> {
       const headers = await buildAuthJsonHeaders();
-      const res = await fetch(`${basePath}/check`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          models,
-          trigger,
-          ...(preferences?.replaceAll
-            ? {
-                replaceAll: true,
-                ignoredIds: preferences.ignoredIds ?? [],
-                manualMappings: preferences.manualMappings ?? {},
-              }
-            : {}),
-        }),
-      });
+      const res = await fetchWithTimeout(
+        `${basePath}/check`,
+        {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            models,
+            trigger,
+            ...(preferences?.replaceAll
+              ? {
+                  replaceAll: true,
+                  ignoredIds: preferences.ignoredIds ?? [],
+                  manualMappings: preferences.manualMappings ?? {},
+                }
+              : {}),
+          }),
+        },
+        90_000
+      );
       const data = await parseMonitorJsonResponse<{ report: TReport }>(res);
       return data.report;
     },
@@ -88,13 +93,18 @@ export function createMonitorApiClient<TStatus, TReport, TSnapshot>(
       options: BenchmarkPreferencesPayload<TSnapshot>
     ): Promise<TReport | null> {
       const headers = await buildAuthJsonHeaders();
-      const res = await fetch(`${basePath}/preferences`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(options),
-      });
+      const res = await fetchWithTimeout(
+        `${basePath}/preferences`,
+        {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(options),
+        },
+        20_000
+      );
       const data = await parseMonitorJsonResponse<{ report: TReport | null }>(res);
       return data.report;
     },
   };
 }
+

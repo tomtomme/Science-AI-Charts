@@ -1,4 +1,9 @@
 import type { AuthorSocialLink } from '../types';
+import { fetchWithTimeout } from '../utils/fetchWithTimeout';
+
+const SHEETS_API_TIMEOUT_MS = 25_000;
+const sheetsFetch = (url: string, init?: RequestInit): Promise<Response> =>
+  fetchWithTimeout(url, init, SHEETS_API_TIMEOUT_MS);
 
 export const DEFAULT_SPREADSHEET_ID = '1Meep9uT4Q2qRWaBM1Bwu4ZnYNB0J51ib-hP1OsOOCuI';
 export const MAIN_SHEET_GID = 170267419;
@@ -84,7 +89,7 @@ export async function fetchSpreadsheetMetadata(
     spreadsheetId
   )}?fields=spreadsheetId,properties(title,locale,timeZone),sheets(properties(sheetId,title,index,gridProperties(rowCount,columnCount)))`;
 
-  const res = await fetch(url, {
+  const res = await sheetsFetch(url, {
     headers: {
       Authorization: `Bearer ${accessToken}`,
     },
@@ -145,7 +150,7 @@ export async function fetchSheetValues(
     spreadsheetId
   )}/values/${encodeURIComponent(range)}?majorDimension=ROWS&valueRenderOption=${valueRenderOption}`;
 
-  const res = await fetch(url, {
+  const res = await sheetsFetch(url, {
     headers: {
       Authorization: `Bearer ${accessToken}`,
     },
@@ -217,7 +222,7 @@ export async function fetchSheetGridWithFormatting(
     spreadsheetId
   )}?ranges=${range}&includeGridData=true&fields=${fields}`;
 
-  const res = await fetch(url, {
+  const res = await sheetsFetch(url, {
     headers: {
       Authorization: `Bearer ${accessToken}`,
     },
@@ -413,7 +418,7 @@ export async function fetchMultiRowFormulas(
     spreadsheetId
   )}/values/${encodeURIComponent(range)}?majorDimension=ROWS&valueRenderOption=FORMULA`;
 
-  const res = await fetch(url, {
+  const res = await sheetsFetch(url, {
     headers: {
       Authorization: `Bearer ${accessToken}`,
     },
@@ -456,7 +461,7 @@ export async function batchUpdateSheetCells(
     spreadsheetId
   )}/values:batchUpdate`;
 
-  const res = await fetch(url, {
+  const res = await sheetsFetch(url, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -497,7 +502,7 @@ export async function ensureSheetColumnCount(
   const metaUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
     spreadsheetId
   )}?fields=sheets(properties(sheetId,gridProperties(columnCount)))`;
-  const metaRes = await fetch(metaUrl, {
+  const metaRes = await sheetsFetch(metaUrl, {
     headers: {
       Authorization: `Bearer ${accessToken}`,
     },
@@ -516,7 +521,7 @@ export async function ensureSheetColumnCount(
   const batchUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
     spreadsheetId
   )}:batchUpdate`;
-  const appendRes = await fetch(batchUrl, {
+  const appendRes = await sheetsFetch(batchUrl, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -555,7 +560,7 @@ export async function insertColumnAndWriteCells(
     spreadsheetId
   )}:batchUpdate`;
 
-  const insertRes = await fetch(batchUrl, {
+  const insertRes = await sheetsFetch(batchUrl, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -604,7 +609,7 @@ export async function insertModelRowInSheet(
     spreadsheetId
   )}:batchUpdate`;
 
-  const insertRes = await fetch(batchUrl, {
+  const insertRes = await sheetsFetch(batchUrl, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -637,7 +642,7 @@ export async function insertModelRowInSheet(
     spreadsheetId
   )}/values/${encodeURIComponent(targetRange)}?valueInputOption=USER_ENTERED`;
 
-  const writeRes = await fetch(putUrl, {
+  const writeRes = await sheetsFetch(putUrl, {
     method: 'PUT',
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -717,7 +722,7 @@ export async function applyCellsBoldFormatting(
 
   if (requests.length === 0) return;
 
-  const res = await fetch(batchUrl, {
+  const res = await sheetsFetch(batchUrl, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -788,7 +793,7 @@ export async function insertRowAndWriteSparseCells(
     })),
   ];
 
-  const insertRes = await fetch(batchUrl, {
+  const insertRes = await sheetsFetch(batchUrl, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -864,7 +869,7 @@ export async function upsertLookupTableEntriesSorted(
     spreadsheetId
   )}/values/${encodeURIComponent(readRange)}?majorDimension=ROWS&valueRenderOption=FORMATTED_VALUE`;
 
-  const readRes = await fetch(readUrl, {
+  const readRes = await sheetsFetch(readUrl, {
     headers: { Authorization: `Bearer ${accessToken}` },
   });
   if (!readRes.ok) {
@@ -961,7 +966,7 @@ export async function upsertLookupTableEntriesSorted(
     spreadsheetId
   )}/values/${encodeURIComponent(writeRange)}?valueInputOption=USER_ENTERED`;
 
-  const putRes = await fetch(putUrl, {
+  const putRes = await sheetsFetch(putUrl, {
     method: 'PUT',
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -1359,7 +1364,7 @@ export async function appendLabColumnsToEcosystemSheet(
       // Shift ONLY this horizontal section's rows [headerRow..sectionEndRow] to the right by 1 column,
       // preserving both values and Open-Weights cell colors without touching vertically stacked sections.
       if (insertCol < geom.nextFreeCol) {
-        const shiftRes = await fetch(batchUrl, {
+        const shiftRes = await sheetsFetch(batchUrl, {
           method: 'POST',
           headers: {
             Authorization: `Bearer ${accessToken}`,
@@ -1445,7 +1450,7 @@ export async function appendLabColumnsToEcosystemSheet(
     await batchUpdateSheetCells(spreadsheetId, updates, accessToken);
 
     if (tierRow !== null && draft.modelLabel.trim() && draft.isOpenWeights) {
-      const fmtRes = await fetch(batchUrl, {
+      const fmtRes = await sheetsFetch(batchUrl, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${accessToken}`,

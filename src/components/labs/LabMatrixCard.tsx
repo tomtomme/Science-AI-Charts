@@ -386,38 +386,48 @@ export const LabMatrixCard: React.FC<LabMatrixCardProps> = React.memo(({
                         : 'bg-slate-50/80 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800/80 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-white dark:hover:bg-slate-800'
                     }`}
                   >
-                    {/* Left: Mini Scale Meter + Friendly Tier Name */}
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <MiniScaleMeter level={tier.level} colorClass={tier.colorClass} />
-                      <span
-                        className={`font-bold text-xs cursor-help ${
-                          isSimplifiedView
-                            ? 'text-blue-900 dark:text-blue-200'
-                            : 'text-slate-700 dark:text-slate-200'
-                        }`}
-                      >
-                        {lang === 'de' ? tier.nameDe : tier.nameEn}
-                      </span>
-                    </div>
-
-                    {/* Hover Tooltip: Parameter count + Open/Closed weights status */}
-                    <div className="absolute left-2 bottom-full mb-1.5 hidden group-hover:flex flex-wrap items-center gap-1.5 w-max max-w-[320px] px-2.5 py-1.5 rounded-md bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 shadow-lg text-xs font-mono pointer-events-none z-30">
-                      <span className="font-bold">{lang === 'de' ? tier.nameDe : tier.nameEn}:</span>
-                      <span>{lang === 'de' ? tier.paramCountDe : tier.paramCountEn}</span>
-                      {!isSimplifiedView && (
+                    {/* Left: Mini Scale Meter + Friendly Tier Name with Portal Tooltip */}
+                    <Tooltip
+                      position="top"
+                      align="left"
+                      width="w-auto max-w-[280px]"
+                      content={
+                        <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs">
+                          <span className="font-bold text-slate-100">
+                            {lang === 'de' ? tier.nameDe : tier.nameEn}:
+                          </span>
+                          <span className="text-slate-200">
+                            {lang === 'de' ? tier.paramCountDe : tier.paramCountEn}
+                          </span>
+                          {!isSimplifiedView && (
+                            <span
+                              className={`text-xs font-sans font-semibold px-1.5 py-0.5 rounded-full border ${
+                                isOpen
+                                  ? 'bg-cyan-500/20 text-cyan-300 border-cyan-400/40'
+                                  : 'bg-slate-700/80 text-slate-300 border-slate-500/60'
+                              }`}
+                            >
+                              {isOpen
+                                ? (lang === 'de' ? 'Offen' : 'Open')
+                                : (lang === 'de' ? 'Geschlossen' : 'Closed')}
+                            </span>
+                          )}
+                        </div>
+                      }
+                    >
+                      <div className="flex items-center gap-1.5 shrink-0 cursor-help">
+                        <MiniScaleMeter level={tier.level} colorClass={tier.colorClass} />
                         <span
-                          className={`text-xs font-sans font-semibold px-1.5 py-0.5 rounded-full border ${
-                            isOpen
-                              ? 'bg-cyan-500/20 text-cyan-300 border-cyan-400/40 dark:bg-cyan-100 dark:text-cyan-800 dark:border-cyan-300'
-                              : 'bg-slate-700/80 text-slate-300 border-slate-500/60 dark:bg-slate-200 dark:text-slate-700 dark:border-slate-300'
+                          className={`font-bold text-xs ${
+                            isSimplifiedView
+                              ? 'text-blue-900 dark:text-blue-200'
+                              : 'text-slate-700 dark:text-slate-200'
                           }`}
                         >
-                          {isOpen
-                            ? (lang === 'de' ? 'Offen' : 'Open')
-                            : (lang === 'de' ? 'Geschlossen' : 'Closed')}
+                          {lang === 'de' ? tier.nameDe : tier.nameEn}
                         </span>
-                      )}
-                    </div>
+                      </div>
+                    </Tooltip>
 
                     {/* Right: Price directly left of the flush-right Model Name */}
                     <div className="flex-1 flex items-center justify-end gap-1.5 min-w-0">

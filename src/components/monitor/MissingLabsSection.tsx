@@ -15,6 +15,7 @@ import { Language } from '../../utils/i18n';
 import { expandCompanyLookupCandidates, getCompanyMeta } from '../../data/companies';
 import { normalizePricingLabKey } from '../../utils/labMatrixPricing';
 import { buildAuthJsonHeaders } from '../../services/monitorApiClient';
+import { fetchWithTimeout } from '../../utils/fetchWithTimeout';
 import {
   appendLabColumnsToEcosystemSheet,
   columnIndexToA1,
@@ -657,23 +658,27 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
     setResearchError(null);
     try {
       const headers = await buildAuthJsonHeaders();
-      const res = await fetch('/api/lab-research/missing', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          missingLabs: missingLabs.map((l) => {
-            const d = drafts[l.key];
-            return {
-              companyName: d?.companyName || l.companyName,
-              sampleModels: l.sampleModels,
-              sampleUrls: l.sampleUrls,
-              existingDomain: d?.domain || l.existingDomain || undefined,
-              existingFlag: extractRealFlag(d?.flag || l.existingFlag) || undefined,
-              knownCountry: d?.country || l.existingCountry || undefined,
-            };
+      const res = await fetchWithTimeout(
+        '/api/lab-research/missing',
+        {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            missingLabs: missingLabs.map((l) => {
+              const d = drafts[l.key];
+              return {
+                companyName: d?.companyName || l.companyName,
+                sampleModels: l.sampleModels,
+                sampleUrls: l.sampleUrls,
+                existingDomain: d?.domain || l.existingDomain || undefined,
+                existingFlag: extractRealFlag(d?.flag || l.existingFlag) || undefined,
+                knownCountry: d?.country || l.existingCountry || undefined,
+              };
+            }),
           }),
-        }),
-      });
+        },
+        90_000
+      );
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data?.error || `HTTP ${res.status}`);

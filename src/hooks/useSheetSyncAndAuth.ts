@@ -1,13 +1,13 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { User } from 'firebase/auth';
 import { LabEntry } from '../types';
 import { FALLBACK_CSV_CONTENT } from '../data/rawCsvFallback';
 import { FALLBACK_LAB_ENTRIES } from '../data/rawLabCsvFallback';
 import {
+  buildScoreDatasetFromAll,
   extractSheetDateFromRows,
   extractHeaderMetadataFromRows,
   extractCsvNotesMetadataFromRows,
-  parseModelDatasetFromRows,
   parseAllModelsFromRows,
   parseCsvRows,
   detectSheetColumns,
@@ -65,14 +65,15 @@ function applySheetTranslation(
 export function useSheetSyncAndAuth(onSignedOut?: () => void) {
   const [loadedData, setLoadedData] = useState<LoadedDatasets>(() => {
     const fallbackRows = parseCsvRows(FALLBACK_CSV_CONTENT);
-    const newModels = parseModelDatasetFromRows(fallbackRows, 'new');
+    const allModels = parseAllModelsFromRows(fallbackRows);
+    const newModels = buildScoreDatasetFromAll(allModels, 'new');
     return applySheetTranslation(
       {
         models: newModels,
-        allModels: parseAllModelsFromRows(fallbackRows),
+        allModels,
         newModels,
-        oldModels: parseModelDatasetFromRows(fallbackRows, 'old'),
-        worstCaseModels: parseModelDatasetFromRows(fallbackRows, 'worstCase'),
+        oldModels: buildScoreDatasetFromAll(allModels, 'old'),
+        worstCaseModels: buildScoreDatasetFromAll(allModels, 'worstCase'),
         sheetFileDate: extractSheetDateFromRows(fallbackRows),
         sheetHeaderDate: null,
         lastSyncedAt: new Date(),
@@ -89,11 +90,14 @@ export function useSheetSyncAndAuth(onSignedOut?: () => void) {
   const [labs, setLabs] = useState<LabEntry[]>(FALLBACK_LAB_ENTRIES);
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(new Date());
+  const [syncWarning, setSyncWarning] = useState<string | null>(null);
 
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [oauthAccessToken, setOauthAccessToken] = useState<string | null>(null);
   const [isSigningIn, setIsSigningIn] = useState<boolean>(false);
+  const [signInError, setSignInError] = useState<string | null>(null);
   const [activeSpreadsheetId] = useState<string>(DEFAULT_SPREADSHEET_ID);
+  const syncSeqRef = useRef<number>(0);
 
   const isSheetsConnected =
     Boolean(oauthAccessToken) && loadedData.dataSource === 'sheets_api';
@@ -102,9 +106,10 @@ export function useSheetSyncAndAuth(onSignedOut?: () => void) {
     async (tokenOverride?: string | null, spreadsheetIdOverride?: string, forceRefresh = false) => {
       const effectiveToken = tokenOverride !== undefined ? tokenOverride : oauthAccessToken;
       const effectiveSpreadsheetId = spreadsheetIdOverride || activeSpreadsheetId;
+      const seq = ++syncSeqRef.current;
       setIsSyncing(true);
       try {
-        const [result, labRes] = await Promise.all([
+        const [modelsSettled, labsSettled] = await Promise.allSettled([
           loadModelsData({
             accessToken: effectiveToken,
             spreadsheetId: effectiveSpreadsheetId,
@@ -116,27 +121,64 @@ export function useSheetSyncAndAuth(onSignedOut?: () => void) {
             forceRefresh,
           }),
         ]);
-        if (result.authError) {
-          clearAccessToken();
-          setOauthAccessToken(null);
-        }
-        if (result.newModels.length > 0 || result.oldModels.length > 0) {
-          setLoadedData(applySheetTranslation(result, getBundledSheetTranslation()));
-          if (result.isLive) {
-            fetchWeeklySheetTranslations(result.headerMeta, result.notesMeta).then((tr) => {
-              if (!tr?.translation) return;
-              setLoadedData((prev) => applySheetTranslation(prev, tr));
-            });
+
+        if (seq !== syncSeqRef.current) return;
+
+        const warnings: string[] = [];
+
+        if (modelsSettled.status === 'fulfilled') {
+          const result = modelsSettled.value;
+          if (result.authError) {
+            clearAccessToken();
+            setOauthAccessToken(null);
           }
+          if (result.error) {
+            warnings.push(result.error);
+          }
+          if (result.newModels.length > 0 || result.oldModels.length > 0) {
+            setLoadedData(applySheetTranslation(result, getBundledSheetTranslation()));
+            if (result.isLive) {
+              fetchWeeklySheetTranslations(result.headerMeta, result.notesMeta)
+                .then((tr) => {
+                  if (seq !== syncSeqRef.current || !tr?.translation) return;
+                  setLoadedData((prev) => applySheetTranslation(prev, tr));
+                })
+                .catch((err) => {
+                  console.warn('Translation sync skipped:', err);
+                });
+            }
+          }
+        } else {
+          console.warn('Model dataset sync failed:', modelsSettled.reason);
+          warnings.push('Benchmark-Daten konnten nicht aktualisiert werden');
         }
-        if (labRes.entries && labRes.entries.length > 0) {
-          setLabs(labRes.entries);
+
+        if (labsSettled.status === 'fulfilled') {
+          const labRes = labsSettled.value;
+          if (labRes.entries && labRes.entries.length > 0) {
+            setLabs(labRes.entries);
+          }
+          if (!labRes.isLive && modelsSettled.status === 'fulfilled' && modelsSettled.value.isLive) {
+            warnings.push('Ökosystem-Daten nutzen lokalen Stand');
+          }
+        } else {
+          console.warn('Lab ecosystem sync failed:', labsSettled.reason);
+          warnings.push('Ökosystem-Daten konnten nicht aktualisiert werden');
         }
-        setLastSyncedAt(new Date());
+
+        setSyncWarning(warnings.length > 0 ? warnings.join(' · ') : null);
+        if (modelsSettled.status === 'fulfilled' || labsSettled.status === 'fulfilled') {
+          setLastSyncedAt(new Date());
+        }
       } catch (e) {
-        console.warn('Sync notice:', e);
+        if (seq === syncSeqRef.current) {
+          console.warn('Sync notice:', e);
+          setSyncWarning(e instanceof Error ? e.message : 'Sync fehlgeschlagen');
+        }
       } finally {
-        setIsSyncing(false);
+        if (seq === syncSeqRef.current) {
+          setIsSyncing(false);
+        }
       }
     },
     [oauthAccessToken, activeSpreadsheetId]
@@ -158,6 +200,7 @@ export function useSheetSyncAndAuth(onSignedOut?: () => void) {
 
   const handleGoogleSignIn = useCallback(async () => {
     setIsSigningIn(true);
+    setSignInError(null);
     try {
       const result = await googleSignIn();
       if (result) {
@@ -165,6 +208,22 @@ export function useSheetSyncAndAuth(onSignedOut?: () => void) {
         setOauthAccessToken(result.accessToken);
       }
     } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/popup-blocked') {
+        setSignInError(
+          'Anmelde-Popup wurde vom Browser blockiert. Bitte Popups für diese Seite erlauben und erneut versuchen.'
+        );
+      } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        setSignInError('Google-Anmeldung wurde abgebrochen.');
+      } else if (code === 'auth/network-request-failed') {
+        setSignInError('Netzwerkfehler bei der Google-Anmeldung. Bitte Verbindung prüfen.');
+      } else {
+        setSignInError(
+          err instanceof Error && err.message
+            ? err.message
+            : 'Google-Anmeldung fehlgeschlagen. Bitte erneut versuchen.'
+        );
+      }
       console.error('Google sign-in failed:', err);
     } finally {
       setIsSigningIn(false);
@@ -172,11 +231,21 @@ export function useSheetSyncAndAuth(onSignedOut?: () => void) {
   }, []);
 
   const handleGoogleSignOut = useCallback(async () => {
+    setSignInError(null);
     await googleSignOut();
     setAuthUser(null);
     setOauthAccessToken(null);
     onSignedOut?.();
   }, [onSignedOut]);
+
+  const clearSignInError = useCallback(() => {
+    setSignInError(null);
+  }, []);
+
+  const handleSheetsAuthExpired = useCallback(() => {
+    clearAccessToken();
+    setOauthAccessToken(null);
+  }, []);
 
   useEffect(() => {
     refreshData();
@@ -194,13 +263,17 @@ export function useSheetSyncAndAuth(onSignedOut?: () => void) {
     labs,
     isSyncing,
     lastSyncedAt,
+    syncWarning,
     authUser,
     oauthAccessToken,
     isSigningIn,
+    signInError,
+    clearSignInError,
     activeSpreadsheetId,
     isSheetsConnected,
     refreshData,
     handleGoogleSignIn,
     handleGoogleSignOut,
+    handleSheetsAuthExpired,
   };
 }

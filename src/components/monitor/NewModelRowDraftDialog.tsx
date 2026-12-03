@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   ExternalLink,
@@ -22,25 +22,23 @@ interface NewModelRowDraftDialogProps {
 
 const BENCHMARK_FIELDS: Array<{
   key: keyof NewModelRowDraft['benchmarks'];
-  colLabel: string;
   labelDe: string;
   labelEn: string;
 }> = [
-  { key: 'iq', colLabel: 'D', labelDe: 'IQ (AA v5)', labelEn: 'IQ (AA v5)' },
+  { key: 'iq', labelDe: 'IQ (AA v5)', labelEn: 'IQ (AA v5)' },
   {
     key: 'nonHallucination',
-    colLabel: 'E',
-    labelDe: 'Non-Hallu (v1.1)',
+    labelDe: 'Faktentreue (v1.1)',
     labelEn: 'Non-Hallu (v1.1)',
   },
-  { key: 'accuracy', colLabel: 'F', labelDe: 'Accuracy (v1.1)', labelEn: 'Accuracy (v1.1)' },
-  { key: 'mmmuPro', colLabel: 'G', labelDe: 'MMMU-Pro', labelEn: 'MMMU-Pro' },
-  { key: 'mlcr', colLabel: 'H', labelDe: 'MLCR-AA', labelEn: 'MLCR-AA' },
-  { key: 'excelAgent', colLabel: 'I', labelDe: 'ExcelAgent', labelEn: 'ExcelAgent' },
-  { key: 'gdpx', colLabel: 'J', labelDe: 'GDPx', labelEn: 'GDPx' },
-  { key: 'vals', colLabel: 'K', labelDe: 'Vals Index v2.2', labelEn: 'Vals Index v2.2' },
-  { key: 'simpleBench', colLabel: 'Y', labelDe: 'SimpleBench', labelEn: 'SimpleBench' },
-  { key: 'integrity', colLabel: 'AN', labelDe: 'Integrity-Bench', labelEn: 'Integrity-Bench' },
+  { key: 'accuracy', labelDe: 'Faktenwissen (v1.1)', labelEn: 'Accuracy (v1.1)' },
+  { key: 'mmmuPro', labelDe: 'MMMU-Pro', labelEn: 'MMMU-Pro' },
+  { key: 'mlcr', labelDe: 'MLCR-AA', labelEn: 'MLCR-AA' },
+  { key: 'excelAgent', labelDe: 'Excel-Analyst', labelEn: 'ExcelAgent' },
+  { key: 'gdpx', labelDe: 'GDPx', labelEn: 'GDPx' },
+  { key: 'vals', labelDe: 'Vals Index v2.2', labelEn: 'Vals Index v2.2' },
+  { key: 'simpleBench', labelDe: 'SimpleBench', labelEn: 'SimpleBench' },
+  { key: 'integrity', labelDe: 'Integrity-Bench', labelEn: 'Integrity-Bench' },
 ];
 
 export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
@@ -53,7 +51,8 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
 }) => {
   const [form, setForm] = useState<NewModelRowDraft>(draft);
   const [benchText, setBenchText] = useState<Record<string, string>>({});
-  useModalDialog(true, onCancel, { disableEscape: isWriting });
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalDialog(true, onCancel, { disableEscape: isWriting, containerRef: dialogRef });
 
   useEffect(() => {
     setForm(draft);
@@ -124,10 +123,12 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
       }}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="new-model-row-draft-title"
-        className="w-full max-w-4xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
+        className="w-full max-w-4xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh] outline-none"
       >
         {/* Header */}
         <div className="px-4 sm:px-5 py-3 border-b border-slate-200 dark:border-slate-800 bg-violet-50/80 dark:bg-violet-950/30 flex items-start justify-between gap-3 shrink-0">
@@ -144,8 +145,8 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
               <p className="text-xs text-slate-700 dark:text-slate-300 mt-0.5">
                 {tierLabel} · {populatedBenchCount}/10 Benchmarks
                 {lang === 'de'
-                  ? ' · Formeln (A, B, L, M, N) werden automatisch geklont.'
-                  : ' · Formulas (A, B, L, M, N) are cloned automatically.'}
+                  ? ' · Tabellen-Formeln (Logo, Name, Scores; ohne Alt-Score) werden automatisch geklont.'
+                  : ' · Sheet formulas (Logo, Name, Scores; skipping Old Score) are cloned automatically.'}
               </p>
             </div>
           </div>
@@ -167,11 +168,11 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
             </div>
           )}
 
-          {/* Live Col B (Formula) / Col C preview */}
+          {/* Live Formula / Creator-Year preview */}
           <div className="px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 flex flex-wrap items-center justify-between gap-2">
             <div>
               <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 mr-2">
-                {lang === 'de' ? 'Spalte B:' : 'Col B:'}
+                {lang === 'de' ? 'Anzeigename:' : 'Display Name:'}
               </span>
               <span className="text-slate-600 dark:text-slate-300 italic">
                 {lang === 'de'
@@ -181,7 +182,7 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
             </div>
             <div>
               <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 mr-2">
-                {lang === 'de' ? 'Spalte C:' : 'Col C:'}
+                {lang === 'de' ? 'Hersteller & Datum:' : 'Creator & Date:'}
               </span>
               <span className="font-mono text-slate-800 dark:text-slate-200">{previewColC}</span>
             </div>
@@ -191,7 +192,7 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <label className="space-y-1">
               <span className="font-semibold text-slate-700 dark:text-slate-300">
-                {lang === 'de' ? 'Modellname (Spalte S)' : 'Model Name (Col S)'}
+                {lang === 'de' ? 'Modellname' : 'Model Name'}
               </span>
               <input
                 type="text"
@@ -203,7 +204,7 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
 
             <label className="space-y-1">
               <span className="font-semibold text-slate-700 dark:text-slate-300">
-                {lang === 'de' ? 'Hersteller (Spalte AA)' : 'Creator (Col AA)'}
+                {lang === 'de' ? 'Hersteller' : 'Creator'}
               </span>
               <input
                 type="text"
@@ -216,7 +217,7 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
             <label className="space-y-1">
               <div className="flex items-center justify-between gap-1">
                 <span className="font-semibold text-slate-700 dark:text-slate-300">
-                  {lang === 'de' ? 'Veröffentlichung (Spalte Z)' : 'Release (Col Z)'}
+                  {lang === 'de' ? 'Veröffentlichung' : 'Release Date'}
                 </span>
                 {form.releaseDateSource && (
                   <span className="text-[10px] font-mono text-emerald-700 dark:text-emerald-400 truncate max-w-[125px]">
@@ -236,7 +237,7 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
             <label className="space-y-1">
               <div className="flex items-center justify-between gap-1">
                 <span className="font-semibold text-slate-700 dark:text-slate-300">
-                  {lang === 'de' ? 'API-Modellname (Spalte AO)' : 'API Model Name (Col AO)'}
+                  {lang === 'de' ? 'API-Modellname' : 'API Model Name'}
                 </span>
                 {form.apiModelIdSource && (
                   <span className="text-[10px] font-mono text-blue-700 dark:text-blue-400 truncate max-w-[115px]">
@@ -259,7 +260,7 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="space-y-1">
               <span className="font-semibold text-slate-700 dark:text-slate-300">
-                {lang === 'de' ? 'API-Quelle (Spalte AP)' : 'API Source (Col AP)'}
+                {lang === 'de' ? 'API-Quelle' : 'API Source'}
               </span>
               <input
                 type="text"
@@ -275,7 +276,7 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
             </label>
             <label className="space-y-1">
               <span className="font-semibold text-slate-700 dark:text-slate-300">
-                {lang === 'de' ? 'API-Endpunkt-URL (Spalte AQ)' : 'API Endpoint URL (Col AQ)'}
+                {lang === 'de' ? 'API-Endpunkt-URL' : 'API Endpoint URL'}
               </span>
               <input
                 type="text"
@@ -304,7 +305,7 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
                 className="rounded border-slate-300 text-violet-600 focus:ring-violet-500"
               />
               <span className="text-slate-800 dark:text-slate-200">
-                💲 {lang === 'de' ? 'Bezahl-Chat (setzt Spalte P auf „paid“)' : 'Paid-only chat (sets Col P to "paid")'}
+                💲 {lang === 'de' ? 'Bezahl-Chat (setzt Chat-Link auf „paid“)' : 'Paid-only chat (sets chat link to "paid")'}
               </span>
             </label>
 
@@ -343,7 +344,6 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
                   >
                     <div className="flex items-center justify-between gap-1 mb-1">
                       <span className="font-semibold text-slate-700 dark:text-slate-300 truncate">
-                        <span className="font-mono text-slate-400 mr-1">{field.colLabel}</span>
                         {lang === 'de' ? field.labelDe : field.labelEn}
                       </span>
                     </div>
@@ -391,7 +391,7 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="sm:col-span-2 space-y-1">
               <span className="font-semibold text-slate-700 dark:text-slate-300">
-                {lang === 'de' ? 'Storyline (Spalte O)' : 'Storyline (Col O)'}
+                {lang === 'de' ? 'Kurzkommentar' : 'Storyline'}
               </span>
               <input
                 type="text"
@@ -409,8 +409,8 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
             <label className="space-y-1">
               <span className="font-semibold text-slate-700 dark:text-slate-300">
                 {lang === 'de'
-                  ? 'Link zu Chat/App oder „paid“ (Spalte P)'
-                  : 'Chat/App Link or "paid" (Col P)'}
+                  ? 'Link zu Chat/App oder „paid“'
+                  : 'Chat/App Link or "paid"'}
               </span>
               <input
                 type="text"
@@ -423,7 +423,7 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
 
             <label className="space-y-1">
               <span className="font-semibold text-slate-700 dark:text-slate-300">
-                {lang === 'de' ? 'Link zu API / Testumgebung (Spalte Q)' : 'API / Playground Link (Col Q)'}
+                {lang === 'de' ? 'Link zu API / Testumgebung' : 'API / Playground Link'}
               </span>
               <input
                 type="text"
@@ -436,7 +436,7 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
 
             <label className="space-y-1">
               <span className="font-semibold text-slate-700 dark:text-slate-300">
-                {lang === 'de' ? 'Abo-Preis DE/Monat (Spalte T)' : 'Monthly Price DE (Col T)'}
+                {lang === 'de' ? 'Abo-Preis DE/Monat' : 'Monthly Price DE'}
               </span>
               <input
                 type="text"
@@ -453,7 +453,7 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
 
             <label className="space-y-1">
               <span className="font-semibold text-slate-700 dark:text-slate-300">
-                {lang === 'de' ? 'Abo-Preis US/Monat (Spalte U)' : 'Monthly Price US (Col U)'}
+                {lang === 'de' ? 'Abo-Preis US/Monat' : 'Monthly Price US'}
               </span>
               <input
                 type="text"

@@ -1,11 +1,4 @@
-import {
-  getFirestore,
-  Firestore,
-  doc,
-  onSnapshot,
-  runTransaction,
-  serverTimestamp,
-} from 'firebase/firestore';
+import type { Firestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { firebaseApp, firebaseAuth } from './googleAuthService';
 import type { ManualRowMapping } from '../types/integrityMonitor';
@@ -74,9 +67,43 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-export const db: Firestore = firebaseConfig.firestoreDatabaseId
-  ? getFirestore(firebaseApp, firebaseConfig.firestoreDatabaseId)
-  : getFirestore(firebaseApp);
+type FirestoreSdk = typeof import('firebase/firestore');
+
+interface FirestoreRuntime {
+  sdk: FirestoreSdk;
+  db: Firestore;
+}
+
+let firestoreRuntimePromise: Promise<FirestoreRuntime> | null = null;
+let hasTestedFirestoreConnection = false;
+
+/**
+ * Lazily loads `firebase/firestore` on first authenticated preference access so
+ * anonymous visitors do not download the Firestore SDK during initial page load.
+ */
+async function getFirestoreRuntime(): Promise<FirestoreRuntime> {
+  if (!firestoreRuntimePromise) {
+    firestoreRuntimePromise = import('firebase/firestore').then((sdk) => {
+      const db = firebaseConfig.firestoreDatabaseId
+        ? sdk.getFirestore(firebaseApp, firebaseConfig.firestoreDatabaseId)
+        : sdk.getFirestore(firebaseApp);
+
+      if (!hasTestedFirestoreConnection) {
+        hasTestedFirestoreConnection = true;
+        void sdk
+          .getDocFromServer(sdk.doc(db, 'test', 'connection'))
+          .catch((error: unknown) => {
+            if (error instanceof Error && error.message.includes('the client is offline')) {
+              console.error('Please check your Firebase configuration (Firestore client is offline).');
+            }
+          });
+      }
+
+      return { sdk, db };
+    });
+  }
+  return firestoreRuntimePromise;
+}
 
 export function toMonitorKey(label: string): MonitorKey {
   const norm = label.trim().toLowerCase();
@@ -88,16 +115,20 @@ export function toMonitorKey(label: string): MonitorKey {
   throw new Error(`Unsupported monitor label: ${label}`);
 }
 
+const MAX_PREF_STRING_LEN = 160;
+const MAX_PREF_ENTRIES = 500;
+const MAX_SHEET_ROW_NUMBER = 50_000;
+
 export function sanitizeIgnoredIds(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
   const seen = new Set<string>();
   const out: string[] = [];
   for (const item of raw) {
     const clean = String(item || '').trim();
-    if (clean && clean.length <= 160 && !seen.has(clean)) {
+    if (clean && clean.length <= MAX_PREF_STRING_LEN && !seen.has(clean)) {
       seen.add(clean);
       out.push(clean);
-      if (out.length >= 500) break;
+      if (out.length >= MAX_PREF_ENTRIES) break;
     }
   }
   return out;
@@ -107,25 +138,30 @@ export function sanitizeManualMappings(raw: unknown): Record<string, ManualRowMa
   const out: Record<string, ManualRowMapping> = {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
   for (const [rawKey, value] of Object.entries(raw as Record<string, unknown>)) {
-    const key = String(rawKey || '').trim();
+    const key = String(rawKey || '').trim().slice(0, MAX_PREF_STRING_LEN);
     if (!key) continue;
     if (value && typeof value === 'object') {
       const rec = value as Partial<ManualRowMapping>;
       if (
         typeof rec.sheetRowNumber === 'number' &&
         Number.isInteger(rec.sheetRowNumber) &&
-        rec.sheetRowNumber >= 2
+        rec.sheetRowNumber >= 2 &&
+        rec.sheetRowNumber <= MAX_SHEET_ROW_NUMBER
       ) {
+        const matchedModelId =
+          typeof rec.matchedModelId === 'string'
+            ? rec.matchedModelId.trim().slice(0, MAX_PREF_STRING_LEN)
+            : '';
+        const matchedDisplayName =
+          typeof rec.matchedDisplayName === 'string'
+            ? rec.matchedDisplayName.trim().slice(0, MAX_PREF_STRING_LEN)
+            : '';
         out[key] = {
           sheetRowNumber: rec.sheetRowNumber,
-          ...(typeof rec.matchedModelId === 'string' && rec.matchedModelId
-            ? { matchedModelId: rec.matchedModelId }
-            : {}),
-          ...(typeof rec.matchedDisplayName === 'string' && rec.matchedDisplayName
-            ? { matchedDisplayName: rec.matchedDisplayName }
-            : {}),
+          ...(matchedModelId ? { matchedModelId } : {}),
+          ...(matchedDisplayName ? { matchedDisplayName } : {}),
         };
-        if (Object.keys(out).length >= 500) break;
+        if (Object.keys(out).length >= MAX_PREF_ENTRIES) break;
       }
     }
   }
@@ -247,35 +283,55 @@ export function subscribeMonitorPreferences(
   }
 ): () => void {
   const docPath = getPrefsDocPath(uid, monitorKey);
-  const docRef = doc(db, 'users', uid, 'monitorPreferences', monitorKey);
+  let disposed = false;
+  let unsubSnapshot: (() => void) | null = null;
 
-  return onSnapshot(
-    docRef,
-    (snap) => {
-      if (!snap.exists()) {
-        callbacks.onSnapshotData({
-          exists: false,
-          prefs: { ignoredIds: [], manualMappings: {} },
-        });
-        return;
-      }
-      const data = snap.data();
-      callbacks.onSnapshotData({
-        exists: true,
-        prefs: sanitizeMonitorPreferences({
-          ignoredIds: data?.ignoredIds,
-          manualMappings: data?.manualMappings,
-        }),
-      });
-    },
-    (error) => {
-      try {
-        handleFirestoreError(error, OperationType.GET, docPath);
-      } catch (wrapped) {
-        callbacks.onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-      }
+  void getFirestoreRuntime()
+    .then(({ sdk, db }) => {
+      if (disposed) return;
+      const docRef = sdk.doc(db, 'users', uid, 'monitorPreferences', monitorKey);
+      unsubSnapshot = sdk.onSnapshot(
+        docRef,
+        (snap) => {
+          if (disposed) return;
+          if (!snap.exists()) {
+            callbacks.onSnapshotData({
+              exists: false,
+              prefs: { ignoredIds: [], manualMappings: {} },
+            });
+            return;
+          }
+          const data = snap.data();
+          callbacks.onSnapshotData({
+            exists: true,
+            prefs: sanitizeMonitorPreferences({
+              ignoredIds: data?.ignoredIds,
+              manualMappings: data?.manualMappings,
+            }),
+          });
+        },
+        (error) => {
+          if (disposed) return;
+          try {
+            handleFirestoreError(error, OperationType.GET, docPath);
+          } catch (wrapped) {
+            callbacks.onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+          }
+        }
+      );
+    })
+    .catch((error) => {
+      if (disposed) return;
+      callbacks.onError(error instanceof Error ? error : new Error(String(error)));
+    });
+
+  return () => {
+    disposed = true;
+    if (unsubSnapshot) {
+      unsubSnapshot();
+      unsubSnapshot = null;
     }
-  );
+  };
 }
 
 export async function saveMonitorPreferencesToFirestore(
@@ -285,18 +341,19 @@ export async function saveMonitorPreferencesToFirestore(
 ): Promise<void> {
   const clean = sanitizeMonitorPreferences(prefs);
   const docPath = getPrefsDocPath(uid, monitorKey);
-  const docRef = doc(db, 'users', uid, 'monitorPreferences', monitorKey);
   let opType: OperationType = OperationType.WRITE;
 
   try {
-    await runTransaction(db, async (tx) => {
+    const { sdk, db } = await getFirestoreRuntime();
+    const docRef = sdk.doc(db, 'users', uid, 'monitorPreferences', monitorKey);
+    await sdk.runTransaction(db, async (tx) => {
       const snap = await tx.get(docRef);
       if (snap.exists()) {
         opType = OperationType.UPDATE;
         tx.update(docRef, {
           ignoredIds: clean.ignoredIds,
           manualMappings: clean.manualMappings,
-          updatedAt: serverTimestamp(),
+          updatedAt: sdk.serverTimestamp(),
         });
       } else {
         opType = OperationType.CREATE;
@@ -305,8 +362,8 @@ export async function saveMonitorPreferencesToFirestore(
           monitorKey,
           ignoredIds: clean.ignoredIds,
           manualMappings: clean.manualMappings,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
+          createdAt: sdk.serverTimestamp(),
+          updatedAt: sdk.serverTimestamp(),
         });
       }
     });
@@ -322,11 +379,12 @@ export async function seedMonitorPreferencesIfMissing(
 ): Promise<boolean> {
   const clean = sanitizeMonitorPreferences(seedPrefs);
   const docPath = getPrefsDocPath(uid, monitorKey);
-  const docRef = doc(db, 'users', uid, 'monitorPreferences', monitorKey);
   let seeded = false;
 
   try {
-    await runTransaction(db, async (tx) => {
+    const { sdk, db } = await getFirestoreRuntime();
+    const docRef = sdk.doc(db, 'users', uid, 'monitorPreferences', monitorKey);
+    await sdk.runTransaction(db, async (tx) => {
       const snap = await tx.get(docRef);
       if (snap.exists()) {
         return;
@@ -336,8 +394,8 @@ export async function seedMonitorPreferencesIfMissing(
         monitorKey,
         ignoredIds: clean.ignoredIds,
         manualMappings: clean.manualMappings,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
+        createdAt: sdk.serverTimestamp(),
+        updatedAt: sdk.serverTimestamp(),
       });
       seeded = true;
     });

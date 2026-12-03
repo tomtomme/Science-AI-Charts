@@ -22,6 +22,7 @@ import { getSubscriptionBookingUrl } from '../data/subscriptionLinks';
 import { LabPlanInfo } from '../types/pricingMonitor';
 import { DEFAULT_LAB_PLANS } from '../data/pricingPlansFallback';
 import { resolveModelStarterPriceRange } from '../utils/labMatrixPricing';
+import { getPreferredScrollBehavior } from '../utils/dateUtils';
 
 interface ExplodedBarChartProps {
   models: ModelRecord[];
@@ -125,6 +126,20 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
   onSelectCompany,
 }) => {
   const t = TRANSLATIONS[lang];
+  const formatDec = useCallback(
+    (val: number, decimals = 1) =>
+      lang === 'de' ? val.toFixed(decimals).replace('.', ',') : val.toFixed(decimals),
+    [lang]
+  );
+
+  const isAllWeightsZero = useMemo(
+    () =>
+      scoreMode === 'new' &&
+      isCustomWeighted &&
+      Boolean(benchmarkWeights) &&
+      Object.values(benchmarkWeights!).every((v) => v <= 0),
+    [scoreMode, isCustomWeighted, benchmarkWeights]
+  );
 
   const normalizedWeights = useMemo(
     () => (benchmarkWeights ? getNormalizedWeights(benchmarkWeights) : null),
@@ -226,6 +241,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
   const priceTooltipRef = useRef<HTMLDivElement>(null);
   const pricePointerRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const priceRafRef = useRef<number | null>(null);
+  const lastPointerTypeRef = useRef<'mouse' | 'touch' | 'pen'>('mouse');
 
   const applyPriceTooltipPosition = useCallback((x: number, y: number) => {
     const el = priceTooltipRef.current;
@@ -280,6 +296,19 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
   }, [priceTooltip, applyPriceTooltipPosition]);
 
   useEffect(() => {
+    if (!priceTooltip) return;
+    const handleOutsidePointerDown = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
+      if (priceTooltipRef.current && priceTooltipRef.current.contains(e.target as Node)) return;
+      setPriceTooltip(null);
+    };
+    document.addEventListener('pointerdown', handleOutsidePointerDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', handleOutsidePointerDown, true);
+    };
+  }, [priceTooltip]);
+
+  useEffect(() => {
     return () => {
       if (priceRafRef.current !== null) cancelAnimationFrame(priceRafRef.current);
     };
@@ -317,7 +346,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
     } else {
       const container = document.getElementById('csv-notes-section');
       if (container) {
-        container.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        container.scrollIntoView({ behavior: getPreferredScrollBehavior(), block: 'start' });
       }
       const doScrollToTarget = () => {
         const el = document.getElementById(anchorId) || document.getElementById('final-scores-section');
@@ -325,9 +354,9 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
         if (el) {
           if (box) {
             const targetTop = el.offsetTop - box.offsetTop;
-            box.scrollTo({ top: Math.max(0, targetTop - 12), behavior: 'smooth' });
+            box.scrollTo({ top: Math.max(0, targetTop - 12), behavior: getPreferredScrollBehavior() });
           }
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          el.scrollIntoView({ behavior: getPreferredScrollBehavior(), block: 'center' });
           el.classList.add('ring-2', 'ring-emerald-500', 'bg-emerald-500/15', 'rounded-lg', 'transition-all');
           setTimeout(() => {
             el.classList.remove('ring-2', 'ring-emerald-500', 'bg-emerald-500/15');
@@ -840,11 +869,11 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
     return '';
   };
 
-  // Format X-axis label without country flag, but with 💲 and prominent ✦ NEW badge
+  // Format X-axis label without country flag, but with 💲 and prominent ✦ NEU/NEW badge
   const formatAxisLabel = (model: ModelRecord): string => {
     let label = model.displayName;
     if (model.isNew && !label.includes('✦') && !label.includes('★') && !label.includes('NEW')) {
-      label += ' ✦ NEW';
+      label += lang === 'de' ? ' ✦ NEU' : ' ✦ NEW';
     }
     if (model.isPaid && !label.includes('💲')) label += ' 💲';
     return label;
@@ -1254,7 +1283,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                         </span>
                         <span className="font-mono text-slate-900 dark:text-white font-bold">
                           {activeCategoryIndex === 0
-                            ? `+${displayedSegment.points.toFixed(1)} ${t.points}`
+                            ? `+${formatDec(displayedSegment.points, 1)} ${t.points}`
                             : formatRawCategoryScore(displayedSegment.comp, displayedSegment.raw, lang)}
                         </span>
                       </button>
@@ -1412,21 +1441,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                 >
                   <button
                     type="button"
-                    onClick={() => {
-                      const el = document.getElementById(currentScoreInfo.targetId) || document.getElementById('final-scores-section');
-                      const box = document.getElementById('section1-scroll-box');
-                      const container = document.getElementById('csv-notes-section');
-                      if (container) container.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                      if (el) {
-                        if (box) {
-                          const targetTop = el.offsetTop - box.offsetTop;
-                          box.scrollTo({ top: Math.max(0, targetTop - 12), behavior: 'smooth' });
-                        }
-                        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                        el.classList.add('ring-2', 'ring-emerald-500', 'bg-emerald-500/15', 'rounded-lg', 'transition-all');
-                        setTimeout(() => el.classList.remove('ring-2', 'ring-emerald-500', 'bg-emerald-500/15'), 3000);
-                      }
-                    }}
+                    onClick={() => scrollToCategoryExplanation(currentScoreInfo.targetId)}
                     className="flex items-center gap-1.5 font-bold shrink-0 hover:opacity-80 transition-opacity cursor-pointer group text-left"
                     style={{ color: currentScoreInfo.color }}
                   >
@@ -1487,7 +1502,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
         </div>
 
         {/* Global Average Trendline Toggle */}
-        {averageMetrics !== null && (
+        {averageMetrics !== null && !(isAllWeightsZero && !activeComp) && (
           <Tooltip
             align="right"
             position="bottom"
@@ -1495,8 +1510,8 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
             title={lang === 'de' ? 'Globaler Durchschnitt (Ø)' : 'Global Average Trendline'}
             content={
               lang === 'de'
-                ? `Mittelwert über alle ${barLayouts.length} angezeigten Modelle: ${averageMetrics.avg.toFixed(1)}${activeComp ? '%' : ' Pkt.'} (↑ ${averageMetrics.aboveCount} darüber · ↓ ${averageMetrics.belowCount} darunter).`
-                : `Mean across all ${barLayouts.length} visible models: ${averageMetrics.avg.toFixed(1)}${activeComp ? '%' : ' pts'} (↑ ${averageMetrics.aboveCount} above · ↓ ${averageMetrics.belowCount} below).`
+                ? `Mittelwert über alle ${barLayouts.length} angezeigten Modelle: ${formatDec(averageMetrics.avg, 1)}${activeComp ? '%' : ' Pkt.'} (↑ ${averageMetrics.aboveCount} darüber · ↓ ${averageMetrics.belowCount} darunter).`
+                : `Mean across all ${barLayouts.length} visible models: ${formatDec(averageMetrics.avg, 1)}${activeComp ? '%' : ' pts'} (↑ ${averageMetrics.aboveCount} above · ↓ ${averageMetrics.belowCount} below).`
             }
           >
             <button
@@ -1516,7 +1531,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
               />
               <span>
                 {showAverageLine
-                  ? `Ø ${averageMetrics.avg.toFixed(1)}${activeComp ? '%' : ''}`
+                  ? `Ø ${formatDec(averageMetrics.avg, 1)}${activeComp ? '%' : ''}`
                   : lang === 'de'
                   ? 'Ø Schnitt'
                   : 'Ø Avg'}
@@ -1530,30 +1545,57 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
       <div
         ref={chartScrollRef}
         onWheel={handleChartWheel}
+        onPointerDown={(e) => {
+          lastPointerTypeRef.current =
+            e.pointerType === 'touch' || e.pointerType === 'pen' ? e.pointerType : 'mouse';
+        }}
         className="relative select-none w-full overflow-x-auto overflow-y-hidden pb-2 sm:pb-3 custom-scrollbar"
       >
-        {models.length === 0 ? (
+        {isAllWeightsZero && !activeComp ? (
+          <div className="py-12 px-4 text-center text-xs text-slate-700 dark:text-slate-300 space-y-1">
+            <div className="font-semibold text-amber-700 dark:text-amber-400">
+              {lang === 'de'
+                ? 'Alle 8 Benchmark-Gewichte stehen auf 0 %.'
+                : 'All 8 benchmark weights are set to 0%.'}
+            </div>
+            <div>
+              {lang === 'de'
+                ? 'Erhöhe mindestens einen Regler in „Eigene Gewichtung“, um das Ranking anzuzeigen.'
+                : 'Increase at least one slider in Custom Weighting to display the ranking.'}
+            </div>
+          </div>
+        ) : models.length === 0 ? (
           <div className="py-12 text-center text-xs text-slate-700 dark:text-slate-300">
             {lang === 'de' ? 'Keine Modelle für die aktuelle Filterauswahl gefunden.' : 'No models match the current filter selection.'}
           </div>
         ) : (
-          <div
-            style={{
-              width: `${chartWidth}px`,
-              minWidth: `${chartWidth}px`,
-            }}
-            className="mx-auto"
-          >
-            <svg
-              viewBox={`0 0 ${chartWidth} ${chartHeight}`}
-              width={chartWidth}
-              height={chartHeight}
-              className="block overflow-visible"
-              preserveAspectRatio="xMidYMid meet"
-              onMouseLeave={() => {
-                handleMouseLeave();
+          <>
+            <div className="sm:hidden flex items-center justify-end px-2 pb-1 text-xs font-mono text-slate-500 dark:text-slate-400">
+              <span>{lang === 'de' ? '← Diagramm wischen →' : '← Swipe chart →'}</span>
+            </div>
+            <div
+              style={{
+                width: `${chartWidth}px`,
+                minWidth: `${chartWidth}px`,
               }}
+              className="mx-auto"
             >
+              <svg
+                role="img"
+                aria-label={
+                  lang === 'de'
+                    ? `Balkendiagramm der KI-Modell-Rangliste mit ${models.length} Modellen`
+                    : `AI model ranking bar chart showing ${models.length} models`
+                }
+                viewBox={`0 0 ${chartWidth} ${chartHeight}`}
+                width={chartWidth}
+                height={chartHeight}
+                className="block overflow-visible"
+                preserveAspectRatio="xMidYMid meet"
+                onMouseLeave={() => {
+                  handleMouseLeave();
+                }}
+              >
             <defs>
               {/* USA: Blau mit weißen Sternen - Stärker gezoomt & dezent verteilt */}
               <pattern
@@ -1847,6 +1889,22 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                     className="cursor-pointer"
                     onClick={(e) => {
                       e.stopPropagation();
+                      const isTouch = lastPointerTypeRef.current === 'touch' || lastPointerTypeRef.current === 'pen';
+                      const alreadySelected =
+                        persistentModel?.id === model.id && persistentSegment?.comp.id === activeComp.id;
+                      if (isTouch && !alreadySelected) {
+                        handleMouseEnter(index);
+                        const segInfo: HoveredSegmentInfo = {
+                          comp: activeComp,
+                          model,
+                          points: catPoints,
+                          raw: catRaw,
+                        };
+                        setHoveredSegment(segInfo);
+                        setPersistentSegment(segInfo);
+                        setPersistentModel(model);
+                        return;
+                      }
                       scrollToCategoryExplanation(activeComp.id);
                     }}
                   >
@@ -1887,16 +1945,49 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                     const isTop = sIdx === segments.length - 1;
                     const benchMeta = BENCHMARK_COMPONENTS.find((b) => b.id === seg.comp.id);
 
+                    const handleSegmentClick = (e: React.MouseEvent) => {
+                      e.stopPropagation();
+                      const isTouch = lastPointerTypeRef.current === 'touch' || lastPointerTypeRef.current === 'pen';
+                      if (!exploded) {
+                        if (isTouch) {
+                          handleMouseEnter(index);
+                          if (benchMeta) {
+                            const segInfo: HoveredSegmentInfo = {
+                              comp: benchMeta,
+                              model,
+                              points: seg.comp.pointsContribution,
+                              raw: seg.comp.rawValue,
+                            };
+                            setHoveredSegment(segInfo);
+                            setPersistentSegment(segInfo);
+                            setPersistentModel(model);
+                          }
+                        }
+                        return;
+                      }
+                      const alreadySelected =
+                        persistentModel?.id === model.id && persistentSegment?.comp.id === seg.comp.id;
+                      if (isTouch && !alreadySelected && benchMeta) {
+                        handleMouseEnter(index);
+                        const segInfo: HoveredSegmentInfo = {
+                          comp: benchMeta,
+                          model,
+                          points: seg.comp.pointsContribution,
+                          raw: seg.comp.rawValue,
+                        };
+                        setHoveredSegment(segInfo);
+                        setPersistentSegment(segInfo);
+                        setPersistentModel(model);
+                        return;
+                      }
+                      scrollToCategoryExplanation(seg.comp.id);
+                    };
+
                     return (
                       <g
                         key={seg.comp.id}
                         className={exploded ? 'cursor-pointer' : undefined}
-                        onClick={(e) => {
-                          if (exploded) {
-                            e.stopPropagation();
-                            scrollToCategoryExplanation(seg.comp.id);
-                          }
-                        }}
+                        onClick={handleSegmentClick}
                       >
                         <rect
                           x={localBarX}
@@ -1920,7 +2011,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                           style={{
                             transition: 'y 0.25s ease-out, height 0.25s ease-out, fill 0.25s ease-out, opacity 0.2s',
                           }}
-                          onMouseEnter={(e) => {
+                          onMouseEnter={() => {
                             if (exploded && benchMeta) {
                               const segInfo: HoveredSegmentInfo = {
                                 comp: benchMeta,
@@ -1950,10 +2041,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                               pointerEvents: 'all',
                               transition: 'y 0.25s ease-out, height 0.25s ease-out',
                             }}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              scrollToCategoryExplanation(seg.comp.id);
-                            }}
+                            onClick={handleSegmentClick}
                             onMouseEnter={() => {
                               const segInfo: HoveredSegmentInfo = {
                                 comp: benchMeta,
@@ -2420,7 +2508,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                   );
                 })()}
 
-                {/* Availability / Restriction Notice from Col AL: centered directly above bar */}
+                {/* Availability / Restriction Notice: centered directly above bar */}
                 {priceInfo.type === 'note' && (
                   <g
                     className="cursor-pointer group/note"
@@ -2429,6 +2517,10 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                     }}
                     onMouseMove={(e) => movePriceTooltip(e.clientX, e.clientY)}
                     onMouseLeave={hidePriceTooltip}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      showPriceTooltip(priceInfo.tooltipTitle, priceInfo.tooltipText, e.clientX, e.clientY);
+                    }}
                   >
                     <circle
                       cx={localBarCenterX}
@@ -2561,7 +2653,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                         >
                           {model.displayName}
                           {model.isNew && (
-                            <tspan fill="#F59E0B" fontWeight="bold"> ✦ NEW</tspan>
+                            <tspan fill="#F59E0B" fontWeight="bold">{lang === 'de' ? ' ✦ NEU' : ' ✦ NEW'}</tspan>
                           )}
                         </text>
                       </a>
@@ -2580,7 +2672,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                     >
                       {model.displayName}
                       {model.isNew && (
-                        <tspan fill="#F59E0B" fontWeight="bold"> ✦ NEW</tspan>
+                        <tspan fill="#F59E0B" fontWeight="bold">{lang === 'de' ? ' ✦ NEU' : ' ✦ NEW'}</tspan>
                       )}
                     </text>
                   )}
@@ -2594,7 +2686,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
             const avgY = getYPosForVal(averageMetrics.avg);
             const lineStartX = marginLeft - 4;
             const lineEndX = Math.max(lineStartX + 40, chartWidth - marginRight + 8);
-            const badgeText = `Ø ${averageMetrics.avg.toFixed(1)}${activeComp ? '%' : ''}`;
+            const badgeText = `Ø ${formatDec(averageMetrics.avg, 1)}${activeComp ? '%' : ''}`;
             const badgeW = badgeText.length * 8.2 + 16;
             const badgeY = Math.max(12, avgY - 25);
             return (
@@ -2647,6 +2739,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
           })()}
           </svg>
         </div>
+        </>
         )}
       </div>
 

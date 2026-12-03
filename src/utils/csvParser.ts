@@ -1,5 +1,10 @@
 import { BENCHMARK_COMPONENTS } from '../data/benchmarks';
-import { expandCompanyLookupCandidates, getCompanyMeta, getFaviconUrl } from '../data/companies';
+import {
+  expandCompanyLookupCandidates,
+  getCompanyMeta,
+  getFaviconUrl,
+  isDirectFaviconImageUrl,
+} from '../data/companies';
 import { AuthorHeadlineSegment, AuthorSocialLink, BenchmarkWeights, ComponentBreakdown, ModelRecord, RawBenchmarkScores, ScoreMode, CsvNotesMetadata, Row33Metadata, SheetAuthorMeta, SheetColumnLayout } from '../types';
 import { computeWeightedBreakdown, isCustomWeighted } from './weighting';
 
@@ -1234,7 +1239,10 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
     return d;
   };
 
-  const companyLookupMap: Record<string, { name: string; domain: string; flag: string }> = {};
+  const companyLookupMap: Record<
+    string,
+    { name: string; domain: string; flag: string; directFaviconUrl?: string }
+  > = {};
   for (let r = 1; r < rows.length; r++) {
     const row = rows[r];
     if (row && row.length > colCompany && row[colCompany]) {
@@ -1242,9 +1250,10 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
       if (!comp || comp.toLowerCase().includes('lookup') || comp.toLowerCase() === 'company') continue;
       const rawDomain = (row[colDomain] || '').trim();
       const domain = sanitizeDomain(rawDomain);
+      const directFaviconUrl = isDirectFaviconImageUrl(rawDomain) ? rawDomain : undefined;
       const flag = (row[colFlag] || '').trim();
-      if (domain || flag) {
-        companyLookupMap[comp.toLowerCase()] = { name: comp, domain, flag };
+      if (domain || flag || directFaviconUrl) {
+        companyLookupMap[comp.toLowerCase()] = { name: comp, domain, flag, directFaviconUrl };
       }
     }
   }
@@ -1351,9 +1360,10 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
     const { flag: nameFlag, cleanText: cleanedName } = extractFlag(rawNameCell);
     const { flag: creatorFlag, cleanText: cleanedCreator } = extractFlag(rawCreatorCell);
 
-    // Lookup company info (domain, flag, name) dynamically from Google Sheets lookup table (Cols AJ-AL)
+    // Lookup company info (domain, direct icon URL, flag, name) dynamically from Google Sheets lookup table
     let lookupFlag = '';
     let lookupDomain = '';
+    let lookupFaviconUrl = '';
     let lookupCompName = '';
     const creatorLow = cleanedCreator.toLowerCase().trim();
     const rawModelCreator = (row[layout.colModelCreator] || '').trim();
@@ -1373,12 +1383,13 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
         const info = companyLookupMap[candidate];
         lookupFlag = info.flag;
         lookupDomain = info.domain;
+        lookupFaviconUrl = info.directFaviconUrl || '';
         lookupCompName = info.name;
         break;
       }
     }
 
-    if (!lookupDomain && !lookupCompName) {
+    if (!lookupDomain && !lookupCompName && !lookupFaviconUrl) {
       for (const [key, info] of Object.entries(companyLookupMap)) {
         if (
           normalizedCandidates.some(
@@ -1390,8 +1401,9 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
         ) {
           if (info.flag && !lookupFlag) lookupFlag = info.flag;
           if (info.domain && !lookupDomain) lookupDomain = info.domain;
+          if (info.directFaviconUrl && !lookupFaviconUrl) lookupFaviconUrl = info.directFaviconUrl;
           if (info.name && !lookupCompName) lookupCompName = info.name;
-          if (lookupFlag && lookupDomain) break;
+          if (lookupFlag && (lookupDomain || lookupFaviconUrl)) break;
         }
       }
     }
@@ -1519,7 +1531,7 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
     const parsedApiLink = extractHttpUrl(apiLinkRaw);
     const modelUrl = parsedChatLink || parsedApiLink;
 
-    const faviconUrl = getFaviconUrl(company.domain);
+    const faviconUrl = lookupFaviconUrl || getFaviconUrl(company.domain);
 
     // Release date from dynamic release column (Col Y or Col Z) with concrete-date tracking
     const rawReleaseDate = (row[layout.colReleaseDate] || '').trim();
@@ -1718,9 +1730,7 @@ export function createModelBreakdown(
  * - 'old': strictly models with Col L ("OLD Score"), recalculating segment breakdown to match target score
  * - 'worstCase': strictly models with Col N ("Worst Case Score"), recalculating segment breakdown to match target score
  */
-export function parseModelDatasetFromRows(rows: string[][], mode: ScoreMode = 'new'): ModelRecord[] {
-  const all = parseAllModelsFromRows(rows);
-
+export function buildScoreDatasetFromAll(all: ModelRecord[], mode: ScoreMode = 'new'): ModelRecord[] {
   let filtered: ModelRecord[] = [];
   if (mode === 'old') {
     filtered = all
@@ -1769,6 +1779,10 @@ export function parseModelDatasetFromRows(rows: string[][], mode: ScoreMode = 'n
   });
 
   return filtered;
+}
+
+export function parseModelDatasetFromRows(rows: string[][], mode: ScoreMode = 'new'): ModelRecord[] {
+  return buildScoreDatasetFromAll(parseAllModelsFromRows(rows), mode);
 }
 
 export function parseModelDataset(csvText: string, mode: ScoreMode = 'new'): ModelRecord[] {

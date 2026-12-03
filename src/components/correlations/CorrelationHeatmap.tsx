@@ -46,10 +46,13 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
     rowIdx: number;
     colIdx: number;
   } | null>(null);
+  const [loadedPairNotice, setLoadedPairNotice] = useState<string | null>(null);
 
+  const matrixWrapRef = useRef<HTMLDivElement>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
   const pointerRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const rafRef = useRef<number | null>(null);
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const applyTooltipPosition = useCallback((x: number, y: number) => {
     const el = tooltipRef.current;
@@ -90,8 +93,20 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
   }, [hoveredCell, applyTooltipPosition]);
 
   useEffect(() => {
+    if (!hoveredCell) return;
+    const handleOutsidePointer = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (target && matrixWrapRef.current?.contains(target)) return;
+      setHoveredCell(null);
+    };
+    document.addEventListener('pointerdown', handleOutsidePointer, true);
+    return () => document.removeEventListener('pointerdown', handleOutsidePointer, true);
+  }, [hoveredCell]);
+
+  useEffect(() => {
     return () => {
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+      if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
     };
   }, []);
 
@@ -220,7 +235,13 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
       </div>
 
       {/* Matrix Container */}
-      <div className="relative p-3 pt-2 bg-white dark:bg-slate-900 rounded-b-2xl select-none flex-1 flex flex-col justify-between">
+      <div
+        ref={matrixWrapRef}
+        className="relative p-3 pt-2 bg-white dark:bg-slate-900 rounded-b-2xl select-none flex-1 flex flex-col justify-between"
+      >
+        <div className="sm:hidden flex items-center justify-end gap-1 pb-1 text-xs font-mono text-slate-500 dark:text-slate-400">
+          <span>{lang === 'de' ? '← Matrix wischen →' : '← Swipe matrix →'}</span>
+        </div>
         <div className="w-full overflow-x-auto flex-1 flex flex-col justify-center">
           <div className="min-w-[500px] w-full pr-6">
             {/* Rotated Column Headers */}
@@ -317,8 +338,16 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
                                     : `${rowDimFull} vs ${colDimFull}: ${metric === 'pearson' ? 'Pearson r' : 'Spearman Rho'} ${formattedVal}`
                                 }
                                 onClick={() => {
+                                  setHoveredCell(null);
                                   if (onSelectPairForOtherPlot) {
                                     onSelectPairForOtherPlot(colDim.index, rowDim.index);
+                                    const xShort = getResolvedDimensionShortLabel(colDim, lang, row2Labels);
+                                    const yShort = getResolvedDimensionShortLabel(rowDim, lang, row2Labels);
+                                    setLoadedPairNotice(`${xShort} × ${yShort}`);
+                                    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+                                    noticeTimerRef.current = setTimeout(() => {
+                                      setLoadedPairNotice(null);
+                                    }, 2500);
                                   }
                                 }}
                                 onMouseEnter={(e) => {
@@ -358,11 +387,19 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
               ? `Basis: ${scopedModels.length} Modelle (${scope === 'frontier' ? 'Pioniere' : 'Alle'})`
               : `Sample: ${scopedModels.length} models (${scope === 'frontier' ? 'Pioneers' : 'All'})`}
           </span>
-          <span>
-            {lang === 'de'
-              ? 'Klick auf Zelle → Paar im Streudiagramm laden'
-              : 'Click cell → load pair in scatterplot'}
-          </span>
+          {loadedPairNotice ? (
+            <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
+              {lang === 'de'
+                ? `✓ Im Streudiagramm geladen: ${loadedPairNotice}`
+                : `✓ Loaded in scatterplot: ${loadedPairNotice}`}
+            </span>
+          ) : (
+            <span>
+              {lang === 'de'
+                ? 'Klick auf Zelle → Paar im Streudiagramm laden'
+                : 'Click cell → load pair in scatterplot'}
+            </span>
+          )}
         </div>
 
         {/* Floating Cell Detail Tooltip (ref-positioned via rAF, 0 re-renders on mousemove, no backdrop-blur) */}
@@ -388,14 +425,14 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
                   <div className={`flex items-center justify-between gap-4 ${metric === 'pearson' ? 'text-blue-300 font-bold' : 'text-slate-300'}`}>
                     <span>Pearson r:</span>
                     <span>
-                      {formatCorrelationDecimal(hoveredData.pearson, 2)}
+                      {formatCorrelationDecimal(hoveredData.pearson, 2, lang)}
                       {hoveredData.pearsonRes && ` (${lang === 'de' ? hoveredData.pearsonRes.strengthDe : hoveredData.pearsonRes.strengthEn})`}
                     </span>
                   </div>
                   <div className={`flex items-center justify-between gap-4 ${metric === 'spearman' ? 'text-rose-300 font-bold' : 'text-slate-300'}`}>
                     <span>Spearman Rho:</span>
                     <span>
-                      {formatCorrelationDecimal(hoveredData.spearman, 2)}
+                      {formatCorrelationDecimal(hoveredData.spearman, 2, lang)}
                       {hoveredData.spearmanRes && ` (${lang === 'de' ? hoveredData.spearmanRes.strengthDe : hoveredData.spearmanRes.strengthEn})`}
                     </span>
                   </div>

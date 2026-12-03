@@ -151,7 +151,45 @@ interface RateBucket {
 }
 
 /**
- * Lightweight in-memory sliding-window rate limiter keyed by client IP + route bucket.
+ * Extracts the best non-spoofable client identifier for rate limiting.
+ * Prefers an already-verified Firebase UID when available, otherwise falls back
+ * to the rightmost proxy-appended x-forwarded-for hop (cannot be forged by the client
+ * behind a trusted reverse proxy like Cloud Run) or the raw socket remoteAddress.
+ */
+function resolveRateLimitKey(req: Request, bucketName: string): string {
+  const authUid = (req as Request & { authUser?: VerifiedFirebaseUser }).authUser?.uid;
+  if (authUid) {
+    return `${bucketName}:uid:${authUid}`;
+  }
+
+  const forwarded = req.headers['x-forwarded-for'];
+  let proxyClientIp = '';
+  if (typeof forwarded === 'string' && forwarded.trim()) {
+    const hops = forwarded
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (hops.length > 0) {
+      proxyClientIp = hops[hops.length - 1];
+    }
+  } else if (Array.isArray(forwarded) && forwarded.length > 0) {
+    const lastHeader = forwarded[forwarded.length - 1];
+    const hops = String(lastHeader)
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (hops.length > 0) {
+      proxyClientIp = hops[hops.length - 1];
+    }
+  }
+
+  const socketIp = req.socket?.remoteAddress || 'unknown';
+  const clientIp = proxyClientIp ? `${socketIp}|${proxyClientIp}` : socketIp;
+  return `${bucketName}:ip:${clientIp}`;
+}
+
+/**
+ * Lightweight in-memory sliding-window rate limiter keyed by verified UID or client IP + route bucket.
  */
 export function createRateLimiter(options: {
   name: string;
@@ -161,12 +199,7 @@ export function createRateLimiter(options: {
   const buckets = new Map<string, RateBucket>();
 
   return (req: Request, res: Response, next: NextFunction): void => {
-    const forwarded = req.headers['x-forwarded-for'];
-    const clientIp =
-      (Array.isArray(forwarded) ? forwarded[0] : forwarded?.split(',')[0])?.trim() ||
-      req.socket?.remoteAddress ||
-      'unknown';
-    const key = `${options.name}:${clientIp}`;
+    const key = resolveRateLimitKey(req, options.name);
     const now = Date.now();
     const cutoff = now - options.windowMs;
 

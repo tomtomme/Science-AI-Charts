@@ -4,6 +4,7 @@ import { LabPlanInfo } from '../types/pricingMonitor';
 import { DEFAULT_LAB_PLANS } from '../data/pricingPlansFallback';
 import { Search, ExternalLink, Cpu, Layers, HelpCircle, BookOpen, Minus, Plus, SlidersHorizontal } from 'lucide-react';
 import { Tooltip } from './Tooltip';
+import { getPreferredScrollBehavior } from '../utils/dateUtils';
 import {
   WEIGHTS_CONCEPTS,
   GlossaryCategory,
@@ -55,6 +56,7 @@ export interface LabMatrixViewProps {
   onToggleAdvanced?: () => void;
   hideHeaderControls?: boolean;
   onActiveAdvancedFiltersCountChange?: (count: number) => void;
+  resetSignal?: number;
 }
 
 type WeightsFilter = 'all' | 'open' | 'hybrid' | 'closed';
@@ -72,6 +74,7 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
   onToggleAdvanced,
   hideHeaderControls = false,
   onActiveAdvancedFiltersCountChange,
+  resetSignal = 0,
 }) => {
   // Default to 'top10' (Top LLM Labs) as requested
   const [internalActiveGroup, setInternalActiveGroup] = useState<LabGroup>('top10');
@@ -86,6 +89,20 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
   const [glossaryCategory, setGlossaryCategory] = useState<GlossaryCategory | 'all'>('all');
   const [glossarySearch, setGlossarySearch] = useState<string>('');
   const [dynamicLabTiersEn, setDynamicLabTiersEn] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (resetSignal === 0) return;
+    setInternalActiveGroup('top10');
+    setWeightsFilter('all');
+    setSelectedSizeFilters([]);
+    setSimplifiedSizeView(true);
+    setSelectedCountries([]);
+    setSearchQuery('');
+    setInternalShowAdvanced(false);
+    setExpandedLabId(null);
+    setGlossaryCategory('all');
+    setGlossarySearch('');
+  }, [resetSignal]);
 
   useEffect(() => {
     if (lang !== 'en') return;
@@ -378,7 +395,7 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
     const targetElementId = targetId || 'weights-explainer-section';
     const el = document.getElementById(targetElementId);
     if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.scrollIntoView({ behavior: getPreferredScrollBehavior(), block: 'center' });
       el.classList.add('ring-2', 'ring-blue-500', 'transition-all');
       setTimeout(() => {
         el.classList.remove('ring-2', 'ring-blue-500');
@@ -399,7 +416,7 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
     const el = document.getElementById(targetElementId);
     if (el) {
       el.scrollIntoView({
-        behavior: 'smooth',
+        behavior: getPreferredScrollBehavior(),
         block: targetElementId === 'glossary-section' ? 'start' : 'center',
       });
       el.classList.add('ring-4', 'ring-blue-500', 'ring-offset-2', 'dark:ring-offset-slate-900', 'transition-all');
@@ -649,7 +666,7 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
                       type="button"
                       onClick={() => scrollToWeightsExplainer()}
                       className="text-slate-400 hover:text-blue-500 transition-colors cursor-pointer"
-                      aria-label="Weights explanation"
+                      aria-label={lang === 'de' ? 'Erklärung zu Modellgewichten' : 'Weights explanation'}
                     >
                       <HelpCircle className="w-3.5 h-3.5" />
                     </button>
@@ -880,7 +897,7 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
                   type="button"
                   onClick={() => handleSliderStep(-1)}
                   disabled={isSizeFilterDisabled || currentSliderIndex === 0}
-                  aria-label="Decrease model size filter"
+                  aria-label={lang === 'de' ? 'Modellgrößen-Filter verkleinern' : 'Decrease model size filter'}
                   className="w-5 h-5 flex items-center justify-center rounded text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white disabled:opacity-30 disabled:cursor-not-allowed hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer text-xs"
                 >
                   <Minus className="w-3 h-3" />
@@ -906,7 +923,7 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
                   type="button"
                   onClick={() => handleSliderStep(1)}
                   disabled={isSizeFilterDisabled || currentSliderIndex === GRANULAR_SLIDER_KEYS.length - 1}
-                  aria-label="Increase model size filter"
+                  aria-label={lang === 'de' ? 'Modellgrößen-Filter vergrößern' : 'Increase model size filter'}
                   className="w-5 h-5 flex items-center justify-center rounded text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white disabled:opacity-30 disabled:cursor-not-allowed hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer text-xs"
                 >
                   <Plus className="w-3 h-3" />

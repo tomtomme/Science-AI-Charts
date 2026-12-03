@@ -1,5 +1,7 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import type { ManualRowMapping } from '../../src/types/integrityMonitor.ts';
+import { writeFileAtomic } from './atomicFileWrite.ts';
 
 export const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 export const SCORE_DIFF_THRESHOLD = 1e-4;
@@ -331,7 +333,7 @@ export function createMonitorRuntime<
   },
 >(config: MonitorRuntimeConfig<TSource, TSheet, TDiff, TReport, TLiveResult>) {
   let inMemoryCache: PersistedMonitorCache<TReport> | null = null;
-  let inFlightCheck: Promise<TReport> | null = null;
+  let inFlightCheck: { key: string; promise: Promise<TReport> } | null = null;
   const baselineArray = config.initialBaselineIds ? Array.from(config.initialBaselineIds) : null;
 
   async function readCache(): Promise<PersistedMonitorCache<TReport>> {
@@ -399,7 +401,7 @@ export function createMonitorRuntime<
   async function writeCache(cache: PersistedMonitorCache<TReport>): Promise<void> {
     inMemoryCache = cache;
     try {
-      await fs.writeFile(config.cacheFilePath, JSON.stringify(cache, null, 2), 'utf-8');
+      await writeFileAtomic(config.cacheFilePath, JSON.stringify(cache, null, 2));
     } catch (err) {
       console.warn(`Could not persist ${config.label} monitor cache to temp dir:`, err);
     }
@@ -427,12 +429,30 @@ export function createMonitorRuntime<
     ignoredIds?: string[];
     manualMappings?: Record<string, ManualRowMapping>;
   }): Promise<TReport> {
-    if (inFlightCheck) {
-      return inFlightCheck;
-    }
-
     const trigger = options?.trigger || 'manual';
     const sheetModels = Array.isArray(options?.models) ? options.models : [];
+    const requestKey = crypto
+      .createHash('sha1')
+      .update(
+        JSON.stringify({
+          modelCount: sheetModels.length,
+          modelIds: sheetModels.map((m) => `${m.id}:${m.sheetRowNumber}`),
+          replaceAll: Boolean(options?.replaceAll),
+          ignoredIds: options?.replaceAll ? sanitizeIgnoredIds(options.ignoredIds ?? []) : null,
+          manualMappings: options?.replaceAll
+            ? sanitizeManualMappings(options.manualMappings ?? {})
+            : null,
+        })
+      )
+      .digest('hex');
+
+    if (inFlightCheck) {
+      if (inFlightCheck.key === requestKey) {
+        return inFlightCheck.promise;
+      }
+      // Different caller payload: wait for current in-flight check to finish before running ours
+      await inFlightCheck.promise.catch(() => {});
+    }
 
     const task = (async () => {
       const cache = await readCache();
@@ -492,8 +512,10 @@ export function createMonitorRuntime<
           manualMappings: activeMappings,
         } as TReport;
 
+        const shouldPersistReport =
+          sheetModels.length > 0 || !cache.report || cache.report.diffs.length === 0;
         await writeCache({
-          report,
+          report: shouldPersistReport ? report : cache.report,
           knownSourceIds: mergedKnownIds,
           ignoredIds: effectiveIgnoredIds,
           manualMappings: activeMappings,
@@ -515,11 +537,14 @@ export function createMonitorRuntime<
       }
     })();
 
-    inFlightCheck = task;
+    const entry = { key: requestKey, promise: task };
+    inFlightCheck = entry;
     try {
       return await task;
     } finally {
-      inFlightCheck = null;
+      if (inFlightCheck === entry) {
+        inFlightCheck = null;
+      }
     }
   }
 

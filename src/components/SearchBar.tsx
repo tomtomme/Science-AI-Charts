@@ -68,6 +68,7 @@ export const SearchBar: React.FC<SearchBarProps> = React.memo(({
   if (!showAdvanced) return null;
 
   const isAllActive = selectedFamilies.length === 0 && !selectedCompany;
+  const isSearchActive = value.trim().length > 0;
   const companyBadgeColor = getBrandColorForEntity(selectedCompany) || '#2563eb';
 
   return (
@@ -80,18 +81,27 @@ export const SearchBar: React.FC<SearchBarProps> = React.memo(({
           <div className="flex items-center bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg p-0.5 max-w-full shrink-0">
             <Tooltip
               title={t.scopeCurrent}
-              content={t.scopeCurrentDesc}
+              content={
+                isSearchActive
+                  ? lang === 'de'
+                    ? 'Bei aktivem Freitextfilter werden automatisch alle Modelle (inkl. historischer) durchsucht.'
+                    : 'While a text search is active, all models (including historical) are searched automatically.'
+                  : t.scopeCurrentDesc
+              }
               align="left"
               width="w-56"
             >
               <button
                 type="button"
-                onClick={() => onModelScopeChange('current')}
+                disabled={isSearchActive}
+                onClick={() => !isSearchActive && onModelScopeChange('current')}
                 aria-pressed={modelScope === 'current'}
-                className={`px-2.5 py-1 sm:py-0.5 rounded text-xs font-mono font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                  modelScope === 'current'
-                    ? 'bg-blue-600 text-white shadow-2xs'
-                    : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+                className={`px-2.5 py-1 sm:py-0.5 rounded text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 ${
+                  isSearchActive
+                    ? 'opacity-45 cursor-not-allowed text-slate-500 dark:text-slate-500'
+                    : modelScope === 'current'
+                    ? 'bg-blue-600 text-white shadow-2xs cursor-pointer'
+                    : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white cursor-pointer'
                 }`}
               >
                 {t.scopeCurrent}

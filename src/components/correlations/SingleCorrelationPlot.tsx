@@ -66,6 +66,7 @@ interface CorrelationSvgBaseProps {
   renderedDots: RenderedCorrDot[];
   onDotMouseEnter: (dot: RenderedCorrDot) => void;
   onDotMouseLeave: () => void;
+  onDotClick: (e: React.MouseEvent, dot: RenderedCorrDot) => void;
 }
 
 const CorrelationSvgBase = memo<CorrelationSvgBaseProps>(function CorrelationSvgBase({
@@ -87,6 +88,7 @@ const CorrelationSvgBase = memo<CorrelationSvgBaseProps>(function CorrelationSvg
   renderedDots,
   onDotMouseEnter,
   onDotMouseLeave,
+  onDotClick,
 }) {
   const scaleX = (x: number) =>
     margin.left + ((x - minX) / (maxX - minX || 1)) * innerWidth;
@@ -203,6 +205,7 @@ const CorrelationSvgBase = memo<CorrelationSvgBaseProps>(function CorrelationSvg
           className="cursor-pointer"
           onMouseEnter={() => onDotMouseEnter(dot)}
           onMouseLeave={onDotMouseLeave}
+          onClick={(e) => onDotClick(e, dot)}
         >
           <circle cx={dot.cx} cy={dot.cy} r={20} fill="transparent" />
 
@@ -491,6 +494,14 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
     [clearCloseTimeout, renderedDots]
   );
 
+  const handleDotClick = useCallback(
+    (e: React.MouseEvent, dot: RenderedCorrDot) => {
+      e.stopPropagation();
+      handleDotMouseEnter(dot);
+    },
+    [handleDotMouseEnter]
+  );
+
   const handleDotMouseLeave = useCallback(() => {
     clearCloseTimeout();
     closeTimeoutRef.current = setTimeout(() => {
@@ -505,6 +516,18 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
       setHoveredPoint(null);
     }, 800);
   }, [clearCloseTimeout]);
+
+  useEffect(() => {
+    if (!hoveredPoint) return;
+    const handleOutside = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (target && containerRef.current?.contains(target)) return;
+      clearCloseTimeout();
+      setHoveredPoint(null);
+    };
+    document.addEventListener('pointerdown', handleOutside, true);
+    return () => document.removeEventListener('pointerdown', handleOutside, true);
+  }, [hoveredPoint, clearCloseTimeout]);
 
   const isLinearModel = activeRegression.id === 'linear';
 
@@ -553,7 +576,7 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
             >
               <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase">r:</span>
               <span className="text-xs font-extrabold tabular-nums" style={{ color: pearsonResult.color }}>
-                {formatCorrelationDecimal(pearsonResult.value)}
+                {formatCorrelationDecimal(pearsonResult.value, 1, lang)}
               </span>
               <span className="text-xs text-slate-600 dark:text-slate-300 hidden xl:inline">
                 ({lang === 'de' ? pearsonResult.strengthDe : pearsonResult.strengthEn})
@@ -582,7 +605,7 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
             >
               <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase">Rho:</span>
               <span className="text-xs font-extrabold tabular-nums" style={{ color: spearmanResult.color }}>
-                {formatCorrelationDecimal(spearmanResult.value)}
+                {formatCorrelationDecimal(spearmanResult.value, 1, lang)}
               </span>
               <span className="text-xs text-slate-600 dark:text-slate-300 hidden xl:inline">
                 ({lang === 'de' ? spearmanResult.strengthDe : spearmanResult.strengthEn})
@@ -595,6 +618,12 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
       {/* Scatterplot Canvas Container (Rectangular) */}
       <div
         ref={containerRef}
+        onClick={() => {
+          if (hoveredPoint) {
+            clearCloseTimeout();
+            setHoveredPoint(null);
+          }
+        }}
         className="relative p-3 pt-2 bg-white dark:bg-slate-900 rounded-b-2xl overflow-visible select-none flex-1 flex flex-col justify-center"
       >
         {/* CLICKABLE Y-AXIS TITLE BUTTON (Directly at the Top-Left of the Y-Axis) */}
@@ -656,6 +685,12 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
         {/* SVG Scatterplot (Quadratic 1:1) — memoized base + single-dot hover overlay */}
         <svg
           ref={svgRef}
+          role="img"
+          aria-label={
+            lang === 'de'
+              ? `Streudiagramm: ${xDimLabel} gegen ${yDimLabel} (${renderedDots.length} Modelle)`
+              : `Scatterplot: ${xDimLabel} vs ${yDimLabel} (${renderedDots.length} models)`
+          }
           viewBox={`0 0 ${svgWidth} ${svgHeight}`}
           className="w-full h-auto aspect-square overflow-visible"
         >
@@ -680,6 +715,7 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
             renderedDots={renderedDots}
             onDotMouseEnter={handleDotMouseEnter}
             onDotMouseLeave={handleDotMouseLeave}
+            onDotClick={handleDotClick}
           />
 
           {/* Single Active Hover Dot Highlight (re-renders only 1 dot on hover!) */}
@@ -780,7 +816,8 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
               left: `${hoveredPoint.pos.left}px`,
               top: `${hoveredPoint.pos.top}px`,
             }}
-            className="absolute z-40 bg-slate-900/[0.97] dark:bg-slate-950/[0.97] text-white px-2.5 py-2 rounded-lg shadow-xl border border-slate-700/80 pointer-events-auto w-[240px] select-text"
+            className="absolute z-40 bg-slate-900/[0.97] dark:bg-slate-950/[0.97] text-white px-2.5 py-2 rounded-lg shadow-xl border border-slate-700/80 pointer-events-auto w-[240px] max-w-[calc(100%-16px)] select-text"
+            onClick={(e) => e.stopPropagation()}
             onMouseEnter={handleTooltipMouseEnter}
             onMouseLeave={handleTooltipMouseLeave}
           >
@@ -842,7 +879,9 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
                   className="font-mono text-xs font-extrabold shrink-0"
                   style={{ color: xDim.color }}
                 >
-                  {hoveredPoint.dot.point.x.toFixed(1)}
+                  {lang === 'de'
+                    ? hoveredPoint.dot.point.x.toFixed(1).replace('.', ',')
+                    : hoveredPoint.dot.point.x.toFixed(1)}
                 </span>
               </div>
               <div className="bg-slate-800/80 px-1.5 py-1 rounded flex items-center justify-between gap-1">
@@ -856,7 +895,9 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
                   className="font-mono text-xs font-extrabold shrink-0"
                   style={{ color: yDim.color }}
                 >
-                  {hoveredPoint.dot.point.y.toFixed(1)}
+                  {lang === 'de'
+                    ? hoveredPoint.dot.point.y.toFixed(1).replace('.', ',')
+                    : hoveredPoint.dot.point.y.toFixed(1)}
                 </span>
               </div>
             </div>

@@ -65,7 +65,6 @@ export function useBenchmarkMonitor<
   const [isChecking, setIsChecking] = useState<boolean>(false);
   const [checkError, setCheckError] = useState<string | null>(null);
   const [apiAvailable, setApiAvailable] = useState<boolean>(() => !isGitHubPagesHost());
-  const [hasAutoCheckedSession, setHasAutoCheckedSession] = useState<boolean>(false);
   const [loadedUid, setLoadedUid] = useState<string | null>(null);
 
   const prefsReady = authUid === null || loadedUid === authUid;
@@ -74,6 +73,7 @@ export function useBenchmarkMonitor<
   );
   const lastPushedSigRef = useRef<string | null>(null);
   const mutationSeqRef = useRef<number>(0);
+  const hasAutoCheckedSessionRef = useRef<boolean>(false);
 
   const extractSnapshotsRef = useRef(extractSnapshots);
   extractSnapshotsRef.current = extractSnapshots;
@@ -88,7 +88,7 @@ export function useBenchmarkMonitor<
 
   const resetAuthState = useCallback(() => {
     setCheckError(null);
-    setHasAutoCheckedSession(false);
+    hasAutoCheckedSessionRef.current = false;
     setLoadedUid(null);
     lastPushedSigRef.current = null;
   }, []);
@@ -266,18 +266,30 @@ export function useBenchmarkMonitor<
 
   const handleRunCheck = useCallback(
     async (trigger: 'manual' | 'daily_auto' = 'manual') => {
+      if (!authUid) {
+        return;
+      }
       setIsChecking(true);
       setCheckError(null);
       try {
         const snapshots = isSheetsConnected ? extractSnapshots() : [];
         const activePrefs = sanitizeMonitorPreferences(prefsRef.current);
-        lastPushedSigRef.current = prefsSignature(activePrefs);
+        const canPushPrefs = Boolean(authUid) && isSheetsConnected;
+        if (canPushPrefs) {
+          lastPushedSigRef.current = prefsSignature(activePrefs);
+        }
 
-        const nextReport = await api.triggerCheck(snapshots, trigger, {
-          replaceAll: true,
-          ignoredIds: activePrefs.ignoredIds,
-          manualMappings: activePrefs.manualMappings,
-        });
+        const nextReport = await api.triggerCheck(
+          snapshots,
+          trigger,
+          canPushPrefs
+            ? {
+                replaceAll: true,
+                ignoredIds: activePrefs.ignoredIds,
+                manualMappings: activePrefs.manualMappings,
+              }
+            : undefined
+        );
 
         if (snapshots.length > 0 && nextReport.manualMappings) {
           const healed = sanitizeMonitorPreferences({
@@ -354,30 +366,26 @@ export function useBenchmarkMonitor<
       const status = await checkStatus();
       if (cancelled || !status) return;
 
+      // Only run live checks automatically when authenticated, connected to live Sheets,
+      // and the user has daily auto-check enabled (at most once per session to prevent re-trigger loops).
       if (
-        isModalOpen &&
-        (!status.report ||
-          (isSheetsConnected && hasLoadedModels && !doesReportMatchLiveSheet(status.report))) &&
+        authUid &&
+        isSheetsConnected &&
+        hasLoadedModels &&
+        dailyAutoCheckEnabled &&
+        !hasAutoCheckedSessionRef.current &&
+        !status.isRunning &&
         !isCheckingRef.current &&
         !checkErrorRef.current
       ) {
-        setHasAutoCheckedSession(true);
-        await handleRunCheck('manual');
-        return;
-      }
-
-      if (isSheetsConnected && hasLoadedModels) {
         const cachedMatchesLive =
           Boolean(status.report) && doesReportMatchLiveSheet(status.report as TReport);
-        const needsRun = !cachedMatchesLive || status.isDue;
+        const needsRun = !status.report || !cachedMatchesLive || status.isDue;
 
-        if (!hasAutoCheckedSession && dailyAutoCheckEnabled && needsRun && !status.isRunning) {
-          setHasAutoCheckedSession(true);
+        if (needsRun) {
+          hasAutoCheckedSessionRef.current = true;
           await handleRunCheck('daily_auto');
         }
-      } else if (!hasAutoCheckedSession && dailyAutoCheckEnabled && status.isDue && !status.isRunning) {
-        setHasAutoCheckedSession(true);
-        await handleRunCheck('daily_auto');
       }
     })();
 
@@ -386,8 +394,8 @@ export function useBenchmarkMonitor<
     };
   }, [
     prefsReady,
+    authUid,
     isSheetsConnected,
-    hasAutoCheckedSession,
     hasLoadedModels,
     dailyAutoCheckEnabled,
     isModalOpen,

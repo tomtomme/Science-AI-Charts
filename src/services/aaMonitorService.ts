@@ -3,8 +3,6 @@ import {
   AaCheckReport,
   AaMonitorStatusResponse,
   AaSheetModelSnapshot,
-  BatchApiModelIdInput,
-  BatchApiModelIdResult,
   ModelResearchRequest,
   NewModelRowDraft,
 } from '../types/aaMonitor';
@@ -14,6 +12,7 @@ import {
   parseMonitorJsonResponse,
 } from './monitorApiClient';
 import { isStaticPreviewError } from './pricingMonitorService';
+import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 
 export const aaMonitorApi = createMonitorApiClient<
   AaMonitorStatusResponse,
@@ -85,11 +84,15 @@ export async function requestNewModelRowDraft(
   payload: ModelResearchRequest
 ): Promise<NewModelRowDraft> {
   const headers = await buildAuthJsonHeaders();
-  const res = await fetch('/api/model-research/draft', {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(payload),
-  });
+  const res = await fetchWithTimeout(
+    '/api/model-research/draft',
+    {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+    },
+    90_000
+  );
   const data = await parseMonitorJsonResponse<{ draft?: NewModelRowDraft; error?: string }>(res);
   if (!data.draft) {
     throw new Error(data.error || `Model research failed (HTTP ${res.status})`);
@@ -97,39 +100,5 @@ export async function requestNewModelRowDraft(
   return data.draft;
 }
 
-export async function requestBatchApiModelIds(
-  models: BatchApiModelIdInput[]
-): Promise<{
-  results: BatchApiModelIdResult[];
-  stats: {
-    total: number;
-    matched: number;
-    matchedDeterministic: number;
-    matchedGemini: number;
-    unmatched: number;
-  };
-}> {
-  const headers = await buildAuthJsonHeaders();
-  const res = await fetch('/api/model-research/backfill-api-ids', {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({ models }),
-  });
-  const data = await parseMonitorJsonResponse<{
-    results?: BatchApiModelIdResult[];
-    stats?: {
-      total: number;
-      matched: number;
-      matchedDeterministic: number;
-      matchedGemini: number;
-      unmatched: number;
-    };
-    error?: string;
-  }>(res);
-  if (!Array.isArray(data.results) || !data.stats) {
-    throw new Error(data.error || `Batch API ID lookup failed (HTTP ${res.status})`);
-  }
-  return { results: data.results, stats: data.stats };
-}
 
 export { isStaticPreviewError };

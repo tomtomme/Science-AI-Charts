@@ -36,7 +36,12 @@ service cloud.firestore {
       return listVal is list
         && listVal.size() <= 500
         && (listVal.size() == 0
-          || (listVal[0] is string && listVal[0].size() >= 1 && listVal[0].size() <= 160));
+          || (listVal[0] is string
+            && listVal[0].size() >= 1
+            && listVal[0].size() <= 160
+            && listVal[listVal.size() - 1] is string
+            && listVal[listVal.size() - 1].size() >= 1
+            && listVal[listVal.size() - 1].size() <= 160));
     }
 
     function isValidManualMappings(mapVal) {
@@ -61,10 +66,12 @@ service cloud.firestore {
           'updatedAt'
         ])
         && data.userId is string
+        && data.userId.size() >= 1
         && data.userId.size() <= 128
         && data.userId == userId
         && data.userId == request.auth.uid
         && data.monitorKey is string
+        && data.monitorKey.size() >= 1
         && data.monitorKey.size() <= 32
         && data.monitorKey == monitorKey
         && isValidMonitorKey(data.monitorKey)

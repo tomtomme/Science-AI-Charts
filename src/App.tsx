@@ -5,7 +5,6 @@
 
 import React, { Suspense, lazy, useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { ScoreMode, ModelScope } from './types';
-import { BENCHMARK_COMPONENTS, RETIRED_TIMELINE_BENCHMARKS } from './data/benchmarks';
 import { mergePricingPlansWithDefaults } from './data/pricingPlansFallback';
 import {
   DEFAULT_TIMELINE_REGRESSION_INDEX,
@@ -25,11 +24,11 @@ import { useAutoTheme } from './hooks/useAutoTheme';
 import { useSheetSyncAndAuth } from './hooks/useSheetSyncAndAuth';
 import { useBenchmarkFilters } from './hooks/useBenchmarkFilters';
 import { useAllMonitors } from './hooks/useAllMonitors';
+import { AppErrorBoundary, CHUNK_RELOAD_GUARD_KEY } from './components/AppErrorBoundary';
+import { getPreferredScrollBehavior } from './utils/dateUtils';
 
 export type { ThemePreference, GeoCoords, AutoThemeResult } from './hooks/useAutoTheme';
 export { getSolarDayNight, computeAutoTheme } from './hooks/useAutoTheme';
-
-const CHUNK_RELOAD_GUARD_KEY = 'science_iq_chunk_reload_at';
 
 function lazyWithRetry<T extends React.ComponentType<any>>(
   factory: () => Promise<{ default: T }>
@@ -63,89 +62,6 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
   });
 }
 
-interface ChunkErrorBoundaryProps {
-  lang: Language;
-  onReset?: () => void;
-  children: React.ReactNode;
-}
-
-interface ChunkErrorBoundaryState {
-  hasError: boolean;
-}
-
-class ChunkErrorBoundary extends React.Component<
-  ChunkErrorBoundaryProps,
-  ChunkErrorBoundaryState
-> {
-  state: ChunkErrorBoundaryState = { hasError: false };
-
-  static getDerivedStateFromError(): ChunkErrorBoundaryState {
-    return { hasError: true };
-  }
-
-  componentDidCatch(error: Error): void {
-    console.warn('Lazy module load failed:', error);
-    const msg = error?.message || '';
-    const isStaleReactGraph =
-      /resolveDispatcher|Invalid hook call|useMemo|useState|useEffect|useContext|useRef/i.test(
-        msg
-      );
-    if (isStaleReactGraph && typeof window !== 'undefined') {
-      try {
-        const lastReload = Number(window.sessionStorage.getItem(CHUNK_RELOAD_GUARD_KEY) || '0');
-        if (!Number.isFinite(lastReload) || Date.now() - lastReload > 15_000) {
-          window.sessionStorage.setItem(CHUNK_RELOAD_GUARD_KEY, String(Date.now()));
-          window.location.reload();
-        }
-      } catch {
-        // Ignore sessionStorage errors and show reload UI
-      }
-    }
-  }
-
-  render(): React.ReactNode {
-    if (!this.state.hasError) {
-      return this.props.children;
-    }
-    const isDe = this.props.lang === 'de';
-    return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-        <div className="max-w-sm w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-2xl space-y-3 text-center">
-          <p className="text-sm font-semibold text-slate-900 dark:text-white">
-            {isDe ? 'Modul konnte nicht geladen werden' : 'Could not load module'}
-          </p>
-          <p className="text-xs text-slate-600 dark:text-slate-400">
-            {isDe
-              ? 'Die Anwendung wurde vermutlich gerade aktualisiert. Bitte lade die Seite kurz neu.'
-              : 'The app was likely updated in the background. Please reload the page.'}
-          </p>
-          <div className="flex items-center justify-center gap-2 pt-1">
-            {this.props.onReset && (
-              <button
-                type="button"
-                onClick={() => {
-                  this.setState({ hasError: false });
-                  this.props.onReset?.();
-                }}
-                className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-              >
-                {isDe ? 'Schließen' : 'Close'}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => window.location.reload()}
-              className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer"
-            >
-              {isDe ? 'Neu laden' : 'Reload'}
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-}
-
 const LabMatrixView = lazyWithRetry(() =>
   import('./components/LabMatrixView').then((m) => ({ default: m.LabMatrixView }))
 );
@@ -166,7 +82,66 @@ const PricingMonitorModal = lazyWithRetry(() =>
 
 const LANGUAGE_STORAGE_KEY = 'science_iq_language';
 
+type BenchmarkViewId = 'barchart' | 'timeline' | 'correlations' | 'compare';
+
+interface InitialUrlParams {
+  lang: Language | null;
+  activeTab: 'benchmark' | 'labs';
+  benchmarkView: BenchmarkViewId;
+  scoreMode: ScoreMode | null;
+  query: string | null;
+}
+
+function readInitialUrlParams(): InitialUrlParams {
+  const defaults: InitialUrlParams = {
+    lang: null,
+    activeTab: 'benchmark',
+    benchmarkView: 'barchart',
+    scoreMode: null,
+    query: null,
+  };
+  if (typeof window === 'undefined') return defaults;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const rawLang = (params.get('lang') || '').trim().toLowerCase();
+    if (rawLang === 'de' || rawLang === 'en') {
+      defaults.lang = rawLang;
+    }
+
+    const rawTab = (params.get('tab') || '').trim().toLowerCase();
+    if (rawTab === 'ecosystem' || rawTab === 'labs') {
+      defaults.activeTab = 'labs';
+    } else if (rawTab === 'compare') {
+      defaults.benchmarkView = 'compare';
+    } else if (rawTab === 'history' || rawTab === 'timeline') {
+      defaults.benchmarkView = 'timeline';
+    } else if (rawTab === 'analysis' || rawTab === 'correlations') {
+      defaults.benchmarkView = 'correlations';
+    } else if (rawTab === 'ranking' || rawTab === 'barchart') {
+      defaults.benchmarkView = 'barchart';
+    }
+
+    const rawScore = (params.get('score') || '').trim();
+    if (rawScore === 'new' || rawScore === 'old' || rawScore === 'worstCase') {
+      defaults.scoreMode = rawScore;
+    }
+
+    const rawQuery = (params.get('q') || '').trim().slice(0, 80);
+    if (rawQuery) {
+      defaults.query = rawQuery;
+    }
+  } catch {
+    // Ignore malformed query strings
+  }
+  return defaults;
+}
+
+const INITIAL_URL_PARAMS = readInitialUrlParams();
+
 function getInitialLanguage(): Language {
+  if (INITIAL_URL_PARAMS.lang) {
+    return INITIAL_URL_PARAMS.lang;
+  }
   try {
     const stored = localStorage.getItem(LANGUAGE_STORAGE_KEY);
     if (stored === 'de' || stored === 'en') {
@@ -212,22 +187,43 @@ export default function App() {
     }
   }, []);
 
-  useEffect(() => {
-    if (typeof document !== 'undefined') {
-      document.documentElement.lang = lang;
-    }
-  }, [lang]);
-
   const theme = useAutoTheme(lang);
 
   // Tab & view navigation state
   const tabBarAnchorRef = useRef<HTMLDivElement | null>(null);
   const pendingTabAnchorScrollRef = useRef<boolean>(false);
-  const [activeTab, setActiveTab] = useState<'benchmark' | 'labs'>('benchmark');
-  const [benchmarkView, setBenchmarkView] = useState<
-    'barchart' | 'timeline' | 'correlations' | 'compare'
-  >('barchart');
+  const [activeTab, setActiveTab] = useState<'benchmark' | 'labs'>(INITIAL_URL_PARAMS.activeTab);
+  const [benchmarkView, setBenchmarkView] = useState<BenchmarkViewId>(
+    INITIAL_URL_PARAMS.benchmarkView
+  );
   const [compareScope, setCompareScope] = useState<ModelScope>('current');
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.documentElement.lang = lang;
+    const baseTitle = lang === 'de' ? 'KI-Wissenschafts-Benchmark' : 'AI Science Benchmark';
+    const viewTitle =
+      activeTab === 'labs'
+        ? lang === 'de'
+          ? 'Ökosystem'
+          : 'Ecosystem'
+        : benchmarkView === 'compare'
+        ? lang === 'de'
+          ? 'Vergleich'
+          : 'Compare'
+        : benchmarkView === 'timeline'
+        ? lang === 'de'
+          ? 'Historie'
+          : 'History'
+        : benchmarkView === 'correlations'
+        ? lang === 'de'
+          ? 'Korrelationsanalyse'
+          : 'Analysis'
+        : lang === 'de'
+        ? 'Rangliste'
+        : 'Ranking';
+    document.title = `${viewTitle} – ${baseTitle}`;
+  }, [lang, activeTab, benchmarkView]);
 
   const scrollToTabBarAnchor = useCallback(() => {
     const getAnchorTop = () => {
@@ -291,6 +287,14 @@ export default function App() {
   const [labActiveGroup, setLabActiveGroup] = useState<LabGroup>('top10');
   const [showLabAdvanced, setShowLabAdvanced] = useState<boolean>(false);
   const [labActiveAdvancedFiltersCount, setLabActiveAdvancedFiltersCount] = useState<number>(0);
+  const [hasVisitedLabsTab, setHasVisitedLabsTab] = useState<boolean>(false);
+  const [labResetSignal, setLabResetSignal] = useState<number>(0);
+
+  useEffect(() => {
+    if (activeTab === 'labs') {
+      setHasVisitedLabsTab(true);
+    }
+  }, [activeTab]);
 
   // Checker modal visibility
   const [isPricingModalOpen, setIsPricingModalOpen] = useState<boolean>(false);
@@ -311,6 +315,68 @@ export default function App() {
   }, []);
 
   const filters = useBenchmarkFilters(syncAuth.loadedData, handleWeightsActivated);
+
+  // Apply optional URL deep-link query params (score, q) once on mount
+  const appliedInitialUrlFiltersRef = useRef(false);
+  useEffect(() => {
+    if (appliedInitialUrlFiltersRef.current) return;
+    appliedInitialUrlFiltersRef.current = true;
+    if (INITIAL_URL_PARAMS.scoreMode) {
+      filters.setScoreMode(INITIAL_URL_PARAMS.scoreMode);
+    }
+    if (INITIAL_URL_PARAMS.query) {
+      filters.setSearchFilter(INITIAL_URL_PARAMS.query);
+    }
+  }, [filters.setScoreMode, filters.setSearchFilter]);
+
+  // Keep shareable URL query parameters in sync without polluting history stack
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.history?.replaceState) return;
+    try {
+      const url = new URL(window.location.href);
+      const tabSlug =
+        activeTab === 'labs'
+          ? 'ecosystem'
+          : benchmarkView === 'barchart'
+          ? 'ranking'
+          : benchmarkView === 'timeline'
+          ? 'history'
+          : benchmarkView === 'correlations'
+          ? 'analysis'
+          : 'compare';
+
+      if (tabSlug !== 'ranking') {
+        url.searchParams.set('tab', tabSlug);
+      } else {
+        url.searchParams.delete('tab');
+      }
+
+      if (filters.scoreMode !== 'new') {
+        url.searchParams.set('score', filters.scoreMode);
+      } else {
+        url.searchParams.delete('score');
+      }
+
+      const trimmedQuery = filters.searchFilter.trim();
+      if (trimmedQuery) {
+        url.searchParams.set('q', trimmedQuery.slice(0, 80));
+      } else {
+        url.searchParams.delete('q');
+      }
+
+      if (INITIAL_URL_PARAMS.lang || url.searchParams.has('lang')) {
+        url.searchParams.set('lang', lang);
+      }
+
+      const nextRelative = `${url.pathname}${url.search}${url.hash}`;
+      const currentRelative = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+      if (nextRelative !== currentRelative) {
+        window.history.replaceState(null, '', nextRelative);
+      }
+    } catch {
+      // Ignore History API errors in restricted sandboxed frames
+    }
+  }, [activeTab, benchmarkView, filters.scoreMode, filters.searchFilter, lang]);
 
   const monitors = useAllMonitors({
     loadedData: syncAuth.loadedData,
@@ -338,10 +404,15 @@ export default function App() {
     [monitors.pricingReport?.labs]
   );
 
-  const availableModelCount = useMemo(
-    () => syncAuth.loadedData.allModels.filter((m) => m.isAvailable).length,
-    [syncAuth.loadedData.allModels]
-  );
+  const { compareAvailableModelCount, compareTotalModelCount } = useMemo(() => {
+    const eligible = syncAuth.loadedData.allModels.filter(
+      (m) => Boolean(m.hasConcreteReleaseDate) && /^\d{4}-\d{2}-\d{2}$/.test(m.releaseDate || '')
+    );
+    return {
+      compareAvailableModelCount: eligible.filter((m) => m.isAvailable).length,
+      compareTotalModelCount: eligible.length,
+    };
+  }, [syncAuth.loadedData.allModels]);
 
   const compareRankedModels = useMemo(
     () =>
@@ -362,10 +433,9 @@ export default function App() {
     setSearchFilter,
     setSelectedFamilies,
     setPriceFilter,
+    setModelScope,
     setShowWeighting,
     setShowAdvanced,
-    setSelectedCategoryIndex,
-    setCategoryInfoComp,
     setSelectedCompany,
     resetBenchmarkFilters,
   } = filters;
@@ -374,11 +444,13 @@ export default function App() {
     (creatorName: string) => {
       setSearchFilter(creatorName);
       setSelectedFamilies([]);
+      setSelectedCompany(null);
       setPriceFilter('all');
       setActiveTab('benchmark');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      setBenchmarkView('barchart');
+      window.scrollTo({ top: 0, behavior: getPreferredScrollBehavior() });
     },
-    [setSearchFilter, setSelectedFamilies, setPriceFilter]
+    [setSearchFilter, setSelectedFamilies, setSelectedCompany, setPriceFilter]
   );
 
   const handleToggleWeighting = useCallback(() => {
@@ -439,28 +511,20 @@ export default function App() {
     setShowLabAdvanced((prev) => !prev);
   }, []);
 
-  const handleTimelineCategoryIndexChange = useCallback(
-    (idx: number) => {
-      setTimelineCategoryIndex(idx);
-      if (idx > 8) {
-        setCategoryInfoComp(RETIRED_TIMELINE_BENCHMARKS[idx - 9]);
-      } else if (idx > 0) {
-        setCategoryInfoComp(BENCHMARK_COMPONENTS[idx - 1]);
-      } else {
-        setCategoryInfoComp(null);
-      }
-    },
-    [setCategoryInfoComp]
-  );
-
   const handleCompareSelectCompany = useCallback(
     (company: string) => {
+      setSearchFilter('');
+      setSelectedFamilies([]);
       setSelectedCompany(company);
+      setPriceFilter('all');
+      if (compareScope === 'all') {
+        setModelScope('all');
+      }
       setActiveTab('benchmark');
       setBenchmarkView('barchart');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo({ top: 0, behavior: getPreferredScrollBehavior() });
     },
-    [setSelectedCompany]
+    [setSearchFilter, setSelectedFamilies, setSelectedCompany, setPriceFilter, setModelScope, compareScope]
   );
 
   const handleSearchBarChange = useCallback(
@@ -468,9 +532,10 @@ export default function App() {
       setSearchFilter(val);
       if (val.trim().length > 0) {
         setSelectedFamilies([]);
+        setSelectedCompany(null);
       }
     },
-    [setSearchFilter, setSelectedFamilies]
+    [setSearchFilter, setSelectedFamilies, setSelectedCompany]
   );
 
   const refreshData = syncAuth.refreshData;
@@ -488,10 +553,11 @@ export default function App() {
 
   const navigateToGlossaryTerm = useCallback((termId: string = 'term-api') => {
     setActiveTab('labs');
+    const behavior = getPreferredScrollBehavior();
     const tryHighlight = (attemptsLeft: number) => {
       const el = document.getElementById(termId);
       if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.scrollIntoView({ behavior, block: 'center' });
         el.classList.add(
           'ring-4',
           'ring-blue-500',
@@ -511,16 +577,17 @@ export default function App() {
         setTimeout(() => tryHighlight(attemptsLeft - 1), 100);
       } else {
         const sec = document.getElementById('glossary-section');
-        if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        if (sec) sec.scrollIntoView({ behavior, block: 'start' });
       }
     };
     setTimeout(() => tryHighlight(6), 100);
   }, []);
 
   const scrollToParagraph = useCallback((targetId: string) => {
+    const behavior = getPreferredScrollBehavior();
     const container = document.getElementById('csv-notes-section');
     if (container) {
-      container.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      container.scrollIntoView({ behavior, block: 'start' });
     }
 
     const doScrollToTarget = () => {
@@ -533,9 +600,9 @@ export default function App() {
       if (el) {
         if (box) {
           const targetTop = el.offsetTop - box.offsetTop;
-          box.scrollTo({ top: Math.max(0, targetTop - 12), behavior: 'smooth' });
+          box.scrollTo({ top: Math.max(0, targetTop - 12), behavior });
         }
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.scrollIntoView({ behavior, block: 'center' });
         el.classList.add(
           'ring-2',
           'ring-emerald-500',
@@ -559,10 +626,12 @@ export default function App() {
 
   const scrollToGlossary = useCallback(() => {
     setActiveTab('labs');
-    setTimeout(() => {
+    setHasVisitedLabsTab(true);
+    const behavior = getPreferredScrollBehavior();
+    const tryScroll = (attemptsLeft: number) => {
       const el = document.getElementById('glossary-section');
       if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        el.scrollIntoView({ behavior, block: 'start' });
         el.classList.add(
           'ring-2',
           'ring-blue-500',
@@ -578,8 +647,11 @@ export default function App() {
             'dark:ring-offset-slate-950'
           );
         }, 2500);
+      } else if (attemptsLeft > 0) {
+        setTimeout(() => tryScroll(attemptsLeft - 1), 100);
       }
-    }, 80);
+    };
+    setTimeout(() => tryScroll(20), 80);
   }, []);
 
   const handleResetToDefaults = useCallback(
@@ -604,7 +676,9 @@ export default function App() {
       setCorrelationsLoessSpan(50);
       setLabActiveGroup('top10');
       setShowLabAdvanced(false);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      setLabActiveAdvancedFiltersCount(0);
+      setLabResetSignal((n) => n + 1);
+      window.scrollTo({ top: 0, behavior: getPreferredScrollBehavior() });
     },
     [resetBenchmarkFilters]
   );
@@ -697,6 +771,7 @@ export default function App() {
         onPriceFilterChange={filters.setPriceFilter}
         showAdvanced={filters.showAdvanced}
         onToggleAdvanced={handleToggleAdvancedFromTabBar}
+        activeAdvancedFiltersCount={filters.activeAdvancedFiltersCount}
         timelineScoreMode={timelineScoreMode}
         onTimelineScoreModeChange={setTimelineScoreMode}
         timelineCategoryIndex={timelineCategoryIndex}
@@ -715,8 +790,8 @@ export default function App() {
         onCorrelationsLoessSpanChange={setCorrelationsLoessSpan}
         compareScope={compareScope}
         onCompareScopeChange={setCompareScope}
-        availableModelCount={availableModelCount}
-        totalModelCount={syncAuth.loadedData.allModels.length}
+        availableModelCount={compareAvailableModelCount}
+        totalModelCount={compareTotalModelCount}
         oldScoreModelCount={syncAuth.loadedData.oldModels.length}
         labActiveGroup={labActiveGroup}
         onLabActiveGroupChange={handleLabActiveGroupChangeFromTabBar}
@@ -726,237 +801,256 @@ export default function App() {
         labActiveAdvancedFiltersCount={labActiveAdvancedFiltersCount}
       />
 
-      {/* Main Content Area */}
-      {activeTab === 'benchmark' ? (
-        benchmarkView === 'timeline' ? (
-          <main className="flex-1 w-full max-w-[1720px] mx-auto px-3 sm:px-6 py-4 flex flex-col space-y-4">
-            <ChunkErrorBoundary
-              key="timeline"
-              lang={lang}
-              onReset={() => setBenchmarkView('barchart')}
-            >
-              <Suspense
-                fallback={
-                  <div className="min-h-[80vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center text-xs font-mono text-slate-600 dark:text-slate-400">
-                    {lang === 'de' ? 'Lade Verlaufsdiagramm…' : 'Loading timeline chart…'}
-                  </div>
-                }
-              >
-                <OnTabReadyEffect onReady={flushPendingTabAnchorScroll} />
-                <TimelineScatterplot
-                  models={filters.fullTimelineModels}
-                  allModels={filters.fullTimelineModels}
-                  scoreMode={timelineScoreMode}
-                  onScoreModeChange={setTimelineScoreMode}
-                  selectedCategoryIndex={timelineCategoryIndex}
-                  onCategoryIndexChange={handleTimelineCategoryIndexChange}
-                  categoryNames={resolvedCategoryNames}
-                  isPreTranslatedCategoryNames={isPreTranslatedCategoryNames}
-                  compositeScoreNames={resolvedCompositeScoreNames}
-                  isPreTranslatedCompositeScoreNames={isPreTranslatedCompositeScoreNames}
-                  retiredCategoryNames={resolvedRetiredCategoryNames}
-                  isPreTranslatedRetiredCategoryNames={isPreTranslatedRetiredCategoryNames}
-                  onScrollToParagraph={scrollToParagraph}
-                  onScrollToFinalScores={scrollToFinalScores}
-                  lang={lang}
-                  timelineScope={timelineScope}
-                  onTimelineScopeChange={setTimelineScope}
-                  regressionIndex={timelineRegressionIndex}
-                  onRegressionIndexChange={setTimelineRegressionIndex}
-                  polyDegree={timelinePolyDegree}
-                  onPolyDegreeChange={setTimelinePolyDegree}
-                  loessSpan={timelineLoessSpan}
-                  onLoessSpanChange={setTimelineLoessSpan}
-                  multiLevelEnabled={timelineMultiLevel}
-                  onMultiLevelEnabledChange={setTimelineMultiLevel}
-                  selectedLabLevels={timelineSelectedLabLevels}
-                  onSelectedLabLevelsChange={setTimelineSelectedLabLevels}
-                  hideHeaderControls={true}
-                  row33Meta={syncAuth.loadedData.headerMeta?.row33}
-                />
-              </Suspense>
-            </ChunkErrorBoundary>
-
-            <div className="w-full pt-1 pb-4">
-              <CsvNotesSection appLang={lang} notesMeta={syncAuth.loadedData.notesMeta} />
-            </div>
-          </main>
-        ) : benchmarkView === 'correlations' ? (
-          <main className="flex-1 w-full max-w-[1720px] mx-auto px-3 sm:px-6 py-4 flex flex-col space-y-4">
-            <ChunkErrorBoundary
-              key="correlations"
-              lang={lang}
-              onReset={() => setBenchmarkView('barchart')}
-            >
-              <Suspense
-                fallback={
-                  <div className="min-h-[80vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center text-xs font-mono text-slate-600 dark:text-slate-400">
-                    {lang === 'de' ? 'Lade Korrelationsdiagramm…' : 'Loading correlation chart…'}
-                  </div>
-                }
-              >
-                <OnTabReadyEffect onReady={flushPendingTabAnchorScroll} />
-                <CorrelationsScatterplot
-                  models={filters.fullTimelineModels}
-                  allModels={filters.fullTimelineModels}
-                  onScrollToParagraph={scrollToParagraph}
-                  onScrollToFinalScores={scrollToFinalScores}
-                  lang={lang}
-                  categoryNames={resolvedCategoryNames}
-                  isPreTranslatedCategoryNames={isPreTranslatedCategoryNames}
-                  compositeScoreNames={resolvedCompositeScoreNames}
-                  isPreTranslatedCompositeScoreNames={isPreTranslatedCompositeScoreNames}
-                  retiredCategoryNames={resolvedRetiredCategoryNames}
-                  isPreTranslatedRetiredCategoryNames={isPreTranslatedRetiredCategoryNames}
-                  regressionIndex={correlationsRegressionIndex}
-                  onRegressionIndexChange={setCorrelationsRegressionIndex}
-                  polyDegree={correlationsPolyDegree}
-                  onPolyDegreeChange={setCorrelationsPolyDegree}
-                  loessSpan={correlationsLoessSpan}
-                  onLoessSpanChange={setCorrelationsLoessSpan}
-                  hideHeaderControls={true}
-                />
-              </Suspense>
-            </ChunkErrorBoundary>
-
-            <div className="w-full pt-1 pb-4">
-              <CsvNotesSection appLang={lang} notesMeta={syncAuth.loadedData.notesMeta} />
-            </div>
-          </main>
-        ) : benchmarkView === 'compare' ? (
-          <main className="flex-1 w-full max-w-[1720px] mx-auto px-3 sm:px-6 py-4 flex flex-col space-y-4">
-            <ChunkErrorBoundary
-              key="compare"
-              lang={lang}
-              onReset={() => setBenchmarkView('barchart')}
-            >
-              <Suspense
-                fallback={
-                  <div className="min-h-[80vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center text-xs font-mono text-slate-600 dark:text-slate-400">
-                    {lang === 'de' ? 'Lade Modellvergleich…' : 'Loading model comparison…'}
-                  </div>
-                }
-              >
-                <OnTabReadyEffect onReady={flushPendingTabAnchorScroll} />
-                <CompareView
-                  allModels={filters.weightedDataset.allModels}
-                  rankedModels={compareRankedModels}
-                  labs={syncAuth.labs}
-                  scoreMode={filters.scoreMode}
-                  scope={compareScope}
-                  lang={lang}
-                  categoryNames={resolvedCategoryNames}
-                  isPreTranslatedCategoryNames={isPreTranslatedCategoryNames}
-                  compositeScoreNames={resolvedCompositeScoreNames}
-                  isPreTranslatedCompositeScoreNames={isPreTranslatedCompositeScoreNames}
-                  retiredCategoryNames={resolvedRetiredCategoryNames}
-                  isPreTranslatedRetiredCategoryNames={isPreTranslatedRetiredCategoryNames}
-                  row33Meta={syncAuth.loadedData.headerMeta?.row33}
-                  benchmarkWeights={filters.deferredBenchmarkWeights}
-                  isCustomWeighted={filters.weightedDataset.isWeighted}
-                  onScrollToParagraph={scrollToParagraph}
-                  onSelectCompany={handleCompareSelectCompany}
-                />
-              </Suspense>
-            </ChunkErrorBoundary>
-
-            <div className="w-full pt-1 pb-4">
-              <CsvNotesSection appLang={lang} notesMeta={syncAuth.loadedData.notesMeta} />
-            </div>
-          </main>
-        ) : (
-          <main className="flex-1 w-full max-w-[1720px] mx-auto px-3 sm:px-6 py-2.5 sm:py-3 flex flex-col space-y-2.5">
-            <SearchBar
-              value={filters.searchFilter}
-              onChange={handleSearchBarChange}
-              selectedFamilies={filters.selectedFamilies}
-              onToggleFamily={filters.handleToggleFamily}
-              onClearFamilies={filters.handleClearFamilies}
-              topCount={filters.topCount}
-              onTopCountChange={filters.setTopCount}
-              maxAvailableModels={filters.maxAvailableModels}
-              lang={lang}
-              modelScope={filters.effectiveModelScope}
-              onModelScopeChange={filters.setModelScope}
-              showAdvanced={filters.showAdvanced}
-              explosionMode={filters.explosionMode}
-              onExplosionModeChange={filters.handleExplosionModeChange}
-              selectedCompany={filters.selectedCompany}
-              onSelectCompany={filters.setSelectedCompany}
-            />
-
-            <div className="w-full">
-              <ExplodedBarChart
-                models={filters.displayedModels}
-                activeBenchmarkId={null}
-                activeCategoryIndex={filters.selectedCategoryIndex}
-                hoveredCategoryComp={filters.categoryInfoComp}
-                sortBy={filters.sortBy}
-                scoreMode={filters.scoreMode}
-                benchmarkWeights={filters.deferredBenchmarkWeights}
-                isCustomWeighted={filters.weightedDataset.isWeighted}
-                explosionMode={filters.explosionMode}
-                onExplosionModeChange={filters.handleExplosionModeChange}
-                searchFilter={filters.deferredSearchFilter}
-                selectedFamilies={filters.selectedFamilies}
-                selectedCompany={filters.selectedCompany}
-                onSelectCompany={filters.handleSelectCompany}
+      {/* Single Main Content Landmark */}
+      <main className="flex-1 w-full">
+        {activeTab === 'benchmark' ? (
+          benchmarkView === 'timeline' ? (
+            <div className="w-full max-w-[1720px] mx-auto px-3 sm:px-6 py-4 flex flex-col space-y-4">
+              <AppErrorBoundary
+                key="timeline"
                 lang={lang}
-                showAdvanced={filters.showAdvanced}
-                onToggleAdvanced={handleToggleAdvancedSimple}
-                priceFilter={filters.priceFilter}
-                onPriceFilterChange={filters.setPriceFilter}
-                pricingPlans={mergedPricingPlans}
-                categoryNames={resolvedCategoryNames}
-                isPreTranslatedCategoryNames={isPreTranslatedCategoryNames}
-                row33Meta={syncAuth.loadedData.headerMeta?.row33}
-                onScrollToParagraph={scrollToParagraph}
-              />
-            </div>
+                variant="inline"
+                onReset={() => setBenchmarkView('barchart')}
+              >
+                <Suspense
+                  fallback={
+                    <div className="min-h-[80vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center text-xs font-mono text-slate-600 dark:text-slate-400">
+                      {lang === 'de' ? 'Lade Verlaufsdiagramm…' : 'Loading timeline chart…'}
+                    </div>
+                  }
+                >
+                  <OnTabReadyEffect onReady={flushPendingTabAnchorScroll} />
+                  <TimelineScatterplot
+                    models={filters.fullTimelineModels}
+                    allModels={filters.fullTimelineModels}
+                    scoreMode={timelineScoreMode}
+                    onScoreModeChange={setTimelineScoreMode}
+                    selectedCategoryIndex={timelineCategoryIndex}
+                    onCategoryIndexChange={setTimelineCategoryIndex}
+                    isAllWeightsZero={
+                      filters.weightedDataset.isWeighted &&
+                      Object.values(filters.deferredBenchmarkWeights).every((v) => v <= 0)
+                    }
+                    categoryNames={resolvedCategoryNames}
+                    isPreTranslatedCategoryNames={isPreTranslatedCategoryNames}
+                    compositeScoreNames={resolvedCompositeScoreNames}
+                    isPreTranslatedCompositeScoreNames={isPreTranslatedCompositeScoreNames}
+                    retiredCategoryNames={resolvedRetiredCategoryNames}
+                    isPreTranslatedRetiredCategoryNames={isPreTranslatedRetiredCategoryNames}
+                    onScrollToParagraph={scrollToParagraph}
+                    onScrollToFinalScores={scrollToFinalScores}
+                    lang={lang}
+                    timelineScope={timelineScope}
+                    onTimelineScopeChange={setTimelineScope}
+                    regressionIndex={timelineRegressionIndex}
+                    onRegressionIndexChange={setTimelineRegressionIndex}
+                    polyDegree={timelinePolyDegree}
+                    onPolyDegreeChange={setTimelinePolyDegree}
+                    loessSpan={timelineLoessSpan}
+                    onLoessSpanChange={setTimelineLoessSpan}
+                    multiLevelEnabled={timelineMultiLevel}
+                    onMultiLevelEnabledChange={setTimelineMultiLevel}
+                    selectedLabLevels={timelineSelectedLabLevels}
+                    onSelectedLabLevelsChange={setTimelineSelectedLabLevels}
+                    hideHeaderControls={true}
+                    row33Meta={syncAuth.loadedData.headerMeta?.row33}
+                  />
+                </Suspense>
+              </AppErrorBoundary>
 
-            <div className="w-full pt-0 pb-2">
-              <CsvNotesSection appLang={lang} notesMeta={syncAuth.loadedData.notesMeta} />
+              <div className="w-full pt-1 pb-4">
+                <CsvNotesSection appLang={lang} notesMeta={syncAuth.loadedData.notesMeta} />
+              </div>
             </div>
-          </main>
-        )
-      ) : (
-        <main className="flex-1 w-full">
-          <ChunkErrorBoundary
-            key="labs"
-            lang={lang}
-            onReset={() => {
-              setActiveTab('benchmark');
-              setBenchmarkView('barchart');
-            }}
-          >
-            <Suspense
-              fallback={
-                <div className="max-w-[1720px] mx-auto px-3 sm:px-6 py-4">
-                  <div className="min-h-[80vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center text-xs font-mono text-slate-600 dark:text-slate-400">
-                    {lang === 'de' ? 'Lade Ökosystem-Ansicht…' : 'Loading ecosystem matrix…'}
-                  </div>
+          ) : benchmarkView === 'correlations' ? (
+            <div className="w-full max-w-[1720px] mx-auto px-3 sm:px-6 py-4 flex flex-col space-y-4">
+              <AppErrorBoundary
+                key="correlations"
+                lang={lang}
+                variant="inline"
+                onReset={() => setBenchmarkView('barchart')}
+              >
+                <Suspense
+                  fallback={
+                    <div className="min-h-[80vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center text-xs font-mono text-slate-600 dark:text-slate-400">
+                      {lang === 'de' ? 'Lade Korrelationsdiagramm…' : 'Loading correlation chart…'}
+                    </div>
+                  }
+                >
+                  <OnTabReadyEffect onReady={flushPendingTabAnchorScroll} />
+                  <CorrelationsScatterplot
+                    models={filters.fullTimelineModels}
+                    allModels={filters.fullTimelineModels}
+                    onScrollToParagraph={scrollToParagraph}
+                    onScrollToFinalScores={scrollToFinalScores}
+                    lang={lang}
+                    categoryNames={resolvedCategoryNames}
+                    isPreTranslatedCategoryNames={isPreTranslatedCategoryNames}
+                    compositeScoreNames={resolvedCompositeScoreNames}
+                    isPreTranslatedCompositeScoreNames={isPreTranslatedCompositeScoreNames}
+                    retiredCategoryNames={resolvedRetiredCategoryNames}
+                    isPreTranslatedRetiredCategoryNames={isPreTranslatedRetiredCategoryNames}
+                    regressionIndex={correlationsRegressionIndex}
+                    onRegressionIndexChange={setCorrelationsRegressionIndex}
+                    polyDegree={correlationsPolyDegree}
+                    onPolyDegreeChange={setCorrelationsPolyDegree}
+                    loessSpan={correlationsLoessSpan}
+                    onLoessSpanChange={setCorrelationsLoessSpan}
+                    hideHeaderControls={true}
+                  />
+                </Suspense>
+              </AppErrorBoundary>
+
+              <div className="w-full pt-1 pb-4">
+                <CsvNotesSection appLang={lang} notesMeta={syncAuth.loadedData.notesMeta} />
+              </div>
+            </div>
+          ) : benchmarkView === 'compare' ? (
+            <div className="w-full max-w-[1720px] mx-auto px-3 sm:px-6 py-4 flex flex-col space-y-4">
+              <AppErrorBoundary
+                key="compare"
+                lang={lang}
+                variant="inline"
+                onReset={() => setBenchmarkView('barchart')}
+              >
+                <Suspense
+                  fallback={
+                    <div className="min-h-[80vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center text-xs font-mono text-slate-600 dark:text-slate-400">
+                      {lang === 'de' ? 'Lade Modellvergleich…' : 'Loading model comparison…'}
+                    </div>
+                  }
+                >
+                  <OnTabReadyEffect onReady={flushPendingTabAnchorScroll} />
+                  <CompareView
+                    allModels={filters.weightedDataset.allModels}
+                    rankedModels={compareRankedModels}
+                    labs={syncAuth.labs}
+                    scoreMode={filters.scoreMode}
+                    scope={compareScope}
+                    lang={lang}
+                    categoryNames={resolvedCategoryNames}
+                    isPreTranslatedCategoryNames={isPreTranslatedCategoryNames}
+                    compositeScoreNames={resolvedCompositeScoreNames}
+                    isPreTranslatedCompositeScoreNames={isPreTranslatedCompositeScoreNames}
+                    retiredCategoryNames={resolvedRetiredCategoryNames}
+                    isPreTranslatedRetiredCategoryNames={isPreTranslatedRetiredCategoryNames}
+                    row33Meta={syncAuth.loadedData.headerMeta?.row33}
+                    benchmarkWeights={filters.deferredBenchmarkWeights}
+                    isCustomWeighted={filters.weightedDataset.isWeighted}
+                    onScrollToParagraph={scrollToParagraph}
+                    onSelectCompany={handleCompareSelectCompany}
+                  />
+                </Suspense>
+              </AppErrorBoundary>
+
+              <div className="w-full pt-1 pb-4">
+                <CsvNotesSection appLang={lang} notesMeta={syncAuth.loadedData.notesMeta} />
+              </div>
+            </div>
+          ) : (
+            <div className="w-full max-w-[1720px] mx-auto px-3 sm:px-6 py-2.5 sm:py-3 flex flex-col space-y-2.5">
+              <AppErrorBoundary key="barchart" lang={lang} variant="inline">
+                <SearchBar
+                  value={filters.searchFilter}
+                  onChange={handleSearchBarChange}
+                  selectedFamilies={filters.selectedFamilies}
+                  onToggleFamily={filters.handleToggleFamily}
+                  onClearFamilies={filters.handleClearFamilies}
+                  topCount={filters.topCount}
+                  onTopCountChange={filters.setTopCount}
+                  maxAvailableModels={filters.maxAvailableModels}
+                  lang={lang}
+                  modelScope={filters.effectiveModelScope}
+                  onModelScopeChange={filters.setModelScope}
+                  showAdvanced={filters.showAdvanced}
+                  explosionMode={filters.explosionMode}
+                  onExplosionModeChange={filters.handleExplosionModeChange}
+                  selectedCompany={filters.selectedCompany}
+                  onSelectCompany={filters.setSelectedCompany}
+                />
+
+                <div className="w-full">
+                  <ExplodedBarChart
+                    models={filters.displayedModels}
+                    activeBenchmarkId={null}
+                    activeCategoryIndex={filters.selectedCategoryIndex}
+                    hoveredCategoryComp={filters.categoryInfoComp}
+                    sortBy={filters.sortBy}
+                    scoreMode={filters.scoreMode}
+                    benchmarkWeights={filters.deferredBenchmarkWeights}
+                    isCustomWeighted={filters.weightedDataset.isWeighted}
+                    explosionMode={filters.explosionMode}
+                    onExplosionModeChange={filters.handleExplosionModeChange}
+                    searchFilter={filters.deferredSearchFilter}
+                    selectedFamilies={filters.selectedFamilies}
+                    selectedCompany={filters.selectedCompany}
+                    onSelectCompany={filters.handleSelectCompany}
+                    lang={lang}
+                    showAdvanced={filters.showAdvanced}
+                    onToggleAdvanced={handleToggleAdvancedSimple}
+                    priceFilter={filters.priceFilter}
+                    onPriceFilterChange={filters.setPriceFilter}
+                    pricingPlans={mergedPricingPlans}
+                    categoryNames={resolvedCategoryNames}
+                    isPreTranslatedCategoryNames={isPreTranslatedCategoryNames}
+                    row33Meta={syncAuth.loadedData.headerMeta?.row33}
+                    onScrollToParagraph={scrollToParagraph}
+                  />
                 </div>
-              }
+              </AppErrorBoundary>
+
+              <div className="w-full pt-0 pb-2">
+                <CsvNotesSection appLang={lang} notesMeta={syncAuth.loadedData.notesMeta} />
+              </div>
+            </div>
+          )
+        ) : null}
+
+        {/* Keep Ecosystem mounted once visited so filters persist across tab switches */}
+        {hasVisitedLabsTab && (
+          <div
+            className={activeTab === 'labs' ? 'w-full' : 'hidden'}
+            aria-hidden={activeTab !== 'labs'}
+          >
+            <AppErrorBoundary
+              key="labs"
+              lang={lang}
+              variant="inline"
+              onReset={() => {
+                setActiveTab('benchmark');
+                setBenchmarkView('barchart');
+              }}
             >
-              <OnTabReadyEffect onReady={flushPendingTabAnchorScroll} />
-              <LabMatrixView
-                labs={syncAuth.labs}
-                models={filters.weightedDataset.newModels}
-                allModels={filters.weightedDataset.allModels}
-                pricingPlans={mergedPricingPlans}
-                onSelectLabForBenchmark={handleSelectLabFromMatrix}
-                lang={lang}
-                activeGroup={labActiveGroup}
-                onActiveGroupChange={setLabActiveGroup}
-                showAdvanced={showLabAdvanced}
-                onToggleAdvanced={handleToggleLabAdvancedSimple}
-                hideHeaderControls={true}
-                onActiveAdvancedFiltersCountChange={setLabActiveAdvancedFiltersCount}
-              />
-            </Suspense>
-          </ChunkErrorBoundary>
-        </main>
-      )}
+              <Suspense
+                fallback={
+                  <div className="max-w-[1720px] mx-auto px-3 sm:px-6 py-4">
+                    <div className="min-h-[80vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center text-xs font-mono text-slate-600 dark:text-slate-400">
+                      {lang === 'de' ? 'Lade Ökosystem-Ansicht…' : 'Loading ecosystem matrix…'}
+                    </div>
+                  </div>
+                }
+              >
+                <OnTabReadyEffect onReady={flushPendingTabAnchorScroll} />
+                <LabMatrixView
+                  labs={syncAuth.labs}
+                  models={filters.weightedDataset.newModels}
+                  allModels={filters.weightedDataset.allModels}
+                  pricingPlans={mergedPricingPlans}
+                  onSelectLabForBenchmark={handleSelectLabFromMatrix}
+                  lang={lang}
+                  activeGroup={labActiveGroup}
+                  onActiveGroupChange={setLabActiveGroup}
+                  showAdvanced={showLabAdvanced}
+                  onToggleAdvanced={handleToggleLabAdvancedSimple}
+                  hideHeaderControls={true}
+                  onActiveAdvancedFiltersCountChange={setLabActiveAdvancedFiltersCount}
+                  resetSignal={labResetSignal}
+                />
+              </Suspense>
+            </AppErrorBoundary>
+          </div>
+        )}
+      </main>
 
       {/* App Footer with Sync, Unified Checker, Cell O1 Attribution & Repo Links */}
       <AppFooter
@@ -964,6 +1058,7 @@ export default function App() {
         loadedData={syncAuth.loadedData}
         lastSyncedAt={syncAuth.lastSyncedAt}
         isSyncing={syncAuth.isSyncing}
+        syncWarning={syncAuth.syncWarning}
         onSync={handleFooterSync}
         activeSpreadsheetId={syncAuth.activeSpreadsheetId}
         onOpenCheckerModal={handleOpenCheckerModal}
@@ -986,7 +1081,7 @@ export default function App() {
 
       {/* Unified Plans, Pricing, AA (6), GDPx, Vals, SimpleBench & Integrity Monitor Modal */}
       {isPricingModalOpen && (
-        <ChunkErrorBoundary lang={lang} onReset={handleCloseCheckerModal}>
+        <AppErrorBoundary lang={lang} variant="modal" onReset={handleCloseCheckerModal}>
           <Suspense fallback={null}>
             <PricingMonitorModal
               isOpen={isPricingModalOpen}
@@ -1050,8 +1145,11 @@ export default function App() {
               accessToken={syncAuth.oauthAccessToken}
               authUser={syncAuth.authUser}
               isSigningIn={syncAuth.isSigningIn}
+              signInError={syncAuth.signInError}
+              onClearSignInError={syncAuth.clearSignInError}
               onSignIn={syncAuth.handleGoogleSignIn}
               onSignOut={syncAuth.handleGoogleSignOut}
+              onSheetsAuthExpired={syncAuth.handleSheetsAuthExpired}
               activeSpreadsheetId={syncAuth.activeSpreadsheetId}
               onRefreshFromSheets={(sheetIdOverride) =>
                 syncAuth.refreshData(syncAuth.oauthAccessToken, sheetIdOverride)
@@ -1061,7 +1159,7 @@ export default function App() {
               onRetryConnection={monitors.retryAllConnections}
             />
           </Suspense>
-        </ChunkErrorBoundary>
+        </AppErrorBoundary>
       )}
     </div>
   );

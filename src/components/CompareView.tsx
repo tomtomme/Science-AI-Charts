@@ -372,27 +372,52 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
     }
   };
 
+  const safePriceBucketIndex =
+    priceGroups.length > 0 ? priceBucketIndex % priceGroups.length : 0;
+  const safeFamilyGroupIndex =
+    familyGroups.length > 0 ? familyGroupIndex % familyGroups.length : 0;
+  const safeSizeClassIndex =
+    sizeGroups.length > 0 ? sizeClassIndex % sizeGroups.length : 0;
+
+  useEffect(() => {
+    if (priceGroups.length > 0 && priceBucketIndex >= priceGroups.length) {
+      setPriceBucketIndex(0);
+    }
+  }, [priceGroups.length, priceBucketIndex]);
+
+  useEffect(() => {
+    if (familyGroups.length > 0 && familyGroupIndex >= familyGroups.length) {
+      setFamilyGroupIndex(0);
+    }
+  }, [familyGroups.length, familyGroupIndex]);
+
+  useEffect(() => {
+    if (sizeGroups.length > 0 && sizeClassIndex >= sizeGroups.length) {
+      setSizeClassIndex(0);
+    }
+  }, [sizeGroups.length, sizeClassIndex]);
+
   const presetSubLabel = useMemo(() => {
     if (activePreset === 'newest') {
       return lang === 'de' ? 'Neueste Veröffentlichungen' : 'Latest releases';
     }
     if (activePreset === 'same_price') {
-      const group = priceGroups[priceBucketIndex];
+      const group = priceGroups[safePriceBucketIndex];
       return group ? (lang === 'de' ? group.labelDe : group.labelEn) : '';
     }
     if (activePreset === 'same_family') {
-      return familyGroups[familyGroupIndex]?.name ?? '';
+      return familyGroups[safeFamilyGroupIndex]?.name ?? '';
     }
     if (activePreset === 'same_size') {
-      const group = sizeGroups[sizeClassIndex];
+      const group = sizeGroups[safeSizeClassIndex];
       return group ? (lang === 'de' ? group.label.de : group.label.en) : '';
     }
     return '';
   }, [
     activePreset,
-    priceBucketIndex,
-    familyGroupIndex,
-    sizeClassIndex,
+    safePriceBucketIndex,
+    safeFamilyGroupIndex,
+    safeSizeClassIndex,
     priceGroups,
     familyGroups,
     sizeGroups,
@@ -410,21 +435,21 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
 
     if (activePreset === 'newest') {
       applyPresetForCount('newest', nextCount);
-    } else if (activePreset === 'same_price' && priceGroups[priceBucketIndex]) {
-      if (priceGroups[priceBucketIndex].models.length >= nextCount) {
-        applyPresetForCount('same_price', nextCount, priceBucketIndex);
+    } else if (activePreset === 'same_price' && priceGroups[safePriceBucketIndex]) {
+      if (priceGroups[safePriceBucketIndex].models.length >= nextCount) {
+        applyPresetForCount('same_price', nextCount, safePriceBucketIndex);
       } else {
         setActivePreset(null);
       }
-    } else if (activePreset === 'same_family' && familyGroups[familyGroupIndex]) {
-      if (familyGroups[familyGroupIndex].models.length >= nextCount) {
-        applyPresetForCount('same_family', nextCount, familyGroupIndex);
+    } else if (activePreset === 'same_family' && familyGroups[safeFamilyGroupIndex]) {
+      if (familyGroups[safeFamilyGroupIndex].models.length >= nextCount) {
+        applyPresetForCount('same_family', nextCount, safeFamilyGroupIndex);
       } else {
         setActivePreset(null);
       }
-    } else if (activePreset === 'same_size' && sizeGroups[sizeClassIndex]) {
-      if (sizeGroups[sizeClassIndex].models.length >= nextCount) {
-        applyPresetForCount('same_size', nextCount, sizeClassIndex);
+    } else if (activePreset === 'same_size' && sizeGroups[safeSizeClassIndex]) {
+      if (sizeGroups[safeSizeClassIndex].models.length >= nextCount) {
+        applyPresetForCount('same_size', nextCount, safeSizeClassIndex);
       } else {
         setActivePreset(null);
       }
@@ -659,7 +684,9 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
     let comparableCount = 0;
 
     for (const row of categoryComparisons) {
-      const validCount = row.entries.filter((e) => e.val !== null).length;
+      const validCount = row.entries.filter(
+        (e) => e.val !== null && !hiddenSlots.has(e.slot)
+      ).length;
       if (validCount < 2) continue;
       comparableCount++;
 
@@ -678,7 +705,7 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
     }
 
     return { wins, ties, comparableCount, bestEdge };
-  }, [categoryComparisons]);
+  }, [categoryComparisons, hiddenSlots]);
 
   // Overall top composite score among active slots (sorted descending for card display)
   const primaryScores = useMemo(
@@ -706,6 +733,22 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
     () => new Set(activeSlots.map((s) => s.slot)),
     [activeSlots]
   );
+
+  // Prune stale hidden slots when modelCount shrinks and ensure at least 1 slot stays visible
+  useEffect(() => {
+    setHiddenSlots((prev) => {
+      if (prev.size === 0) return prev;
+      const pruned = new Set<CompareSlot>();
+      for (const s of prev) {
+        if (activeSlotSet.has(s)) pruned.add(s);
+      }
+      if (activeSlots.length > 0 && activeSlots.every((s) => pruned.has(s.slot))) {
+        return new Set();
+      }
+      return pruned.size === prev.size ? prev : pruned;
+    });
+  }, [activeSlots, activeSlotSet]);
+
   const visibleSlots = useMemo(
     () => activeSlots.filter((s) => !hiddenSlots.has(s.slot)),
     [activeSlots, hiddenSlots]

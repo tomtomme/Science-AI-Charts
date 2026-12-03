@@ -1,6 +1,7 @@
 import { FALLBACK_CSV_CONTENT, RAW_CSV_URL, DIRECT_EXPORT_CSV_URL } from '../data/rawCsvFallback';
 import { AuthorSocialLink, ModelRecord, CsvNotesMetadata, SheetColumnLayout } from '../types';
 import {
+  buildScoreDatasetFromAll,
   extractHeaderMetadata,
   extractHeaderMetadataFromRows,
   extractSheetDate,
@@ -165,9 +166,9 @@ export async function loadModelsData(options: LoadModelsOptions = {}): Promise<L
       );
 
       const allModels = parseAllModelsFromRows(rows);
-      const newModels = parseModelDatasetFromRows(rows, 'new');
-      const oldModels = parseModelDatasetFromRows(rows, 'old');
-      const worstCaseModels = parseModelDatasetFromRows(rows, 'worstCase');
+      const newModels = buildScoreDatasetFromAll(allModels, 'new');
+      const oldModels = buildScoreDatasetFromAll(allModels, 'old');
+      const worstCaseModels = buildScoreDatasetFromAll(allModels, 'worstCase');
       const sheetFileDate = extractSheetDateFromRows(rows);
       const headerMeta = extractHeaderMetadataFromRows(rows, cellO1Links);
       const notesMeta = extractCsvNotesMetadataFromRows(rows);
@@ -241,9 +242,9 @@ export async function loadModelsData(options: LoadModelsOptions = {}): Promise<L
   try {
     const parsedRows = parseCsvRows(csvText);
     const allModels = parseAllModelsFromRows(parsedRows);
-    const newModels = parseModelDatasetFromRows(parsedRows, 'new');
-    const oldModels = parseModelDatasetFromRows(parsedRows, 'old');
-    const worstCaseModels = parseModelDatasetFromRows(parsedRows, 'worstCase');
+    const newModels = buildScoreDatasetFromAll(allModels, 'new');
+    const oldModels = buildScoreDatasetFromAll(allModels, 'old');
+    const worstCaseModels = buildScoreDatasetFromAll(allModels, 'worstCase');
     const sheetFileDate = extractSheetDateFromRows(parsedRows);
     const headerMeta = extractHeaderMetadataFromRows(parsedRows, liveO1Links);
     const notesMeta = extractCsvNotesMetadataFromRows(parsedRows);
@@ -279,9 +280,9 @@ export async function loadModelsData(options: LoadModelsOptions = {}): Promise<L
   } catch (err) {
     const fallbackRows = parseCsvRows(FALLBACK_CSV_CONTENT);
     const fallbackAll = parseAllModelsFromRows(fallbackRows);
-    const fallbackNew = parseModelDatasetFromRows(fallbackRows, 'new');
-    const fallbackOld = parseModelDatasetFromRows(fallbackRows, 'old');
-    const fallbackWorstCase = parseModelDatasetFromRows(fallbackRows, 'worstCase');
+    const fallbackNew = buildScoreDatasetFromAll(fallbackAll, 'new');
+    const fallbackOld = buildScoreDatasetFromAll(fallbackAll, 'old');
+    const fallbackWorstCase = buildScoreDatasetFromAll(fallbackAll, 'worstCase');
     const sheetFileDate = extractSheetDateFromRows(fallbackRows);
     const headerMeta = extractHeaderMetadataFromRows(fallbackRows);
     const notesMeta = extractCsvNotesMetadataFromRows(fallbackRows);

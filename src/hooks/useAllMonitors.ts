@@ -69,7 +69,7 @@ export function useAllMonitors({
       return true;
     }
   });
-  const [hasAutoCheckedSession, setHasAutoCheckedSession] = useState<boolean>(false);
+  const hasAutoCheckedSessionRef = useRef<boolean>(false);
   const isCheckingPricingRef = useRef(isCheckingPricing);
   isCheckingPricingRef.current = isCheckingPricing;
 
@@ -164,7 +164,13 @@ export function useAllMonitors({
     let cancelled = false;
     (async () => {
       const status = await checkPricingMonitorStatus();
-      if (cancelled || !status || !isSheetsConnected || loadedData.allModels.length === 0) {
+      if (
+        cancelled ||
+        !status ||
+        !authUser?.uid ||
+        !isSheetsConnected ||
+        loadedData.allModels.length === 0
+      ) {
         return;
       }
 
@@ -176,14 +182,20 @@ export function useAllMonitors({
         Boolean(status.cooldownUntil) &&
         new Date(status.cooldownUntil as string).getTime() > Date.now();
 
-      if (isModalOpen && !cachedMatchesLive && !isCheckingPricingRef.current && !hasAutoCheckedSession && !inCooldown) {
-        setHasAutoCheckedSession(true);
+      if (
+        isModalOpen &&
+        !cachedMatchesLive &&
+        !isCheckingPricingRef.current &&
+        !hasAutoCheckedSessionRef.current &&
+        !inCooldown
+      ) {
+        hasAutoCheckedSessionRef.current = true;
         await handleRunPricingCheck('manual');
         return;
       }
 
       if (
-        !hasAutoCheckedSession &&
+        !hasAutoCheckedSessionRef.current &&
         dailyAutoCheckEnabled &&
         needsRun &&
         status.hasGeminiKey &&
@@ -191,7 +203,7 @@ export function useAllMonitors({
         !status.lastError &&
         !inCooldown
       ) {
-        setHasAutoCheckedSession(true);
+        hasAutoCheckedSessionRef.current = true;
         await handleRunPricingCheck('daily_auto');
       }
     })();
@@ -200,8 +212,8 @@ export function useAllMonitors({
       cancelled = true;
     };
   }, [
+    authUser?.uid,
     isSheetsConnected,
-    hasAutoCheckedSession,
     loadedData.allModels,
     dailyAutoCheckEnabled,
     isModalOpen,
@@ -474,7 +486,7 @@ export function useAllMonitors({
   const resetMonitorAuthState = useCallback(() => {
     setPricingReport(null);
     setPricingCheckError(null);
-    setHasAutoCheckedSession(false);
+    hasAutoCheckedSessionRef.current = false;
     aa.resetAuthState();
     gdpx.resetAuthState();
     integrity.resetAuthState();

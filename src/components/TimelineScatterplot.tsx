@@ -5,6 +5,7 @@ import { BENCHMARK_COMPONENTS, RETIRED_TIMELINE_BENCHMARKS, getBenchmarkCategory
 import { calculateMultiLevelRegression, calculateRegression, extractFrontierPoints, isMultiLevelSupported } from '../utils/mathRegression';
 import { DEFAULT_TIMELINE_LAB_LEVELS, TIMELINE_MAIN_LAB_LEVELS, TimelineLabLevel } from '../data/labLevels';
 import { calculatePearson, calculateSpearman, formatCorrelationDecimal } from '../utils/correlationUtils';
+import { parseIsoDateToUtcMs, getPreferredScrollBehavior } from '../utils/dateUtils';
 import { Tooltip } from './Tooltip';
 import { RegressionModelControls } from './RegressionModelControls';
 import { TRANSLATIONS } from '../utils/i18n';
@@ -48,6 +49,7 @@ interface TimelineScatterplotProps {
   onSelectedLabLevelsChange?: (labs: string[] | ((prev: string[]) => string[])) => void;
   hideHeaderControls?: boolean;
   row33Meta?: Row33Metadata;
+  isAllWeightsZero?: boolean;
 }
 
 const REGRESSION_OPTIONS = TIMELINE_REGRESSION_OPTIONS;
@@ -92,7 +94,8 @@ interface TimelineSvgBaseProps {
   renderedDots: RenderedTimelineDot[];
   onDotMouseEnter: (e: React.MouseEvent, dot: RenderedTimelineDot) => void;
   onDotMouseLeave: () => void;
-  onDotClick: (chatUrl?: string) => void;
+  onDotPointerDown: (e: React.PointerEvent) => void;
+  onDotClick: (e: React.MouseEvent, dot: RenderedTimelineDot) => void;
 }
 
 const TimelineSvgBase = memo<TimelineSvgBaseProps>(function TimelineSvgBase({
@@ -121,6 +124,7 @@ const TimelineSvgBase = memo<TimelineSvgBaseProps>(function TimelineSvgBase({
   renderedDots,
   onDotMouseEnter,
   onDotMouseLeave,
+  onDotPointerDown,
   onDotClick,
 }) {
   const scaleX = (t: number) =>
@@ -315,7 +319,8 @@ const TimelineSvgBase = memo<TimelineSvgBaseProps>(function TimelineSvgBase({
           style={dot.isDimmed ? { opacity: 0.22 } : undefined}
           onMouseEnter={(e) => onDotMouseEnter(e, dot)}
           onMouseLeave={onDotMouseLeave}
-          onClick={() => onDotClick(dot.point.chatUrl)}
+          onPointerDown={onDotPointerDown}
+          onClick={(e) => onDotClick(e, dot)}
         >
           {/* Invisible larger hit target for smooth and forgiving hover */}
           <circle cx={dot.cx} cy={dot.cy} r={15} fill="transparent" />
@@ -350,12 +355,14 @@ const TimelineSvgBase = memo<TimelineSvgBaseProps>(function TimelineSvgBase({
   );
 });
 
-interface TimelineChartCanvasProps extends Omit<TimelineSvgBaseProps, 'onDotMouseEnter' | 'onDotMouseLeave' | 'onDotClick'> {
+interface TimelineChartCanvasProps extends Omit<TimelineSvgBaseProps, 'onDotMouseEnter' | 'onDotMouseLeave' | 'onDotPointerDown' | 'onDotClick'> {
   selectedCategoryIndex: number;
+  emptyNotice?: string | null;
 }
 
 const TimelineChartCanvas = memo<TimelineChartCanvasProps>(function TimelineChartCanvas({
   selectedCategoryIndex,
+  emptyNotice,
   ...svgProps
 }) {
   const [hoveredDot, setHoveredDot] = useState<{
@@ -367,6 +374,7 @@ const TimelineChartCanvas = memo<TimelineChartCanvasProps>(function TimelineChar
 
   const plotBoxRef = useRef<HTMLDivElement>(null);
   const closeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastPointerTypeRef = useRef<string>('mouse');
 
   const clearCloseTimeout = useCallback(() => {
     if (closeTimeoutRef.current) {
@@ -375,21 +383,30 @@ const TimelineChartCanvas = memo<TimelineChartCanvasProps>(function TimelineChar
     }
   }, []);
 
-  const handleDotMouseEnter = useCallback(
-    (e: React.MouseEvent, dot: RenderedTimelineDot) => {
+  const showDotTooltip = useCallback(
+    (clientX: number, clientY: number, dot: RenderedTimelineDot) => {
       clearCloseTimeout();
       const rect = plotBoxRef.current?.getBoundingClientRect();
       setHoveredDot({
         dot,
-        screenX: e.clientX - (rect?.left || 0),
-        screenY: e.clientY - (rect?.top || 0),
+        screenX: clientX - (rect?.left || 0),
+        screenY: clientY - (rect?.top || 0),
         containerWidth: rect?.width || 900,
       });
     },
     [clearCloseTimeout]
   );
 
+  const handleDotMouseEnter = useCallback(
+    (e: React.MouseEvent, dot: RenderedTimelineDot) => {
+      if (lastPointerTypeRef.current === 'touch') return;
+      showDotTooltip(e.clientX, e.clientY, dot);
+    },
+    [showDotTooltip]
+  );
+
   const handleDotMouseLeave = useCallback(() => {
+    if (lastPointerTypeRef.current === 'touch') return;
     clearCloseTimeout();
     closeTimeoutRef.current = setTimeout(() => {
       setHoveredDot(null);
@@ -407,20 +424,48 @@ const TimelineChartCanvas = memo<TimelineChartCanvasProps>(function TimelineChar
     }, 1000);
   }, [clearCloseTimeout]);
 
-  const handleDotClick = useCallback((chatUrl?: string) => {
-    if (!chatUrl) return;
-    try {
-      const parsed = new URL(chatUrl);
-      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return;
-      const a = document.createElement('a');
-      a.href = parsed.toString();
-      a.target = '_blank';
-      a.rel = 'noopener noreferrer';
-      a.click();
-    } catch {
-      // Ignore malformed URLs
-    }
+  const handleDotPointerDown = useCallback((e: React.PointerEvent) => {
+    lastPointerTypeRef.current = e.pointerType || 'mouse';
   }, []);
+
+  const handleDotClick = useCallback(
+    (e: React.MouseEvent, dot: RenderedTimelineDot) => {
+      e.stopPropagation();
+      // On touch devices, tap inspects the dot tooltip instead of jumping straight out to chatUrl
+      if (lastPointerTypeRef.current === 'touch') {
+        showDotTooltip(e.clientX, e.clientY, dot);
+        return;
+      }
+      const chatUrl = dot.point.chatUrl;
+      if (!chatUrl) return;
+      try {
+        const parsed = new URL(chatUrl);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return;
+        const a = document.createElement('a');
+        a.href = parsed.toString();
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.click();
+      } catch {
+        // Ignore malformed URLs
+      }
+    },
+    [showDotTooltip]
+  );
+
+  useEffect(() => {
+    if (!hoveredDot) return;
+    const handleOutsidePointer = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (target && plotBoxRef.current?.contains(target)) return;
+      clearCloseTimeout();
+      setHoveredDot(null);
+    };
+    document.addEventListener('pointerdown', handleOutsidePointer, true);
+    return () => {
+      document.removeEventListener('pointerdown', handleOutsidePointer, true);
+    };
+  }, [hoveredDot, clearCloseTimeout]);
 
   useEffect(() => {
     return () => {
@@ -430,9 +475,40 @@ const TimelineChartCanvas = memo<TimelineChartCanvasProps>(function TimelineChar
 
   const activeDot = hoveredDot?.dot;
 
+  if (emptyNotice) {
+    return (
+      <div className="p-8 sm:p-12 text-center text-sm text-slate-600 dark:text-slate-400">
+        {emptyNotice}
+      </div>
+    );
+  }
+
+  const tooltipMaxWidth = hoveredDot ? Math.min(320, Math.max(220, hoveredDot.containerWidth - 16)) : 320;
+  const tooltipLeft = hoveredDot
+    ? Math.max(
+        8,
+        Math.min(hoveredDot.containerWidth - tooltipMaxWidth - 8, hoveredDot.screenX - tooltipMaxWidth / 2)
+      )
+    : 16;
+
   return (
-    <div ref={plotBoxRef} className="p-4 overflow-hidden relative">
+    <div
+      ref={plotBoxRef}
+      className="p-4 overflow-visible relative"
+      onClick={() => {
+        if (hoveredDot) {
+          clearCloseTimeout();
+          setHoveredDot(null);
+        }
+      }}
+    >
       <svg
+        role="img"
+        aria-label={
+          svgProps.lang === 'de'
+            ? `Verlaufsdiagramm der KI-Modell-Leistung über Zeit (${svgProps.renderedDots.length} Modelle)`
+            : `AI model performance history timeline chart (${svgProps.renderedDots.length} models)`
+        }
         viewBox={`0 0 ${svgProps.svgWidth} ${svgProps.svgHeight}`}
         className="w-full h-auto max-h-[640px] overflow-visible"
       >
@@ -440,6 +516,7 @@ const TimelineChartCanvas = memo<TimelineChartCanvasProps>(function TimelineChar
           {...svgProps}
           onDotMouseEnter={handleDotMouseEnter}
           onDotMouseLeave={handleDotMouseLeave}
+          onDotPointerDown={handleDotPointerDown}
           onDotClick={handleDotClick}
         />
 
@@ -478,14 +555,16 @@ const TimelineChartCanvas = memo<TimelineChartCanvasProps>(function TimelineChar
         )}
       </svg>
 
-      {/* Hover Tooltip Popup (no backdrop-blur, no transition-all layout drag) */}
+      {/* Hover / Tap Tooltip Popup (no backdrop-blur, no clipping on small screens) */}
       {hoveredDot && activeDot && (
         <div
           style={{
-            left: `${Math.min(Math.max(16, hoveredDot.containerWidth - 336), Math.max(16, hoveredDot.screenX - 120))}px`,
-            top: `${Math.max(12, hoveredDot.screenY - 132)}px`,
+            left: `${Math.round(tooltipLeft)}px`,
+            top: `${Math.max(8, Math.round(hoveredDot.screenY - 132))}px`,
+            maxWidth: `${Math.round(tooltipMaxWidth)}px`,
           }}
-          className="absolute z-40 bg-slate-900/[0.97] text-white p-3 rounded-xl shadow-xl border border-slate-700/80 pointer-events-auto min-w-[240px] max-w-[320px] before:content-[''] before:absolute before:-bottom-6 before:left-0 before:right-0 before:h-8"
+          className="absolute z-40 bg-slate-900/[0.97] text-white p-3 rounded-xl shadow-xl border border-slate-700/80 pointer-events-auto w-max min-w-[220px] before:content-[''] before:absolute before:-bottom-6 before:left-0 before:right-0 before:h-8"
+          onClick={(e) => e.stopPropagation()}
           onMouseEnter={handleTooltipMouseEnter}
           onMouseLeave={handleTooltipMouseLeave}
         >
@@ -577,6 +656,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
   onSelectedLabLevelsChange,
   hideHeaderControls = false,
   row33Meta,
+  isAllWeightsZero = false,
 }) => {
   // Regression Model state with controlled/internal fallbacks
   const [internalRegressionIndex, setInternalRegressionIndex] = useState<number>(DEFAULT_TIMELINE_REGRESSION_INDEX);
@@ -651,8 +731,8 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
 
       // Parse release date (Column Y)
       const dateStr = m.releaseDate || '2024-01-01';
-      const timestamp = new Date(dateStr).getTime();
-      if (isNaN(timestamp)) continue;
+      const timestamp = parseIsoDateToUtcMs(dateStr);
+      if (!Number.isFinite(timestamp)) continue;
 
       list.push({
         id: m.id,
@@ -1046,7 +1126,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
     }
     const container = document.getElementById('csv-notes-section');
     if (container) {
-      container.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      container.scrollIntoView({ behavior: getPreferredScrollBehavior(), block: 'start' });
     }
     const doScrollToTarget = () => {
       const el = document.getElementById(targetId) || document.getElementById('note-col-simplebench') || document.getElementById('note-col-k') || document.getElementById('final-scores-section');
@@ -1054,9 +1134,9 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
       if (el) {
         if (box) {
           const targetTop = el.offsetTop - box.offsetTop;
-          box.scrollTo({ top: Math.max(0, targetTop - 12), behavior: 'smooth' });
+          box.scrollTo({ top: Math.max(0, targetTop - 12), behavior: getPreferredScrollBehavior() });
         }
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.scrollIntoView({ behavior: getPreferredScrollBehavior(), block: 'center' });
         el.classList.add('ring-2', 'ring-emerald-500', 'bg-emerald-500/15', 'rounded-lg', 'transition-all');
         setTimeout(() => {
           el.classList.remove('ring-2', 'ring-emerald-500', 'bg-emerald-500/15');
@@ -1159,7 +1239,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
             e.stopPropagation();
             if (isInternal) {
               const el = document.getElementById(sourceUrl.slice(1));
-              if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              if (el) el.scrollIntoView({ behavior: getPreferredScrollBehavior(), block: 'center' });
             }
           }}
           className="inline-flex items-center gap-1 text-xs font-mono font-semibold px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 border border-slate-700 hover:border-emerald-500/80 hover:text-emerald-300 transition-colors cursor-pointer whitespace-normal break-words text-left leading-tight"
@@ -1451,7 +1531,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                   >
                     <span className="text-xs font-bold text-slate-500 uppercase">r:</span>
                     <span className="text-xs font-extrabold tabular-nums" style={{ color: pearsonResult.color }}>
-                      {formatCorrelationDecimal(pearsonResult.value)}
+                      {formatCorrelationDecimal(pearsonResult.value, 1, lang)}
                     </span>
                     <span className="text-xs text-slate-500 dark:text-slate-400 hidden xl:inline">
                       ({lang === 'de' ? pearsonResult.strengthDe : pearsonResult.strengthEn})
@@ -1480,7 +1560,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                   >
                     <span className="text-xs font-bold text-slate-500 uppercase">Rho:</span>
                     <span className="text-xs font-extrabold tabular-nums" style={{ color: spearmanResult.color }}>
-                      {formatCorrelationDecimal(spearmanResult.value)}
+                      {formatCorrelationDecimal(spearmanResult.value, 1, lang)}
                     </span>
                     <span className="text-xs text-slate-500 dark:text-slate-400 hidden xl:inline">
                       ({lang === 'de' ? spearmanResult.strengthDe : spearmanResult.strengthEn})
@@ -1635,7 +1715,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                   >
                     <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase">r:</span>
                     <span className="text-xs font-extrabold tabular-nums" style={{ color: pearsonResult.color }}>
-                      {formatCorrelationDecimal(pearsonResult.value)}
+                      {formatCorrelationDecimal(pearsonResult.value, 1, lang)}
                     </span>
                     <span className="text-xs text-slate-600 dark:text-slate-300 hidden xl:inline">
                       ({lang === 'de' ? pearsonResult.strengthDe : pearsonResult.strengthEn})
@@ -1664,7 +1744,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                   >
                     <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase">Rho:</span>
                     <span className="text-xs font-extrabold tabular-nums" style={{ color: spearmanResult.color }}>
-                      {formatCorrelationDecimal(spearmanResult.value)}
+                      {formatCorrelationDecimal(spearmanResult.value, 1, lang)}
                     </span>
                     <span className="text-xs text-slate-600 dark:text-slate-300 hidden xl:inline">
                       ({lang === 'de' ? spearmanResult.strengthDe : spearmanResult.strengthEn})
@@ -1681,10 +1761,10 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
       {/* Scatterplot Canvas Container */}
       <div
         ref={containerRef}
-        className="relative bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden select-none flex flex-col"
+        className="relative bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-visible select-none flex flex-col"
       >
         {/* Diagram Header Bar: Criterion info on the left, Scope + Multi-level + Correlation badges on the right */}
-        <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 sm:px-4 bg-slate-50/70 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-800">
+        <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 sm:px-4 bg-slate-50/70 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-800 rounded-t-2xl">
           <div className="flex items-center gap-2">
             <span className="text-xs font-mono font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
               <Calendar className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
@@ -1799,7 +1879,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                   >
                     <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase">r:</span>
                     <span className="text-xs font-extrabold tabular-nums" style={{ color: pearsonResult.color }}>
-                      {formatCorrelationDecimal(pearsonResult.value)}
+                      {formatCorrelationDecimal(pearsonResult.value, 1, lang)}
                     </span>
                     <span className="text-xs text-slate-600 dark:text-slate-300 hidden xl:inline">
                       ({lang === 'de' ? pearsonResult.strengthDe : pearsonResult.strengthEn})
@@ -1828,7 +1908,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                   >
                     <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase">Rho:</span>
                     <span className="text-xs font-extrabold tabular-nums" style={{ color: spearmanResult.color }}>
-                      {formatCorrelationDecimal(spearmanResult.value)}
+                      {formatCorrelationDecimal(spearmanResult.value, 1, lang)}
                     </span>
                     <span className="text-xs text-slate-600 dark:text-slate-300 hidden xl:inline">
                       ({lang === 'de' ? spearmanResult.strengthDe : spearmanResult.strengthEn})
@@ -1965,6 +2045,17 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
           timelineScope={timelineScope}
           renderedDots={renderedDots}
           selectedCategoryIndex={selectedCategoryIndex}
+          emptyNotice={
+            scatterPoints.length === 0
+              ? isAllWeightsZero && selectedCategoryIndex === 0 && scoreMode === 'new'
+                ? lang === 'de'
+                  ? 'Alle 8 Benchmark-Gewichte stehen aktuell auf 0 % — bitte mindestens ein Kriterium unter „Gewichtung“ erhöhen.'
+                  : 'All 8 benchmark weights are currently set to 0% — please increase at least one criterion in "Weighting".'
+                : lang === 'de'
+                ? 'Keine Modelldaten für diese Auswahl verfügbar.'
+                : 'No model data available for this selection.'
+              : null
+          }
         />
       </div>
     </div>
