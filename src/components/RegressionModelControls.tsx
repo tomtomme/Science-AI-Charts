@@ -83,7 +83,7 @@ export const RegressionModelControls: React.FC<RegressionModelControlsProps> = (
                 </span>
                 <span className="font-bold">
                   {lang === 'de'
-                    ? `Span = ${loessSpan}% (Fensterbreite)`
+                    ? `Spannweite = ${loessSpan}% (Fensterbreite)`
                     : `Span = ${loessSpan}% (Window width)`}
                 </span>
               </div>

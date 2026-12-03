@@ -13,16 +13,6 @@ export const TRANSLATIONS = {
     // Titel & Untertitel (Zelle A1 sowie C1 der CSV)
     title: 'Wissenschaftlicher IQ von KI bzw. Chatbots: Eine Interaktive Infografik',
     subtitle: 'Im Gegensatz zu vielen Tests, die primär Programmier- und reine Sprachfähigkeiten von KI / Chatbots messen, konzentrieren sich die Gesamt-Scores hier auf wissenschaftliche Fähigkeiten wie faktische Genauigkeit (Non-Hallucination), Datenanalyse, Diagrammverständnis und automatisierte mehrstufige Workflows wie Diagnostik. Um möglichen Abhängigkeiten von Benchmark-Entwicklern von KI-Unternehmen entgegenzuwirken, werden Benchmarks verschiedener Anbieter einbezogen. Die finalen Gesamt-Scores (Alt, Neu, Worst Case) sind Durchschnitte, wobei einige Teilwerte an die Ratewahrscheinlichkeit angepasst wurden. Weitere Details unten.',
-    headerPopupIntro:
-      'Im Gegensatz zu herkömmlichen Benchmarks, die primär textbasierte Programmieraufgaben oder reine Sprachfähigkeiten messen, legt dieser Benchmark-Parcours den Fokus gezielt auf Forschungs- und Wissenschaftsrelevanz:',
-    headerPopupItems: [
-      { text: 'Multimodales Verstehen wissenschaftlicher Abbildungen & Plots (MMMU-Pro)', color: '#F59E0B' },
-      { text: 'Mathematische & tabellarische Datenanalyse (Excel / FinanceBench)', color: '#06B6D4' },
-      { text: 'Faktentreue & Non-Hallucination-Rate (Ehrlichkeit bei Nichtwissen statt Erfinden)', color: '#10B981' },
-      { text: 'Medizinisches Langkontext-Denken über hunderte Seiten klinischer Fachliteratur', color: '#F43F5E' },
-      { text: 'Autonomes Experimentieren & Engineering (GDPx Experimenting & Engineering)', color: '#6366F1' },
-      { text: 'Automatisierte mehrstufige quantitative Workflows (Vals.ai)', color: '#EA580C' },
-    ],
 
     // Schieberegler: Chatbot-Anzahl
     topSliderLabel: 'Max. Balkenanzahl:',
@@ -53,7 +43,7 @@ export const TRANSLATIONS = {
     scoreModeWorstCase: 'Worst Case',
     scoreModeNewDesc: 'Neuer Score: 8 Benchmarks',
     scoreModeOldDesc: 'Alter Score: 5 Benchmarks (Langzeitvergleich)',
-    scoreModeWorstCaseDesc: 'Worst-Case: 7-Benchmark-Durchschnitt multipliziert mit Non-Hallucination-Rate (Spalte N)',
+    scoreModeWorstCaseDesc: 'Worst-Case: 7-Benchmark-Durchschnitt multipliziert mit der Nicht-Halluzinations-Rate',
     scoreModeHintTitle: 'Bedeutung der Scores',
     scoreModeHintText: 'Mehr Infos zur Bedeutung & Berechnung der Scores finden Sie im Text unter dem Diagramm.',
     scoreModeHintClick: 'Klicken für mehr Infos',
@@ -82,10 +72,10 @@ export const TRANSLATIONS = {
 
     // Erweitert & Preis-Filter
     advanced: 'Erweitert',
-    advancedDesc: 'Erweiterte Filter & Slider ein-/ausblenden',
+    advancedDesc: 'Erweiterte Filter & Schieberegler ein-/ausblenden',
     priceFree: 'Kostenlos',
-    priceFreeApi: 'Free API',
-    priceFreeChat: 'Free Chat OR API',
+    priceFreeApi: 'Gratis-API',
+    priceFreeChat: 'Gratis-Chat oder API',
     pricePaid: '€',
     priceAll: 'Alle',
     priceFreeDesc: 'Nur kostenlose Chatbots anzeigen',
@@ -93,7 +83,7 @@ export const TRANSLATIONS = {
     priceFreeChatDesc: 'Kostenlos im Web-Chat nutzbar ODER mit kostenloser API',
     pricePaidDesc: 'Nur kostenpflichtige Chatbots (€, Plus/Pro/Abo)',
     priceAllDesc: 'Alle Chatbots anzeigen (kostenlos & bezahlt)',
-    priceFilterDesc: 'Zwischen Free API, Free Chat OR API, Paid (€) und allen Chatbots wechseln',
+    priceFilterDesc: 'Zwischen Gratis-API, Gratis-Chat oder API, Bezahlt (€) und allen Chatbots wechseln',
 
     // Suche & Filter
     searchPlaceholder: 'Firma oder LLM-Familie suchen (z. B. ChatGPT, Claude, Gemini, Kimi, MiMo)...',
@@ -115,7 +105,7 @@ export const TRANSLATIONS = {
     openWebsite: 'Website öffnen',
     openChatbotApp: 'Chatbot / App öffnen',
     allBenchmarksOverall: 'Alle 8 Benchmarks (Gesamtbewertung)',
-    hoverHelp: 'Mouse-Over über einen Balken explodiert diesen und seine Nachbarn in 8 Benchmark-Komponenten.',
+    hoverHelp: 'Beim Darüberfahren mit dem Mauszeiger fächert ein Balken samt seiner Nachbarn in 8 Benchmark-Komponenten auf.',
     fullExplosionHelp: 'Volle Explosion aktiv: Alle Balken sind in ihre 8 Benchmark-Kriterien aufgefächert.',
     disabledHelp: 'Explosionsansicht deaktiviert.',
 
@@ -138,16 +128,6 @@ export const TRANSLATIONS = {
     // Title & Subtitle (Cell A1 and C1 of CSV)
     title: 'Science IQ of AI / Chatbots: An Interactive Info Graph',
     subtitle: 'Unlike many tests that measure coding skills of AI / chatbots and their pure language capabilities the composite scores here focus on science capabilities like factual accuracy (non-hallucination), data analysis, plot-reading, and automated multi-step workflows like diagnostics. To counter potential dependencies of AI test-suite developers on AI companies, tests / benchmarks from different providers are included. The final composite scores (old, new, worst case) are averages, with some sub-scores adjusted for guessing probability. More details below.',
-    headerPopupIntro:
-      'Unlike conventional benchmarks that primarily measure text-based coding tasks or pure language skills, this benchmark suite focuses specifically on research and scientific relevance:',
-    headerPopupItems: [
-      { text: 'Multimodal understanding of scientific figures & plots (MMMU-Pro)', color: '#F59E0B' },
-      { text: 'Mathematical & tabular data analysis (Excel / FinanceBench)', color: '#06B6D4' },
-      { text: 'Factual accuracy & Non-Hallucination Rate (honesty when uncertain instead of inventing)', color: '#10B981' },
-      { text: 'Medical long-context reasoning across hundreds of pages of clinical literature', color: '#F43F5E' },
-      { text: 'Autonomous experimenting & engineering workflows in high-impact domains (GDPx Experimenting & Engineering)', color: '#6366F1' },
-      { text: 'Automated multi-step quantitative workflows (Vals.ai)', color: '#EA580C' },
-    ],
 
     // Chatbot Count Slider
     topSliderLabel: 'Max Bar Count:',
@@ -178,7 +158,7 @@ export const TRANSLATIONS = {
     scoreModeWorstCase: 'Worst Case',
     scoreModeNewDesc: 'New Score: 8 benchmarks',
     scoreModeOldDesc: 'Old Score: 5 benchmarks (long-term tracking)',
-    scoreModeWorstCaseDesc: 'Worst Case: 7-benchmark average multiplied by Non-Hallucination Rate (Column N)',
+    scoreModeWorstCaseDesc: 'Worst Case: 7-benchmark average multiplied by Non-Hallucination Rate',
     scoreModeHintTitle: 'Meaning of the Scores',
     scoreModeHintText: 'More info on the meaning & calculation of the scores can be found in the text below the chart.',
     scoreModeHintClick: 'Click for more info',

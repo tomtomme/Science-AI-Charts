@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="de">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -27,23 +27,31 @@
                 var c = JSON.parse(rawCoords);
                 if (c && typeof c.lat === 'number' && typeof c.lng === 'number') {
                   var now = new Date();
-                  var startOfYear = new Date(now.getFullYear(), 0, 0);
-                  var dayOfYear = Math.floor((now - startOfYear) / 86400000);
-                  var declination = 23.45 * Math.sin(((2 * Math.PI) / 365) * (dayOfYear - 81));
+                  var nowMs = now.getTime();
+                  var baseMidnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
                   var latRad = (c.lat * Math.PI) / 180;
-                  var decRad = (declination * Math.PI) / 180;
-                  var cosH = Math.max(-1, Math.min(1, -Math.tan(latRad) * Math.tan(decRad)));
-                  var hourAngle = (Math.acos(cosH) * 180) / Math.PI;
-                  var b = ((2 * Math.PI) / 365) * (dayOfYear - 81);
-                  var eot = 9.87 * Math.sin(2 * b) - 7.53 * Math.cos(b) - 1.5 * Math.sin(b);
-                  var solarNoonUtc = 12 - c.lng / 15 - eot / 60;
-                  var sunriseUtc = solarNoonUtc - hourAngle / 15;
-                  var sunsetUtc = solarNoonUtc + hourAngle / 15;
-                  var sunrise = new Date(now);
-                  sunrise.setUTCHours(Math.floor(sunriseUtc), Math.round((sunriseUtc % 1) * 60), 0, 0);
-                  var sunset = new Date(now);
-                  sunset.setUTCHours(Math.floor(sunsetUtc), Math.round((sunsetUtc % 1) * 60), 0, 0);
-                  isDark = now.getTime() < sunrise.getTime() || now.getTime() >= sunset.getTime();
+                  var bestDiff = Infinity;
+                  var bestSunrise = nowMs;
+                  var bestSunset = nowMs;
+                  for (var offset = -1; offset <= 1; offset++) {
+                    var dayMid = baseMidnight + offset * 86400000;
+                    var d = new Date(dayMid);
+                    var doy = Math.floor((dayMid - Date.UTC(d.getUTCFullYear(), 0, 0)) / 86400000);
+                    var b = ((2 * Math.PI) / 365) * (doy - 81);
+                    var decRad = (23.45 * Math.sin(b) * Math.PI) / 180;
+                    var cosH = Math.max(-1, Math.min(1, -Math.tan(latRad) * Math.tan(decRad)));
+                    var hourAngle = (Math.acos(cosH) * 180) / Math.PI;
+                    var eot = 9.87 * Math.sin(2 * b) - 7.53 * Math.cos(b) - 1.5 * Math.sin(b);
+                    var noonMs = dayMid + (12 - c.lng / 15 - eot / 60) * 3600000;
+                    var diff = Math.abs(nowMs - noonMs);
+                    if (diff < bestDiff) {
+                      bestDiff = diff;
+                      var halfDayMs = (hourAngle / 15) * 3600000;
+                      bestSunrise = noonMs - halfDayMs;
+                      bestSunset = noonMs + halfDayMs;
+                    }
+                  }
+                  isDark = nowMs < bestSunrise || nowMs >= bestSunset;
                   evaluated = true;
                 }
               } catch(e) {}
@@ -55,7 +63,8 @@
                 var h = new Date().getHours() + new Date().getMinutes() / 60;
                 var month = new Date().getMonth();
                 var isWinter = month >= 9 || month <= 2;
-                isDark = h < 7 || h >= (isWinter ? 17.5 : 20.5);
+                var dayStart = isWinter ? 7 : 6;
+                isDark = h < dayStart || h >= (isWinter ? 17.5 : 20.5);
               }
             }
           }

@@ -644,7 +644,7 @@ export const LabMatrixCard: React.FC<LabMatrixCardProps> = React.memo(({
                 {hasCodingAgent && (
                   <div className="flex items-start gap-1.5">
                     <span className="text-slate-600 dark:text-slate-400 text-xs shrink-0 font-medium">
-                      {lang === 'de' ? 'Coding-Agent:' : 'Coding Agent:'}
+                      {lang === 'de' ? 'Programmier-Agent:' : 'Coding Agent:'}
                     </span>
                     <span className="font-medium text-slate-800 dark:text-slate-200">
                       {lab.codingAgent}

@@ -82,7 +82,7 @@ export const PlansOverviewGrid: React.FC<PlansOverviewGridProps> = ({
         className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/70 hover:bg-slate-100/80 dark:hover:bg-slate-800/80 flex items-center justify-between gap-2 text-xs transition-colors cursor-pointer"
         title={
           lang === 'de'
-            ? 'Top-10-Labs mit Browser-Chat-Abos pro Monat (ohne reine CLI-/API-Tarife)'
+            ? 'Top-10-Labore mit Browser-Chat-Abos pro Monat (ohne reine CLI-/API-Tarife)'
             : 'Top-10 labs with monthly consumer browser-chat plans (CLI/API-only excluded)'
         }
       >
@@ -96,7 +96,7 @@ export const PlansOverviewGrid: React.FC<PlansOverviewGridProps> = ({
           <span>{lang === 'de' ? 'Tarif-Übersicht (DE)' : 'Plan Overview (US)'}</span>
         </span>
         <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-          {LAB_ORDER.length} Labs · {displayedLabs.length}{' '}
+          {LAB_ORDER.length} {lang === 'de' ? 'Labore' : 'Labs'} · {displayedLabs.length}{' '}
           {lang === 'de' ? 'Tarife' : 'Plans'}
         </span>
       </button>

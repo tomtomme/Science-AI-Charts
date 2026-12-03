@@ -14,6 +14,7 @@ import { LabEntry, ModelRecord, SheetColumnLayout } from '../../types';
 import { Language } from '../../utils/i18n';
 import { expandCompanyLookupCandidates, getCompanyMeta } from '../../data/companies';
 import { normalizePricingLabKey } from '../../utils/labMatrixPricing';
+import { buildAuthJsonHeaders } from '../../services/monitorApiClient';
 import {
   appendLabColumnsToEcosystemSheet,
   columnIndexToA1,
@@ -655,9 +656,10 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
     setIsResearching(true);
     setResearchError(null);
     try {
+      const headers = await buildAuthJsonHeaders();
       const res = await fetch('/api/lab-research/missing', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           missingLabs: missingLabs.map((l) => {
             const d = drafts[l.key];
@@ -717,14 +719,14 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
       if (/503|UNAVAILABLE|high demand|overloaded/i.test(rawMsg)) {
         setResearchError(
           lang === 'de'
-            ? 'Die Gemini-KI ist gerade kurzfristig stark ausgelastet (503). Bitte in wenigen Sekunden noch einmal klicken — bekannte Domains & Flaggen aus dem Sheet wurden bereits vorausgefüllt.'
+            ? 'Die Gemini-KI ist gerade kurzfristig stark ausgelastet (503). Bitte in wenigen Sekunden noch einmal klicken — bekannte Domains & Flaggen aus der Tabelle wurden bereits vorausgefüllt.'
             : 'Gemini AI is experiencing a temporary demand spike (503). Please click again in a few seconds — known domains & flags from the sheet are already pre-filled.'
         );
       } else {
         setResearchError(
           rawMsg ||
             (lang === 'de'
-              ? 'KI-Recherche für fehlende Labs fehlgeschlagen.'
+              ? 'KI-Recherche für fehlende KI-Labore fehlgeschlagen.'
               : 'AI research for missing labs failed.')
         );
       }
@@ -753,7 +755,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
         );
         summaryParts.push(
           lang === 'de'
-            ? `Lookup-Tabelle (${columnIndexToA1(colCompany)}:${columnIndexToA1(colFlag)}, alphabetisch): ${lookupRes.addedCount} ergänzt, ${lookupRes.updatedCount} aktualisiert`
+            ? `Zuordnungstabelle (${columnIndexToA1(colCompany)}:${columnIndexToA1(colFlag)}, alphabetisch): ${lookupRes.addedCount} ergänzt, ${lookupRes.updatedCount} aktualisiert`
             : `Lookup Table (${columnIndexToA1(colCompany)}:${columnIndexToA1(colFlag)}, sorted): ${lookupRes.addedCount} added, ${lookupRes.updatedCount} updated`
         );
       }
@@ -769,7 +771,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
           .join(', ');
         summaryParts.push(
           lang === 'de'
-            ? `Ökosystem-Sheet („${ecoRes.tabTitle}“): ${ecoRes.addedCount} Lab(s) ergänzt (${colSummary})`
+            ? `Ökosystem-Tabelle („${ecoRes.tabTitle}“): ${ecoRes.addedCount} Labor(e) ergänzt (${colSummary})`
             : `Ecosystem Sheet ("${ecoRes.tabTitle}"): ${ecoRes.addedCount} lab(s) added (${colSummary})`
         );
       }
@@ -782,7 +784,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
         err instanceof Error
           ? err.message
           : lang === 'de'
-          ? 'Fehler beim Schreiben der fehlenden Labs in Google Sheets.'
+          ? 'Fehler beim Schreiben der fehlenden Labore in Google Sheets.'
           : 'Failed to write missing labs to Google Sheets.';
       onWriteError(msg);
       setShowConfirmDialog(false);
@@ -819,7 +821,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
           <Building2 className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
           <span className="text-xs font-bold text-slate-900 dark:text-white whitespace-nowrap">
             {lang === 'de'
-              ? `Fehlende Labs (Lookup ${lookupRangeLabel} & Ökosystem)`
+              ? `Fehlende Labore (Zuordnung ${lookupRangeLabel} & Ökosystem)`
               : `Missing Labs (Lookup ${lookupRangeLabel} & Ecosystem)`}
           </span>
         </button>
@@ -827,7 +829,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
         <div className="flex items-center gap-1.5 font-mono tabular-nums text-[11px] shrink-0 flex-wrap">
           {missingLookupCount > 0 && (
             <span className="px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-900/60 text-blue-800 dark:text-blue-300 font-bold">
-              {missingLookupCount} {lang === 'de' ? 'Lookup fehlt' : 'missing lookup'}
+              {missingLookupCount} {lang === 'de' ? 'Zuordnung fehlt' : 'missing lookup'}
             </span>
           )}
           {missingEcosystemCount > 0 && (
@@ -848,7 +850,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
                 className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-violet-600 hover:bg-violet-700 disabled:bg-violet-400 text-white font-sans text-[11px] font-semibold shadow-2xs transition-colors cursor-pointer disabled:cursor-wait"
                 title={
                   lang === 'de'
-                    ? 'Domain, Länderflagge, Land, Gruppe & Parameterklasse für fehlende Labs automatisch per Web-Suche & KI vorschlagen'
+                    ? 'Domain, Länderflagge, Land, Gruppe & Parameterklasse für fehlende Labore automatisch per Web-Suche & KI vorschlagen'
                     : 'Automatically suggest domain, country flag, country, group & size tier via web search & AI'
                 }
               >
@@ -883,7 +885,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
         <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
           <div className="px-3 py-1.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 text-[11px] text-slate-600 dark:text-slate-400">
             {lang === 'de'
-              ? `Berücksichtigt nur veröffentlichte, gebenchmarkte Modelle ab 2025 (unveröffentlichte Gerüchte ohne Release-Datum in Spalte Z werden ignoriert). Lookup-Einträge werden alphabetisch in ${lookupRangeLabel} einsortiert.`
+              ? `Berücksichtigt nur veröffentlichte, gebenchmarkte Modelle ab 2025 (unveröffentlichte Gerüchte ohne Veröffentlichungsdatum in Spalte Z werden ignoriert). Zuordnungseinträge werden alphabetisch in ${lookupRangeLabel} einsortiert.`
               : `Includes only released, benchmarked models from 2025 onward (unreleased rumors without a release date in Col Z are ignored). Lookup entries are sorted alphabetically into ${lookupRangeLabel}.`}
           </div>
 
@@ -908,7 +910,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
                           className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300"
                           title={
                             lang === 'de'
-                              ? 'Bereits im Ökosystem-Sheet vorhanden'
+                              ? 'Bereits in der Ökosystem-Tabelle vorhanden'
                               : 'Already present in Ecosystem Sheet'
                           }
                         >
@@ -919,7 +921,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
                       )}
                       {lab.missingInLookup && (
                         <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-blue-100 dark:bg-blue-900/60 text-blue-800 dark:text-blue-300">
-                          {lang === 'de' ? `Lookup ${lookupRangeLabel} fehlt` : `Missing ${lookupRangeLabel}`}
+                          {lang === 'de' ? `Zuordnung ${lookupRangeLabel} fehlt` : `Missing ${lookupRangeLabel}`}
                         </span>
                       )}
                       {lab.missingInEcosystem && (
@@ -1184,7 +1186,8 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
 
           <div className="px-3 py-2 border-t border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-950/70 flex flex-wrap items-center justify-between gap-2">
             <span className="text-[11px] font-mono text-slate-600 dark:text-slate-400">
-              {selectedLookupEntries.length} Lookup · {selectedEcosystemDrafts.length}{' '}
+              {selectedLookupEntries.length}{' '}
+              {lang === 'de' ? 'Zuordnung' : 'Lookup'} · {selectedEcosystemDrafts.length}{' '}
               {lang === 'de' ? 'Ökosystem ausgewählt' : 'Ecosystem selected'}
               {incompleteLookupEntries.length > 0 && (
                 <span className="ml-2 text-amber-700 dark:text-amber-400 font-semibold">
@@ -1227,7 +1230,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
                 <div>
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                     {lang === 'de'
-                      ? 'Fehlende Labs in Google Sheets schreiben?'
+                      ? 'Fehlende Labore in Google Sheets schreiben?'
                       : 'Write missing labs to Google Sheets?'}
                   </h3>
                   <p className="text-xs text-slate-700 dark:text-slate-300 mt-1">
@@ -1254,7 +1257,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
                   <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>
                     {lang === 'de'
-                      ? 'Mindestens ein Lookup-Eintrag hat noch keine Domain oder Länderflagge. Du kannst abbrechen und sie zuerst ergänzen (oder per „Mit KI ausfüllen“ recherchieren).'
+                      ? 'Mindestens ein Zuordnungseintrag hat noch keine Domain oder Länderflagge. Du kannst abbrechen und sie zuerst ergänzen (oder per „Mit KI ausfüllen“ recherchieren).'
                       : 'At least one lookup entry is still missing a domain or country flag. You can cancel and fill them in first (or click "Fill with AI").'}
                   </span>
                 </div>
@@ -1264,7 +1267,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
                 <div className="space-y-1.5">
                   <div className="font-bold text-blue-800 dark:text-blue-300">
                     {lang === 'de'
-                      ? `Favicon & Link Lookup Table (${lookupRangeLabel}, alphabetisch einsortiert):`
+                      ? `Favicon- & Link-Zuordnungstabelle (${lookupRangeLabel}, alphabetisch einsortiert):`
                       : `Favicon & Link Lookup Table (${lookupRangeLabel}, sorted alphabetically):`}
                   </div>
                   <div className="rounded-lg border border-slate-200 dark:border-slate-800 divide-y divide-slate-200/70 dark:divide-slate-800/70 bg-slate-50 dark:bg-slate-950/60">
@@ -1302,7 +1305,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
                 <div className="space-y-1.5">
                   <div className="font-bold text-purple-800 dark:text-purple-300">
                     {lang === 'de'
-                      ? 'Ökosystem-Sheet (neue Lab-Spalten anhängen):'
+                      ? 'Ökosystem-Tabelle (neue Labor-Spalten anhängen):'
                       : 'Ecosystem Sheet (append new lab columns):'}
                   </div>
                   <div className="rounded-lg border border-slate-200 dark:border-slate-800 divide-y divide-slate-200/70 dark:divide-slate-800/70 bg-slate-50 dark:bg-slate-950/60">
@@ -1326,7 +1329,9 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
                         </div>
                         {(entry.notes || entry.basedOn) && (
                           <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                            {entry.basedOn ? `Based on: ${entry.basedOn}` : entry.notes}
+                            {entry.basedOn
+                              ? `${lang === 'de' ? 'Basiert auf' : 'Based on'}: ${entry.basedOn}`
+                              : entry.notes}
                           </div>
                         )}
                       </div>

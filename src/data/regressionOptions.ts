@@ -36,9 +36,9 @@ const BASE_REGRESSION_OPTIONS: RegressionOption[] = [
   },
   {
     id: 'power',
-    labelDe: 'Power (Potenzkurve)',
+    labelDe: 'Potenzkurve',
     labelEn: 'Power (Scaling)',
-    shortDe: 'Power',
+    shortDe: 'Potenz',
     shortEn: 'Power',
     descDe: 'Veranschaulicht klassische Skalierungsgesetze (Power Laws, y ∝ xᵇ): Anfangs steile Fortschritte flachen mit wachsender Modellbasis zunehmend ab (abnehmender Grenznutzen). Verdeutlicht, wie viel mehr Trainingsaufwand für die letzten Prozentpunkte auf dem Weg zur Perfektion nötig wird.',
     descEn: 'Illustrates classic scaling laws (y ∝ xᵇ): rapid early leaps gradually taper off as the base expands (diminishing returns). Highlights how each subsequent percentage gain demands exponentially greater training effort and compute.',
@@ -56,7 +56,7 @@ const BASE_REGRESSION_OPTIONS: RegressionOption[] = [
   },
   {
     id: 'loess',
-    labelDe: 'LOESS (Smoothing)',
+    labelDe: 'LOESS (Glättung)',
     labelEn: 'LOESS (Smoothing)',
     shortDe: 'LOESS',
     shortEn: 'LOESS',

@@ -18,40 +18,66 @@ export interface AutoThemeResult {
 }
 
 /**
+ * Formats latitude and longitude with proper hemisphere labels (N/S, E/O/W).
+ */
+export function formatGeoCoords(coords: GeoCoords, lang: Language = 'de'): string {
+  const latDir = coords.lat >= 0 ? 'N' : 'S';
+  const lngDir = coords.lng >= 0 ? (lang === 'de' ? 'O' : 'E') : 'W';
+  const fmt = (val: number) => {
+    const abs = Math.abs(val);
+    return lang === 'de' ? String(abs).replace('.', ',') : String(abs);
+  };
+  return `${fmt(coords.lat)}° ${latDir}, ${fmt(coords.lng)}° ${lngDir}`;
+}
+
+/**
  * Calculates exact astronomical sunrise and sunset for a given date, latitude and longitude.
+ * Evaluates UTC day offsets (-1, 0, +1) to select the solar cycle centered on the local solar day,
+ * avoiding UTC midnight wrap-around bugs in Asia/Oceania and the Americas.
  */
 export function getSolarDayNight(date: Date, lat: number, lng: number): {
   sunrise: Date;
   sunset: Date;
   isDay: boolean;
 } {
-  const startOfYear = new Date(date.getFullYear(), 0, 0);
-  const diff = date.getTime() - startOfYear.getTime();
-  const dayOfYear = Math.floor(diff / (1000 * 60 * 60 * 24));
-
-  const declination = 23.45 * Math.sin(((2 * Math.PI) / 365) * (dayOfYear - 81));
+  const nowMs = date.getTime();
+  const baseUtcMidnightMs = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
   const latRad = (lat * Math.PI) / 180;
-  const decRad = (declination * Math.PI) / 180;
 
-  const cosHourAngle = -Math.tan(latRad) * Math.tan(decRad);
-  const clampedCos = Math.max(-1, Math.min(1, cosHourAngle));
-  const hourAngle = (Math.acos(clampedCos) * 180) / Math.PI;
+  let bestNoonDiff = Infinity;
+  let bestSunriseMs = nowMs;
+  let bestSunsetMs = nowMs;
 
-  const b = ((2 * Math.PI) / 365) * (dayOfYear - 81);
-  const eot = 9.87 * Math.sin(2 * b) - 7.53 * Math.cos(b) - 1.5 * Math.sin(b);
-  const solarNoonUtc = 12 - lng / 15 - eot / 60;
+  for (const dayOffset of [-1, 0, 1]) {
+    const dayMidnightMs = baseUtcMidnightMs + dayOffset * 86_400_000;
+    const d = new Date(dayMidnightMs);
+    const startOfYearUtc = Date.UTC(d.getUTCFullYear(), 0, 0);
+    const dayOfYear = Math.floor((dayMidnightMs - startOfYearUtc) / 86_400_000);
 
-  const sunriseUtcHours = solarNoonUtc - hourAngle / 15;
-  const sunsetUtcHours = solarNoonUtc + hourAngle / 15;
+    const b = ((2 * Math.PI) / 365) * (dayOfYear - 81);
+    const declination = 23.45 * Math.sin(b);
+    const decRad = (declination * Math.PI) / 180;
 
-  const sunrise = new Date(date);
-  sunrise.setUTCHours(Math.floor(sunriseUtcHours), Math.round((sunriseUtcHours % 1) * 60), 0, 0);
+    const cosHourAngle = -Math.tan(latRad) * Math.tan(decRad);
+    const clampedCos = Math.max(-1, Math.min(1, cosHourAngle));
+    const hourAngle = (Math.acos(clampedCos) * 180) / Math.PI;
 
-  const sunset = new Date(date);
-  sunset.setUTCHours(Math.floor(sunsetUtcHours), Math.round((sunsetUtcHours % 1) * 60), 0, 0);
+    const eot = 9.87 * Math.sin(2 * b) - 7.53 * Math.cos(b) - 1.5 * Math.sin(b);
+    const solarNoonUtcHours = 12 - lng / 15 - eot / 60;
+    const noonMs = dayMidnightMs + solarNoonUtcHours * 3_600_000;
+    const diff = Math.abs(nowMs - noonMs);
 
-  const nowTime = date.getTime();
-  const isDay = nowTime >= sunrise.getTime() && nowTime < sunset.getTime();
+    if (diff < bestNoonDiff) {
+      bestNoonDiff = diff;
+      const halfDayMs = (hourAngle / 15) * 3_600_000;
+      bestSunriseMs = noonMs - halfDayMs;
+      bestSunsetMs = noonMs + halfDayMs;
+    }
+  }
+
+  const sunrise = new Date(bestSunriseMs);
+  const sunset = new Date(bestSunsetMs);
+  const isDay = nowMs >= bestSunriseMs && nowMs < bestSunsetMs;
 
   return { sunrise, sunset, isDay };
 }
@@ -128,7 +154,7 @@ export function computeAutoTheme(coords: GeoCoords | null, lang: 'de' | 'en' = '
   // 3. Fallback to seasonal clock hour (Winter: 07:00 - 17:30, Summer: 06:00 - 20:30)
   const month = now.getMonth();
   const isWinterHalf = month >= 9 || month <= 2; // Oct - March
-  const dayStart = 7;
+  const dayStart = isWinterHalf ? 7 : 6;
   const dayEnd = isWinterHalf ? 17.5 : 20.5;
   const currentHour = now.getHours() + now.getMinutes() / 60;
   const isDay = currentHour >= dayStart && currentHour < dayEnd;
@@ -204,8 +230,8 @@ export function useAutoTheme(lang: Language) {
           setAutoThemeInfo(computeAutoTheme(coords, lang));
           setLocationStatus(
             lang === 'de'
-              ? `Standort aktiv: ${coords.lat}° N, ${coords.lng}° O`
-              : `Location active: ${coords.lat}° N, ${coords.lng}° E`
+              ? `Standort aktiv: ${formatGeoCoords(coords, 'de')}`
+              : `Location active: ${formatGeoCoords(coords, 'en')}`
           );
           setTimeout(() => setLocationStatus(null), 4000);
         },

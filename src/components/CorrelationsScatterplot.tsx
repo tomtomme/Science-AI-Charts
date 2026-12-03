@@ -191,7 +191,7 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
         content={
           mode === 'heatmap'
             ? lang === 'de'
-              ? 'Zurück zum Scatterplot wechseln'
+              ? 'Zurück zum Streudiagramm wechseln'
               : 'Switch back to scatterplot'
             : lang === 'de'
               ? 'Alle Score-Korrelationen als Heatmap anzeigen'

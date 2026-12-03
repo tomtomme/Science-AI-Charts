@@ -13,8 +13,7 @@ import {
 import { LoadedDatasets } from '../services/dataService';
 import { BENCHMARK_COMPONENTS } from '../data/benchmarks';
 import { matchesSearchQuery } from '../utils/searchUtils';
-import { DEFAULT_BENCHMARK_WEIGHTS, applyBenchmarkWeightsToModels } from '../utils/weighting';
-import { extractFrontierPoints } from '../utils/mathRegression';
+import { DEFAULT_BENCHMARK_WEIGHTS, applyBenchmarkWeightsToModels, isCustomWeighted } from '../utils/weighting';
 
 export function useBenchmarkFilters(
   loadedData: LoadedDatasets,
@@ -58,10 +57,12 @@ export function useBenchmarkFilters(
   const handleApplyBenchmarkWeights = useCallback(
     (nextWeights: BenchmarkWeights) => {
       setBenchmarkWeights({ ...nextWeights });
-      setScoreMode('new');
-      setSelectedCategoryIndex(0);
-      setCategoryInfoComp(null);
-      onWeightsActivated?.();
+      if (isCustomWeighted(nextWeights)) {
+        setScoreMode('new');
+        setSelectedCategoryIndex(0);
+        setCategoryInfoComp(null);
+        onWeightsActivated?.();
+      }
     },
     [onWeightsActivated]
   );
@@ -117,21 +118,6 @@ export function useBenchmarkFilters(
   const fullTimelineModels = useMemo(() => {
     return weightedDataset.allModels;
   }, [weightedDataset.allModels]);
-
-  const correlationsFrontierCount = useMemo(() => {
-    const eligible = fullTimelineModels
-      .filter((m) => {
-        const sc = m.scoreOld ?? m.scoreNew ?? m.scoreNewReported;
-        return typeof sc === 'number' && sc > 0;
-      })
-      .map((m) => ({
-        id: m.id,
-        timestamp: new Date(m.releaseDate).getTime(),
-        score: (m.scoreOld ?? m.scoreNew ?? m.scoreNewReported) as number,
-      }));
-    eligible.sort((a, b) => a.timestamp - b.timestamp);
-    return extractFrontierPoints(eligible as any).length;
-  }, [fullTimelineModels]);
 
   const hasFilterActive =
     deferredSearchFilter.trim().length > 0 ||
@@ -320,7 +306,6 @@ export function useBenchmarkFilters(
     currentModels,
     displayedModels,
     fullTimelineModels,
-    correlationsFrontierCount,
     resetBenchmarkFilters,
   };
 }

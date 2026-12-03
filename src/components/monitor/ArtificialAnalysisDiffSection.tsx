@@ -497,7 +497,7 @@ export const ArtificialAnalysisDiffSection: React.FC<ArtificialAnalysisDiffSecti
                                     className="px-1 py-0.2 rounded text-[10px] font-mono font-bold bg-violet-100 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300"
                                     title={
                                       lang === 'de'
-                                        ? 'Manueller Override gespeichert'
+                                        ? 'Manuelle Zuordnung gespeichert'
                                         : 'Saved manual override'
                                     }
                                   >

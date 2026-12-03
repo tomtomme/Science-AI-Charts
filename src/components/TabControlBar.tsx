@@ -702,11 +702,11 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                   className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:py-1 text-xs font-mono font-bold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800/90 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors border border-slate-200 dark:border-slate-700/80 shrink-0 whitespace-nowrap sm:order-1"
                   title={
                     lang === 'de'
-                      ? 'Original-Tabelle in neuem Tab öffnen'
+                      ? 'Original-Tabelle in neuem Reiter öffnen'
                       : 'Open original spreadsheet in new tab'
                   }
                 >
-                  <span>{lang === 'de' ? 'Original-Sheet' : 'Original Sheet'}</span>
+                  <span>{lang === 'de' ? 'Original-Tabelle' : 'Original Sheet'}</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
 

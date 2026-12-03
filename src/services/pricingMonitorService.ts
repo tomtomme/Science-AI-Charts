@@ -1,4 +1,5 @@
 import { ModelRecord } from '../types';
+import { getFirebaseIdToken } from './googleAuthService';
 import {
   ModelPricingSnapshot,
   PricingCheckReport,
@@ -104,10 +105,12 @@ export async function triggerPricingCheck(
   models: ModelPricingSnapshot[],
   trigger: 'manual' | 'daily_auto' = 'manual'
 ): Promise<PricingCheckReport> {
+  const idToken = await getFirebaseIdToken();
   const res = await fetch('/api/pricing-monitor/check', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
+      ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
     },
     body: JSON.stringify({ models, trigger }),
   });

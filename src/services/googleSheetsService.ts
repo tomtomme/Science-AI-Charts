@@ -808,28 +808,6 @@ export async function insertRowAndWriteSparseCells(
   return writeResult;
 }
 
-/**
- * Lists recent Google Spreadsheets from the user's Google Drive for optional spreadsheet switching.
- */
-export async function listUserSpreadsheets(accessToken: string): Promise<DriveSpreadsheetFile[]> {
-  const query = encodeURIComponent("mimeType='application/vnd.google-apps.spreadsheet' and trashed=false");
-  const fields = encodeURIComponent('files(id,name,modifiedTime,webViewLink)');
-  const url = `https://www.googleapis.com/drive/v3/files?q=${query}&orderBy=modifiedTime%20desc&pageSize=20&fields=${fields}&includeItemsFromAllDrives=true&supportsAllDrives=true`;
-
-  const res = await fetch(url, {
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-    },
-  });
-
-  if (!res.ok) {
-    throw await parseApiError(res, 'Failed to list Google Spreadsheets from Drive');
-  }
-
-  const data = await res.json();
-  return Array.isArray(data.files) ? data.files : [];
-}
-
 export interface LookupTableEntry {
   company: string;
   domain: string;

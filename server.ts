@@ -2,6 +2,11 @@ import 'dotenv/config';
 import express from 'express';
 import http from 'node:http';
 import path from 'node:path';
+import {
+  createRateLimiter,
+  requireAuthenticatedUser,
+  resolveOptionalAuthUser,
+} from './server/utils/authAndRateLimit.ts';
 
 // Keep background fetch/network glitches from crashing the long-running dev server
 process.on('unhandledRejection', (reason) => {
@@ -15,6 +20,27 @@ async function createAppServer() {
     process.env.NODE_ENV === 'production' ? Number(process.env.PORT) || 3000 : 3000;
 
   app.use(express.json({ limit: '1mb' }));
+
+  const aiEndpointLimiter = createRateLimiter({
+    name: 'ai',
+    maxRequests: 20,
+    windowMs: 10 * 60_000,
+  });
+  const monitorCheckLimiter = createRateLimiter({
+    name: 'monitor-check',
+    maxRequests: 25,
+    windowMs: 5 * 60_000,
+  });
+  const monitorPrefsLimiter = createRateLimiter({
+    name: 'monitor-prefs',
+    maxRequests: 60,
+    windowMs: 5 * 60_000,
+  });
+  const translationLimiter = createRateLimiter({
+    name: 'translations',
+    maxRequests: 30,
+    windowMs: 10 * 60_000,
+  });
 
   app.get('/api/health', (_req, res) => {
     res.json({
@@ -67,7 +93,7 @@ async function createAppServer() {
     }
   });
 
-  app.post('/api/translations/sheet', async (req, res) => {
+  app.post('/api/translations/sheet', translationLimiter, async (req, res) => {
     try {
       const { getOrRefreshWeeklyTranslation } = await import('./server/sheetTranslator.ts');
       const body = req.body || {};
@@ -83,6 +109,14 @@ async function createAppServer() {
         o34: String(body.o34 || ''),
       };
       const force = body.force === true;
+      if (force) {
+        const user = await resolveOptionalAuthUser(req);
+        if (!user) {
+          return res.status(401).json({
+            error: 'Authentication required to force-refresh translations.',
+          });
+        }
+      }
       const result = await getOrRefreshWeeklyTranslation(payload, force);
       res.json(result);
     } catch (err) {
@@ -91,7 +125,7 @@ async function createAppServer() {
     }
   });
 
-  app.post('/api/translations/lab-tiers', async (req, res) => {
+  app.post('/api/translations/lab-tiers', translationLimiter, async (req, res) => {
     try {
       const { getOrRefreshLabTiersEnTranslation } = await import('./server/sheetTranslator.ts');
       const rawEntries = req.body?.entries;
@@ -122,7 +156,7 @@ async function createAppServer() {
     }
   });
 
-  app.post('/api/pricing-monitor/check', async (req, res) => {
+  app.post('/api/pricing-monitor/check', aiEndpointLimiter, requireAuthenticatedUser, async (req, res) => {
     try {
       const { runPricingCheck } = await import('./server/pricingMonitor.ts');
       const models = Array.isArray(req.body?.models) ? req.body.models : undefined;
@@ -152,15 +186,16 @@ async function createAppServer() {
     }
   });
 
-  app.post('/api/gdpx-monitor/check', async (req, res) => {
+  app.post('/api/gdpx-monitor/check', monitorCheckLimiter, async (req, res) => {
     try {
       const { runGdpxCheck } = await import('./server/gdpxMonitor.ts');
       const models = Array.isArray(req.body?.models) ? req.body.models : undefined;
       const trigger = req.body?.trigger === 'daily_auto' ? 'daily_auto' : 'manual';
-      const replaceAll = req.body?.replaceAll === true;
-      const ignoredIds = Array.isArray(req.body?.ignoredIds) ? req.body.ignoredIds : undefined;
+      const authUser = req.body?.replaceAll === true ? await resolveOptionalAuthUser(req) : null;
+      const replaceAll = Boolean(authUser) && req.body?.replaceAll === true;
+      const ignoredIds = replaceAll && Array.isArray(req.body?.ignoredIds) ? req.body.ignoredIds : undefined;
       const manualMappings =
-        req.body?.manualMappings && typeof req.body.manualMappings === 'object'
+        replaceAll && req.body?.manualMappings && typeof req.body.manualMappings === 'object'
           ? req.body.manualMappings
           : undefined;
       const report = await runGdpxCheck({ models, trigger, replaceAll, ignoredIds, manualMappings });
@@ -171,7 +206,7 @@ async function createAppServer() {
     }
   });
 
-  app.post('/api/gdpx-monitor/preferences', async (req, res) => {
+  app.post('/api/gdpx-monitor/preferences', monitorPrefsLimiter, requireAuthenticatedUser, async (req, res) => {
     try {
       const { updateGdpxPreferences } = await import('./server/gdpxMonitor.ts');
       const report = await updateGdpxPreferences({
@@ -205,15 +240,16 @@ async function createAppServer() {
     }
   });
 
-  app.post('/api/integrity-monitor/check', async (req, res) => {
+  app.post('/api/integrity-monitor/check', monitorCheckLimiter, async (req, res) => {
     try {
       const { runIntegrityCheck } = await import('./server/integrityMonitor.ts');
       const models = Array.isArray(req.body?.models) ? req.body.models : undefined;
       const trigger = req.body?.trigger === 'daily_auto' ? 'daily_auto' : 'manual';
-      const replaceAll = req.body?.replaceAll === true;
-      const ignoredIds = Array.isArray(req.body?.ignoredIds) ? req.body.ignoredIds : undefined;
+      const authUser = req.body?.replaceAll === true ? await resolveOptionalAuthUser(req) : null;
+      const replaceAll = Boolean(authUser) && req.body?.replaceAll === true;
+      const ignoredIds = replaceAll && Array.isArray(req.body?.ignoredIds) ? req.body.ignoredIds : undefined;
       const manualMappings =
-        req.body?.manualMappings && typeof req.body.manualMappings === 'object'
+        replaceAll && req.body?.manualMappings && typeof req.body.manualMappings === 'object'
           ? req.body.manualMappings
           : undefined;
       const report = await runIntegrityCheck({ models, trigger, replaceAll, ignoredIds, manualMappings });
@@ -224,7 +260,7 @@ async function createAppServer() {
     }
   });
 
-  app.post('/api/integrity-monitor/preferences', async (req, res) => {
+  app.post('/api/integrity-monitor/preferences', monitorPrefsLimiter, requireAuthenticatedUser, async (req, res) => {
     try {
       const { updateIntegrityPreferences } = await import('./server/integrityMonitor.ts');
       const report = await updateIntegrityPreferences({
@@ -259,15 +295,16 @@ async function createAppServer() {
     }
   });
 
-  app.post('/api/vals-monitor/check', async (req, res) => {
+  app.post('/api/vals-monitor/check', monitorCheckLimiter, async (req, res) => {
     try {
       const { runValsCheck } = await import('./server/valsMonitor.ts');
       const models = Array.isArray(req.body?.models) ? req.body.models : undefined;
       const trigger = req.body?.trigger === 'daily_auto' ? 'daily_auto' : 'manual';
-      const replaceAll = req.body?.replaceAll === true;
-      const ignoredIds = Array.isArray(req.body?.ignoredIds) ? req.body.ignoredIds : undefined;
+      const authUser = req.body?.replaceAll === true ? await resolveOptionalAuthUser(req) : null;
+      const replaceAll = Boolean(authUser) && req.body?.replaceAll === true;
+      const ignoredIds = replaceAll && Array.isArray(req.body?.ignoredIds) ? req.body.ignoredIds : undefined;
       const manualMappings =
-        req.body?.manualMappings && typeof req.body.manualMappings === 'object'
+        replaceAll && req.body?.manualMappings && typeof req.body.manualMappings === 'object'
           ? req.body.manualMappings
           : undefined;
       const report = await runValsCheck({ models, trigger, replaceAll, ignoredIds, manualMappings });
@@ -278,7 +315,7 @@ async function createAppServer() {
     }
   });
 
-  app.post('/api/vals-monitor/preferences', async (req, res) => {
+  app.post('/api/vals-monitor/preferences', monitorPrefsLimiter, requireAuthenticatedUser, async (req, res) => {
     try {
       const { updateValsPreferences } = await import('./server/valsMonitor.ts');
       const report = await updateValsPreferences({
@@ -313,15 +350,16 @@ async function createAppServer() {
     }
   });
 
-  app.post('/api/simplebench-monitor/check', async (req, res) => {
+  app.post('/api/simplebench-monitor/check', monitorCheckLimiter, async (req, res) => {
     try {
       const { runSimpleBenchCheck } = await import('./server/simpleBenchMonitor.ts');
       const models = Array.isArray(req.body?.models) ? req.body.models : undefined;
       const trigger = req.body?.trigger === 'daily_auto' ? 'daily_auto' : 'manual';
-      const replaceAll = req.body?.replaceAll === true;
-      const ignoredIds = Array.isArray(req.body?.ignoredIds) ? req.body.ignoredIds : undefined;
+      const authUser = req.body?.replaceAll === true ? await resolveOptionalAuthUser(req) : null;
+      const replaceAll = Boolean(authUser) && req.body?.replaceAll === true;
+      const ignoredIds = replaceAll && Array.isArray(req.body?.ignoredIds) ? req.body.ignoredIds : undefined;
       const manualMappings =
-        req.body?.manualMappings && typeof req.body.manualMappings === 'object'
+        replaceAll && req.body?.manualMappings && typeof req.body.manualMappings === 'object'
           ? req.body.manualMappings
           : undefined;
       const report = await runSimpleBenchCheck({ models, trigger, replaceAll, ignoredIds, manualMappings });
@@ -332,7 +370,7 @@ async function createAppServer() {
     }
   });
 
-  app.post('/api/simplebench-monitor/preferences', async (req, res) => {
+  app.post('/api/simplebench-monitor/preferences', monitorPrefsLimiter, requireAuthenticatedUser, async (req, res) => {
     try {
       const { updateSimpleBenchPreferences } = await import('./server/simpleBenchMonitor.ts');
       const report = await updateSimpleBenchPreferences({
@@ -367,15 +405,16 @@ async function createAppServer() {
     }
   });
 
-  app.post('/api/aa-monitor/check', async (req, res) => {
+  app.post('/api/aa-monitor/check', monitorCheckLimiter, async (req, res) => {
     try {
       const { runAaCheck } = await import('./server/aaMonitor.ts');
       const models = Array.isArray(req.body?.models) ? req.body.models : undefined;
       const trigger = req.body?.trigger === 'daily_auto' ? 'daily_auto' : 'manual';
-      const replaceAll = req.body?.replaceAll === true;
-      const ignoredIds = Array.isArray(req.body?.ignoredIds) ? req.body.ignoredIds : undefined;
+      const authUser = req.body?.replaceAll === true ? await resolveOptionalAuthUser(req) : null;
+      const replaceAll = Boolean(authUser) && req.body?.replaceAll === true;
+      const ignoredIds = replaceAll && Array.isArray(req.body?.ignoredIds) ? req.body.ignoredIds : undefined;
       const manualMappings =
-        req.body?.manualMappings && typeof req.body.manualMappings === 'object'
+        replaceAll && req.body?.manualMappings && typeof req.body.manualMappings === 'object'
           ? req.body.manualMappings
           : undefined;
       const report = await runAaCheck({ models, trigger, replaceAll, ignoredIds, manualMappings });
@@ -386,7 +425,7 @@ async function createAppServer() {
     }
   });
 
-  app.post('/api/aa-monitor/preferences', async (req, res) => {
+  app.post('/api/aa-monitor/preferences', monitorPrefsLimiter, requireAuthenticatedUser, async (req, res) => {
     try {
       const { updateAaPreferences } = await import('./server/aaMonitor.ts');
       const report = await updateAaPreferences({
@@ -411,7 +450,7 @@ async function createAppServer() {
     }
   });
 
-  app.post('/api/model-research/draft', async (req, res) => {
+  app.post('/api/model-research/draft', aiEndpointLimiter, requireAuthenticatedUser, async (req, res) => {
     try {
       const { researchNewModelRowDraft } = await import('./server/modelRowResearcher.ts');
       const body = req.body || {};
@@ -444,7 +483,7 @@ async function createAppServer() {
     }
   });
 
-  app.post('/api/model-research/backfill-api-ids', async (req, res) => {
+  app.post('/api/model-research/backfill-api-ids', aiEndpointLimiter, requireAuthenticatedUser, async (req, res) => {
     try {
       const { resolveBatchApiModelIds } = await import('./server/modelRowResearcher.ts');
       const body = req.body || {};
@@ -485,7 +524,7 @@ async function createAppServer() {
     }
   });
 
-  app.post('/api/lab-research/missing', async (req, res) => {
+  app.post('/api/lab-research/missing', aiEndpointLimiter, requireAuthenticatedUser, async (req, res) => {
     try {
       const { researchMissingLabs } = await import('./server/labResearcher.ts');
       const rawLabs = Array.isArray(req.body?.missingLabs) ? req.body.missingLabs : [];

@@ -195,7 +195,9 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
             {metric === 'pearson' ? 'Pearson r' : 'Spearman Rho'}
           </span>
           <div className="flex items-center gap-1.5 bg-white dark:bg-slate-950 px-2 py-0.5 rounded-lg border border-slate-200 dark:border-slate-800">
-            <span className="text-xs font-bold text-red-700 dark:text-red-400">-0.2</span>
+            <span className="text-xs font-bold text-red-700 dark:text-red-400">
+              {lang === 'de' ? '-0,2' : '-0.2'}
+            </span>
             <div
               className="w-20 sm:w-24 h-2.5 rounded-xs border border-slate-300/80 dark:border-slate-600 overflow-hidden flex"
               title={
@@ -291,6 +293,13 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
                         const isDiag = rIdx === cIdx;
                         const cell = matrix[rIdx][cIdx];
                         const val = metric === 'pearson' ? cell.pearson : cell.spearman;
+                        const formattedVal =
+                          val !== null
+                            ? lang === 'de'
+                              ? roundHeatmapTenths(val).toFixed(1).replace('.', ',')
+                              : roundHeatmapTenths(val).toFixed(1)
+                            : '—';
+                        const colDimFull = getResolvedDimensionName(colDim, lang, row2Labels);
                         const { bg, text } = getHeatmapCellColors(val);
                         const isHovered = hoveredCell?.rowIdx === rIdx && hoveredCell?.colIdx === cIdx;
 
@@ -302,6 +311,11 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
                             ) : (
                               <button
                                 type="button"
+                                aria-label={
+                                  lang === 'de'
+                                    ? `${rowDimFull} gegen ${colDimFull}: ${metric === 'pearson' ? 'Pearson r' : 'Spearman Rho'} ${formattedVal}`
+                                    : `${rowDimFull} vs ${colDimFull}: ${metric === 'pearson' ? 'Pearson r' : 'Spearman Rho'} ${formattedVal}`
+                                }
                                 onClick={() => {
                                   if (onSelectPairForOtherPlot) {
                                     onSelectPairForOtherPlot(colDim.index, rowDim.index);
@@ -323,7 +337,7 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
                                   isHovered ? 'ring-2 ring-slate-900 dark:ring-white z-20 scale-110' : ''
                                 }`}
                               >
-                                {val !== null ? roundHeatmapTenths(val).toFixed(1) : '—'}
+                                {formattedVal}
                               </button>
                             )}
                           </React.Fragment>

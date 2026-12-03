@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import type { User } from 'firebase/auth';
 import { ModelRecord } from '../types';
 import { LoadedDatasets } from '../services/dataService';
@@ -70,6 +70,8 @@ export function useAllMonitors({
     }
   });
   const [hasAutoCheckedSession, setHasAutoCheckedSession] = useState<boolean>(false);
+  const isCheckingPricingRef = useRef(isCheckingPricing);
+  isCheckingPricingRef.current = isCheckingPricing;
 
   const handleToggleDailyAutoCheck = useCallback((enabled: boolean) => {
     setDailyAutoCheckEnabled(enabled);
@@ -174,7 +176,7 @@ export function useAllMonitors({
         Boolean(status.cooldownUntil) &&
         new Date(status.cooldownUntil as string).getTime() > Date.now();
 
-      if (isModalOpen && !cachedMatchesLive && !isCheckingPricing && !hasAutoCheckedSession && !inCooldown) {
+      if (isModalOpen && !cachedMatchesLive && !isCheckingPricingRef.current && !hasAutoCheckedSession && !inCooldown) {
         setHasAutoCheckedSession(true);
         await handleRunPricingCheck('manual');
         return;
@@ -203,8 +205,6 @@ export function useAllMonitors({
     loadedData.allModels,
     dailyAutoCheckEnabled,
     isModalOpen,
-    isCheckingPricing,
-    pricingCheckError,
     handleRunPricingCheck,
     checkPricingMonitorStatus,
     doesReportMatchLiveSheet,

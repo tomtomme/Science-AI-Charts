@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { useModalDialog } from '../../hooks/useModalDialog';
 import { Language } from '../../utils/i18n';
 import { roundCurrencyString } from '../../utils/priceFormat';
 import { PendingSheetCellChange } from './monitorTypes';
@@ -18,20 +19,33 @@ export const SheetWriteConfirmDialog: React.FC<SheetWriteConfirmDialogProps> = (
   isWriting,
   onCancel,
   onConfirm,
-}) => (
-  <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-2 sm:p-4">
-    <div className="w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+}) => {
+  useModalDialog(true, onCancel, { disableEscape: isWriting });
+
+  return (
+  <div
+    className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-2 sm:p-4"
+    onClick={(e) => {
+      if (e.target === e.currentTarget && !isWriting) onCancel();
+    }}
+  >
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="sheet-write-confirm-title"
+      className="w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+    >
       <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-amber-50/80 dark:bg-amber-950/30 flex items-start gap-3 shrink-0">
         <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
         <div>
-          <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+          <h3 id="sheet-write-confirm-title" className="text-sm font-bold text-slate-900 dark:text-white">
             {lang === 'de'
               ? `${pendingWrite.length} Änderung(en) in Google Sheets schreiben?`
               : `Write ${pendingWrite.length} change(s) to Google Sheets?`}
           </h3>
           <p className="text-xs text-slate-700 dark:text-slate-300 mt-1">
             {lang === 'de'
-              ? 'Alle ausgewählten Änderungen werden direkt ins Google Sheet übernommen.'
+              ? 'Alle ausgewählten Änderungen werden direkt in Google Sheets übernommen.'
               : 'All selected updates will be applied directly to Google Sheets.'}
           </p>
         </div>
@@ -100,4 +114,5 @@ export const SheetWriteConfirmDialog: React.FC<SheetWriteConfirmDialogProps> = (
       </div>
     </div>
   </div>
-);
+  );
+};

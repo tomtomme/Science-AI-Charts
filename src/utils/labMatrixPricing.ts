@@ -679,7 +679,7 @@ export function resolveLabPricingSummary(
   const displayTiersText = hasTiers
     ? isPayPerToken
       ? lang === 'de'
-        ? 'Pay-per-Token (API)'
+        ? 'Abrechnung pro Token (API)'
         : 'Per-token API pricing'
       : localizedRawTiers
     : '';
@@ -775,7 +775,7 @@ export function resolveLabPricingSummary(
     } else if (lab.weightsType === 'open') {
       primaryText = lang === 'de' ? 'Open Weights (Lokal / API)' : 'Open Weights (Local / API)';
     } else if (pool.length > 0) {
-      primaryText = lang === 'de' ? 'Playground / API' : 'Playground / API';
+      primaryText = lang === 'de' ? 'Testumgebung / API' : 'Playground / API';
     } else {
       return null;
     }

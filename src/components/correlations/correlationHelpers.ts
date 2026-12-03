@@ -63,14 +63,17 @@ export function getResolvedDimensionName(
   if (dim.index >= 11 && dim.index <= 14) {
     const retIdx = dim.index - 11;
     const comp = RETIRED_TIMELINE_BENCHMARKS[retIdx];
-    const colTag = ['V', 'W', 'X', 'Y'][retIdx];
     const label = getBenchmarkCategoryLabel(
       row2.retiredCategoryNames?.[retIdx],
       lang,
       comp,
       row2.isPreTranslatedRetiredCategoryNames
     );
-    return `${label} (${colTag})`;
+    const lower = label.toLowerCase();
+    if (lower.includes('(alt)') || lower.includes('(old)') || lower.endsWith(' old') || lower.includes('simplebench')) {
+      return label;
+    }
+    return `${label} (${lang === 'de' ? 'alt' : 'old'})`;
   }
   return lang === 'de' ? dim.nameDe : dim.nameEn;
 }
@@ -88,17 +91,16 @@ export function getResolvedDimensionShortLabel(
     return full.length > 15 ? `${full.slice(0, 14)}…` : full;
   }
   if (dim.index >= 11 && dim.index <= 14) {
-    const retIdx = dim.index - 11;
-    const comp = RETIRED_TIMELINE_BENCHMARKS[retIdx];
-    const colTag = ['V', 'W', 'X', 'Y'][retIdx];
-    const base = getBenchmarkCategoryLabel(
-      row2.retiredCategoryNames?.[retIdx],
-      lang,
-      comp,
-      row2.isPreTranslatedRetiredCategoryNames
-    );
-    const trimmed = base.length > 11 ? `${base.slice(0, 10)}…` : base;
-    return `${colTag}·${trimmed}`;
+    const full = getResolvedDimensionName(dim, lang, row2);
+    if (full.length <= 15) return full;
+    const suffix = lang === 'de' ? ' (alt)' : ' (old)';
+    const base = full.replace(/\s*(\(alt\)|\(old\)|old)$/i, '').trim();
+    if (base.toLowerCase().includes('simplebench')) {
+      return base.length > 15 ? `${base.slice(0, 14)}…` : base;
+    }
+    const maxBase = Math.max(4, 15 - suffix.length - 1);
+    const trimmed = base.length > maxBase ? `${base.slice(0, maxBase)}…` : base;
+    return `${trimmed}${suffix}`;
   }
   return lang === 'de' ? dim.shortDe : dim.shortEn;
 }

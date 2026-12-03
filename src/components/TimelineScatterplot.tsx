@@ -408,8 +408,17 @@ const TimelineChartCanvas = memo<TimelineChartCanvasProps>(function TimelineChar
   }, [clearCloseTimeout]);
 
   const handleDotClick = useCallback((chatUrl?: string) => {
-    if (chatUrl) {
-      window.open(chatUrl, '_blank', 'noopener,noreferrer');
+    if (!chatUrl) return;
+    try {
+      const parsed = new URL(chatUrl);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return;
+      const a = document.createElement('a');
+      a.href = parsed.toString();
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.click();
+    } catch {
+      // Ignore malformed URLs
     }
   }, []);
 
@@ -515,16 +524,18 @@ const TimelineChartCanvas = memo<TimelineChartCanvasProps>(function TimelineChar
           <div className="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-slate-800">
             <div className="bg-slate-800/80 p-1.5 rounded">
               <span className="text-slate-400 block text-xs uppercase font-bold">
-                {selectedCategoryIndex === 0 ? 'Score' : 'Wert'}
+                {selectedCategoryIndex === 0 ? 'Score' : svgProps.lang === 'de' ? 'Wert' : 'Value'}
               </span>
               <span className="font-mono text-base font-extrabold text-emerald-400">
-                {activeDot.point.score.toFixed(1)}
+                {svgProps.lang === 'de'
+                  ? activeDot.point.score.toFixed(1).replace('.', ',')
+                  : activeDot.point.score.toFixed(1)}
               </span>
             </div>
             <div className="bg-slate-800/80 p-1.5 rounded">
               <span className="text-slate-400 block text-xs uppercase font-bold flex items-center gap-1">
                 <Calendar className="w-3 h-3" />
-                <span>Datum</span>
+                <span>{svgProps.lang === 'de' ? 'Datum' : 'Date'}</span>
               </span>
               <span className="font-mono text-xs font-medium text-slate-200">
                 {activeDot.point.releaseDate}
@@ -728,8 +739,8 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
       : undefined;
 
   const regression = useMemo(() => {
-    return calculateRegression(regressionDataPoints, deferredRegressionId, 120, regressionParam);
-  }, [regressionDataPoints, deferredRegressionId, regressionParam]);
+    return calculateRegression(regressionDataPoints, deferredRegressionId, 120, regressionParam, lang);
+  }, [regressionDataPoints, deferredRegressionId, regressionParam, lang]);
 
   // Map each point in scatterPoints to its matched main lab level (if any)
   const pointLabMap = useMemo(() => {
@@ -774,9 +785,10 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
       groups,
       deferredRegressionId,
       90,
-      regressionParam ?? (deferredRegressionId === 'loess' ? deferredLoessSpan : 2)
+      regressionParam ?? (deferredRegressionId === 'loess' ? deferredLoessSpan : 2),
+      lang
     );
-  }, [isMultiLevelActive, selectedLabLevels, regressionDataPoints, pointLabMap, deferredRegressionId, regressionParam, deferredLoessSpan]);
+  }, [isMultiLevelActive, selectedLabLevels, regressionDataPoints, pointLabMap, deferredRegressionId, regressionParam, deferredLoessSpan, lang]);
 
   // Precompute SVG paths & confidence bands for each multi-level lab curve
   const multiLevelSvgCurves = useMemo(() => {
@@ -1495,7 +1507,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
 
               {/* Multi-Level Model Switch */}
               <Tooltip
-                title={lang === 'de' ? 'Multi-Level-Modell' : 'Multi-level model'}
+                title={lang === 'de' ? 'Mehrebenen-Modell' : 'Multi-level model'}
                 badge={
                   !isMultiLevelFeasible
                     ? lang === 'de'
@@ -1514,10 +1526,10 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                 content={
                   isMultiLevelFeasible
                     ? lang === 'de'
-                      ? 'Schätzt pro KI-Labor eine eigene Trendkurve (Partial Pooling für Regression/LOESS bzw. Lab-Frontier für Pioniere).'
+                      ? 'Schätzt pro KI-Labor eine eigene Trendkurve (teilweise gepoolte Schätzung für Regression/LOESS bzw. Labor-Hüllkurve für Pioniere).'
                       : 'Fits separate per-lab trajectory curves (partial pooling for regression/LOESS, per-lab frontier envelopes for Pioneers).'
                     : lang === 'de'
-                    ? 'Multi-Level-Ansicht ist für dieses Modell nicht verfügbar.'
+                    ? 'Mehrebenen-Ansicht ist für dieses Modell nicht verfügbar.'
                     : 'Multi-level view is not available for this model.'
                 }
               >
@@ -1536,7 +1548,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                 >
                   <Layers className="w-3.5 h-3.5 shrink-0" />
                   <span>
-                    Multi-level
+                    {lang === 'de' ? 'Mehrebenen' : 'Multi-level'}
                     {isMultiLevelActive
                       ? ` · R² ${(multiLevelResult.overallR2 * 100).toFixed(0)}%`
                       : ''}
@@ -1588,7 +1600,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                   }`}
                   title={
                     lang === 'de'
-                      ? 'Nur Modelle, die zum Release-Zeitpunkt einen neuen Rekord-Highscore erzielten (Pioniere)'
+                      ? 'Nur Modelle, die zum Veröffentlichungszeitpunkt einen neuen Rekordwert erzielten (Pioniere)'
                       : 'Only models setting a new record score at release date (pioneers)'
                   }
                 >
@@ -1703,7 +1715,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
               <>
                 {/* Multi-Level Model Switch */}
                 <Tooltip
-                  title={lang === 'de' ? 'Multi-Level-Modell' : 'Multi-level model'}
+                  title={lang === 'de' ? 'Mehrebenen-Modell' : 'Multi-level model'}
                   badge={
                     !isMultiLevelFeasible
                       ? lang === 'de'
@@ -1723,10 +1735,10 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                   content={
                     isMultiLevelFeasible
                       ? lang === 'de'
-                        ? 'Schätzt pro KI-Labor eine eigene Trendkurve (Partial Pooling für Regression/LOESS bzw. Lab-Frontier für Pioniere).'
+                        ? 'Schätzt pro KI-Labor eine eigene Trendkurve (teilweise gepoolte Schätzung für Regression/LOESS bzw. Labor-Hüllkurve für Pioniere).'
                         : 'Fits separate per-lab trajectory curves (partial pooling for regression/LOESS, per-lab frontier envelopes for Pioneers).'
                       : lang === 'de'
-                      ? 'Multi-Level-Ansicht ist für dieses Modell nicht verfügbar.'
+                      ? 'Mehrebenen-Ansicht ist für dieses Modell nicht verfügbar.'
                       : 'Multi-level view is not available for this model.'
                   }
                 >
@@ -1745,7 +1757,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                   >
                     <Layers className="w-3.5 h-3.5 shrink-0" />
                     <span>
-                      Multi-level
+                      {lang === 'de' ? 'Mehrebenen' : 'Multi-level'}
                       {isMultiLevelActive
                         ? ` · R² ${(multiLevelResult.overallR2 * 100).toFixed(0)}%`
                         : ''}
@@ -1833,7 +1845,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
           <div className="px-3 sm:px-4 py-2 bg-slate-50/40 dark:bg-slate-950/30 border-b border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center gap-1.5">
             <span className="text-xs font-mono font-semibold text-slate-700 dark:text-slate-300 mr-0.5 flex items-center gap-1 shrink-0">
               <Layers className="w-3.5 h-3.5 text-indigo-500" />
-              <span>{lang === 'de' ? 'Ebenen (Labs):' : 'Levels (Labs):'}</span>
+              <span>{lang === 'de' ? 'Ebenen (Familien):' : 'Levels (Families):'}</span>
             </span>
 
             {/* 'All' / Reset Pills */}
@@ -1864,7 +1876,11 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                 type="button"
                 onClick={() => setSelectedLabLevels(DEFAULT_TIMELINE_LAB_LEVELS)}
                 className="text-xs px-2 py-0.5 rounded font-mono bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
-                title={lang === 'de' ? 'Zurücksetzen auf OpenAI, Anthropic, Google' : 'Reset to OpenAI, Anthropic, Google'}
+                title={
+                  lang === 'de'
+                    ? 'Zurücksetzen auf ChatGPT, Claude, Gemini'
+                    : 'Reset to ChatGPT, Claude, Gemini'
+                }
               >
                 {lang === 'de' ? 'Standard (3)' : 'Default (3)'}
               </button>
@@ -1886,7 +1902,8 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                   }}
                   onMouseEnter={() => isSelected && setHoveredLabId(lab.id)}
                   onMouseLeave={() => setHoveredLabId(null)}
-                  title={`${lab.label} (${lab.familyHint}) · ${cnt} ${lang === 'de' ? 'Modelle' : 'models'}`}
+                  aria-pressed={isSelected}
+                  title={`${lab.label} (${lab.companyLabel}) · ${cnt} ${lang === 'de' ? 'Modelle' : 'models'}`}
                   className={`text-xs px-2.5 py-0.5 rounded font-mono transition-all cursor-pointer inline-flex items-center gap-1.5 border ${
                     isSelected
                       ? 'text-white font-bold shadow-2xs'
@@ -1915,8 +1932,8 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
             {multiLevelSvgCurves.length === 0 && (
               <span className="text-xs font-mono text-slate-600 dark:text-slate-400 ml-1">
                 {lang === 'de'
-                  ? '· Bitte mindestens ein Lab wählen.'
-                  : '· Select at least one lab.'}
+                  ? '· Bitte mindestens eine Modellfamilie wählen.'
+                  : '· Select at least one model family.'}
               </span>
             )}
           </div>

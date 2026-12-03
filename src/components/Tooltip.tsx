@@ -43,6 +43,7 @@ export const Tooltip: React.FC<TooltipProps> = memo(({
   const closeTimerRef = useRef<number | null>(null);
   const pointerOnTriggerRef = useRef(false);
   const pointerOnPopupRef = useRef(false);
+  const focusWithinRef = useRef(false);
 
   const [coords, setCoords] = useState<{
     top: number;
@@ -144,20 +145,31 @@ export const Tooltip: React.FC<TooltipProps> = memo(({
     const handleScrollOrResize = () => {
       updatePosition();
     };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        clearTimers();
+        pointerOnTriggerRef.current = false;
+        pointerOnPopupRef.current = false;
+        focusWithinRef.current = false;
+        setIsOpen(false);
+      }
+    };
     window.addEventListener('scroll', handleScrollOrResize, true);
     window.addEventListener('resize', handleScrollOrResize);
+    window.addEventListener('keydown', handleKeyDown);
     return () => {
       window.removeEventListener('scroll', handleScrollOrResize, true);
       window.removeEventListener('resize', handleScrollOrResize);
+      window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, updatePosition]);
+  }, [isOpen, updatePosition, clearTimers]);
 
   const scheduleClose = useCallback(() => {
     if (closeTimerRef.current !== null) {
       clearTimeout(closeTimerRef.current);
     }
     closeTimerRef.current = window.setTimeout(() => {
-      if (!pointerOnTriggerRef.current && !pointerOnPopupRef.current) {
+      if (!pointerOnTriggerRef.current && !pointerOnPopupRef.current && !focusWithinRef.current) {
         setIsOpen(false);
       }
       closeTimerRef.current = null;
@@ -186,6 +198,31 @@ export const Tooltip: React.FC<TooltipProps> = memo(({
       clearTimeout(openTimerRef.current);
       openTimerRef.current = null;
     }
+    scheduleClose();
+  };
+
+  const handleFocus = () => {
+    if (disabled) return;
+    focusWithinRef.current = true;
+    if (closeTimerRef.current !== null) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    if (!isOpen) {
+      updatePosition();
+      setIsOpen(true);
+    }
+  };
+
+  const handleBlur = (e: React.FocusEvent) => {
+    const nextTarget = e.relatedTarget as Node | null;
+    if (
+      nextTarget &&
+      (triggerRef.current?.contains(nextTarget) || popupRef.current?.contains(nextTarget))
+    ) {
+      return;
+    }
+    focusWithinRef.current = false;
     scheduleClose();
   };
 
@@ -225,6 +262,8 @@ export const Tooltip: React.FC<TooltipProps> = memo(({
         }
       }}
       onMouseLeave={handleMouseLeave}
+      onFocus={handleFocus}
+      onBlur={handleBlur}
     >
       {children}
 
@@ -235,6 +274,8 @@ export const Tooltip: React.FC<TooltipProps> = memo(({
             role="tooltip"
             onMouseEnter={handleTooltipMouseEnter}
             onMouseLeave={handleTooltipMouseLeave}
+            onFocus={handleFocus}
+            onBlur={handleBlur}
             style={{
               position: 'fixed',
               top: `${coords.top}px`,

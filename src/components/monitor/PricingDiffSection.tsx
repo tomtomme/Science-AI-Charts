@@ -26,7 +26,7 @@ function localizePriceReason(reason: string | undefined, lang: Language): string
     text = text
       .replace(/\bUS only\b/gi, 'Nur US')
       .replace(/\bprice changed\b/gi, 'Preis geändert')
-      .replace(/\bmissing in sheet\b/gi, 'fehlt im Sheet')
+      .replace(/\bmissing in sheet\b/gi, 'fehlt in Tabelle')
       .replace(/\bMatched\b/g, 'Zugeordnet');
   }
   return text;
@@ -107,7 +107,7 @@ export const PricingDiffSection: React.FC<PricingDiffSectionProps> = ({
                 <tr className="bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 font-mono text-[11px] text-slate-600 dark:text-slate-400">
                   <th className="py-1 px-2 w-7"></th>
                   <th className="py-1 px-2">{lang === 'de' ? 'Modell' : 'Model'}</th>
-                  <th className="py-1 px-2">{lang === 'de' ? 'Lab · Tarif' : 'Lab · Plan'}</th>
+                  <th className="py-1 px-2">{lang === 'de' ? 'Labor · Tarif' : 'Lab · Plan'}</th>
                   <th className="py-1 px-2">{lang === 'de' ? 'Preis (DE)' : 'Price (US)'}</th>
                   <th className="py-1 px-2">{lang === 'de' ? 'Notiz' : 'Note'}</th>
                 </tr>

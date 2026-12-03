@@ -1,5 +1,14 @@
 import { ManualRowMapping } from '../types/integrityMonitor';
+import { getFirebaseIdToken } from './googleAuthService';
 import { StaticPreviewApiError } from './pricingMonitorService';
+
+export async function buildAuthJsonHeaders(): Promise<Record<string, string>> {
+  const idToken = await getFirebaseIdToken();
+  return {
+    'Content-Type': 'application/json',
+    ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+  };
+}
 
 export async function parseMonitorJsonResponse<T>(res: Response): Promise<T> {
   const contentType = res.headers.get('content-type') || '';
@@ -55,11 +64,10 @@ export function createMonitorApiClient<TStatus, TReport, TSnapshot>(
       trigger: 'manual' | 'daily_auto' = 'manual',
       preferences?: BenchmarkCheckPreferences
     ): Promise<TReport> {
+      const headers = await buildAuthJsonHeaders();
       const res = await fetch(`${basePath}/check`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers,
         body: JSON.stringify({
           models,
           trigger,
@@ -79,11 +87,10 @@ export function createMonitorApiClient<TStatus, TReport, TSnapshot>(
     async updatePreferences(
       options: BenchmarkPreferencesPayload<TSnapshot>
     ): Promise<TReport | null> {
+      const headers = await buildAuthJsonHeaders();
       const res = await fetch(`${basePath}/preferences`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers,
         body: JSON.stringify(options),
       });
       const data = await parseMonitorJsonResponse<{ report: TReport | null }>(res);

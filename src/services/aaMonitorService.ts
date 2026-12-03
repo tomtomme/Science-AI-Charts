@@ -9,6 +9,7 @@ import {
   NewModelRowDraft,
 } from '../types/aaMonitor';
 import {
+  buildAuthJsonHeaders,
   createMonitorApiClient,
   parseMonitorJsonResponse,
 } from './monitorApiClient';
@@ -83,9 +84,10 @@ export function extractAaSheetSnapshots(
 export async function requestNewModelRowDraft(
   payload: ModelResearchRequest
 ): Promise<NewModelRowDraft> {
+  const headers = await buildAuthJsonHeaders();
   const res = await fetch('/api/model-research/draft', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify(payload),
   });
   const data = await parseMonitorJsonResponse<{ draft?: NewModelRowDraft; error?: string }>(res);
@@ -107,9 +109,10 @@ export async function requestBatchApiModelIds(
     unmatched: number;
   };
 }> {
+  const headers = await buildAuthJsonHeaders();
   const res = await fetch('/api/model-research/backfill-api-ids', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify({ models }),
   });
   const data = await parseMonitorJsonResponse<{

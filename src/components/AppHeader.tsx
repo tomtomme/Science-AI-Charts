@@ -1,7 +1,7 @@
 import React from 'react';
 import { BookOpen, MapPin, Moon, Sliders, Sun } from 'lucide-react';
 import { CsvHeaderMetadata } from '../utils/csvParser';
-import { AutoThemeResult, GeoCoords, ThemePreference } from '../hooks/useAutoTheme';
+import { AutoThemeResult, formatGeoCoords, GeoCoords, ThemePreference } from '../hooks/useAutoTheme';
 import { Language, TRANSLATIONS } from '../utils/i18n';
 import { Tooltip } from './Tooltip';
 
@@ -157,7 +157,11 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
           </Tooltip>
 
           {/* Language Switcher DE / EN */}
-          <div className="flex items-center bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg p-0.5">
+          <div
+            className="flex items-center bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg p-0.5"
+            role="group"
+            aria-label={lang === 'de' ? 'Sprache wählen' : 'Select language'}
+          >
             <Tooltip
               content={lang === 'de' ? 'Auf Deutsch umschalten' : 'Switch to German'}
               align="center"
@@ -166,6 +170,7 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
               <button
                 type="button"
                 onClick={() => onSelectLanguage('de')}
+                aria-pressed={lang === 'de'}
                 className={`px-2 py-0.5 rounded text-xs font-bold transition-colors cursor-pointer ${
                   lang === 'de'
                     ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs'
@@ -183,6 +188,7 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
               <button
                 type="button"
                 onClick={() => onSelectLanguage('en')}
+                aria-pressed={lang === 'en'}
                 className={`px-2 py-0.5 rounded text-xs font-bold transition-colors cursor-pointer ${
                   lang === 'en'
                     ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs'
@@ -306,8 +312,8 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
               content={
                 geoCoords
                   ? lang === 'de'
-                    ? `📍 GPS-Standort aktiv (${geoCoords.lat}° N, ${geoCoords.lng}° O). Sonnenaufgang: ${autoThemeInfo.sunriseStr || '-'}, Sonnenuntergang: ${autoThemeInfo.sunsetStr || '-'}. Klicken zum erneuten Abfragen.`
-                    : `📍 GPS location active (${geoCoords.lat}° N, ${geoCoords.lng}° E). Sunrise: ${autoThemeInfo.sunriseStr || '-'}, Sunset: ${autoThemeInfo.sunsetStr || '-'}. Click to re-query.`
+                    ? `📍 GPS-Standort aktiv (${formatGeoCoords(geoCoords, 'de')}). Sonnenaufgang: ${autoThemeInfo.sunriseStr || '-'}, Sonnenuntergang: ${autoThemeInfo.sunsetStr || '-'}. Klicken zum erneuten Abfragen.`
+                    : `📍 GPS location active (${formatGeoCoords(geoCoords, 'en')}). Sunrise: ${autoThemeInfo.sunriseStr || '-'}, Sunset: ${autoThemeInfo.sunsetStr || '-'}. Click to re-query.`
                   : lang === 'de'
                   ? '📍 Standort abfragen (GPS): Klicken, damit der Browser um Erlaubnis fragt. Berechnet exakte Sonnenauf- & -untergangszeiten für Ihren Standort.'
                   : '📍 Query location (GPS): Click to trigger browser location permission dialog. Calculates exact sunrise & sunset for your location.'

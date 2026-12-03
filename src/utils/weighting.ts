@@ -110,7 +110,7 @@ export const WEIGHT_PRESETS: WeightPreset[] = [
   {
     id: 'business',
     labelDe: 'Wirtschaft & Excel',
-    labelEn: 'Finance & Legal',
+    labelEn: 'Economics & Excel',
     weights: {
       actCodeReason: 75,
       nonHallucination: 90,

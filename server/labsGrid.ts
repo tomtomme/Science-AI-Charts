@@ -142,6 +142,7 @@ export async function fetchLabsGridFromPublishedHtml(forceRefresh = false): Prom
 
   const response = await fetch(`${PUBHTML_LABS_URL}&_t=${Date.now()}`, {
     cache: 'no-store',
+    signal: AbortSignal.timeout(12_000),
     headers: {
       Accept: 'text/html, */*',
       'Cache-Control': 'no-cache',
@@ -264,6 +265,7 @@ export async function fetchMainO1LinksFromPublishedHtml(
 
   const response = await fetch(`${PUBHTML_MAIN_URL}&_t=${Date.now()}`, {
     cache: 'no-store',
+    signal: AbortSignal.timeout(12_000),
     headers: {
       Accept: 'text/html, */*',
       'Cache-Control': 'no-cache',

@@ -229,7 +229,7 @@ export const CompareModelsCard: React.FC<CompareModelsCardProps> = ({
                       ) : isAllTied ? (
                         '='
                       ) : (
-                        `${deltaVsTop.toFixed(1)}`
+                        formatNumber(deltaVsTop, 1)
                       )}
                     </span>
                   )}
@@ -360,7 +360,7 @@ export const CompareModelsCard: React.FC<CompareModelsCardProps> = ({
                         {edge.label}
                       </span>
                       <span className={`font-mono tabular-nums font-bold ${theme.text}`}>
-                        +{edge.margin.toFixed(1)}
+                        +{formatNumber(edge.margin, 1)}
                       </span>
                     </span>
                   </>
@@ -389,8 +389,8 @@ export const CompareModelsCard: React.FC<CompareModelsCardProps> = ({
                 ? `Siege (${scoreModeOldLabel})`
                 : `Wins (${scoreModeOldLabel})`
               : lang === 'de'
-              ? 'Kategorie-Siege (D–K)'
-              : 'Category Wins (D–K)'}
+              ? 'Kategorie-Siege'
+              : 'Category Wins'}
           </span>
           <div className="flex flex-wrap items-baseline gap-x-1.5">
             {sortedPrimaryScores.map(({ slot }, i) => (

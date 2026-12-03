@@ -119,6 +119,7 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
   }, [lang, labs]);
 
   const activeGroup = controlledActiveGroup ?? internalActiveGroup;
+  const isSizeFilterDisabled = activeGroup === 'harness';
   const showAdvanced = controlledShowAdvanced ?? internalShowAdvanced;
   const toggleAdvanced = onToggleAdvanced ?? (() => setInternalShowAdvanced((prev) => !prev));
 
@@ -157,19 +158,26 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
   const smallCount = labs.filter((l) => l.group === 'small').length;
   const harnessCount = labs.filter((l) => l.group === 'harness').length;
 
+  // Automatically prune selected countries that no longer exist in the active lab group,
+  // and reset model size filters when switching to Agent Harnesses (which have no size classification)
+  useEffect(() => {
+    setSelectedCountries((prev) => {
+      if (prev.length === 0) return prev;
+      const targetLabs = activeGroup === 'all' ? labs : labs.filter((l) => l.group === activeGroup);
+      const validCountries = new Set(targetLabs.map((l) => l.country));
+      const remaining = prev.filter((c) => validCountries.has(c));
+      return remaining.length === prev.length ? prev : remaining;
+    });
+    if (activeGroup === 'harness') {
+      setSelectedSizeFilters((prev) => (prev.length > 0 ? [] : prev));
+    }
+  }, [activeGroup, labs]);
+
   const handleGroupChange = (group: LabGroup) => {
     if (onActiveGroupChange) {
       onActiveGroupChange(group);
     } else {
       setInternalActiveGroup(group);
-    }
-    if (selectedCountries.length > 0) {
-      const targetLabs = group === 'all' ? labs : labs.filter((l) => l.group === group);
-      const validCountries = new Set(targetLabs.map((l) => l.country));
-      const remaining = selectedCountries.filter((c) => validCountries.has(c));
-      if (remaining.length !== selectedCountries.length) {
-        setSelectedCountries(remaining);
-      }
     }
   };
 
@@ -180,6 +188,7 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
   };
 
   const toggleSizeCategorySelection = (catKey: string) => {
+    if (isSizeFilterDisabled) return;
     if (catKey === 'all') {
       setSelectedSizeFilters([]);
       return;
@@ -215,12 +224,14 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
   }, [selectedSizeFilters]);
 
   const handleSliderChange = (newIndex: number) => {
+    if (isSizeFilterDisabled) return;
     const safeIdx = Math.max(0, Math.min(GRANULAR_SLIDER_KEYS.length - 1, newIndex));
     const key = GRANULAR_SLIDER_KEYS[safeIdx];
     setSelectedSizeFilters(key === 'all' ? [] : [key]);
   };
 
   const handleSliderStep = (delta: number) => {
+    if (isSizeFilterDisabled) return;
     const nextIdx = Math.max(0, Math.min(GRANULAR_SLIDER_KEYS.length - 1, currentSliderIndex + delta));
     const key = GRANULAR_SLIDER_KEYS[nextIdx];
     setSelectedSizeFilters(key === 'all' ? [] : [key]);
@@ -529,9 +540,9 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-mono font-bold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800/90 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors border border-slate-200 dark:border-slate-700/80"
-              title={lang === 'de' ? 'Original-Tabelle in neuem Tab öffnen' : 'Open original spreadsheet in new tab'}
+              title={lang === 'de' ? 'Original-Tabelle in neuem Reiter öffnen' : 'Open original spreadsheet in new tab'}
             >
-              <span>{lang === 'de' ? 'Original-Sheet' : 'Original Sheet'}</span>
+              <span>{lang === 'de' ? 'Original-Tabelle' : 'Original Sheet'}</span>
               <ExternalLink className="w-3.5 h-3.5" />
             </a>
 
@@ -811,7 +822,19 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
           </div>
 
           {/* Model Size Filter (Slider & Quick Category Pills) */}
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 pt-2 border-t border-slate-200/80 dark:border-slate-800/80">
+          <div
+            className={`flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 pt-2 border-t border-slate-200/80 dark:border-slate-800/80 transition-opacity ${
+              isSizeFilterDisabled ? 'opacity-50' : ''
+            }`}
+            aria-disabled={isSizeFilterDisabled}
+            title={
+              isSizeFilterDisabled
+                ? lang === 'de'
+                  ? 'Agentensteuerung hat keine Modellgrößen-Klassifikation'
+                  : 'Agent scaffolding has no model size classification'
+                : undefined
+            }
+          >
             {/* Left: Size Slider with [-] and [+] step buttons and active size indicator */}
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               <Tooltip
@@ -819,24 +842,44 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
                 align="left"
                 width="w-64"
                 content={
-                  lang === 'de'
-                    ? 'Filtert Modelle nach Parameteranzahl: von On-Device (< 0,5 Mrd. / Micro) bis zu Frontier-Giganten (≥ 15 Bio. / Singularity). Stufenlos über Schieberegler oder Schnellwahl-Kategorien wählbar.'
+                  isSizeFilterDisabled
+                    ? lang === 'de'
+                      ? 'In der Kategorie „Agentensteuerung“ gibt es keine Modellgrößen-Klassifikation, daher ist dieser Filter deaktiviert.'
+                      : 'Agent scaffolding entries have no model size classification, so this filter is disabled.'
+                    : lang === 'de'
+                    ? 'Filtert Modelle nach Parameteranzahl: von ultrakompakten Lokalmodellen (< 0,5 Mrd. / Mikro) bis zu Spitzen-Giganten (≥ 15 Bio. / Singularität). Stufenlos über Schieberegler oder Schnellwahl-Kategorien wählbar.'
                     : 'Filter models by parameter count: from on-device (< 0.5B / Micro) to frontier megascale (≥ 15T / Singularity). Adjust via slider steps or quick-select categories.'
                 }
               >
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-help">
-                  <Cpu className="w-3.5 h-3.5 text-blue-500" />
+                <div
+                  className={`flex items-center gap-1.5 text-xs font-semibold cursor-help ${
+                    isSizeFilterDisabled
+                      ? 'text-slate-400 dark:text-slate-500'
+                      : 'text-slate-700 dark:text-slate-300'
+                  }`}
+                >
+                  <Cpu
+                    className={`w-3.5 h-3.5 ${
+                      isSizeFilterDisabled ? 'text-slate-400 dark:text-slate-500' : 'text-blue-500'
+                    }`}
+                  />
                   <span>{lang === 'de' ? 'Modellgröße:' : 'Model Size:'}</span>
                   <HelpCircle className="w-3 h-3 text-slate-600 dark:text-slate-400" />
                 </div>
               </Tooltip>
 
               {/* Range slider with step buttons */}
-              <div className="flex items-center gap-1.5 bg-white dark:bg-slate-900 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs">
+              <div
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border shadow-2xs ${
+                  isSizeFilterDisabled
+                    ? 'bg-slate-100 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800 cursor-not-allowed'
+                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+                }`}
+              >
                 <button
                   type="button"
                   onClick={() => handleSliderStep(-1)}
-                  disabled={currentSliderIndex === 0}
+                  disabled={isSizeFilterDisabled || currentSliderIndex === 0}
                   aria-label="Decrease model size filter"
                   className="w-5 h-5 flex items-center justify-center rounded text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white disabled:opacity-30 disabled:cursor-not-allowed hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer text-xs"
                 >
@@ -849,15 +892,20 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
                   max={GRANULAR_SLIDER_KEYS.length - 1}
                   step={1}
                   value={currentSliderIndex}
+                  disabled={isSizeFilterDisabled}
                   onChange={(e) => handleSliderChange(parseInt(e.target.value, 10))}
-                  className="w-24 sm:w-36 accent-blue-600 cursor-pointer h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none"
+                  className={`w-24 sm:w-36 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none ${
+                    isSizeFilterDisabled
+                      ? 'accent-slate-400 cursor-not-allowed'
+                      : 'accent-blue-600 cursor-pointer'
+                  }`}
                   aria-label={lang === 'de' ? 'Granularer Modellgrößen-Schieberegler' : 'Granular model size slider'}
                 />
 
                 <button
                   type="button"
                   onClick={() => handleSliderStep(1)}
-                  disabled={currentSliderIndex === GRANULAR_SLIDER_KEYS.length - 1}
+                  disabled={isSizeFilterDisabled || currentSliderIndex === GRANULAR_SLIDER_KEYS.length - 1}
                   aria-label="Increase model size filter"
                   className="w-5 h-5 flex items-center justify-center rounded text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white disabled:opacity-30 disabled:cursor-not-allowed hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer text-xs"
                 >
@@ -865,7 +913,13 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
                 </button>
 
                 {/* Active size indicator badge */}
-                <span className="text-xs font-semibold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 min-w-[84px] text-center whitespace-nowrap">
+                <span
+                  className={`text-xs font-semibold px-2 py-0.5 rounded min-w-[84px] text-center whitespace-nowrap ${
+                    isSizeFilterDisabled
+                      ? 'bg-slate-200/80 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200'
+                  }`}
+                >
                   {selectedSizeFilters.length === 0
                     ? (lang === 'de' ? 'Alle' : 'All')
                     : selectedSizeFilters.length > 1
@@ -905,21 +959,38 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
                   <button
                     key={cat.key}
                     type="button"
-                    aria-pressed={isExact || isSubSelected}
+                    disabled={isSizeFilterDisabled}
+                    aria-pressed={!isSizeFilterDisabled && (isExact || isSubSelected)}
                     onClick={() => toggleSizeCategorySelection(cat.key)}
-                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
-                      isExact
-                        ? 'bg-blue-600 text-white shadow-2xs'
+                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold whitespace-nowrap transition-all ${
+                      isSizeFilterDisabled
+                        ? 'bg-slate-100 dark:bg-slate-800/70 text-slate-400 dark:text-slate-500 border border-slate-200 dark:border-slate-700/70 cursor-not-allowed'
+                        : isExact
+                        ? 'bg-blue-600 text-white shadow-2xs cursor-pointer'
                         : isSubSelected
-                        ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border-2 border-blue-500 shadow-2xs'
-                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:text-slate-950 dark:hover:text-white hover:border-slate-300 dark:hover:border-slate-700'
+                        ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border-2 border-blue-500 shadow-2xs cursor-pointer'
+                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:text-slate-950 dark:hover:text-white hover:border-slate-300 dark:hover:border-slate-700 cursor-pointer'
                     }`}
                   >
                     {cat.key !== 'all' && (
-                      <span className={`w-2 h-2 rounded-full ${cat.dotClass} shrink-0`} />
+                      <span
+                        className={`w-2 h-2 rounded-full ${cat.dotClass} shrink-0 ${
+                          isSizeFilterDisabled ? 'grayscale opacity-40' : ''
+                        }`}
+                      />
                     )}
                     <span>{lang === 'de' ? cat.nameDe : cat.nameEn}</span>
-                    <span className={`text-xs ${isExact ? 'text-blue-100' : isSubSelected ? 'text-blue-600 dark:text-blue-400 font-bold' : 'text-slate-600 dark:text-slate-400'}`}>
+                    <span
+                      className={`text-xs ${
+                        isSizeFilterDisabled
+                          ? 'text-slate-400 dark:text-slate-500'
+                          : isExact
+                          ? 'text-blue-100'
+                          : isSubSelected
+                          ? 'text-blue-600 dark:text-blue-400 font-bold'
+                          : 'text-slate-600 dark:text-slate-400'
+                      }`}
+                    >
                       ({count})
                     </span>
                   </button>
@@ -927,7 +998,7 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
               })}
 
               {/* Clear size filter button if active */}
-              {hasActiveSizeFilter && (
+              {hasActiveSizeFilter && !isSizeFilterDisabled && (
                 <button
                   type="button"
                   onClick={() => setSelectedSizeFilters([])}
@@ -1028,7 +1099,7 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
         <div className="text-center py-12 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
           <p className="text-sm text-slate-500">
             {lang === 'de'
-              ? 'Keine LLM-Labs gefunden, die den Filterkriterien entsprechen.'
+              ? 'Keine KI-Labore gefunden, die den Filterkriterien entsprechen.'
               : 'No LLM labs found matching the search criteria.'}
           </p>
           <button

@@ -18,7 +18,8 @@ export function getSubscriptionBookingUrl(params: {
   // Check matching consumer plan sourceUrl first when it is a direct pricing/subscription page
   if (consumerPlans && consumerPlans.length > 0 && planText) {
     const cleanPlan = planText
-      .replace(/[\d€$+\-–—]+/g, '')
+      .replace(/[\d€$+\-–—()]+/g, ' ')
+      .replace(/\s+/g, ' ')
       .trim()
       .toLowerCase();
     if (cleanPlan) {
@@ -189,13 +190,13 @@ export function getLabChatUrl(params: {
     return 'https://agent.minimax.io/';
   }
   if (combined.includes('stepfun')) {
-    return 'https://build.nvidia.com/stepfun-ai/step-5-preview/playground';
+    return 'https://stepchat.cn/';
   }
   if (combined.includes('tencent') || combined.includes('hunyuan')) {
-    return 'https://openrouter.ai/chat?models=tencent/hy4';
+    return 'https://hunyuan.tencent.com/chat';
   }
   if (combined.includes('xiaomi') || combined.includes('mimo')) {
-    return 'https://openrouter.ai/chat?models=xiaomi/mimo-v2.6-pro-ultraspeed';
+    return 'https://aistudio.xiaomimimo.com/';
   }
   if (combined.includes('mistral')) {
     return 'https://chat.mistral.ai/';

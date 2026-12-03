@@ -81,6 +81,10 @@ export function useBenchmarkMonitor<
   isSheetsConnectedRef.current = isSheetsConnected;
   const hasLoadedModelsRef = useRef(hasLoadedModels);
   hasLoadedModelsRef.current = hasLoadedModels;
+  const isCheckingRef = useRef(isChecking);
+  isCheckingRef.current = isChecking;
+  const checkErrorRef = useRef(checkError);
+  checkErrorRef.current = checkError;
 
   const resetAuthState = useCallback(() => {
     setCheckError(null);
@@ -114,6 +118,10 @@ export function useBenchmarkMonitor<
         prefsRef.current = incomingPrefs;
         saveLocalMonitorPreferences(monitorKey, label, incomingPrefs, null);
         lastPushedSigRef.current = incomingSig;
+        return incoming;
+      }
+
+      if (!authUid) {
         return incoming;
       }
 
@@ -350,8 +358,8 @@ export function useBenchmarkMonitor<
         isModalOpen &&
         (!status.report ||
           (isSheetsConnected && hasLoadedModels && !doesReportMatchLiveSheet(status.report))) &&
-        !isChecking &&
-        !checkError
+        !isCheckingRef.current &&
+        !checkErrorRef.current
       ) {
         setHasAutoCheckedSession(true);
         await handleRunCheck('manual');
@@ -383,8 +391,6 @@ export function useBenchmarkMonitor<
     hasLoadedModels,
     dailyAutoCheckEnabled,
     isModalOpen,
-    isChecking,
-    checkError,
     handleRunCheck,
     checkStatus,
     doesReportMatchLiveSheet,
@@ -402,12 +408,14 @@ export function useBenchmarkMonitor<
       const firestorePromise = authUid
         ? saveMonitorPreferencesToFirestore(authUid, monitorKey, nextPrefs)
         : Promise.resolve();
-      const serverPromise = api.updatePreferences({
-        replaceAll: true,
-        ignoredIds: nextPrefs.ignoredIds,
-        manualMappings: nextPrefs.manualMappings,
-        models: snapshots,
-      });
+      const serverPromise = authUid
+        ? api.updatePreferences({
+            replaceAll: true,
+            ignoredIds: nextPrefs.ignoredIds,
+            manualMappings: nextPrefs.manualMappings,
+            models: snapshots,
+          })
+        : Promise.resolve(null);
 
       const [fsResult, serverResult] = await Promise.allSettled([
         firestorePromise,

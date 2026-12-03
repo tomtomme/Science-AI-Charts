@@ -7,6 +7,7 @@ import {
   X,
 } from 'lucide-react';
 import { NewModelRowDraft } from '../../types/aaMonitor';
+import { useModalDialog } from '../../hooks/useModalDialog';
 import { Language } from '../../utils/i18n';
 import { formatCreatorColC } from './monitorTypes';
 
@@ -52,6 +53,7 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
 }) => {
   const [form, setForm] = useState<NewModelRowDraft>(draft);
   const [benchText, setBenchText] = useState<Record<string, string>>({});
+  useModalDialog(true, onCancel, { disableEscape: isWriting });
 
   useEffect(() => {
     setForm(draft);
@@ -104,19 +106,29 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
   const tierLabel =
     form.researchTier === 'gemini_grounded'
       ? lang === 'de'
-        ? 'Live-Webdaten (AA/NVIDIA/OpenRouter) + Gemini'
+        ? 'Aktuelle Webdaten (AA/NVIDIA/OpenRouter) + Gemini'
         : 'Live Web Data (AA/NVIDIA/OpenRouter) + Gemini'
       : form.researchTier === 'gemini_free'
       ? lang === 'de'
-        ? 'Live-Benchmarks + Gemini (Free-Tier)'
+        ? 'Aktuelle Benchmarks + Gemini (Gratis-Tarif)'
         : 'Live Benchmarks + Gemini (Free-tier)'
       : lang === 'de'
-      ? 'Nur Live-Daten (ohne LLM)'
+      ? 'Nur aktuelle Daten (ohne LLM)'
       : 'Live Data only (no LLM)';
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-2 sm:p-4">
-      <div className="w-full max-w-4xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-2 sm:p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !isWriting) onCancel();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="new-model-row-draft-title"
+        className="w-full max-w-4xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
+      >
         {/* Header */}
         <div className="px-4 sm:px-5 py-3 border-b border-slate-200 dark:border-slate-800 bg-violet-50/80 dark:bg-violet-950/30 flex items-start justify-between gap-3 shrink-0">
           <div className="flex items-start gap-2.5 min-w-0">
@@ -124,7 +136,7 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
               <Sparkles className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white leading-tight">
+              <h3 id="new-model-row-draft-title" className="text-sm font-bold text-slate-900 dark:text-white leading-tight">
                 {lang === 'de'
                   ? `Komplette Zeile für „${form.canonicalName}“ anlegen (Zeile ${insertRowNumber})`
                   : `Create complete Sheet row for "${form.canonicalName}" (Row ${insertRowNumber})`}
@@ -204,7 +216,7 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
             <label className="space-y-1">
               <div className="flex items-center justify-between gap-1">
                 <span className="font-semibold text-slate-700 dark:text-slate-300">
-                  {lang === 'de' ? 'Release (Spalte Z)' : 'Release (Col Z)'}
+                  {lang === 'de' ? 'Veröffentlichung (Spalte Z)' : 'Release (Col Z)'}
                 </span>
                 {form.releaseDateSource && (
                   <span className="text-[10px] font-mono text-emerald-700 dark:text-emerald-400 truncate max-w-[125px]">
@@ -263,7 +275,7 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
             </label>
             <label className="space-y-1">
               <span className="font-semibold text-slate-700 dark:text-slate-300">
-                {lang === 'de' ? 'API Endpoint URL (Spalte AQ)' : 'API Endpoint URL (Col AQ)'}
+                {lang === 'de' ? 'API-Endpunkt-URL (Spalte AQ)' : 'API Endpoint URL (Col AQ)'}
               </span>
               <input
                 type="text"
@@ -411,7 +423,7 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
 
             <label className="space-y-1">
               <span className="font-semibold text-slate-700 dark:text-slate-300">
-                {lang === 'de' ? 'Link zu API / Playground (Spalte Q)' : 'API / Playground Link (Col Q)'}
+                {lang === 'de' ? 'Link zu API / Testumgebung (Spalte Q)' : 'API / Playground Link (Col Q)'}
               </span>
               <input
                 type="text"
@@ -508,7 +520,7 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
                   ? 'Schreibe komplette Zeile…'
                   : 'Writing complete row…'
                 : lang === 'de'
-                ? 'Komplette Zeile ins Sheet schreiben'
+                ? 'Komplette Zeile in Tabelle schreiben'
                 : 'Write complete row to Sheet'}
             </span>
           </button>

@@ -151,6 +151,9 @@ export async function loadModelsData(options: LoadModelsOptions = {}): Promise<L
   } = options;
   const now = new Date();
 
+  let sheetsAuthError = false;
+  let sheetsApiError: string | null = null;
+
   if (accessToken) {
     try {
       const meta = await fetchSpreadsheetMetadata(spreadsheetId, accessToken);
@@ -201,43 +204,9 @@ export async function loadModelsData(options: LoadModelsOptions = {}): Promise<L
         notesMeta,
       };
     } catch (err) {
-      const isAuthError = err instanceof GoogleSheetsApiError && err.isAuthError;
-      const errMsg = err instanceof Error ? err.message : 'Google Sheets API error';
-      console.warn('Google Sheets API load failed, using fallback snapshot:', err);
-
-      const fallbackAll = parseAllModels(FALLBACK_CSV_CONTENT);
-      const fallbackNew = parseModelDataset(FALLBACK_CSV_CONTENT, 'new');
-      const fallbackOld = parseModelDataset(FALLBACK_CSV_CONTENT, 'old');
-      const fallbackWorstCase = parseModelDataset(FALLBACK_CSV_CONTENT, 'worstCase');
-      const sheetFileDate = extractSheetDate(FALLBACK_CSV_CONTENT);
-      const headerMeta = extractHeaderMetadata(FALLBACK_CSV_CONTENT);
-      const notesMeta = extractCsvNotesMetadata(FALLBACK_CSV_CONTENT);
-      const fallbackRows = parseCsvRows(FALLBACK_CSV_CONTENT);
-      const columnLayout = detectSheetColumns(fallbackRows);
-      const structure = findSheetStructuralRows(fallbackRows);
-
-      return {
-        models: fallbackNew,
-        allModels: fallbackAll,
-        newModels: fallbackNew,
-        oldModels: fallbackOld,
-        worstCaseModels: fallbackWorstCase,
-        sheetFileDate,
-        sheetHeaderDate: null,
-        lastSyncedAt: now,
-        isLive: false,
-        dataSource: 'fallback',
-        spreadsheetId,
-        historyStartRow: structure.historyStartRow,
-        sourcesNotesRow: structure.sourcesNotesRow,
-        notesRow: structure.notesRow,
-        rawRows: fallbackRows,
-        columnLayout,
-        error: errMsg,
-        authError: isAuthError,
-        headerMeta,
-        notesMeta,
-      };
+      sheetsAuthError = err instanceof GoogleSheetsApiError && err.isAuthError;
+      sheetsApiError = err instanceof Error ? err.message : 'Google Sheets API error';
+      console.warn('Google Sheets API load failed, falling back to live public CSV:', err);
     }
   }
 
@@ -302,7 +271,8 @@ export async function loadModelsData(options: LoadModelsOptions = {}): Promise<L
       notesRow: structure.notesRow,
       rawRows: parsedRows,
       columnLayout,
-      error: null,
+      error: sheetsApiError,
+      authError: sheetsAuthError || undefined,
       headerMeta,
       notesMeta,
     };
@@ -335,7 +305,8 @@ export async function loadModelsData(options: LoadModelsOptions = {}): Promise<L
       notesRow: structure.notesRow,
       rawRows: fallbackRows,
       columnLayout,
-      error: err instanceof Error ? err.message : 'Parser-Fehler',
+      error: sheetsApiError || (err instanceof Error ? err.message : 'Parser-Fehler'),
+      authError: sheetsAuthError || undefined,
       headerMeta,
       notesMeta,
     };

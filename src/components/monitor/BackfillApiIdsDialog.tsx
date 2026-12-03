@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Code2, Loader2, Search, X } from 'lucide-react';
 import { BatchApiModelIdResult } from '../../types/aaMonitor';
+import { useModalDialog } from '../../hooks/useModalDialog';
 import { Language } from '../../utils/i18n';
 
 export interface BackfillApiRowWriteItem {
@@ -45,6 +46,7 @@ export const BackfillApiIdsDialog: React.FC<BackfillApiIdsDialogProps> = ({
   const [selectedMap, setSelectedMap] = useState<Record<number, boolean>>({});
   const [filterMode, setFilterMode] = useState<'all' | 'matched' | 'unmatched'>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  useModalDialog(true, onCancel, { disableEscape: isWriting });
 
   useEffect(() => {
     const initIds: Record<number, string> = {};
@@ -162,8 +164,18 @@ export const BackfillApiIdsDialog: React.FC<BackfillApiIdsDialogProps> = ({
   const colRangeLabel = `${colLetter}–${endpointColLetter}`;
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-2 sm:p-4">
-      <div className="w-full max-w-7xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-2 sm:p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !isWriting) onCancel();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="backfill-api-ids-title"
+        className="w-full max-w-7xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
+      >
         {/* Header */}
         <div className="px-4 sm:px-5 py-3 border-b border-slate-200 dark:border-slate-800 bg-blue-50/80 dark:bg-blue-950/30 flex items-start justify-between gap-3 shrink-0">
           <div className="flex items-start gap-2.5 min-w-0">
@@ -171,9 +183,9 @@ export const BackfillApiIdsDialog: React.FC<BackfillApiIdsDialogProps> = ({
               <Code2 className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white leading-tight">
+              <h3 id="backfill-api-ids-title" className="text-sm font-bold text-slate-900 dark:text-white leading-tight">
                 {lang === 'de'
-                  ? `Spalten ${colLetter} (ID), ${sourceColLetter} (Quelle) & ${endpointColLetter} (Endpoint URL) füllen`
+                  ? `Spalten ${colLetter} (ID), ${sourceColLetter} (Quelle) & ${endpointColLetter} (Endpunkt-URL) füllen`
                   : `Backfill Columns ${colLetter} (ID), ${sourceColLetter} (Source) & ${endpointColLetter} (Endpoint URL)`}
               </h3>
               <p className="text-xs text-slate-700 dark:text-slate-300 mt-0.5">
@@ -267,7 +279,7 @@ export const BackfillApiIdsDialog: React.FC<BackfillApiIdsDialogProps> = ({
                   {lang === 'de' ? `Quelle (${sourceColLetter})` : `Source (${sourceColLetter})`}
                 </th>
                 <th className="py-2 px-2 min-w-[270px]">
-                  {lang === 'de' ? `Endpoint URL (${endpointColLetter})` : `Endpoint URL (${endpointColLetter})`}
+                  {lang === 'de' ? `Endpunkt-URL (${endpointColLetter})` : `Endpoint URL (${endpointColLetter})`}
                 </th>
               </tr>
             </thead>
@@ -318,7 +330,13 @@ export const BackfillApiIdsDialog: React.FC<BackfillApiIdsDialogProps> = ({
                             : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
                         }`}
                       >
-                        {item.isOpenWeights ? 'Open' : 'Closed'}
+                        {item.isOpenWeights
+                          ? lang === 'de'
+                            ? 'Offen'
+                            : 'Open'
+                          : lang === 'de'
+                          ? 'Geschl.'
+                          : 'Closed'}
                       </span>
                     </td>
                     <td className="py-1.5 px-2">

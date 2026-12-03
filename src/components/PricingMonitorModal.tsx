@@ -13,6 +13,7 @@ import {
   HelpCircle,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
+import { useModalDialog } from '../hooks/useModalDialog';
 import { LabEntry } from '../types';
 import { LoadedDatasets } from '../services/dataService';
 import {
@@ -1053,6 +1054,11 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
   const displayedTimestamp = report?.checkedAt || DEFAULT_PRICING_SNAPSHOT_DATE;
   const isUsingLiveReport = Boolean(report?.labs && report.labs.length > 0);
 
+  useModalDialog(isOpen, onClose, {
+    disableEscape:
+      isWriting || isWritingFullRow || Boolean(pendingWrite) || Boolean(activeRowDraft),
+  });
+
   if (!isOpen) return null;
 
   const handleRunAllChecks = async () => {
@@ -1740,7 +1746,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         lang === 'de'
           ? `${totalUpdatedCells} Wert(e)${
               insertedRowsCount > 0 ? ` und ${insertedRowsCount} neues Modell` : ''
-            } erfolgreich im Google Sheet aktualisiert.`
+            } erfolgreich in Google Sheets aktualisiert.`
           : `Successfully updated ${totalUpdatedCells} value(s)${
               insertedRowsCount > 0 ? ` and ${insertedRowsCount} new model(s)` : ''
             } in Google Sheets.`
@@ -1803,7 +1809,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
     if (!accessToken) {
       setWriteError(
         lang === 'de'
-          ? 'Bitte zuerst mit Google anmelden, um eine Zeile ins Sheet zu schreiben.'
+          ? 'Bitte zuerst mit Google anmelden, um eine Zeile in die Tabelle zu schreiben.'
           : 'Please sign in with Google first to write a row to Google Sheets.'
       );
       return;
@@ -1979,7 +1985,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         err instanceof Error
           ? err.message
           : lang === 'de'
-          ? 'Konnte neue Modellzeile nicht ins Google Sheet schreiben.'
+          ? 'Konnte neue Modellzeile nicht in Google Sheets schreiben.'
           : 'Failed to write new model row to Google Sheets.'
       );
     } finally {
@@ -2006,8 +2012,20 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
   ].filter((msg): msg is string => Boolean(msg));
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-2 sm:p-3">
-      <div className="relative w-full max-w-[1440px] max-h-[94vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-2 sm:p-3"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !isWriting && !isWritingFullRow) {
+          onClose();
+        }
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="pricing-monitor-modal-title"
+        className="relative w-full max-w-[1440px] max-h-[94vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+      >
         {/* Compact Single-Line Header */}
         <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/95 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
@@ -2020,7 +2038,10 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
             >
               <Bell className="w-3.5 h-3.5" />
             </div>
-            <h2 className="text-sm font-bold text-slate-900 dark:text-white whitespace-nowrap">
+            <h2
+              id="pricing-monitor-modal-title"
+              className="text-sm font-bold text-slate-900 dark:text-white whitespace-nowrap"
+            >
               {lang === 'de' ? 'Prüfer' : 'Checker'}
             </h2>
             <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
@@ -2061,7 +2082,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                         ? 'Prüfe…'
                         : 'Checking…'
                       : lang === 'de'
-                      ? 'Live prüfen'
+                      ? 'Jetzt prüfen'
                       : 'Check Live'}
                   </span>
                 </button>
@@ -2146,7 +2167,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
             <div className="px-3.5 py-2 rounded-xl border border-blue-200 dark:border-blue-900 bg-blue-50/70 dark:bg-blue-950/30 flex items-center gap-2.5 text-xs">
               <RefreshCw className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 animate-spin shrink-0" />
               <span className="font-medium text-slate-800 dark:text-slate-200">
-                {lang === 'de' ? 'Prüfe Live-Preise…' : 'Checking live pricing…'}
+                {lang === 'de' ? 'Prüfe aktuelle Preise…' : 'Checking live pricing…'}
               </span>
             </div>
           )}
@@ -2552,7 +2573,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
               <Save className="w-3.5 h-3.5" />
               <span>
                 {lang === 'de'
-                  ? `${totalSelectedCount} Änderung(en) prüfen & ins Sheet schreiben`
+                  ? `${totalSelectedCount} Änderung(en) prüfen & in Tabelle schreiben`
                   : `Review & Write ${totalSelectedCount} Update(s) to Sheet`}
               </span>
             </button>

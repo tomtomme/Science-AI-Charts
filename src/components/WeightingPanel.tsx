@@ -16,7 +16,6 @@ interface WeightingPanelProps {
   weights: BenchmarkWeights;
   onWeightChange: (key: ActiveBenchmarkKey, value: number) => void;
   onApplyWeights: (weights: BenchmarkWeights) => void;
-  onReset: () => void;
   categoryNames?: string[];
   isPreTranslatedCategoryNames?: boolean;
   lang: Language;
@@ -58,13 +57,13 @@ export const WeightingPanel: React.FC<WeightingPanelProps> = React.memo(({
             </h2>
             {customActive && (
               <span className="text-xs font-mono text-slate-600 dark:text-slate-400 tabular-nums">
-                {isDe ? '· Aktiv auf New Score' : '· Active on New Score'}
+                {isDe ? '· Aktiv auf Neuem Score' : '· Active on New Score'}
               </span>
             )}
           </div>
           <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5 leading-snug">
             {isDe
-              ? 'Gewichten Sie die 8 Faktoren von 0 % bis 100 %. Der New Score berechnet sich in Echtzeit neu und sortiert die Rangliste automatisch um.'
+              ? 'Gewichten Sie die 8 Faktoren von 0 % bis 100 %. Der Neue Score berechnet sich in Echtzeit neu und sortiert die Rangliste automatisch um.'
               : 'Weight each of the 8 factors from 0% to 100%. The New Score recalculates in real time and smoothly re-sorts the ranking.'}
           </p>
         </div>
@@ -173,7 +172,7 @@ export const WeightingPanel: React.FC<WeightingPanelProps> = React.memo(({
                     {weightVal}%
                   </span>
                   <span className="text-xs text-slate-600 dark:text-slate-400">
-                    ({effectivePct.toFixed(1)}%)
+                    ({isDe ? effectivePct.toFixed(1).replace('.', ',') : effectivePct.toFixed(1)}%)
                   </span>
                 </div>
               </div>

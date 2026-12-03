@@ -227,7 +227,8 @@ ${JSON.stringify(payload, null, 2)}`;
       const translationAttempts: Array<{ model: string; useThinking: boolean; delayMs: number }> = [
         { model: 'gemini-4-hydrogen', useThinking: true, delayMs: 0 },
         { model: 'gemini-3.5-flash-lite', useThinking: false, delayMs: 1200 },
-        { model: 'gemini-flash-lite-latest', useThinking: false, delayMs: 1500 },
+        { model: 'gemini-flash-lite-latest', useThinking: false, delayMs: 1200 },
+        { model: 'gemini-3.1-flash-lite', useThinking: false, delayMs: 1200 },
       ];
 
       let response;

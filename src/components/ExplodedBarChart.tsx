@@ -85,8 +85,12 @@ interface HoveredSegmentInfo {
  * Formats a raw score strictly matching the original CSV notation:
  * All 8 benchmark categories in % (e.g. 83%).
  */
-function formatRawCategoryScore(_comp: BenchmarkComponent, raw: number): string {
-  const formatted = Number.isInteger(raw) ? raw.toString() : raw.toFixed(1);
+function formatRawCategoryScore(_comp: BenchmarkComponent, raw: number, lang: Language): string {
+  const formatted = Number.isInteger(raw)
+    ? raw.toString()
+    : lang === 'de'
+    ? raw.toFixed(1).replace('.', ',')
+    : raw.toFixed(1);
   return `${formatted}%`;
 }
 
@@ -349,7 +353,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
           { name: 'Simple-Bench', url: 'https://simple-bench.com' },
         ],
         description: isDe
-          ? 'Früherer Gesamtscore über 5 Benchmarks vor Integration der Rechts-/Wirtschafts-Kategorie.'
+          ? 'Früherer Gesamt-Score über 5 Benchmarks vor Integration der Rechts-/Wirtschafts-Kategorie.'
           : 'Earlier composite score across 5 benchmarks prior to legal/economics integration.',
         targetId: 'note-col-l',
       };
@@ -366,8 +370,8 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
           { name: 'Vals.ai', url: 'https://www.vals.ai' },
         ],
         description: isDe
-          ? '7-Benchmark-Durchschnitt multipliziert mit Non-Hallucination-Rate (Spalte N).'
-          : 'Conservative scenario: 7-benchmark average multiplied by Non-Hallucination Rate (Column N).',
+          ? '7-Benchmark-Durchschnitt multipliziert mit der Nicht-Halluzinations-Rate.'
+          : 'Conservative scenario: 7-benchmark average multiplied by Non-Hallucination Rate.',
         targetId: 'note-col-n',
       };
     }
@@ -384,7 +388,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
           { name: 'Vals.ai', url: 'https://www.vals.ai' },
         ],
         description: isDe
-          ? 'Personalisierter Gesamtscore mit Ihren individuellen Faktor-Gewichtungen in Echtzeit.'
+          ? 'Personalisierter Gesamt-Score mit Ihren individuellen Faktor-Gewichtungen in Echtzeit.'
           : 'Personalized total score recalculated in real time using your custom factor weights.',
         targetId: 'note-col-m',
       };
@@ -400,7 +404,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
         { name: 'Vals.ai', url: 'https://www.vals.ai' },
       ],
       description: isDe
-        ? 'Gewichteter Gesamtscore über alle 8 wissenschaftlichen Benchmarks mit jeweils 12,5 % Gewichtung.'
+        ? 'Gewichteter Gesamt-Score über alle 8 wissenschaftlichen Benchmarks mit jeweils 12,5 % Gewichtung.'
         : 'Weighted total score across all 8 scientific benchmarks with 12.5% weight each.',
       targetId: 'note-col-m',
     };
@@ -537,37 +541,19 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
     }
   };
 
-  // Wenn die Kategorie über den Schieberegler geändert wird, Beschreibung anpassen
-  useEffect(() => {
-    if (activeCategoryIndex > 0) {
-      const comp = BENCHMARK_COMPONENTS[activeCategoryIndex - 1];
-      if (comp && persistentModel) {
-        const raw = persistentModel.rawScores[comp.key] ?? 0;
-        const breakdown = persistentModel.breakdown.find((b) => b.id === comp.id);
-        const pts = breakdown?.pointsContribution ?? (comp.transform(raw) / (scoreMode === 'old' ? 5 : 8));
-        setPersistentSegment({
-          comp,
-          model: persistentModel,
-          points: pts,
-          raw,
-        });
-      }
-    } else {
-      // Zurück auf 'Alles': Einzelnes Segment zurücksetzen
-      setPersistentSegment(null);
-    }
-  }, [activeCategoryIndex]);
-
   const hoveredModel = hoveredIndex !== null ? models[hoveredIndex] : null;
   const displayedModel = currentExplosionMode === 'off' ? hoveredModel : (hoveredModel || persistentModel);
   const displayedSegment = currentExplosionMode === 'off' ? null : (hoveredSegment || persistentSegment);
 
   // Grid tick lines:
   // - If single category (1 to 8): 0, 20, 40, 60, 80, 100
-  // - If overall score: 0, 10, 20, 30, 40, 50, 60, 70, ...
+  // - If overall score: 0, 10, 20, ..., up to maxAxisScore (supporting 80, 90, 100)
   const yTicks = activeComp
     ? [0, 20, 40, 60, 80, 100]
-    : [0, 10, 20, 30, 40, 50, 60, 70, ...(maxAxisScore > 70 ? [80] : [])];
+    : Array.from(
+        { length: Math.floor(Math.max(70, maxAxisScore) / 10) + 1 },
+        (_, idx) => idx * 10
+      );
 
   // Regional pattern fill for unexploded bars:
   // Dynamically colors each bar strictly matching the flag of the LLM creator (from CSV lookup table / model metadata):
@@ -1269,7 +1255,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                         <span className="font-mono text-slate-900 dark:text-white font-bold">
                           {activeCategoryIndex === 0
                             ? `+${displayedSegment.points.toFixed(1)} ${t.points}`
-                            : formatRawCategoryScore(displayedSegment.comp, displayedSegment.raw)}
+                            : formatRawCategoryScore(displayedSegment.comp, displayedSegment.raw, lang)}
                         </span>
                       </button>
                     </Tooltip>

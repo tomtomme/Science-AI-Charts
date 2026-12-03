@@ -4,11 +4,11 @@ import { LabEntry } from '../types';
 import { FALLBACK_CSV_CONTENT } from '../data/rawCsvFallback';
 import { FALLBACK_LAB_ENTRIES } from '../data/rawLabCsvFallback';
 import {
-  extractSheetDate,
-  extractHeaderMetadata,
-  extractCsvNotesMetadata,
-  parseModelDataset,
-  parseAllModels,
+  extractSheetDateFromRows,
+  extractHeaderMetadataFromRows,
+  extractCsvNotesMetadataFromRows,
+  parseModelDatasetFromRows,
+  parseAllModelsFromRows,
   parseCsvRows,
   detectSheetColumns,
 } from '../utils/csvParser';
@@ -63,31 +63,32 @@ function applySheetTranslation(
 }
 
 export function useSheetSyncAndAuth(onSignedOut?: () => void) {
-  const [loadedData, setLoadedData] = useState<LoadedDatasets>(() =>
-    applySheetTranslation(
+  const [loadedData, setLoadedData] = useState<LoadedDatasets>(() => {
+    const fallbackRows = parseCsvRows(FALLBACK_CSV_CONTENT);
+    const newModels = parseModelDatasetFromRows(fallbackRows, 'new');
+    return applySheetTranslation(
       {
-        models: parseModelDataset(FALLBACK_CSV_CONTENT, 'new'),
-        allModels: parseAllModels(FALLBACK_CSV_CONTENT),
-        newModels: parseModelDataset(FALLBACK_CSV_CONTENT, 'new'),
-        oldModels: parseModelDataset(FALLBACK_CSV_CONTENT, 'old'),
-        worstCaseModels: parseModelDataset(FALLBACK_CSV_CONTENT, 'worstCase'),
-        sheetFileDate: extractSheetDate(FALLBACK_CSV_CONTENT),
+        models: newModels,
+        allModels: parseAllModelsFromRows(fallbackRows),
+        newModels,
+        oldModels: parseModelDatasetFromRows(fallbackRows, 'old'),
+        worstCaseModels: parseModelDatasetFromRows(fallbackRows, 'worstCase'),
+        sheetFileDate: extractSheetDateFromRows(fallbackRows),
         sheetHeaderDate: null,
         lastSyncedAt: new Date(),
         isLive: false,
-        columnLayout: detectSheetColumns(parseCsvRows(FALLBACK_CSV_CONTENT)),
+        columnLayout: detectSheetColumns(fallbackRows),
         error: null,
-        headerMeta: extractHeaderMetadata(FALLBACK_CSV_CONTENT),
-        notesMeta: extractCsvNotesMetadata(FALLBACK_CSV_CONTENT),
+        headerMeta: extractHeaderMetadataFromRows(fallbackRows),
+        notesMeta: extractCsvNotesMetadataFromRows(fallbackRows),
       },
       getBundledSheetTranslation()
-    )
-  );
+    );
+  });
 
   const [labs, setLabs] = useState<LabEntry[]>(FALLBACK_LAB_ENTRIES);
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(new Date());
-  const [, setCountdown] = useState<number>(SYNC_INTERVAL_SECONDS);
 
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [oauthAccessToken, setOauthAccessToken] = useState<string | null>(null);
@@ -132,7 +133,6 @@ export function useSheetSyncAndAuth(onSignedOut?: () => void) {
           setLabs(labRes.entries);
         }
         setLastSyncedAt(new Date());
-        setCountdown(SYNC_INTERVAL_SECONDS);
       } catch (e) {
         console.warn('Sync notice:', e);
       } finally {
@@ -184,14 +184,8 @@ export function useSheetSyncAndAuth(onSignedOut?: () => void) {
 
   useEffect(() => {
     const timer = setInterval(() => {
-      setCountdown((prev) => {
-        if (prev <= 1) {
-          refreshData();
-          return SYNC_INTERVAL_SECONDS;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+      void refreshData();
+    }, SYNC_INTERVAL_SECONDS * 1000);
     return () => clearInterval(timer);
   }, [refreshData]);
 

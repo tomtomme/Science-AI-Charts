@@ -212,6 +212,12 @@ export default function App() {
     }
   }, []);
 
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = lang;
+    }
+  }, [lang]);
+
   const theme = useAutoTheme(lang);
 
   // Tab & view navigation state
@@ -467,18 +473,6 @@ export default function App() {
     [setSearchFilter, setSelectedFamilies]
   );
 
-  const handleSearchBarCategoryIndexChange = useCallback(
-    (idx: number) => {
-      setSelectedCategoryIndex(idx);
-      if (idx > 0) {
-        setCategoryInfoComp(BENCHMARK_COMPONENTS[idx - 1]);
-      } else {
-        setCategoryInfoComp(null);
-      }
-    },
-    [setSelectedCategoryIndex, setCategoryInfoComp]
-  );
-
   const refreshData = syncAuth.refreshData;
   const handleFooterSync = useCallback(() => {
     void refreshData(undefined, undefined, true);
@@ -670,7 +664,6 @@ export default function App() {
               weights={filters.benchmarkWeights}
               onWeightChange={filters.handleBenchmarkWeightChange}
               onApplyWeights={filters.handleApplyBenchmarkWeights}
-              onReset={filters.handleResetBenchmarkWeights}
               categoryNames={resolvedCategoryNames}
               isPreTranslatedCategoryNames={isPreTranslatedCategoryNames}
               lang={lang}
@@ -882,20 +875,10 @@ export default function App() {
               topCount={filters.topCount}
               onTopCountChange={filters.setTopCount}
               maxAvailableModels={filters.maxAvailableModels}
-              matchCount={filters.matchCount}
-              totalCount={filters.currentModels.length}
               lang={lang}
-              selectedCategoryIndex={filters.selectedCategoryIndex}
-              onCategoryIndexChange={handleSearchBarCategoryIndexChange}
-              onHoverCategory={filters.setCategoryInfoComp}
-              scoreMode={filters.scoreMode}
-              onScoreModeChange={filters.setScoreMode}
-              onScrollToFinalScores={scrollToFinalScores}
-              onScrollToParagraph={scrollToParagraph}
               modelScope={filters.effectiveModelScope}
               onModelScopeChange={filters.setModelScope}
               showAdvanced={filters.showAdvanced}
-              categoryNames={syncAuth.loadedData.headerMeta?.categoryNames}
               explosionMode={filters.explosionMode}
               onExplosionModeChange={filters.handleExplosionModeChange}
               selectedCompany={filters.selectedCompany}

@@ -401,8 +401,8 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
   }, [activePoints]);
 
   const regression = useMemo(() => {
-    return calculateRegression(regressionInput, deferredRegressionId, 50, regressionParam);
-  }, [regressionInput, deferredRegressionId, regressionParam]);
+    return calculateRegression(regressionInput, deferredRegressionId, 50, regressionParam, lang);
+  }, [regressionInput, deferredRegressionId, regressionParam, lang]);
 
   const regressionPath = useMemo(() => {
     if (!regression.points || regression.points.length === 0) return '';

@@ -36,7 +36,8 @@ export function calculateRegression(
   data: TimelineDataPoint[],
   type: RegressionType,
   steps = 100,
-  param = 60 // windowDays for movingAverage (default 60), degree for polynomial (default 2)
+  param = 60, // windowDays for movingAverage (default 60), degree for polynomial (default 2)
+  lang: 'de' | 'en' = 'de'
 ): RegressionResult {
   // Sort data points by timestamp
   const sorted = [...data]
@@ -46,7 +47,7 @@ export function calculateRegression(
   if (sorted.length < 3) {
     return {
       type,
-      name: getRegressionName(type, param),
+      name: getRegressionName(type, param, lang),
       r2: 0,
       formula: 'N/A',
       points: [],
@@ -70,7 +71,7 @@ export function calculateRegression(
 
   let predictFn: (normX: number) => number;
   let formula = '';
-  const modelName = getRegressionName(type, param);
+  const modelName = getRegressionName(type, param, lang);
 
   let linearM: number | null = null;
   let linearB: number | null = null;
@@ -234,7 +235,10 @@ export function calculateRegression(
       }
       return sumW > 1e-6 ? sumWY / sumW : meanY;
     };
-    formula = `Gleitender Durchschnitt (${windowDays} Tage Fenster)`;
+    formula =
+      lang === 'de'
+        ? `Gleitender Durchschnitt (${windowDays} Tage Fenster)`
+        : `Moving Average (${windowDays}-day window)`;
   } else if (type === 'logistic') {
     // Logistic S-Curve Model: y = L / (1 + e^(-k*(x - x0)))
     let bestFit: { L: number; k: number; b: number; rss: number } | null = null;
@@ -308,7 +312,10 @@ export function calculateRegression(
       }
       return maxScore;
     };
-    formula = `Pioniere Envelope (${frontierPoints.length} Rekord-Modelle)`;
+    formula =
+      lang === 'de'
+        ? `Pionier-Hüllkurve (${frontierPoints.length} Rekord-Modelle)`
+        : `Pioneers Envelope (${frontierPoints.length} record models)`;
   } else {
     // LOESS (Locally Estimated Scatterplot Smoothing)
     // Bandwidth span h (controlled by param e.g. 40 = 40%)
@@ -347,7 +354,10 @@ export function calculateRegression(
       }
       return sumWY / sumW;
     };
-    formula = `LOESS (Span = ${(span * 100).toFixed(0)}%)`;
+    formula =
+      lang === 'de'
+        ? `LOESS (Spannweite = ${(span * 100).toFixed(0)}%)`
+        : `LOESS (Span = ${(span * 100).toFixed(0)}%)`;
   }
 
   // Calculate R² (coefficient of determination) and residuals
@@ -493,24 +503,53 @@ export function calculateRegression(
   };
 }
 
-export function getRegressionName(type: RegressionType, param?: number): string {
+export function getRegressionName(
+  type: RegressionType,
+  param?: number,
+  lang: 'de' | 'en' = 'de'
+): string {
+  const isDe = lang === 'de';
   switch (type) {
     case 'linear':
       return 'Linear';
     case 'exponential':
       return 'Exponential';
     case 'power':
-      return 'Power';
+      return isDe ? 'Potenzkurve' : 'Power';
     case 'polynomial':
-      return param && param > 2 ? `Polynom (Grad ${param})` : 'Polynome (Grad 2)';
+      return isDe
+        ? param && param > 2
+          ? `Polynom (Grad ${param})`
+          : 'Polynom (Grad 2)'
+        : param && param > 2
+        ? `Polynomial (Degree ${param})`
+        : 'Polynomial (Degree 2)';
     case 'movingAverage':
-      return param ? `Gleitender Durchschnitt (${param}d)` : 'Gleitender Durchschnitt (MA)';
+      return isDe
+        ? param
+          ? `Gleitender Durchschnitt (${param}d)`
+          : 'Gleitender Durchschnitt (MA)'
+        : param
+        ? `Moving Average (${param}d)`
+        : 'Moving Average (MA)';
     case 'logistic':
-      return param ? `Logistische S-Kurve (${param}%)` : 'Logistische S-Kurve';
+      return isDe
+        ? param
+          ? `Logistische S-Kurve (${param}%)`
+          : 'Logistische S-Kurve'
+        : param
+        ? `Logistic S-Curve (${param}%)`
+        : 'Logistic S-Curve';
     case 'loess':
-      return param ? `LOESS Smoothing (${param}%)` : 'LOESS Smoothing';
+      return isDe
+        ? param
+          ? `LOESS-Glättung (${param}%)`
+          : 'LOESS-Glättung'
+        : param
+        ? `LOESS Smoothing (${param}%)`
+        : 'LOESS Smoothing';
     case 'frontier':
-      return 'Pioniere / Pioneers Envelope';
+      return isDe ? 'Pionier-Hüllkurve' : 'Pioneers Envelope';
     default:
       return 'Linear';
   }
@@ -656,7 +695,8 @@ export function calculateMultiLevelRegression(
   groups: Array<{ id: string; label: string; color: string; data: TimelineDataPoint[] }>,
   type: RegressionType,
   steps = 80,
-  param = 2
+  param = 2,
+  lang: 'de' | 'en' = 'de'
 ): { curves: MultiLevelCurveResult[]; overallR2: number } {
   if (!isMultiLevelSupported(type)) {
     return { curves: [], overallR2: 0 };
@@ -666,7 +706,7 @@ export function calculateMultiLevelRegression(
     .filter((d) => !isNaN(d.timestamp) && !isNaN(d.score) && d.score > 0)
     .sort((a, b) => a.timestamp - b.timestamp);
 
-  const modelName = getRegressionName(type, param);
+  const modelName = getRegressionName(type, param, lang);
 
   if (validAll.length < 3) {
     return {
@@ -770,7 +810,10 @@ export function calculateMultiLevelRegression(
           type,
           name: modelName,
           r2,
-          formula: `Pioniere Envelope (${labFrontier.length} Lab-Rekorde)`,
+          formula:
+            lang === 'de'
+              ? `Pionier-Hüllkurve (${labFrontier.length} Labor-Rekorde)`
+              : `Pioneers Envelope (${labFrontier.length} lab records)`,
           points,
         },
       };

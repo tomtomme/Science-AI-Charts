@@ -153,9 +153,6 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
   });
 
   const [activePreset, setActivePreset] = useState<PresetKind | null>('newest');
-  const [presetSubLabel, setPresetSubLabel] = useState<string>(() =>
-    lang === 'de' ? 'Aktuellste Releases' : 'Latest releases'
-  );
   const [priceBucketIndex, setPriceBucketIndex] = useState<number>(0);
   const [familyGroupIndex, setFamilyGroupIndex] = useState<number>(0);
   const [sizeClassIndex, setSizeClassIndex] = useState<number>(0);
@@ -325,7 +322,6 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
       const chosen = pickNewestCompareModels(pickerModels, targetCount, scoreMode);
       applySlotSelection(chosen);
       setActivePreset('newest');
-      setPresetSubLabel(lang === 'de' ? 'Aktuellste Releases' : 'Latest releases');
       return;
     }
 
@@ -341,7 +337,6 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
       applySlotSelection(chosen);
       setPriceBucketIndex(nextIdx);
       setActivePreset('same_price');
-      setPresetSubLabel(lang === 'de' ? group.labelDe : group.labelEn);
       return;
     }
 
@@ -359,7 +354,6 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
       applySlotSelection(sorted.slice(0, targetCount));
       setFamilyGroupIndex(nextIdx);
       setActivePreset('same_family');
-      setPresetSubLabel(group.name);
       return;
     }
 
@@ -375,9 +369,35 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
       applySlotSelection(chosen);
       setSizeClassIndex(nextIdx);
       setActivePreset('same_size');
-      setPresetSubLabel(lang === 'de' ? group.label.de : group.label.en);
     }
   };
+
+  const presetSubLabel = useMemo(() => {
+    if (activePreset === 'newest') {
+      return lang === 'de' ? 'Neueste Veröffentlichungen' : 'Latest releases';
+    }
+    if (activePreset === 'same_price') {
+      const group = priceGroups[priceBucketIndex];
+      return group ? (lang === 'de' ? group.labelDe : group.labelEn) : '';
+    }
+    if (activePreset === 'same_family') {
+      return familyGroups[familyGroupIndex]?.name ?? '';
+    }
+    if (activePreset === 'same_size') {
+      const group = sizeGroups[sizeClassIndex];
+      return group ? (lang === 'de' ? group.label.de : group.label.en) : '';
+    }
+    return '';
+  }, [
+    activePreset,
+    priceBucketIndex,
+    familyGroupIndex,
+    sizeClassIndex,
+    priceGroups,
+    familyGroups,
+    sizeGroups,
+    lang,
+  ]);
 
   const handleApplyPreset = (preset: PresetKind) => {
     applyPresetForCount(preset, effectiveCount);
@@ -395,28 +415,24 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
         applyPresetForCount('same_price', nextCount, priceBucketIndex);
       } else {
         setActivePreset(null);
-        setPresetSubLabel('');
       }
     } else if (activePreset === 'same_family' && familyGroups[familyGroupIndex]) {
       if (familyGroups[familyGroupIndex].models.length >= nextCount) {
         applyPresetForCount('same_family', nextCount, familyGroupIndex);
       } else {
         setActivePreset(null);
-        setPresetSubLabel('');
       }
     } else if (activePreset === 'same_size' && sizeGroups[sizeClassIndex]) {
       if (sizeGroups[sizeClassIndex].models.length >= nextCount) {
         applyPresetForCount('same_size', nextCount, sizeClassIndex);
       } else {
         setActivePreset(null);
-        setPresetSubLabel('');
       }
     }
   };
 
   const handleSelectSlot = (slotIndex: number, newId: string) => {
     setActivePreset(null);
-    setPresetSubLabel('');
     setSlotIds((prev) => {
       const next = [...prev];
       const oldId = next[slotIndex];
@@ -432,7 +448,6 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
   const handleSwapOrRotate = () => {
     if (activeSlots.length < 2) return;
     setActivePreset(null);
-    setPresetSubLabel('');
     setSlotIds((prev) => {
       const next = [...prev];
       const count = activeSlots.length;
@@ -481,35 +496,50 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
 
   // Compute detailed benchmark comparisons
   const categoryComparisons: CategoryComparisonRow[] = useMemo(() => {
+    const rawTerm = lang === 'de' ? 'Rohwert' : 'Score';
     const specs =
       scoreMode === 'old'
         ? [
             {
-              comp: { ...RETIRED_TIMELINE_BENCHMARKS[0], formulaDesc: 'U / 5', weightPct: 20 },
+              comp: { ...RETIRED_TIMELINE_BENCHMARKS[0], formulaDesc: `${rawTerm} / 5`, weightPct: 20 },
               rawLabel: retiredCategoryNames?.[0],
               isPreTranslated: isPreTranslatedRetiredCategoryNames,
               weightRatio: 1 / 5,
             },
             {
-              comp: { ...RETIRED_TIMELINE_BENCHMARKS[1], formulaDesc: 'V / 5', weightPct: 20 },
+              comp: { ...RETIRED_TIMELINE_BENCHMARKS[1], formulaDesc: `${rawTerm} / 5`, weightPct: 20 },
               rawLabel: retiredCategoryNames?.[1],
               isPreTranslated: isPreTranslatedRetiredCategoryNames,
               weightRatio: 1 / 5,
             },
             {
-              comp: { ...RETIRED_TIMELINE_BENCHMARKS[2], formulaDesc: 'W / 5', weightPct: 20 },
+              comp: { ...RETIRED_TIMELINE_BENCHMARKS[2], formulaDesc: `${rawTerm} / 5`, weightPct: 20 },
               rawLabel: retiredCategoryNames?.[2],
               isPreTranslated: isPreTranslatedRetiredCategoryNames,
               weightRatio: 1 / 5,
             },
             {
-              comp: { ...BENCHMARK_COMPONENTS[3], formulaDesc: '1.4085 × (G - 29) / 5', weightPct: 20 },
+              comp: {
+                ...BENCHMARK_COMPONENTS[3],
+                formulaDesc:
+                  lang === 'de'
+                    ? '1,4085 × (Rohwert − 29) / 5'
+                    : '1.4085 × (Score − 29) / 5',
+                weightPct: 20,
+              },
               rawLabel: categoryNames?.[3],
               isPreTranslated: isPreTranslatedCategoryNames,
               weightRatio: 1 / 5,
             },
             {
-              comp: { ...RETIRED_TIMELINE_BENCHMARKS[3], formulaDesc: '1.2 × (X - 16.67) / 5', weightPct: 20 },
+              comp: {
+                ...RETIRED_TIMELINE_BENCHMARKS[3],
+                formulaDesc:
+                  lang === 'de'
+                    ? '1,2 × (Rohwert − 16,67) / 5'
+                    : '1.2 × (Score − 16.67) / 5',
+                weightPct: 20,
+              },
               rawLabel: retiredCategoryNames?.[3],
               isPreTranslated: isPreTranslatedRetiredCategoryNames,
               weightRatio: 1 / 5,
@@ -525,7 +555,12 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
                   : 1 / 7
                 : 1 / 8;
             const weightPct = weightRatio * 100;
-            const baseColExpr = comp.formulaDesc.replace(/\s*\/\s*8\s*$/, '').trim();
+            const baseExpr =
+              comp.id === 'visionPlot'
+                ? lang === 'de'
+                  ? '1,4085 × (Rohwert − 29)'
+                  : '1.4085 × (Score − 29)'
+                : rawTerm;
             const roundedPct = Math.round(weightPct * 10) / 10;
             const pctStr = Number.isInteger(roundedPct)
               ? roundedPct.toFixed(0)
@@ -534,14 +569,14 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
               lang === 'de' ? `${pctStr.replace('.', ',')} %` : `${pctStr}%`;
             const effectiveFormulaDesc =
               scoreMode === 'new' && isCustomWeighted
-                ? `${baseColExpr} × ${localizedPct}`
+                ? `${baseExpr} × ${localizedPct}`
                 : scoreMode === 'worstCase'
                 ? comp.id === 'nonHallucination'
                   ? lang === 'de'
                     ? 'Multiplikator × (Ø 7 Benchmarks)'
                     : 'Multiplier × (Avg 7 Benchmarks)'
-                  : `${baseColExpr} / 7`
-                : comp.formulaDesc;
+                  : `${baseExpr} / 7`
+                : `${baseExpr} / 8`;
             return {
               comp: {
                 ...comp,
@@ -562,7 +597,7 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
         return { slot, model, raw, val, contrib };
       });
 
-      const valid = entries.filter((e) => e.val !== null);
+      const valid = entries.filter((e) => e.val !== null && !hiddenSlots.has(e.slot));
       let winners: CompareSlot[] = [];
       let margin = 0;
 
@@ -595,6 +630,7 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
     });
   }, [
     activeSlots,
+    hiddenSlots,
     categoryNames,
     retiredCategoryNames,
     lang,
@@ -717,7 +753,7 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
       >
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-xs font-mono uppercase tracking-wider text-slate-700 dark:text-slate-300 font-semibold mr-1">
-            Presets:
+            {lang === 'de' ? 'Vorlagen:' : 'Presets:'}
           </span>
 
           <button
@@ -789,7 +825,7 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
             }`}
             title={
               lang === 'de'
-                ? 'Modelle derselben Größenklasse vergleichen (klicken zum Wechseln: Planetary, Massive, Small, …)'
+                ? 'Modelle derselben Größenklasse vergleichen (klicken zum Wechseln: Planetar, Massiv, Klein, …)'
                 : 'Compare models of the same size class (click to cycle)'
             }
           >
@@ -1076,7 +1112,13 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
                               ) : (
                                 <span className={slotThemes[row.winners[0]].text}>
                                   🏆 {row.winners.join('/')}
-                                  {row.margin > 0 ? ` +${row.margin.toFixed(1)}` : ''}
+                                  {row.margin > 0
+                                    ? ` +${
+                                        lang === 'de'
+                                          ? row.margin.toFixed(1).replace('.', ',')
+                                          : row.margin.toFixed(1)
+                                      }`
+                                    : ''}
                                 </span>
                               )}
                             </span>
