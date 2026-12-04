@@ -1030,463 +1030,6 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
 
   return (
     <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 sm:p-3.5 shadow-xs transition-colors">
-      {/* Unified 2-row explainer & info bar above chart: locked 62px height for zero layout shift */}
-      <div className="relative z-20 flex flex-row items-center justify-between gap-3 min-h-[62px] md:h-[62px] md:max-h-[62px] px-3 py-2 mb-2 rounded-lg bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/90 dark:border-slate-700/80 text-xs font-sans overflow-visible">
-        <div className="flex-1 min-w-0 overflow-visible flex flex-col justify-center gap-1">
-          {displayedModel ? (
-            <>
-              {/* Row 1: Flowing sentence — Rank, Favicon + Model Link, Release Date, Score, Active Segment, Storyline */}
-              <div className="flex items-baseline gap-x-1 text-slate-600 dark:text-slate-300 h-5 min-h-[20px] whitespace-nowrap overflow-x-auto no-scrollbar text-xs leading-5 font-sans">
-                <span className="shrink-0 leading-5">
-                  {lang === 'de' ? 'Auf Rang' : 'Rank'}{' '}
-                  <strong className="font-semibold text-slate-900 dark:text-white tabular-nums">
-                    #{displayedModel.rank}
-                  </strong>
-                  :
-                </span>
-
-                {displayedModel.modelUrl ? (
-                  <Tooltip
-                    content={`${displayedModel.displayName} · ${t.openChatbotApp}`}
-                    position="bottom"
-                    align="left"
-                    width="w-auto max-w-xs"
-                    className="shrink-0 items-baseline"
-                  >
-                    <a
-                      href={displayedModel.modelUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="leading-5 font-bold text-slate-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 transition-colors group cursor-pointer shrink-0"
-                    >
-                      <span className="w-4 h-4 rounded-full overflow-hidden inline-flex items-center justify-center align-[-3px] mr-1 bg-white border border-slate-200 dark:border-slate-700 shadow-2xs shrink-0 group-hover:scale-105 transition-transform">
-                        {displayedModel.faviconUrl ? (
-                          <img
-                            src={displayedModel.faviconUrl}
-                            alt=""
-                            className={`w-full h-full object-contain ${
-                              isZoomedCompany(displayedModel) ? 'scale-145' : 'scale-110'
-                            }`}
-                            onError={(e) => {
-                              (e.target as HTMLElement).style.display = 'none';
-                            }}
-                          />
-                        ) : (
-                          <span className="text-[10px] font-bold text-slate-600 leading-none select-none">
-                            {(displayedModel.companyName || displayedModel.displayName || '?').trim().charAt(0).toUpperCase()}
-                          </span>
-                        )}
-                      </span>
-                      <span className="underline decoration-slate-300 dark:decoration-slate-600 underline-offset-2 group-hover:decoration-blue-500">
-                        {displayedModel.displayName}
-                      </span>
-                      <ExternalLink className="w-3 h-3 inline-block align-[-1.5px] ml-1 opacity-60 group-hover:opacity-100 shrink-0" />
-                    </a>
-                  </Tooltip>
-                ) : (
-                  <span className="leading-5 font-bold text-slate-900 dark:text-white shrink-0">
-                    <span className="w-4 h-4 rounded-full overflow-hidden inline-flex items-center justify-center align-[-3px] mr-1 bg-white border border-slate-200 dark:border-slate-700 shadow-2xs shrink-0">
-                      {displayedModel.faviconUrl ? (
-                        <img
-                          src={displayedModel.faviconUrl}
-                          alt=""
-                          className={`w-full h-full object-contain ${
-                            isZoomedCompany(displayedModel) ? 'scale-145' : 'scale-110'
-                          }`}
-                          onError={(e) => {
-                            (e.target as HTMLElement).style.display = 'none';
-                          }}
-                        />
-                      ) : (
-                        <span className="text-[10px] font-bold text-slate-600 leading-none select-none">
-                          {(displayedModel.companyName || displayedModel.displayName || '?').trim().charAt(0).toUpperCase()}
-                        </span>
-                      )}
-                    </span>
-                    <span>{displayedModel.displayName}</span>
-                  </span>
-                )}
-
-                {displayedModel.releaseDate && (
-                  <span className="shrink-0 leading-5">
-                    {lang === 'de' ? 'veröffentlicht' : 'released'}{' '}
-                    <span className="font-medium text-slate-800 dark:text-slate-100 tabular-nums">
-                      {formatReleaseDateLocalized(displayedModel.releaseDate, lang)}
-                    </span>
-                  </span>
-                )}
-
-                {activeCategoryIndex === 0 && (() => {
-                  const rawScore =
-                    displayedModel.score ??
-                    (scoreMode === 'old'
-                      ? (displayedModel.scoreOld ?? displayedModel.scoreOldCalculated)
-                      : (displayedModel.scoreNewReported ?? displayedModel.scoreNewCalculated));
-                  if (rawScore === null || rawScore === undefined) return null;
-                  const formattedScore =
-                    typeof rawScore === 'number'
-                      ? Number.isInteger(rawScore)
-                        ? String(rawScore)
-                        : formatDec(rawScore, 1)
-                      : String(rawScore);
-                  const pointsWord =
-                    lang === 'de'
-                      ? rawScore === 1
-                        ? 'Punkt'
-                        : 'Punkten'
-                      : rawScore === 1
-                      ? 'point'
-                      : 'points';
-                  return (
-                    <span className="shrink-0 leading-5">
-                      {lang === 'de' ? 'mit' : 'with'}{' '}
-                      <strong className="font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
-                        {formattedScore}
-                      </strong>{' '}
-                      {pointsWord}
-                    </span>
-                  );
-                })()}
-
-                {/* Active Benchmark Segment Breakdown (merged cleanly from Row 2; full explanation in popup tooltip) */}
-                {displayedSegment && (
-                  <>
-                    <span aria-hidden="true" className="text-slate-300 dark:text-slate-600 select-none shrink-0 mx-1 leading-5">
-                      ·
-                    </span>
-                    <Tooltip
-                      title={lang === 'de' ? displayedSegment.comp.nameDe : displayedSegment.comp.nameEn}
-                      badge={displayedSegment.comp.sourceName}
-                      content={
-                        <div className="space-y-1.5">
-                          <p>{lang === 'en' ? displayedSegment.comp.descriptionEn : displayedSegment.comp.descriptionDe}</p>
-                          <p className="text-[11px] text-slate-400">
-                            {lang === 'de'
-                              ? 'Klicken für Details in „Anleitung & Methodik“'
-                              : 'Click for details in "How to read this"'}
-                          </p>
-                        </div>
-                      }
-                      position="bottom"
-                      align="left"
-                      width="w-80 max-w-sm"
-                      className="shrink-0 items-baseline"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => scrollToCategoryExplanation(displayedSegment.comp.id)}
-                        className="leading-5 font-semibold shrink-0 hover:underline cursor-pointer group"
-                      >
-                        <span
-                          className="inline-block w-2.5 h-2.5 rounded-xs align-[-1px] mr-1.5 shadow-2xs border border-black/10 dark:border-white/10 group-hover:scale-110 transition-transform"
-                          style={{ backgroundColor: displayedSegment.comp.color }}
-                        />
-                        <span style={{ color: displayedSegment.comp.color }}>
-                          {lang === 'de' ? displayedSegment.comp.nameDe : displayedSegment.comp.nameEn}
-                        </span>{' '}
-                        <span className="tabular-nums text-slate-900 dark:text-white font-bold">
-                          {activeCategoryIndex === 0
-                            ? `+${formatDec(displayedSegment.points, 1)} ${t.points}`
-                            : formatRawCategoryScore(displayedSegment.comp, displayedSegment.raw, lang)}
-                        </span>
-                      </button>
-                    </Tooltip>
-                  </>
-                )}
-
-                {/* Storyline from CSV Col O — directly integrated without prefix */}
-                {activeCategoryIndex === 0 && displayedModel.storyline && (() => {
-                  const rawStory = translateStoryline(displayedModel.storyline, lang, dynamicStorylines);
-                  const cleanStory = rawStory.replace(/^["„“'»«\s]+/, '').replace(/["„“'»«\s]+$/, '').trim();
-                  if (!cleanStory) return null;
-                  return (
-                    <>
-                      <span aria-hidden="true" className="text-slate-300 dark:text-slate-600 select-none shrink-0 mx-1 leading-5">
-                        ·
-                      </span>
-                      <span className="text-slate-700 dark:text-slate-200 font-normal shrink-0 leading-5">
-                        {cleanStory}
-                      </span>
-                    </>
-                  );
-                })()}
-
-                {(() => {
-                  const activeDisplayedPriceRaw = lang === 'de' ? displayedModel.priceDeMonthly : displayedModel.priceUsMonthly;
-                  if (!activeDisplayedPriceRaw) return null;
-                  const pInfo = getPriceColInfo(activeDisplayedPriceRaw, lang === 'de' ? 'de' : 'us');
-                  if (pInfo.type === 'note') {
-                    return (
-                      <>
-                        <span aria-hidden="true" className="text-slate-300 dark:text-slate-600 select-none shrink-0 mx-1 leading-5">
-                          ·
-                        </span>
-                        <span className="text-amber-700 dark:text-amber-400 font-medium leading-5 shrink-0">
-                          <span className="inline-flex items-center justify-center align-[-2px] mr-1 w-4 h-4 rounded-full bg-amber-100 dark:bg-amber-950 border border-amber-500 text-amber-800 dark:text-amber-200 text-[10px] font-bold leading-none shrink-0">!</span>
-                          <span>{pInfo.text}</span>
-                        </span>
-                      </>
-                    );
-                  }
-                  return null;
-                })()}
-              </div>
-
-              {/* Row 2: API metadata (Col AQ Endpoint URL first, Col AO Model ID second) or fallback notice */}
-              {(() => {
-                const hasApiDetails = Boolean(displayedModel.apiEndpointUrl || displayedModel.apiModelName);
-                const safeApiHref =
-                  displayedModel.apiLink && /^https?:\/\//i.test(displayedModel.apiLink)
-                    ? displayedModel.apiLink
-                    : null;
-                const apiLeadIcon = displayedModel.isFreeApi ? (
-                  <Globe className="w-3 h-3 inline-block align-[-2px] mr-1 shrink-0" aria-hidden="true" />
-                ) : (
-                  <Plug
-                    className={`w-3 h-3 inline-block align-[-2px] mr-1 shrink-0 ${
-                      hasApiDetails || safeApiHref ? '' : 'opacity-60'
-                    }`}
-                    aria-hidden="true"
-                  />
-                );
-                const apiLeadLabel = displayedModel.isFreeApi ? 'Free API' : 'API';
-
-                return (
-                  <div className="flex items-baseline gap-x-2 text-slate-700 dark:text-slate-300 h-5 min-h-[20px] whitespace-nowrap overflow-x-auto no-scrollbar text-xs leading-5 font-sans">
-                    {safeApiHref ? (
-                      <a
-                        href={safeApiHref}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={`leading-5 font-semibold underline underline-offset-2 shrink-0 transition-colors cursor-pointer ${
-                          displayedModel.isFreeApi
-                            ? 'text-blue-700 dark:text-blue-400 decoration-blue-300 dark:decoration-blue-500/60 hover:text-blue-800 dark:hover:text-blue-300'
-                            : 'text-slate-800 dark:text-slate-100 decoration-slate-300 dark:decoration-slate-600 hover:text-blue-600 dark:hover:text-blue-400'
-                        }`}
-                        title={
-                          displayedModel.isFreeApi
-                            ? lang === 'de'
-                              ? 'Kostenlosen API-Schlüssel öffnen'
-                              : 'Open free API key page'
-                            : lang === 'de'
-                            ? 'API-Seite öffnen'
-                            : 'Open API page'
-                        }
-                      >
-                        {apiLeadIcon}
-                        <span>{apiLeadLabel}</span>
-                        <ExternalLink className="w-2.5 h-2.5 inline-block align-[-1px] ml-1 opacity-60 shrink-0" />
-                      </a>
-                    ) : (
-                      <span
-                        className={`leading-5 font-semibold shrink-0 ${
-                          displayedModel.isFreeApi
-                            ? 'text-blue-700 dark:text-blue-400'
-                            : hasApiDetails
-                            ? 'text-slate-700 dark:text-slate-200'
-                            : 'text-slate-500 dark:text-slate-400'
-                        }`}
-                      >
-                        {apiLeadIcon}
-                        <span>{apiLeadLabel}</span>
-                      </span>
-                    )}
-
-                    {hasApiDetails ? (
-                      <>
-                        {displayedModel.apiEndpointUrl && (
-                          <>
-                            <span aria-hidden="true" className="text-slate-300 dark:text-slate-600 select-none shrink-0 leading-5">·</span>
-                            <span className="leading-5 shrink-0">
-                              <span className="text-slate-500 dark:text-slate-400 font-medium">
-                                {lang === 'de' ? 'Endpunkt:' : 'Endpoint:'}
-                              </span>{' '}
-                              <code className="ml-0.5 px-1.5 py-px rounded bg-slate-200/75 dark:bg-slate-700/70 font-mono text-[12px] text-slate-800 dark:text-slate-100 select-all">
-                                {displayedModel.apiEndpointUrl}
-                              </code>
-                            </span>
-                          </>
-                        )}
-
-                        {displayedModel.apiModelName && (
-                          <>
-                            <span aria-hidden="true" className="text-slate-300 dark:text-slate-600 select-none shrink-0 leading-5">·</span>
-                            <span className="leading-5 shrink-0">
-                              <span className="text-slate-500 dark:text-slate-400 font-medium">
-                                {lang === 'de' ? 'Modell:' : 'Model:'}
-                              </span>{' '}
-                              <code className="ml-0.5 px-1.5 py-px rounded bg-slate-200/75 dark:bg-slate-700/70 font-mono text-[12px] font-semibold text-slate-900 dark:text-white select-all">
-                                {displayedModel.apiModelName}
-                              </code>
-                            </span>
-                          </>
-                        )}
-                      </>
-                    ) : (
-                      <>
-                        <span aria-hidden="true" className="text-slate-300 dark:text-slate-600 select-none shrink-0 leading-5">·</span>
-                        <span className="text-slate-500 dark:text-slate-400 font-normal leading-5 shrink-0">
-                          {lang === 'de'
-                            ? 'Keine API-Infos hinterlegt'
-                            : 'No API details listed'}
-                        </span>
-                      </>
-                    )}
-                  </div>
-                );
-              })()}
-            </>
-          ) : displayedCategoryComp ? (
-            <>
-              {/* Row 1: Category Name, Weight, Date Sort */}
-              <div className="flex items-baseline gap-x-2 text-slate-700 dark:text-slate-300 h-5 min-h-[20px] whitespace-nowrap overflow-x-auto no-scrollbar text-xs leading-5 font-sans">
-                <Tooltip
-                  content={
-                    lang === 'de'
-                      ? `${getBenchmarkCategoryLabel(categoryNames && activeCategoryIndex > 0 ? categoryNames[activeCategoryIndex - 1] : undefined, 'de', displayedCategoryComp, isPreTranslatedCategoryNames)}: Zur Erläuterung in „Anleitung & Methodik“ springen`
-                      : `${getBenchmarkCategoryLabel(categoryNames && activeCategoryIndex > 0 ? categoryNames[activeCategoryIndex - 1] : undefined, 'en', displayedCategoryComp, false)}: Jump to explanation in "How to read this"`
-                  }
-                  align="left"
-                  position="bottom"
-                  width="w-72 max-w-sm"
-                  className="shrink-0"
-                >
-                  <button
-                    type="button"
-                    onClick={() => scrollToCategoryExplanation(displayedCategoryComp.id)}
-                    className="leading-5 font-bold shrink-0 hover:underline cursor-pointer group"
-                    style={{ color: displayedCategoryComp.color }}
-                  >
-                    <span
-                      className="inline-block w-2.5 h-2.5 rounded-xs align-[-1px] mr-1.5 shadow-2xs border border-black/10 dark:border-white/10 group-hover:scale-110 transition-transform"
-                      style={{ backgroundColor: displayedCategoryComp.color }}
-                    />
-                    <span className="font-bold text-slate-900 dark:text-white">
-                      {getBenchmarkCategoryLabel(
-                        categoryNames && activeCategoryIndex > 0 ? categoryNames[activeCategoryIndex - 1] : undefined,
-                        lang,
-                        displayedCategoryComp,
-                        isPreTranslatedCategoryNames
-                      )}
-                    </span>
-                  </button>
-                </Tooltip>
-
-                {sortBy === 'date' && (
-                  <>
-                    <span aria-hidden="true" className="text-slate-300 dark:text-slate-600 select-none shrink-0 leading-5">·</span>
-                    <span className="text-blue-700 dark:text-blue-400 font-medium leading-5 shrink-0">
-                      <Calendar className="w-3 h-3 inline-block align-[-2px] mr-1 shrink-0" aria-hidden="true" />
-                      <span>{t.sortedByDateLabel}</span>
-                    </span>
-                  </>
-                )}
-              </div>
-
-              {/* Row 2: Full Category Description */}
-              <div className="flex items-baseline text-slate-600 dark:text-slate-300 h-5 min-h-[20px] whitespace-nowrap overflow-x-auto no-scrollbar text-xs leading-5 font-sans">
-                <span className="font-normal leading-5">
-                  {lang === 'en' ? displayedCategoryComp.descriptionEn : displayedCategoryComp.descriptionDe}
-                </span>
-              </div>
-            </>
-          ) : (
-            <>
-              {/* Row 1: Score Mode, Criteria Badge, Date Sort */}
-              <div className="flex items-baseline gap-x-2 text-slate-700 dark:text-slate-300 h-5 min-h-[20px] whitespace-nowrap overflow-x-auto no-scrollbar text-xs leading-5 font-sans">
-                <Tooltip
-                  content={
-                    lang === 'de'
-                      ? `${currentScoreInfo.name}: Zur Erläuterung in „Anleitung & Methodik“ springen`
-                      : `${currentScoreInfo.name}: Jump to explanation in "How to read this"`
-                  }
-                  align="left"
-                  position="bottom"
-                  width="w-72 max-w-sm"
-                  className="shrink-0"
-                >
-                  <button
-                    type="button"
-                    onClick={() => scrollToCategoryExplanation(currentScoreInfo.targetId)}
-                    className="leading-5 font-bold shrink-0 hover:opacity-80 transition-opacity cursor-pointer group text-left"
-                    style={{ color: currentScoreInfo.color }}
-                  >
-                    <span
-                      className="inline-block w-2.5 h-2.5 rounded-xs align-[-1px] mr-1.5 shadow-2xs border border-black/10 dark:border-white/10 group-hover:scale-110 transition-transform"
-                      style={{ backgroundColor: currentScoreInfo.color }}
-                    />
-                    <span className="font-bold text-slate-900 dark:text-white">
-                      {currentScoreInfo.name}
-                    </span>
-                  </button>
-                </Tooltip>
-
-                <span aria-hidden="true" className="text-slate-300 dark:text-slate-600 select-none shrink-0 leading-5">·</span>
-                <span className="tabular-nums text-slate-600 dark:text-slate-300 leading-5 shrink-0">
-                  {currentScoreInfo.badgeLabel}
-                </span>
-
-                {sortBy === 'date' && (
-                  <>
-                    <span aria-hidden="true" className="text-slate-300 dark:text-slate-600 select-none shrink-0 leading-5">·</span>
-                    <span className="text-blue-700 dark:text-blue-400 font-medium leading-5 shrink-0">
-                      <Calendar className="w-3 h-3 inline-block align-[-2px] mr-1 shrink-0" aria-hidden="true" />
-                      <span>{t.sortedByDateLabel}</span>
-                    </span>
-                  </>
-                )}
-              </div>
-
-              {/* Row 2: Full Composite Score Description */}
-              <div className="flex items-baseline text-slate-600 dark:text-slate-300 h-5 min-h-[20px] whitespace-nowrap overflow-x-auto no-scrollbar text-xs leading-5 font-sans">
-                <span className="font-normal leading-5">
-                  {currentScoreInfo.description}
-                </span>
-              </div>
-            </>
-          )}
-        </div>
-
-        {/* Global Average Trendline Toggle */}
-        {averageMetrics !== null && !(isAllWeightsZero && !activeComp) && (
-          <Tooltip
-            align="right"
-            position="bottom"
-            width="w-64"
-            title={lang === 'de' ? 'Globaler Durchschnitt (Ø)' : 'Global Average Trendline'}
-            content={
-              lang === 'de'
-                ? `Mittelwert über alle ${barLayouts.length} angezeigten Modelle: ${formatDec(averageMetrics.avg, 1)}${activeComp ? '%' : ' Pkt.'} (↑ ${averageMetrics.aboveCount} darüber · ↓ ${averageMetrics.belowCount} darunter).`
-                : `Mean across all ${barLayouts.length} visible models: ${formatDec(averageMetrics.avg, 1)}${activeComp ? '%' : ' pts'} (↑ ${averageMetrics.aboveCount} above · ↓ ${averageMetrics.belowCount} below).`
-            }
-          >
-            <button
-              type="button"
-              onClick={() => setShowAverageLine((prev) => !prev)}
-              aria-pressed={showAverageLine}
-              className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-mono font-bold transition-all cursor-pointer tabular-nums ${
-                showAverageLine
-                  ? 'bg-amber-500 text-white border-amber-600 shadow-xs hover:bg-amber-600'
-                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-amber-400 hover:text-amber-600 dark:hover:text-amber-400'
-              }`}
-            >
-              <span
-                className={`w-3.5 h-0 border-t-2 border-dashed ${
-                  showAverageLine ? 'border-white' : 'border-amber-500'
-                }`}
-              />
-              <span>
-                {showAverageLine
-                  ? `Ø ${formatDec(averageMetrics.avg, 1)}${activeComp ? '%' : ''}`
-                  : lang === 'de'
-                  ? 'Ø Schnitt'
-                  : 'Ø Avg'}
-              </span>
-            </button>
-          </Tooltip>
-        )}
-      </div>
-
       {/* SVG Chart Container: Retains full readable bar scale and supports smooth mousewheel scrolling */}
       <div
         ref={chartScrollRef}
@@ -2684,6 +2227,458 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
           </svg>
         </div>
         </>
+        )}
+      </div>
+
+      {/* Unified explainer & info bar below chart: natural wrapping on mobile & desktop with zero bar flicker */}
+      <div className="relative z-20 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 min-h-[62px] px-3 py-2 mt-2 rounded-lg bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/90 dark:border-slate-700/80 text-xs font-sans overflow-visible">
+        <div className="flex-1 min-w-0 overflow-visible flex flex-col justify-center gap-1">
+          {displayedModel ? (
+            <>
+              {/* Row 1: Flowing sentence — Rank, Favicon + Model Link, Release Date, Score, Active Segment, Storyline */}
+              <div className="flex flex-wrap items-baseline gap-x-1 gap-y-0.5 text-slate-600 dark:text-slate-300 min-h-[20px] text-xs leading-5 font-sans">
+                <span className="shrink-0 leading-5">
+                  {lang === 'de' ? 'Auf Rang' : 'Rank'}{' '}
+                  <strong className="font-semibold text-slate-900 dark:text-white tabular-nums">
+                    #{displayedModel.rank}
+                  </strong>
+                  :
+                </span>
+
+                {displayedModel.modelUrl ? (
+                  <Tooltip
+                    content={`${displayedModel.displayName} · ${t.openChatbotApp}`}
+                    position="top"
+                    align="left"
+                    width="w-auto max-w-xs"
+                    className="shrink-0 items-baseline"
+                  >
+                    <a
+                      href={displayedModel.modelUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="leading-5 font-bold text-slate-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 transition-colors group cursor-pointer shrink-0"
+                    >
+                      <span className="w-4 h-4 rounded-full overflow-hidden inline-flex items-center justify-center align-[-3px] mr-1 bg-white border border-slate-200 dark:border-slate-700 shadow-2xs shrink-0 group-hover:scale-105 transition-transform">
+                        {displayedModel.faviconUrl ? (
+                          <img
+                            src={displayedModel.faviconUrl}
+                            alt=""
+                            className={`w-full h-full object-contain ${
+                              isZoomedCompany(displayedModel) ? 'scale-145' : 'scale-110'
+                            }`}
+                            onError={(e) => {
+                              (e.target as HTMLElement).style.display = 'none';
+                            }}
+                          />
+                        ) : (
+                          <span className="text-[10px] font-bold text-slate-600 leading-none select-none">
+                            {(displayedModel.companyName || displayedModel.displayName || '?').trim().charAt(0).toUpperCase()}
+                          </span>
+                        )}
+                      </span>
+                      <span className="underline decoration-slate-300 dark:decoration-slate-600 underline-offset-2 group-hover:decoration-blue-500">
+                        {displayedModel.displayName}
+                      </span>
+                      <ExternalLink className="w-3 h-3 inline-block align-[-1.5px] ml-1 opacity-60 group-hover:opacity-100 shrink-0" />
+                    </a>
+                  </Tooltip>
+                ) : (
+                  <span className="leading-5 font-bold text-slate-900 dark:text-white shrink-0">
+                    <span className="w-4 h-4 rounded-full overflow-hidden inline-flex items-center justify-center align-[-3px] mr-1 bg-white border border-slate-200 dark:border-slate-700 shadow-2xs shrink-0">
+                      {displayedModel.faviconUrl ? (
+                        <img
+                          src={displayedModel.faviconUrl}
+                          alt=""
+                          className={`w-full h-full object-contain ${
+                            isZoomedCompany(displayedModel) ? 'scale-145' : 'scale-110'
+                          }`}
+                          onError={(e) => {
+                            (e.target as HTMLElement).style.display = 'none';
+                          }}
+                        />
+                      ) : (
+                        <span className="text-[10px] font-bold text-slate-600 leading-none select-none">
+                          {(displayedModel.companyName || displayedModel.displayName || '?').trim().charAt(0).toUpperCase()}
+                        </span>
+                      )}
+                    </span>
+                    <span>{displayedModel.displayName}</span>
+                  </span>
+                )}
+
+                {displayedModel.releaseDate && (
+                  <span className="shrink-0 leading-5">
+                    {lang === 'de' ? 'veröffentlicht' : 'released'}{' '}
+                    <span className="font-medium text-slate-800 dark:text-slate-100 tabular-nums">
+                      {formatReleaseDateLocalized(displayedModel.releaseDate, lang)}
+                    </span>
+                  </span>
+                )}
+
+                {activeCategoryIndex === 0 && (() => {
+                  const rawScore =
+                    displayedModel.score ??
+                    (scoreMode === 'old'
+                      ? (displayedModel.scoreOld ?? displayedModel.scoreOldCalculated)
+                      : (displayedModel.scoreNewReported ?? displayedModel.scoreNewCalculated));
+                  if (rawScore === null || rawScore === undefined) return null;
+                  const formattedScore =
+                    typeof rawScore === 'number'
+                      ? Number.isInteger(rawScore)
+                        ? String(rawScore)
+                        : formatDec(rawScore, 1)
+                      : String(rawScore);
+                  const pointsWord =
+                    lang === 'de'
+                      ? rawScore === 1
+                        ? 'Punkt'
+                        : 'Punkten'
+                      : rawScore === 1
+                      ? 'point'
+                      : 'points';
+                  return (
+                    <span className="shrink-0 leading-5">
+                      {lang === 'de' ? 'mit' : 'with'}{' '}
+                      <strong className="font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                        {formattedScore}
+                      </strong>{' '}
+                      {pointsWord}
+                    </span>
+                  );
+                })()}
+
+                {/* Active Benchmark Segment Breakdown (full explanation in popup tooltip) */}
+                {displayedSegment && (
+                  <>
+                    <span aria-hidden="true" className="text-slate-300 dark:text-slate-600 select-none shrink-0 mx-1 leading-5">
+                      ·
+                    </span>
+                    <Tooltip
+                      title={lang === 'de' ? displayedSegment.comp.nameDe : displayedSegment.comp.nameEn}
+                      badge={displayedSegment.comp.sourceName}
+                      content={
+                        <div className="space-y-1.5">
+                          <p>{lang === 'en' ? displayedSegment.comp.descriptionEn : displayedSegment.comp.descriptionDe}</p>
+                          <p className="text-[11px] text-slate-400">
+                            {lang === 'de'
+                              ? 'Klicken für Details in „Anleitung & Methodik“'
+                              : 'Click for details in "How to read this"'}
+                          </p>
+                        </div>
+                      }
+                      position="top"
+                      align="left"
+                      width="w-80 max-w-sm"
+                      className="shrink-0 items-baseline"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => scrollToCategoryExplanation(displayedSegment.comp.id)}
+                        className="leading-5 font-semibold shrink-0 hover:underline cursor-pointer group"
+                      >
+                        <span
+                          className="inline-block w-2.5 h-2.5 rounded-xs align-[-1px] mr-1.5 shadow-2xs border border-black/10 dark:border-white/10 group-hover:scale-110 transition-transform"
+                          style={{ backgroundColor: displayedSegment.comp.color }}
+                        />
+                        <span style={{ color: displayedSegment.comp.color }}>
+                          {lang === 'de' ? displayedSegment.comp.nameDe : displayedSegment.comp.nameEn}
+                        </span>{' '}
+                        <span className="tabular-nums text-slate-900 dark:text-white font-bold">
+                          {activeCategoryIndex === 0
+                            ? `+${formatDec(displayedSegment.points, 1)} ${t.points}`
+                            : formatRawCategoryScore(displayedSegment.comp, displayedSegment.raw, lang)}
+                        </span>
+                      </button>
+                    </Tooltip>
+                  </>
+                )}
+
+                {/* Storyline from CSV Col O — directly integrated without prefix */}
+                {activeCategoryIndex === 0 && displayedModel.storyline && (() => {
+                  const rawStory = translateStoryline(displayedModel.storyline, lang, dynamicStorylines);
+                  const cleanStory = rawStory.replace(/^["„“'»«\s]+/, '').replace(/["„“'»«\s]+$/, '').trim();
+                  if (!cleanStory) return null;
+                  return (
+                    <>
+                      <span aria-hidden="true" className="text-slate-300 dark:text-slate-600 select-none shrink-0 mx-1 leading-5">
+                        ·
+                      </span>
+                      <span className="text-slate-700 dark:text-slate-200 font-normal leading-5">
+                        {cleanStory}
+                      </span>
+                    </>
+                  );
+                })()}
+
+                {(() => {
+                  const activeDisplayedPriceRaw = lang === 'de' ? displayedModel.priceDeMonthly : displayedModel.priceUsMonthly;
+                  if (!activeDisplayedPriceRaw) return null;
+                  const pInfo = getPriceColInfo(activeDisplayedPriceRaw, lang === 'de' ? 'de' : 'us');
+                  if (pInfo.type === 'note') {
+                    return (
+                      <>
+                        <span aria-hidden="true" className="text-slate-300 dark:text-slate-600 select-none shrink-0 mx-1 leading-5">
+                          ·
+                        </span>
+                        <span className="text-amber-700 dark:text-amber-400 font-medium leading-5">
+                          <span className="inline-flex items-center justify-center align-[-2px] mr-1 w-4 h-4 rounded-full bg-amber-100 dark:bg-amber-950 border border-amber-500 text-amber-800 dark:text-amber-200 text-[10px] font-bold leading-none shrink-0">!</span>
+                          <span>{pInfo.text}</span>
+                        </span>
+                      </>
+                    );
+                  }
+                  return null;
+                })()}
+              </div>
+
+              {/* Row 2: API metadata (Endpoint URL first, Model ID second) or fallback notice */}
+              {(() => {
+                const hasApiDetails = Boolean(displayedModel.apiEndpointUrl || displayedModel.apiModelName);
+                const safeApiHref =
+                  displayedModel.apiLink && /^https?:\/\//i.test(displayedModel.apiLink)
+                    ? displayedModel.apiLink
+                    : null;
+                const apiLeadIcon = displayedModel.isFreeApi ? (
+                  <Globe className="w-3 h-3 inline-block align-[-2px] mr-1 shrink-0" aria-hidden="true" />
+                ) : (
+                  <Plug
+                    className={`w-3 h-3 inline-block align-[-2px] mr-1 shrink-0 ${
+                      hasApiDetails || safeApiHref ? '' : 'opacity-60'
+                    }`}
+                    aria-hidden="true"
+                  />
+                );
+                const apiLeadLabel = displayedModel.isFreeApi ? 'Free API' : 'API';
+
+                return (
+                  <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-slate-700 dark:text-slate-300 min-h-[20px] text-xs leading-5 font-sans">
+                    {safeApiHref ? (
+                      <a
+                        href={safeApiHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={`leading-5 font-semibold underline underline-offset-2 shrink-0 transition-colors cursor-pointer ${
+                          displayedModel.isFreeApi
+                            ? 'text-blue-700 dark:text-blue-400 decoration-blue-300 dark:decoration-blue-500/60 hover:text-blue-800 dark:hover:text-blue-300'
+                            : 'text-slate-800 dark:text-slate-100 decoration-slate-300 dark:decoration-slate-600 hover:text-blue-600 dark:hover:text-blue-400'
+                        }`}
+                        title={
+                          displayedModel.isFreeApi
+                            ? lang === 'de'
+                              ? 'Kostenlosen API-Schlüssel öffnen'
+                              : 'Open free API key page'
+                            : lang === 'de'
+                            ? 'API-Seite öffnen'
+                            : 'Open API page'
+                        }
+                      >
+                        {apiLeadIcon}
+                        <span>{apiLeadLabel}</span>
+                        <ExternalLink className="w-2.5 h-2.5 inline-block align-[-1px] ml-1 opacity-60 shrink-0" />
+                      </a>
+                    ) : (
+                      <span
+                        className={`leading-5 font-semibold shrink-0 ${
+                          displayedModel.isFreeApi
+                            ? 'text-blue-700 dark:text-blue-400'
+                            : hasApiDetails
+                            ? 'text-slate-700 dark:text-slate-200'
+                            : 'text-slate-500 dark:text-slate-400'
+                        }`}
+                      >
+                        {apiLeadIcon}
+                        <span>{apiLeadLabel}</span>
+                      </span>
+                    )}
+
+                    {hasApiDetails ? (
+                      <>
+                        {displayedModel.apiEndpointUrl && (
+                          <code
+                            title={lang === 'de' ? 'API-Endpunkt' : 'API endpoint'}
+                            className="px-1.5 py-px rounded bg-slate-200/75 dark:bg-slate-700/70 font-mono text-[12px] leading-5 text-slate-800 dark:text-slate-100 select-all break-all min-w-0"
+                          >
+                            {displayedModel.apiEndpointUrl}
+                          </code>
+                        )}
+
+                        {displayedModel.apiEndpointUrl && displayedModel.apiModelName && (
+                          <span aria-hidden="true" className="text-slate-300 dark:text-slate-600 select-none shrink-0 leading-5">·</span>
+                        )}
+
+                        {displayedModel.apiModelName && (
+                          <code
+                            title={lang === 'de' ? 'API-Modell-ID' : 'API model ID'}
+                            className="px-1.5 py-px rounded bg-slate-200/75 dark:bg-slate-700/70 font-mono text-[12px] leading-5 font-semibold text-slate-900 dark:text-white select-all break-all min-w-0"
+                          >
+                            {displayedModel.apiModelName}
+                          </code>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <span aria-hidden="true" className="text-slate-300 dark:text-slate-600 select-none shrink-0 leading-5">·</span>
+                        <span className="text-slate-500 dark:text-slate-400 font-normal leading-5">
+                          {lang === 'de'
+                            ? 'Keine API-Infos hinterlegt'
+                            : 'No API details listed'}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                );
+              })()}
+            </>
+          ) : displayedCategoryComp ? (
+            <>
+              {/* Row 1: Category Name, Date Sort */}
+              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-slate-700 dark:text-slate-300 min-h-[20px] text-xs leading-5 font-sans">
+                <Tooltip
+                  content={
+                    lang === 'de'
+                      ? `${getBenchmarkCategoryLabel(categoryNames && activeCategoryIndex > 0 ? categoryNames[activeCategoryIndex - 1] : undefined, 'de', displayedCategoryComp, isPreTranslatedCategoryNames)}: Zur Erläuterung in „Anleitung & Methodik“ springen`
+                      : `${getBenchmarkCategoryLabel(categoryNames && activeCategoryIndex > 0 ? categoryNames[activeCategoryIndex - 1] : undefined, 'en', displayedCategoryComp, false)}: Jump to explanation in "How to read this"`
+                  }
+                  align="left"
+                  position="top"
+                  width="w-72 max-w-sm"
+                  className="shrink-0 items-baseline"
+                >
+                  <button
+                    type="button"
+                    onClick={() => scrollToCategoryExplanation(displayedCategoryComp.id)}
+                    className="leading-5 font-bold shrink-0 hover:underline cursor-pointer group"
+                    style={{ color: displayedCategoryComp.color }}
+                  >
+                    <span
+                      className="inline-block w-2.5 h-2.5 rounded-xs align-[-1px] mr-1.5 shadow-2xs border border-black/10 dark:border-white/10 group-hover:scale-110 transition-transform"
+                      style={{ backgroundColor: displayedCategoryComp.color }}
+                    />
+                    <span className="font-bold text-slate-900 dark:text-white">
+                      {getBenchmarkCategoryLabel(
+                        categoryNames && activeCategoryIndex > 0 ? categoryNames[activeCategoryIndex - 1] : undefined,
+                        lang,
+                        displayedCategoryComp,
+                        isPreTranslatedCategoryNames
+                      )}
+                    </span>
+                  </button>
+                </Tooltip>
+
+                {sortBy === 'date' && (
+                  <>
+                    <span aria-hidden="true" className="text-slate-300 dark:text-slate-600 select-none shrink-0 leading-5">·</span>
+                    <span className="text-blue-700 dark:text-blue-400 font-medium leading-5 shrink-0">
+                      <Calendar className="w-3 h-3 inline-block align-[-2px] mr-1 shrink-0" aria-hidden="true" />
+                      <span>{t.sortedByDateLabel}</span>
+                    </span>
+                  </>
+                )}
+              </div>
+
+              {/* Row 2: Full Category Description */}
+              <div className="text-slate-600 dark:text-slate-300 min-h-[20px] text-xs leading-5 font-sans">
+                <span className="font-normal leading-5">
+                  {lang === 'en' ? displayedCategoryComp.descriptionEn : displayedCategoryComp.descriptionDe}
+                </span>
+              </div>
+            </>
+          ) : (
+            <>
+              {/* Row 1: Score Mode, Criteria Badge, Date Sort */}
+              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-slate-700 dark:text-slate-300 min-h-[20px] text-xs leading-5 font-sans">
+                <Tooltip
+                  content={
+                    lang === 'de'
+                      ? `${currentScoreInfo.name}: Zur Erläuterung in „Anleitung & Methodik“ springen`
+                      : `${currentScoreInfo.name}: Jump to explanation in "How to read this"`
+                  }
+                  align="left"
+                  position="top"
+                  width="w-72 max-w-sm"
+                  className="shrink-0 items-baseline"
+                >
+                  <button
+                    type="button"
+                    onClick={() => scrollToCategoryExplanation(currentScoreInfo.targetId)}
+                    className="leading-5 font-bold shrink-0 hover:opacity-80 transition-opacity cursor-pointer group text-left"
+                    style={{ color: currentScoreInfo.color }}
+                  >
+                    <span
+                      className="inline-block w-2.5 h-2.5 rounded-xs align-[-1px] mr-1.5 shadow-2xs border border-black/10 dark:border-white/10 group-hover:scale-110 transition-transform"
+                      style={{ backgroundColor: currentScoreInfo.color }}
+                    />
+                    <span className="font-bold text-slate-900 dark:text-white">
+                      {currentScoreInfo.name}
+                    </span>
+                  </button>
+                </Tooltip>
+
+                <span aria-hidden="true" className="text-slate-300 dark:text-slate-600 select-none shrink-0 leading-5">·</span>
+                <span className="tabular-nums text-slate-600 dark:text-slate-300 leading-5 shrink-0">
+                  {currentScoreInfo.badgeLabel}
+                </span>
+
+                {sortBy === 'date' && (
+                  <>
+                    <span aria-hidden="true" className="text-slate-300 dark:text-slate-600 select-none shrink-0 leading-5">·</span>
+                    <span className="text-blue-700 dark:text-blue-400 font-medium leading-5 shrink-0">
+                      <Calendar className="w-3 h-3 inline-block align-[-2px] mr-1 shrink-0" aria-hidden="true" />
+                      <span>{t.sortedByDateLabel}</span>
+                    </span>
+                  </>
+                )}
+              </div>
+
+              {/* Row 2: Full Composite Score Description */}
+              <div className="text-slate-600 dark:text-slate-300 min-h-[20px] text-xs leading-5 font-sans">
+                <span className="font-normal leading-5">
+                  {currentScoreInfo.description}
+                </span>
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* Global Average Trendline Toggle */}
+        {averageMetrics !== null && !(isAllWeightsZero && !activeComp) && (
+          <Tooltip
+            align="right"
+            position="top"
+            width="w-64"
+            className="self-end sm:self-center shrink-0"
+            title={lang === 'de' ? 'Globaler Durchschnitt (Ø)' : 'Global Average Trendline'}
+            content={
+              lang === 'de'
+                ? `Mittelwert über alle ${barLayouts.length} angezeigten Modelle: ${formatDec(averageMetrics.avg, 1)}${activeComp ? '%' : ' Pkt.'} (↑ ${averageMetrics.aboveCount} darüber · ↓ ${averageMetrics.belowCount} darunter).`
+                : `Mean across all ${barLayouts.length} visible models: ${formatDec(averageMetrics.avg, 1)}${activeComp ? '%' : ' pts'} (↑ ${averageMetrics.aboveCount} above · ↓ ${averageMetrics.belowCount} below).`
+            }
+          >
+            <button
+              type="button"
+              onClick={() => setShowAverageLine((prev) => !prev)}
+              aria-pressed={showAverageLine}
+              className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-mono font-bold transition-all cursor-pointer tabular-nums ${
+                showAverageLine
+                  ? 'bg-amber-500 text-white border-amber-600 shadow-xs hover:bg-amber-600'
+                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-amber-400 hover:text-amber-600 dark:hover:text-amber-400'
+              }`}
+            >
+              <span
+                className={`w-3.5 h-0 border-t-2 border-dashed ${
+                  showAverageLine ? 'border-white' : 'border-amber-500'
+                }`}
+              />
+              <span>
+                {showAverageLine
+                  ? `Ø ${formatDec(averageMetrics.avg, 1)}${activeComp ? '%' : ''}`
+                  : lang === 'de'
+                  ? 'Ø Schnitt'
+                  : 'Ø Avg'}
+              </span>
+            </button>
+          </Tooltip>
         )}
       </div>
 
