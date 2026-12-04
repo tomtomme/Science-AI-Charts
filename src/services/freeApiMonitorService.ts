@@ -16,8 +16,8 @@ export function resolveFreeApiSheetColumns(layout?: SheetColumnLayout) {
   const colApiLink = layout?.colApiLink ?? 16; // Col Q
   const colApiModelName =
     layout?.colApiModelName ?? Math.max(40, (layout?.colFlag ?? 37) + 2); // Col AO
-  const colApiModelSource = colApiModelName + 1; // Col AP
-  const colApiEndpointUrl = colApiModelName + 2; // Col AQ
+  const colApiModelSource = layout?.colApiModelSource ?? colApiModelName + 1; // Col AP
+  const colApiEndpointUrl = layout?.colApiEndpointUrl ?? colApiModelName + 2; // Col AQ
   return {
     colStoryline,
     colApiLink,

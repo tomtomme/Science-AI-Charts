@@ -124,6 +124,13 @@ function normalizeTranslatedTitleDe(sourceA1: string, titleDe: string): string {
   return titleDe;
 }
 
+function normalizeSection1TitleDe(sourceB34: string, section1TitleDe: string): string {
+  if (/^\s*how\s+to\s+read\s+this\s*$/i.test(sourceB34 || '')) {
+    return 'Lesehilfe';
+  }
+  return section1TitleDe;
+}
+
 export async function getOrRefreshWeeklyTranslation(
   payload: SheetTranslationPayload,
   force = false,
@@ -142,6 +149,7 @@ export async function getOrRefreshWeeklyTranslation(
       translation: {
         ...cached!.translated,
         titleDe: normalizeTranslatedTitleDe(payload.a1, cached!.translated.titleDe),
+        section1TitleDe: normalizeSection1TitleDe(payload.b34, cached!.translated.section1TitleDe),
       },
     };
   }
@@ -156,6 +164,7 @@ export async function getOrRefreshWeeklyTranslation(
         ? {
             ...cached.translated,
             titleDe: normalizeTranslatedTitleDe(payload.a1, cached.translated.titleDe),
+            section1TitleDe: normalizeSection1TitleDe(payload.b34, cached.translated.section1TitleDe),
           }
         : null,
     };
@@ -166,7 +175,13 @@ export async function getOrRefreshWeeklyTranslation(
     return {
       available: Boolean(cached?.translated),
       translatedAt: cached?.translatedAt ?? null,
-      translation: cached?.translated ?? null,
+      translation: cached?.translated
+        ? {
+            ...cached.translated,
+            titleDe: normalizeTranslatedTitleDe(payload.a1, cached.translated.titleDe),
+            section1TitleDe: normalizeSection1TitleDe(payload.b34, cached.translated.section1TitleDe),
+          }
+        : null,
     };
   }
 
@@ -184,12 +199,12 @@ export async function getOrRefreshWeeklyTranslation(
       const prompt = `Translate the following spreadsheet header, category labels, and explanatory notes for a scientific AI chatbot benchmark dashboard.
 
 RULES:
-1. Translate a1, c1, categoryNames (exact same array length: ${payload.categoryNames.length}), compositeScoreNames (exact same array length: ${(payload.compositeScoreNames || []).length}, concise German slider labels like "Neuer Score", "Alter Score", "Worst Case"), retiredCategoryNames (exact same array length: ${(payload.retiredCategoryNames || []).length}), b34, c34, and n34 from English into clear, natural, concise German. If a1 is "Science IQ of AI / Chatbots: An Interactive Info Graph", translate titleDe verbatim as "Wissenschaftlicher IQ von KI bzw. Chatbots: Eine Interaktive Infografik".
+1. Translate a1, c1, categoryNames (exact same array length: ${payload.categoryNames.length}; prefer concise established German dashboard labels like "IQ", "Faktentreue", "Faktenwissen", "Integrität & Ehrlichkeit", "Diagnostik", "Excel-Analyst", "Experimenting & Engineering", "Wirtschaft & Recht"), compositeScoreNames (exact same array length: ${(payload.compositeScoreNames || []).length}, concise German slider labels like "Neuer Score", "Alter Score", "Worst Case"), retiredCategoryNames (exact same array length: ${(payload.retiredCategoryNames || []).length}), b34, c34, and n34 from English into clear, natural, concise German. If a1 is "Science IQ of AI / Chatbots: An Interactive Info Graph", translate titleDe verbatim as "Wissenschaftlicher IQ von KI bzw. Chatbots: Eine Interaktive Infografik". If b34 is "How to read this", translate section1TitleDe verbatim as "Lesehilfe".
 2. For o34: keep/ensure a natural German version in section2ContentDe (if o34 is already German, keep it verbatim without rewriting/shortening it), AND provide a natural English translation in section2ContentEn (if o34 is already English, keep it verbatim).
 3. CRITICAL STRUCTURE PRESERVATION for c34 and o34:
    - Keep ALL line breaks, dashed divider lines ("---" / "------------------"), and "- " bullet prefixes intact.
    - Keep every URL (https://..., http://...) completely unchanged.
-   - Keep recognizable label/column cues before ":" on bullet lines in c34 (e.g., "- IQ:", "- Faktentreue:", "- Faktenwissen:", "- Diagrammanalyse:", "- Diagnostik:", "- Excel-Analyst:", "- Experimenting & Engineering:", "- Wirtschaft & Recht:", "- SimpleBench:", "- OLD:", "- NEW:", "- Worst-Case:", "- Storyline:", "- Aktuell:", "- Verlauf:").
+   - Keep recognizable label/column cues before ":" on bullet lines in c34 (e.g., "- IQ:", "- Faktentreue:", "- Faktenwissen:", "- Integrität / Anti-Arroganz:", "- Diagrammanalyse:", "- Diagnostik:", "- Excel-Analyst:", "- Experimenting & Engineering:", "- Wirtschaft & Recht:", "- SimpleBench:", "- OLD:", "- NEW:", "- Worst-Case:", "- Storyline:", "- Aktuell:", "- Verlauf:").
    - Do not summarize or omit any paragraphs, bullet points, or links.
 
 INPUT DATA (JSON):
@@ -282,6 +297,7 @@ ${JSON.stringify(payload, null, 2)}`;
       }
 
       parsed.titleDe = normalizeTranslatedTitleDe(payload.a1, parsed.titleDe);
+      parsed.section1TitleDe = normalizeSection1TitleDe(payload.b34, parsed.section1TitleDe);
 
       const nextCache: PersistedTranslationCache = {
         translatedAt: new Date().toISOString(),
@@ -537,4 +553,303 @@ ${JSON.stringify(orderedEntries, null, 2)}`;
     translations: finalResult?.translations ?? {},
   };
 }
+
+export interface StorylineTranslationEntry {
+  de: string;
+  en: string;
+}
+
+export type StorylineTranslationMap = Record<string, StorylineTranslationEntry>;
+
+const STORYLINES_CACHE_FILE_PATH = path.join(os.tmpdir(), 'science-iq-weekly-storylines-v1.json');
+const REPO_STORYLINES_SNAPSHOT_PATH = path.resolve(
+  process.cwd(),
+  'src/data/storylinesTranslationSnapshot.json'
+);
+const STORYLINES_BATCH_SIZE = 80;
+
+interface PersistedStorylinesCache {
+  translatedAt: string;
+  sourceHash: string;
+  translations: StorylineTranslationMap;
+}
+
+let inMemoryStorylinesCache: PersistedStorylinesCache | null = null;
+let inFlightStorylinesTranslation: Promise<PersistedStorylinesCache | null> | null = null;
+
+async function readStorylinesCacheFile(filePath: string): Promise<PersistedStorylinesCache | null> {
+  try {
+    const raw = await fs.readFile(filePath, 'utf-8');
+    const parsed = JSON.parse(raw) as PersistedStorylinesCache;
+    if (
+      parsed &&
+      parsed.translations &&
+      typeof parsed.translations === 'object' &&
+      Object.keys(parsed.translations).length > 0
+    ) {
+      return parsed;
+    }
+  } catch {
+    // Cache file may not exist yet
+  }
+  return null;
+}
+
+async function readStorylinesCache(): Promise<PersistedStorylinesCache | null> {
+  if (inMemoryStorylinesCache) return inMemoryStorylinesCache;
+  const parsed =
+    (await readStorylinesCacheFile(STORYLINES_CACHE_FILE_PATH)) ||
+    (await readStorylinesCacheFile(REPO_STORYLINES_SNAPSHOT_PATH));
+  if (parsed) {
+    inMemoryStorylinesCache = parsed;
+    return parsed;
+  }
+  return null;
+}
+
+async function writeStorylinesCache(cache: PersistedStorylinesCache): Promise<void> {
+  inMemoryStorylinesCache = cache;
+  const serialized = JSON.stringify(cache, null, 2) + '\n';
+  try {
+    await writeFileAtomic(STORYLINES_CACHE_FILE_PATH, serialized);
+  } catch (err) {
+    console.warn('Could not persist weekly storyline translation cache:', err);
+  }
+  try {
+    await fs.access(path.dirname(REPO_STORYLINES_SNAPSHOT_PATH));
+    await writeFileAtomic(REPO_STORYLINES_SNAPSHOT_PATH, serialized);
+  } catch {
+    // Ignore on read-only production filesystems
+  }
+}
+
+async function translateStorylineBatch(
+  ai: GoogleGenAI,
+  batch: Array<{ id: number; text: string }>
+): Promise<StorylineTranslationMap> {
+  const prompt = `Translate the following short commentary/storyline notes for an AI chatbot benchmark ranking table into concise, natural German ("de") and natural English ("en").
+
+RULES:
+1. Keep the punchy, informal-factual editorial tone and approximate brevity of each comment. Do not pad or explain.
+2. For "de": translate English (or mixed-language) comments into idiomatic German. If an entry is already purely German, preserve its meaning and tone naturally in German. Translate "+free JASP API use" consistently as "+ kostenlose JASP-API-Nutzung".
+3. For "en": if an entry is already natural English, keep it verbatim (fixing only glaring typos). If an entry is German or mixed German/English, translate it into concise, natural English.
+4. Keep model names, company names, abbreviations, numbers, symbols, and emoticons (e.g., GPT, Claude, Gemini, Opus, Sonnet, GLM, Kimi, Qwen, JASP, VRAM, OpenWeight, AI Studio, :P) intact.
+5. Preserve the exact numeric "id" for every item.
+
+INPUT (JSON):
+${JSON.stringify(batch, null, 2)}`;
+
+  const runModel = async (model: string, useThinking: boolean) =>
+    ai.models.generateContent({
+      model,
+      contents: prompt,
+      config: {
+        ...(useThinking ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            items: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  id: { type: Type.INTEGER },
+                  de: { type: Type.STRING },
+                  en: { type: Type.STRING },
+                },
+                required: ['id', 'de', 'en'],
+              },
+            },
+          },
+          required: ['items'],
+        },
+      },
+    });
+
+  const attempts: Array<{ model: string; useThinking: boolean; delayMs: number }> = [
+    { model: 'gemini-4-hydrogen', useThinking: true, delayMs: 0 },
+    { model: 'gemini-3.1-flash-lite', useThinking: false, delayMs: 1000 },
+  ];
+
+  let response;
+  let lastErr: unknown;
+  for (const attempt of attempts) {
+    if (attempt.delayMs > 0) {
+      await new Promise((r) => setTimeout(r, attempt.delayMs));
+    }
+    try {
+      response = await runModel(attempt.model, attempt.useThinking);
+      break;
+    } catch (err) {
+      lastErr = err;
+      const msg = err instanceof Error ? err.message : String(err || '');
+      if (!/503|UNAVAILABLE|high demand|overloaded|429|RESOURCE_EXHAUSTED|500|404/i.test(msg)) {
+        throw err;
+      }
+    }
+  }
+  if (!response) throw lastErr;
+
+  const rawJson = (response.text || '').trim();
+  if (!rawJson) return {};
+
+  const parsed = JSON.parse(rawJson) as {
+    items?: Array<{ id?: number; de?: string; en?: string }>;
+  };
+  if (!Array.isArray(parsed.items)) return {};
+
+  const byId = new Map<number, string>(batch.map((b) => [b.id, b.text]));
+  const result: StorylineTranslationMap = {};
+  for (const item of parsed.items) {
+    if (typeof item?.id !== 'number') continue;
+    const sourceText = byId.get(item.id);
+    if (!sourceText) continue;
+    const de = typeof item.de === 'string' ? item.de.trim() : '';
+    const en = typeof item.en === 'string' ? item.en.trim() : '';
+    if (de || en) {
+      result[sourceText] = {
+        de: de || sourceText,
+        en: en || sourceText,
+      };
+    }
+  }
+  return result;
+}
+
+export async function getOrRefreshStorylinesTranslation(
+  storylines: string[],
+  force = false,
+  allowWriteAndAi = false
+): Promise<{
+  available: boolean;
+  complete: boolean;
+  translatedAt: string | null;
+  translations: StorylineTranslationMap;
+}> {
+  const orderedUnique = Array.from(
+    new Set(
+      storylines
+        .map((s) => (typeof s === 'string' ? s.trim() : ''))
+        .filter((s) => s.length > 0)
+    )
+  ).sort();
+
+  if (orderedUnique.length === 0) {
+    return { available: true, complete: true, translatedAt: null, translations: {} };
+  }
+
+  const sourceHash = crypto
+    .createHash('sha256')
+    .update(JSON.stringify(orderedUnique))
+    .digest('hex')
+    .slice(0, 16);
+
+  const cached = await readStorylinesCache();
+  const cachedTs = cached?.translatedAt ? new Date(cached.translatedAt).getTime() : NaN;
+  const isWithinWeeklyWindow =
+    Number.isFinite(cachedTs) && Date.now() - cachedTs < WEEKLY_INTERVAL_MS;
+  const cachedMap = cached?.translations ?? {};
+  const allCoveredInCache = orderedUnique.every((text) => Boolean(cachedMap[text]?.de));
+
+  // Fresh weekly cache matching the exact live storylines
+  if (!force && isWithinWeeklyWindow && cached?.sourceHash === sourceHash && allCoveredInCache) {
+    return {
+      available: true,
+      complete: true,
+      translatedAt: cached.translatedAt,
+      translations: cachedMap,
+    };
+  }
+
+  // Unauthenticated callers can always read cached translations without invoking Gemini
+  if (!allowWriteAndAi) {
+    return {
+      available: Object.keys(cachedMap).length > 0,
+      complete: isWithinWeeklyWindow && allCoveredInCache,
+      translatedAt: cached?.translatedAt ?? null,
+      translations: cachedMap,
+    };
+  }
+
+  const ai = getGeminiClient();
+  if (!ai) {
+    return {
+      available: Object.keys(cachedMap).length > 0,
+      complete: false,
+      translatedAt: cached?.translatedAt ?? null,
+      translations: cachedMap,
+    };
+  }
+
+  if (inFlightStorylinesTranslation) {
+    const res = await inFlightStorylinesTranslation;
+    const map = res?.translations ?? {};
+    return {
+      available: Object.keys(map).length > 0,
+      complete: orderedUnique.every((text) => Boolean(map[text]?.de)),
+      translatedAt: res?.translatedAt ?? null,
+      translations: map,
+    };
+  }
+
+  inFlightStorylinesTranslation = (async () => {
+    try {
+      // Full weekly rebuild when >= 7 days old, no valid cache, or forced;
+      // otherwise translate only newly added / edited storylines immediately while preserving weekly rebuild cadence.
+      const needsFullWeeklyRebuild = force || !isWithinWeeklyWindow || !cached;
+      const toTranslate = needsFullWeeklyRebuild
+        ? orderedUnique
+        : orderedUnique.filter((text) => !cachedMap[text]?.de);
+
+      const merged: StorylineTranslationMap = {};
+      if (!needsFullWeeklyRebuild) {
+        for (const text of orderedUnique) {
+          if (cachedMap[text]?.de) {
+            merged[text] = cachedMap[text];
+          }
+        }
+      }
+
+      if (toTranslate.length > 0) {
+        for (let i = 0; i < toTranslate.length; i += STORYLINES_BATCH_SIZE) {
+          const slice = toTranslate.slice(i, i + STORYLINES_BATCH_SIZE);
+          const batchPayload = slice.map((text, idx) => ({ id: i + idx, text }));
+          const batchTranslations = await translateStorylineBatch(ai, batchPayload);
+          Object.assign(merged, batchTranslations);
+        }
+      }
+
+      if (Object.keys(merged).length === 0) {
+        return cached;
+      }
+
+      const nextCache: PersistedStorylinesCache = {
+        translatedAt: needsFullWeeklyRebuild ? new Date().toISOString() : cached!.translatedAt,
+        sourceHash,
+        translations: merged,
+      };
+      await writeStorylinesCache(nextCache);
+      return nextCache;
+    } catch (err) {
+      console.warn(
+        'Weekly storyline translation skipped/failed:',
+        err instanceof Error ? err.message : err
+      );
+      return cached;
+    } finally {
+      inFlightStorylinesTranslation = null;
+    }
+  })();
+
+  const finalResult = await inFlightStorylinesTranslation;
+  const finalMap = finalResult?.translations ?? {};
+  return {
+    available: Object.keys(finalMap).length > 0,
+    complete: orderedUnique.every((text) => Boolean(finalMap[text]?.de)),
+    translatedAt: finalResult?.translatedAt ?? null,
+    translations: finalMap,
+  };
+}
+
 

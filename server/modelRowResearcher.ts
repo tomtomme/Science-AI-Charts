@@ -13,7 +13,7 @@ import { fetchLiveAaLeaderboard, getAaMonitorStatus } from './aaMonitor.ts';
 import { getGdpxMonitorStatus } from './gdpxMonitor.ts';
 import { getValsMonitorStatus } from './valsMonitor.ts';
 import { getSimpleBenchMonitorStatus } from './simpleBenchMonitor.ts';
-import { getIntegrityMonitorStatus, rescaleIntegrityScore } from './integrityMonitor.ts';
+import { getIntegrityMonitorStatus } from './integrityMonitor.ts';
 import { getPricingMonitorStatus } from './pricingMonitor.ts';
 import {
   NVIDIA_CHAT_ENDPOINT_URL,
@@ -1303,11 +1303,7 @@ export async function researchNewModelRowDraft(
       sbMatch ? 'SimpleBench' : undefined
     ),
     integrity: makeBenchCell(
-      intMatch?.score != null
-        ? req.integrityScaleMode === 'rescaled_0_100'
-          ? rescaleIntegrityScore(intMatch.score)
-          : intMatch.score
-        : known.integrity,
+      intMatch?.score ?? known.integrity,
       intMatch?.score != null || known.integrity != null,
       intMatch ? 'Integrity-Bench' : undefined
     ),

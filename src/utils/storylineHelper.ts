@@ -1,7 +1,54 @@
+import { useSyncExternalStore } from 'react';
+import storylinesTranslationSnapshot from '../data/storylinesTranslationSnapshot.json';
+import type { StorylineTranslationMap } from '../services/translationService';
+
 /**
  * Storyline Translation Helper for Column O of the Benchmark CSV.
- * Supports dynamic bilingual translation between German and English.
+ * Combines weekly Gemini-synced translations from the backend with a static fallback dictionary.
  */
+
+const initialBundledMap: StorylineTranslationMap =
+  (storylinesTranslationSnapshot as { translations?: StorylineTranslationMap })?.translations ?? {};
+
+let dynamicStorylineTranslations: StorylineTranslationMap = { ...initialBundledMap };
+const storylineListeners = new Set<() => void>();
+
+export function registerDynamicStorylineTranslations(map: StorylineTranslationMap): void {
+  if (!map || typeof map !== 'object' || Object.keys(map).length === 0) return;
+  let changed = false;
+  for (const [key, val] of Object.entries(map)) {
+    const existing = dynamicStorylineTranslations[key];
+    if (!existing || existing.de !== val.de || existing.en !== val.en) {
+      changed = true;
+      break;
+    }
+  }
+  if (!changed) return;
+  dynamicStorylineTranslations = {
+    ...dynamicStorylineTranslations,
+    ...map,
+  };
+  storylineListeners.forEach((listener) => listener());
+}
+
+function subscribeStorylineTranslations(listener: () => void): () => void {
+  storylineListeners.add(listener);
+  return () => {
+    storylineListeners.delete(listener);
+  };
+}
+
+function getStorylineTranslationsSnapshot(): StorylineTranslationMap {
+  return dynamicStorylineTranslations;
+}
+
+export function useStorylineTranslations(): StorylineTranslationMap {
+  return useSyncExternalStore(
+    subscribeStorylineTranslations,
+    getStorylineTranslationsSnapshot,
+    getStorylineTranslationsSnapshot
+  );
+}
 
 export const STORYLINE_TRANSLATIONS: Record<string, { de: string; en: string }> = {
   'impressive; for now available for cyber-defenders only': {
@@ -224,15 +271,34 @@ export const STORYLINE_TRANSLATIONS: Record<string, { de: string; en: string }> 
 
 /**
  * Returns the localized storyline for a model based on the active language.
- * If the user updates the Google Sheet with a custom or bilingual string, it respects it dynamically.
+ * Prefers weekly Gemini-synced translations (live Sheet sync), falling back to the bundled
+ * dictionary and finally the live Sheet string.
  */
-export function translateStoryline(raw: string | undefined, lang: 'de' | 'en'): string {
+export function translateStoryline(
+  raw: string | undefined,
+  lang: 'de' | 'en',
+  dynamicMap?: StorylineTranslationMap
+): string {
   if (!raw) return '';
   const trimmed = raw.trim();
   if (!trimmed) return '';
 
-  // Direct case-insensitive match against translation dictionary
+  const activeDynamic = dynamicMap ?? dynamicStorylineTranslations;
+  const directDynamic = activeDynamic[trimmed];
+  if (directDynamic) {
+    const val = lang === 'de' ? directDynamic.de : directDynamic.en;
+    if (val) return val;
+  }
+
   const lower = trimmed.toLowerCase();
+  for (const [key, trans] of Object.entries(activeDynamic)) {
+    if (key.toLowerCase() === lower) {
+      const val = lang === 'de' ? trans.de : trans.en;
+      if (val) return val;
+    }
+  }
+
+  // Static dictionary fallback (case-insensitive)
   for (const [key, trans] of Object.entries(STORYLINE_TRANSLATIONS)) {
     if (key.toLowerCase() === lower) {
       return lang === 'de' ? trans.de : trans.en;
@@ -250,3 +316,4 @@ export function translateStoryline(raw: string | undefined, lang: 'de' | 'en'): 
   // Fallback directly to the live Google Sheet string
   return trimmed;
 }
+

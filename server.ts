@@ -176,6 +176,34 @@ async function createAppServer() {
     }
   });
 
+  app.post('/api/translations/storylines', translationLimiter, async (req, res) => {
+    try {
+      const { getOrRefreshStorylinesTranslation } = await import('./server/sheetTranslator.ts');
+      const body = req.body || {};
+      const rawStorylines = Array.isArray(body.storylines) ? body.storylines : [];
+      const storylines: string[] = [];
+      for (const item of rawStorylines) {
+        if (storylines.length >= 300) break;
+        if (typeof item === 'string') {
+          const clean = item.trim().slice(0, 400);
+          if (clean) storylines.push(clean);
+        }
+      }
+      const user = await resolveOptionalAuthUser(req);
+      const force = body.force === true;
+      if (force && !user) {
+        return res.status(401).json({
+          error: 'Authentication required to force-refresh storyline translations.',
+        });
+      }
+      const result = await getOrRefreshStorylinesTranslation(storylines, force, Boolean(user));
+      res.json(result);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Storyline translation failed.';
+      res.status(500).json({ error: message });
+    }
+  });
+
   app.get('/api/pricing-monitor/status', async (_req, res) => {
     try {
       const { getPricingMonitorStatus } = await import('./server/pricingMonitor.ts');

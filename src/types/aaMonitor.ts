@@ -195,7 +195,6 @@ export interface ModelResearchRequest {
   isOpenWeightsHint?: boolean;
   knownScores?: Partial<Record<keyof NewModelRowDraft['benchmarks'], number | null>>;
   existingCompanies?: Array<{ name: string; flag: string; domain?: string }>;
-  integrityScaleMode?: 'rescaled_0_100' | 'raw_neg300_100';
 }
 
 export interface BatchApiModelIdInput {

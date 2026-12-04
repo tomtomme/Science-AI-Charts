@@ -69,6 +69,11 @@ runTest('CSV single-pass buildScoreDatasetFromAll matches parseModelDatasetFromR
       assert.equal(singlePass[i].score, legacy[i].score, `Score mismatch at idx ${i} (${mode})`);
     }
   }
+  const kimi = all.find((m) => m.displayName === 'Kimi K3.1 Pro');
+  assert.ok(kimi, 'Expected Kimi K3.1 Pro in parsed models');
+  assert.equal(kimi.apiModelName, 'moonshotai/kimi-k3.1-pro');
+  assert.equal(kimi.apiModelSource, 'NVIDIA NIM');
+  assert.equal(kimi.apiEndpointUrl, 'https://integrate.api.nvidia.com/v1/chat/completions');
 });
 
 // 2. Custom weighting math (0-weight inclusion & no 0-imputation for missing active criteria)
@@ -244,33 +249,32 @@ runTest('rescaleIntegrityScore maps [-300, +100] linearly onto [0, 100] with 1-d
   assert.equal(rescaleIntegrityScore(150), 100);
 });
 
-// 8. Legacy pre-swap CSV layout auto-detection (Plot Reading in Col G, Integrity in Col AN)
-runTest('Pre-swap CSV auto-detects Col AN Integrity + Col G MMMU-Pro and exposes 16 correlation dimensions', () => {
+// 8. Finalized CSV layout auto-detection (Integrity 0-100 in Col G, MMMU-Pro in Col Z, Raw Integrity in Col AO)
+runTest('Fallback CSV auto-detects Col G Integrity + Col AO Raw Integrity + Col Z MMMU-Pro and exposes 16 correlation dimensions', () => {
   const rows = parseCsvRows(FALLBACK_CSV_CONTENT);
   const layout = detectSheetColumns(rows);
   const headerMeta = extractHeaderMetadataFromRows(rows);
   const all = parseAllModelsFromRows(rows);
 
-  assert.equal(layout.isIntegrityActiveInColG, false);
-  assert.equal(layout.colIntegrity, 39);
-  assert.equal(layout.colIntegrityRaw, 39);
-  assert.equal(layout.colMmmuProOld, 6);
+  assert.equal(layout.colIntegrity, 6);
+  assert.equal(layout.colIntegrityRaw, 40);
+  assert.equal(layout.colMmmuProOld, 25);
+  assert.equal(layout.colApiModelName, 41);
+  assert.equal(layout.colApiEndpointUrl, 43);
   assert.equal(headerMeta.categoryNames?.length, 8);
   assert.equal(headerMeta.retiredCategoryNames?.length, 5);
   assert.equal(RETIRED_TIMELINE_BENCHMARKS.length, 5);
   assert.equal(CORRELATION_DIMENSIONS.length, 16);
 
   const withIntegrity = all.find((m) => typeof m.rawScores.integrity === 'number');
-  assert.ok(withIntegrity, 'Expected at least one model with on-the-fly rescaled Integrity score');
+  assert.ok(withIntegrity, 'Expected at least one model with 0-100 Integrity score in Col G');
   assert.ok(
     (withIntegrity.rawScores.integrity as number) >= 0 &&
       (withIntegrity.rawScores.integrity as number) <= 100,
     `Expected Integrity score in [0, 100], got ${withIntegrity.rawScores.integrity}`
   );
-  assert.ok(
-    typeof withIntegrity.rawScores.visionPlotOld === 'number',
-    'Expected legacy MMMU-Pro value in rawScores.visionPlotOld'
-  );
+  const withMmmu = all.find((m) => typeof m.rawScores.visionPlotOld === 'number');
+  assert.ok(withMmmu, 'Expected historical MMMU-Pro value in rawScores.visionPlotOld (Col Z)');
 });
 
 // 9. Post-swap CSV layout auto-detection (Integrity 0-100 in Col G, MMMU-Pro in Col Z)
@@ -363,7 +367,6 @@ runTest('Post-swap CSV auto-detects Col G Integrity (0-100) + Col Z MMMU-Pro and
   });
 
   const layout = detectSheetColumns(rows);
-  assert.equal(layout.isIntegrityActiveInColG, true);
   assert.equal(layout.colIntegrity, 6);
   assert.equal(layout.colIntegrityRaw, 33);
   assert.equal(layout.colMmmuProOld, 25);

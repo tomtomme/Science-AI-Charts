@@ -16,9 +16,11 @@ import { LoadedDatasets, loadModelsData } from '../services/dataService';
 import { fetchLiveLabEntries } from '../services/labDataService';
 import {
   fetchWeeklySheetTranslations,
+  fetchWeeklyStorylineTranslations,
   getBundledSheetTranslation,
   WeeklyTranslationApiResponse,
 } from '../services/translationService';
+import { registerDynamicStorylineTranslations } from '../utils/storylineHelper';
 import { initGoogleAuth, googleSignIn, googleSignOut, clearAccessToken } from '../services/googleAuthService';
 import { DEFAULT_SPREADSHEET_ID } from '../services/googleSheetsService';
 
@@ -147,6 +149,20 @@ export function useSheetSyncAndAuth(onSignedOut?: () => void) {
                 .catch((err) => {
                   console.warn('Translation sync skipped:', err);
                 });
+
+              const liveStorylines = result.allModels
+                .map((m) => m.storyline?.trim() || '')
+                .filter((s) => s.length > 0);
+              if (liveStorylines.length > 0) {
+                fetchWeeklyStorylineTranslations(liveStorylines)
+                  .then((storyTr) => {
+                    if (seq !== syncSeqRef.current || !storyTr?.translations) return;
+                    registerDynamicStorylineTranslations(storyTr.translations);
+                  })
+                  .catch((err) => {
+                    console.warn('Storyline translation sync skipped:', err);
+                  });
+              }
             }
           }
         } else {

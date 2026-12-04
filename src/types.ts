@@ -95,6 +95,8 @@ export interface ModelRecord {
   chatLink?: string;
   apiLink?: string;
   apiModelName?: string; // Col AO: canonical API model identifier (e.g. gemini-3.1-flash-lite)
+  apiModelSource?: string; // Col AP: API provider / source (e.g. NVIDIA NIM, OpenRouter, Official API)
+  apiEndpointUrl?: string; // Col AQ: OpenAI-compatible API endpoint URL
   modelUrl?: string;
   isAvailable: boolean;
   companyDomain: string;
@@ -111,9 +113,8 @@ export interface SheetColumnLayout {
   colActCodeReason: number; // default 3 (Col D: IQ)
   colNonHallucination: number; // default 4 (Col E)
   colScienceKnowledge: number; // default 5 (Col F)
-  colIntegrity: number; // default 6 (Col G: 0-100 display/formula column in new schema; Col AN in legacy schema)
-  colIntegrityRaw: number; // right-side raw Integrity-Bench column (-300..+100, e.g. Col AH / AN / AO) written by Checker & referenced by Col G formula
-  isIntegrityActiveInColG: boolean; // true once Col G holds 0-100 Integrity values (e.g. formula referencing colIntegrityRaw)
+  colIntegrity: number; // default 6 (Col G: 0-100 display/formula column)
+  colIntegrityRaw: number; // default 40 (Col AO: raw Integrity-Bench -300..+100 written by Checker & referenced by Col G formula)
   colMedReasoning: number; // default 7 (Col H: MLCR-AA)
   colExcelAgent: number; // default 8 (Col I: ExcelAgent)
   colTrickQuestions: number; // default 9 (Col J: GDPx / Exp & Eng)
@@ -133,14 +134,16 @@ export interface SheetColumnLayout {
   colNonHalluOld: number;
   colScienceOld: number;
   colTrickOld: number;
-  colMmmuProOld: number; // default 25 (Col Z: Plot Reading / MMMU-Pro in new schema; Col G in legacy schema)
+  colMmmuProOld: number; // default 25 (Col Z: Plot Reading / MMMU-Pro for OLD score)
   colReleaseDate: number;
   colModelCreator: number;
   colCompany: number;
   colDomain: number;
   colFlag: number;
   colAaModelName?: number; // default 33/34 (exact Artificial Analysis model name)
-  colApiModelName?: number; // API model name / identifier
+  colApiModelName?: number; // Col AO: API model name / identifier
+  colApiModelSource?: number; // Col AP: API provider / source
+  colApiEndpointUrl?: number; // Col AQ: API endpoint URL
 }
 
 export interface CompanyInfo {

@@ -997,6 +997,7 @@ export default function App() {
                     categoryNames={resolvedCategoryNames}
                     isPreTranslatedCategoryNames={isPreTranslatedCategoryNames}
                     row33Meta={syncAuth.loadedData.headerMeta?.row33}
+                    oldScoreModelCount={syncAuth.loadedData.oldModels.length}
                     onScrollToParagraph={scrollToParagraph}
                   />
                 </div>

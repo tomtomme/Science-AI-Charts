@@ -6,7 +6,7 @@ import {
 } from '../types/integrityMonitor';
 import { createMonitorApiClient } from './monitorApiClient';
 
-export const INTEGRITY_COL_INDEX = 39; // Right-side raw Integrity-Bench column (-300..+100); dynamically overridden by columnLayout.colIntegrityRaw
+export const INTEGRITY_COL_INDEX = 40; // Col AO: raw Integrity-Bench (-300..+100); dynamically overridden by columnLayout.colIntegrityRaw
 
 export function parseIntegrityCellNumber(raw: string | undefined): number | null {
   if (!raw) return null;

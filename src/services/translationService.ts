@@ -2,6 +2,7 @@ import type { CsvNotesMetadata } from '../types';
 import type { CsvHeaderMetadata } from '../utils/csvParser';
 import sheetTranslationSnapshot from '../data/sheetTranslationSnapshot.json';
 import labTiersTranslationSnapshot from '../data/labTiersTranslationSnapshot.json';
+import storylinesTranslationSnapshot from '../data/storylinesTranslationSnapshot.json';
 import { isGitHubPagesHost } from './pricingMonitorService';
 import { buildAuthJsonHeaders } from './monitorApiClient';
 
@@ -231,4 +232,159 @@ export async function fetchLabTiersEnTranslations(
     return getBundledLabTiersEnTranslations(entries);
   }
 }
+
+export interface StorylineTranslationEntry {
+  de: string;
+  en: string;
+}
+
+export type StorylineTranslationMap = Record<string, StorylineTranslationEntry>;
+
+const STORYLINES_CACHE_KEY = 'science_iq_storylines_translation_cache_v1';
+const STORYLINES_WEEKLY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const STORYLINES_FETCH_TIMEOUT_MS = 35000;
+
+interface StorylinesLocalCache {
+  fingerprint: string;
+  translatedAt: string;
+  translations: StorylineTranslationMap;
+}
+
+interface BundledStorylinesSnapshot {
+  translatedAt?: string;
+  sourceHash?: string;
+  translations?: StorylineTranslationMap;
+}
+
+export function getBundledStorylineTranslations(): StorylineTranslationMap {
+  const snapshot = storylinesTranslationSnapshot as BundledStorylinesSnapshot;
+  if (!snapshot?.translations || typeof snapshot.translations !== 'object') {
+    return {};
+  }
+  return snapshot.translations;
+}
+
+export async function fetchWeeklyStorylineTranslations(
+  storylines: string[],
+  force = false
+): Promise<{
+  translatedAt: string | null;
+  translations: StorylineTranslationMap;
+} | null> {
+  const orderedUnique = Array.from(
+    new Set(
+      storylines
+        .map((s) => (typeof s === 'string' ? s.trim() : ''))
+        .filter((s) => s.length > 0)
+    )
+  ).sort();
+
+  if (orderedUnique.length === 0) return null;
+
+  const bundled = getBundledStorylineTranslations();
+  if (isGitHubPagesHost()) {
+    return Object.keys(bundled).length > 0
+      ? {
+          translatedAt: (storylinesTranslationSnapshot as BundledStorylinesSnapshot).translatedAt ?? null,
+          translations: bundled,
+        }
+      : null;
+  }
+
+  const fingerprint = JSON.stringify(orderedUnique);
+
+  if (!force && typeof window !== 'undefined') {
+    try {
+      const raw = window.localStorage.getItem(STORYLINES_CACHE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as StorylinesLocalCache;
+        const ts = parsed?.translatedAt ? new Date(parsed.translatedAt).getTime() : NaN;
+        const isFresh = Number.isFinite(ts) && Date.now() - ts < STORYLINES_WEEKLY_TTL_MS;
+        if (
+          isFresh &&
+          parsed.fingerprint === fingerprint &&
+          parsed.translations &&
+          orderedUnique.every((s) => Boolean(parsed.translations[s]?.de))
+        ) {
+          return {
+            translatedAt: parsed.translatedAt,
+            translations: parsed.translations,
+          };
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  try {
+    const headers = await buildAuthJsonHeaders();
+    const res = await fetchWithTimeout(
+      '/api/translations/storylines',
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ storylines: orderedUnique, force }),
+      },
+      STORYLINES_FETCH_TIMEOUT_MS
+    );
+
+    if (!res.ok) {
+      return Object.keys(bundled).length > 0
+        ? { translatedAt: null, translations: bundled }
+        : null;
+    }
+    const ct = res.headers.get('content-type') || '';
+    if (!ct.includes('application/json')) {
+      return Object.keys(bundled).length > 0
+        ? { translatedAt: null, translations: bundled }
+        : null;
+    }
+
+    const data = (await res.json()) as {
+      available?: boolean;
+      complete?: boolean;
+      translatedAt?: string | null;
+      translations?: StorylineTranslationMap;
+    };
+
+    const merged: StorylineTranslationMap = {
+      ...bundled,
+      ...(data?.translations || {}),
+    };
+
+    if (
+      typeof window !== 'undefined' &&
+      data?.complete &&
+      data.translatedAt &&
+      data.translations &&
+      Object.keys(data.translations).length > 0
+    ) {
+      try {
+        window.localStorage.setItem(
+          STORYLINES_CACHE_KEY,
+          JSON.stringify({
+            fingerprint,
+            translatedAt: data.translatedAt,
+            translations: data.translations,
+          } satisfies StorylinesLocalCache)
+        );
+      } catch {
+        // ignore storage quota errors
+      }
+    }
+
+    return Object.keys(merged).length > 0
+      ? {
+          translatedAt: data?.translatedAt ?? null,
+          translations: merged,
+        }
+      : null;
+  } catch {
+    return Object.keys(bundled).length > 0
+      ? { translatedAt: null, translations: bundled }
+      : null;
+  }
+}
+
 

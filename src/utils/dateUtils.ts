@@ -49,3 +49,30 @@ export function getPreferredScrollBehavior(): ScrollBehavior {
   }
   return 'smooth';
 }
+
+/**
+ * Formats an ISO release date (YYYY-MM-DD or YYYY-MM) for German (DD.MM.YYYY / MM.YYYY)
+ * while keeping ISO format in English.
+ */
+export function formatReleaseDateLocalized(
+  dateStr: string | null | undefined,
+  lang: 'de' | 'en'
+): string {
+  if (!dateStr) return '';
+  const trimmed = dateStr.trim();
+  if (lang !== 'de') return trimmed;
+
+  const ymd = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:$|T|\s)/);
+  if (ymd) {
+    const [, year, month, day] = ymd;
+    return `${day.padStart(2, '0')}.${month.padStart(2, '0')}.${year}`;
+  }
+
+  const ym = trimmed.match(/^(\d{4})-(\d{1,2})$/);
+  if (ym) {
+    const [, year, month] = ym;
+    return `${month.padStart(2, '0')}.${year}`;
+  }
+
+  return trimmed;
+}

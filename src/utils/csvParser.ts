@@ -531,7 +531,6 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
   let colNonHallucination: number | null = null;
   let colScienceKnowledge: number | null = null;
   let colIntegrityActive: number | null = null;
-  let colVisionPlotActive: number | null = null;
   let colMedReasoning: number | null = null;
   let colExcelAgent: number | null = null;
   let colTrickQuestions: number | null = null;
@@ -572,8 +571,6 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
         hAll.includes('integrity_bench'))
     ) {
       colIntegrityActive = c;
-    } else if (colVisionPlotActive === null && (h1.includes('plot') || hAll.includes('mmmu'))) {
-      colVisionPlotActive = c;
     } else if (colMedReasoning === null && (h1.includes('diagnostics') || hAll.includes('mlcr'))) {
       colMedReasoning = c;
     } else if (colExcelAgent === null && (h1.includes('excel') || hAll.includes('analyst'))) {
@@ -705,14 +702,16 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
   const modelColShift = resolvedModelName - 18;
   const resolvedDePrice = colDePrice ?? resolvedModelName + 1;
 
-  // 4. Detect Lookup Table (Company, Domain, Flag) & Integrity-Bench column across ALL columns
-  let colCompany = 34 + priceShift + modelColShift;
-  let colDomain = 35 + priceShift + modelColShift;
-  let colFlag = 36 + priceShift + modelColShift;
+  // 4. Detect Lookup Table (Company, Domain, Flag) & Integrity-Bench raw column across ALL columns
+  let colCompany = 35 + priceShift + modelColShift;
+  let colDomain = 36 + priceShift + modelColShift;
+  let colFlag = 37 + priceShift + modelColShift;
   let colIntegrityRawHeader: number | null = null;
   let colIntegrityRawAny: number | null = null;
   let colAaModelName: number | null = null;
   let colApiModelName: number | null = null;
+  let colApiModelSource: number | null = null;
+  let colApiEndpointUrl: number | null = null;
 
   for (let r = 0; r < Math.min(5, rows.length); r++) {
     const headerRow = rows[r];
@@ -725,7 +724,7 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
     }
   }
 
-  // Detect AA.ai model name column (header "name" right after "economics" in History header row)
+  // Detect AA.ai model name column (header "Model Name & Reasoning Level" or "name" right after "economics")
   const candidateHeaderRows: string[][] = [row0, row1, row2];
   const histHeaderIdx = Math.max(0, structure.historyStartRow - 2);
   const histHeaderRow = rows[histHeaderIdx] || [];
@@ -733,14 +732,15 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
     if (rows[r]) candidateHeaderRows.push(rows[r]);
   }
   for (const hRow of candidateHeaderRows) {
-    for (let c = Math.max(20, (colModelCreator ?? 26) + 1); c < hRow.length; c++) {
+    for (let c = Math.max(20, (colModelCreator ?? 27) + 1); c < hRow.length; c++) {
       const cell = norm(hRow[c]).toLowerCase();
       const prevCell = c > 0 ? norm(hRow[c - 1]).toLowerCase() : '';
       if (
         cell === 'aa name' ||
         cell === 'aa_name' ||
         cell === 'artificial analysis name' ||
-        (cell === 'name' && (prevCell === 'economics' || c === 33 + modelColShift))
+        (cell.includes('model name') && cell.includes('reasoning')) ||
+        (cell === 'name' && (prevCell === 'economics' || c === 34 + modelColShift))
       ) {
         colAaModelName = c;
         break;
@@ -777,26 +777,35 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
     ) {
       colApiModelName = c;
     }
+    if (
+      colApiModelSource === null &&
+      (fullHeaderText.includes('provider / source') ||
+        fullHeaderText.includes('provider/source') ||
+        fullHeaderText.includes('api provider') ||
+        fullHeaderText.includes('api source') ||
+        fullHeaderText.includes('api-quelle'))
+    ) {
+      colApiModelSource = c;
+    }
+    if (
+      colApiEndpointUrl === null &&
+      (fullHeaderText.includes('endpoint url') ||
+        fullHeaderText.includes('api endpoint') ||
+        fullHeaderText.includes('api-endpunkt'))
+    ) {
+      colApiEndpointUrl = c;
+    }
   }
 
   const colIntegrityRaw = colIntegrityRawHeader ?? colIntegrityRawAny;
 
-  const isIntegrityActiveInColG =
-    colIntegrityActive !== null ||
-    (colVisionPlotActive === null && colMmmuProRetired !== null);
-
   const resolvedTrickOld = colTrickOld ?? (resolvedDePrice + 4 + priceShift);
-  const resolvedMmmuProOld =
-    colMmmuProRetired ?? colVisionPlotActive ?? (resolvedTrickOld + 1);
-  const retiredExtraShift = colMmmuProRetired !== null ? 1 : 0;
-
+  const resolvedMmmuProOld = colMmmuProRetired ?? (resolvedTrickOld + 1);
   const resolvedIntegrityRaw =
-    colIntegrityRaw ?? Math.max(39 + modelColShift + retiredExtraShift, colFlag + 2);
-
-  const resolvedIntegrity =
-    colIntegrityActive ??
-    colIntegrityRaw ??
-    (isIntegrityActiveInColG ? benchBase + 4 : resolvedIntegrityRaw);
+    colIntegrityRaw ?? Math.max(40 + modelColShift, colFlag + 2);
+  const resolvedIntegrity = colIntegrityActive ?? (benchBase + 4);
+  const resolvedApiModelName =
+    colApiModelName ?? Math.max(41 + modelColShift, resolvedIntegrityRaw + 1);
 
   return {
     historyStartRow: structure.historyStartRow,
@@ -807,7 +816,6 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
     colScienceKnowledge: resolvedScienceKnowledge,
     colIntegrity: resolvedIntegrity,
     colIntegrityRaw: resolvedIntegrityRaw,
-    isIntegrityActiveInColG,
     colMedReasoning: resolvedMedReasoning,
     colExcelAgent: resolvedExcelAgent,
     colTrickQuestions: resolvedTrickQuestions,
@@ -828,13 +836,15 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
     colScienceOld: colScienceOld ?? (resolvedDePrice + 3 + priceShift),
     colTrickOld: resolvedTrickOld,
     colMmmuProOld: resolvedMmmuProOld,
-    colReleaseDate: colReleaseDate ?? (resolvedDePrice + 5 + priceShift + retiredExtraShift),
-    colModelCreator: colModelCreator ?? (resolvedDePrice + 6 + priceShift + retiredExtraShift),
+    colReleaseDate: colReleaseDate ?? (resolvedMmmuProOld + 1),
+    colModelCreator: colModelCreator ?? (resolvedMmmuProOld + 2),
     colCompany,
     colDomain,
     colFlag,
-    colAaModelName: colAaModelName ?? (33 + modelColShift + retiredExtraShift),
-    colApiModelName: colApiModelName ?? Math.max(40 + modelColShift, colFlag + 2),
+    colAaModelName: colAaModelName ?? (34 + modelColShift),
+    colApiModelName: resolvedApiModelName,
+    colApiModelSource: colApiModelSource ?? resolvedApiModelName + 1,
+    colApiEndpointUrl: colApiEndpointUrl ?? resolvedApiModelName + 2,
   };
 }
 
@@ -1340,10 +1350,37 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
     );
   };
 
+  const isApiSourceHeaderText = (v: string) => {
+    const low = v.toLowerCase().trim();
+    return (
+      low === 'provider' ||
+      low === 'source' ||
+      low.includes('provider / source') ||
+      low.includes('provider/source') ||
+      low.includes('api provider') ||
+      low.includes('api source') ||
+      low.includes('api-quelle')
+    );
+  };
+
+  const isApiEndpointHeaderText = (v: string) => {
+    const low = v.toLowerCase().trim();
+    return (
+      low === 'endpoint' ||
+      low === 'endpoint url' ||
+      low.includes('api endpoint') ||
+      low.includes('api-endpunkt')
+    );
+  };
+
   const colDePriceMap = new Map<string, string>();
   const colUsPriceMap = new Map<string, string>();
   const colApiModelNameMap = new Map<string, string>();
+  const colApiModelSourceMap = new Map<string, string>();
+  const colApiEndpointUrlMap = new Map<string, string>();
   const colApiModelIdx = layout.colApiModelName ?? 40;
+  const colApiSourceIdx = layout.colApiModelSource ?? colApiModelIdx + 1;
+  const colApiEndpointIdx = layout.colApiEndpointUrl ?? colApiModelIdx + 2;
 
   for (let r = 2; r < rows.length; r++) {
     const row = rows[r];
@@ -1372,6 +1409,18 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
     if (valApiModelRaw && !isApiModelHeaderText(valApiModelRaw)) {
       if (s) colApiModelNameMap.set(s, valApiModelRaw);
       if (cleanB) colApiModelNameMap.set(cleanB.toLowerCase(), valApiModelRaw);
+    }
+
+    const valApiSourceRaw = (row[colApiSourceIdx] || '').trim();
+    if (valApiSourceRaw && !isApiSourceHeaderText(valApiSourceRaw)) {
+      if (s) colApiModelSourceMap.set(s, valApiSourceRaw);
+      if (cleanB) colApiModelSourceMap.set(cleanB.toLowerCase(), valApiSourceRaw);
+    }
+
+    const valApiEndpointRaw = (row[colApiEndpointIdx] || '').trim();
+    if (valApiEndpointRaw && !isApiEndpointHeaderText(valApiEndpointRaw)) {
+      if (s) colApiEndpointUrlMap.set(s, valApiEndpointRaw);
+      if (cleanB) colApiEndpointUrlMap.set(cleanB.toLowerCase(), valApiEndpointRaw);
     }
   }
 
@@ -1487,15 +1536,7 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
     const valD = parseNum(row[layout.colActCodeReason]);
     const valE = parseNum(row[layout.colNonHallucination]);
     const valF = parseNum(row[layout.colScienceKnowledge]);
-    const rawIntegrityCell = parseNum(row[layout.colIntegrity]);
-    // In the new Sheet schema (Col G), Integrity is already pre-rescaled to 0–100 via (raw + 300) / 4.
-    // In the legacy transition schema (Col AN), convert raw [-300..+100] on the fly so all charts stay on 0–100.
-    const valG =
-      rawIntegrityCell !== null
-        ? layout.isIntegrityActiveInColG
-          ? rawIntegrityCell
-          : Math.round(((rawIntegrityCell + 300) / 4) * 10) / 10
-        : null;
+    const valG = parseNum(row[layout.colIntegrity]);
     const valH = parseNum(row[layout.colMedReasoning]);
     const valI = parseNum(row[layout.colExcelAgent]);
     const valJ = parseNum(row[layout.colTrickQuestions]);
@@ -1663,6 +1704,16 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
       ? rawApiModelName
       : colApiModelNameMap.get(displayName.toLowerCase()) || colApiModelNameMap.get(cleanedName.toLowerCase()) || undefined;
 
+    const rawApiModelSource = (row[colApiSourceIdx] || '').trim();
+    const apiModelSource = (rawApiModelSource && !isApiSourceHeaderText(rawApiModelSource))
+      ? rawApiModelSource
+      : colApiModelSourceMap.get(displayName.toLowerCase()) || colApiModelSourceMap.get(cleanedName.toLowerCase()) || undefined;
+
+    const rawApiEndpointUrl = (row[colApiEndpointIdx] || '').trim();
+    const apiEndpointUrl = (rawApiEndpointUrl && !isApiEndpointHeaderText(rawApiEndpointUrl))
+      ? rawApiEndpointUrl
+      : colApiEndpointUrlMap.get(displayName.toLowerCase()) || colApiEndpointUrlMap.get(cleanedName.toLowerCase()) || undefined;
+
     const baseSlug =
       displayName
         .replace(/[^a-zA-Z0-9_-]/g, '_')
@@ -1705,6 +1756,8 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
       chatLink: parsedChatLink,
       apiLink: parsedApiLink,
       apiModelName: apiModelName || undefined,
+      apiModelSource: apiModelSource || undefined,
+      apiEndpointUrl: apiEndpointUrl || undefined,
       modelUrl,
       isAvailable,
       companyDomain: company.domain,

@@ -35,7 +35,7 @@ export const CSV_NOTES_DATA: {
       },
       {
         heading: 'IQ',
-        text: '10 evaluations of disciplines like coding, reasoning, research & real world computer tasks (agentic work). The result is the percentage score of the Artificial Analysis Intelligence Index (AA-II). This is the most cited benchmark aka IQ-Test for Bots & Agents. Its evaluations contain thousands of tasks from lots of disciplines all bots try to solve. The resulting score is a weighted percentage of correctly solved tasks. This benchmark is comprised of English language, so text only - no video or image based tasks. Thus the following visual "Plot Reading" benchmarks is a very important addition for researchers and data analysts from the medical realm or any other science profession. With time the Bots get better at solving tasks (partly due to leaked answers), thus how this IQ is measured is updated every month or so to include harder or non-leaked tasks and questions.',
+        text: '10 evaluations of disciplines like coding, reasoning, research & real world computer tasks (agentic work). The result is the percentage score of the Artificial Analysis Intelligence Index (AA-II). This is the most cited benchmark aka IQ-Test for Bots & Agents. Its evaluations contain thousands of tasks from lots of disciplines all bots try to solve. The resulting score is a weighted percentage of correctly solved tasks. This benchmark is comprised of English language, so text only - no video or image based tasks. With time the Bots get better at solving tasks (partly due to leaked answers), thus how this IQ is measured is updated every month or so to include harder or non-leaked tasks and questions.',
         link: { url: 'https://artificialanalysis.ai', label: 'artificialanalysis.ai' },
       },
       {
@@ -48,7 +48,7 @@ export const CSV_NOTES_DATA: {
       },
       {
         heading: 'Integrity / Anti-Arrogance',
-        text: 'Integrity-Bench (integrity-bench.com) measures epistemic calibration and anti-arrogance: whether a bot genuinely knows what it knows — and admits when it does not. Unlike standard accuracy tests where confident guessing is rewarded, Integrity-Bench penalizes overconfident wrong answers far more harshly than honest abstention. Raw scores range from -300 to +100 and are rescaled linearly to 0–100% via (Score + 300) / 4 for the table and composite scores.',
+        text: 'Integrity-Bench (integrity-bench.com) measures epistemic calibration and anti-arrogance on a Brier-based scale (raw -300 to +100, rescaled to 0–100% via (Score + 300) / 4). 75% (raw 0) is the true zero point, where a model always says "I am 50:50 sure". Below 75%, the model behaves arrogantly on average, stating more certainty than warranted (in theory, extreme underconfidence would also be penalized, though LLMs fail here primarily via overconfident bluffing). 100% means always certain when right and doubtful when wrong — top models currently sit near ~82% (raw +28), leaving plenty of headroom.',
         link: { url: 'https://integrity-bench.com', label: 'integrity-bench.com' },
       },
       {
@@ -122,7 +122,7 @@ export const CSV_NOTES_DATA: {
       },
       {
         heading: 'IQ',
-        text: '10 Evaluationen von Disziplinen wie Coding, Reasoning, Recherche & praxisnahen Computeraufgaben (agentisches Arbeiten). Das Ergebnis ist der Prozentwert des Artificial Analysis Intelligence Index (AA-II). Dies ist der meistzitierte Benchmark bzw. IQ-Test für Bots & Agenten. Seine Evaluationen umfassen Tausende von Aufgaben aus vielen Disziplinen, die alle Bots zu lösen versuchen. Der resultierende Score ist ein gewichteter Prozentsatz der korrekt gelösten Aufgaben. Dieser Benchmark besteht rein aus englischer Sprache, also reinem Text – keine video- oder bildbasierten Aufgaben. Daher ist der folgende visuelle Benchmark „Plot Reading“ eine sehr wichtige Ergänzung für Forschende und Datenanalysten aus der Medizin oder jedem anderen wissenschaftlichen Beruf. Mit der Zeit werden die Bots immer besser beim Lösen von Aufgaben (teilweise durch durchgesickerte Antworten), daher wird die Messung dieses IQ etwa monatlich aktualisiert, um schwerere oder nicht geleakte Aufgaben und Fragen aufzunehmen.',
+        text: '10 Evaluationen von Disziplinen wie Coding, Reasoning, Recherche & praxisnahen Computeraufgaben (agentisches Arbeiten). Das Ergebnis ist der Prozentwert des Artificial Analysis Intelligence Index (AA-II). Dies ist der meistzitierte Benchmark bzw. IQ-Test für Bots & Agenten. Seine Evaluationen umfassen Tausende von Aufgaben aus vielen Disziplinen, die alle Bots zu lösen versuchen. Der resultierende Score ist ein gewichteter Prozentsatz der korrekt gelösten Aufgaben. Dieser Benchmark besteht rein aus englischer Sprache, also reinem Text – keine video- oder bildbasierten Aufgaben. Mit der Zeit werden die Bots immer besser beim Lösen von Aufgaben (teilweise durch durchgesickerte Antworten), daher wird die Messung dieses IQ etwa monatlich aktualisiert, um schwerere oder nicht geleakte Aufgaben und Fragen aufzunehmen.',
         link: { url: 'https://artificialanalysis.ai', label: 'artificialanalysis.ai' },
       },
       {
@@ -135,7 +135,7 @@ export const CSV_NOTES_DATA: {
       },
       {
         heading: 'Integrität / Anti-Arroganz',
-        text: 'Integrity-Bench (integrity-bench.com) misst epistemische Kalibrierung und Anti-Arroganz: ob ein Bot zuverlässig erkennt, was er weiß – und offen zugibt, wenn er etwas nicht weiß. Anders als klassische Genauigkeits-Tests bestraft Integrity-Bench selbstbewusst vorgetragene Falschantworten deutlich härter als ehrliche Enthaltung. Die Rohwerte von -300 bis +100 werden für die Tabelle und Gesamtwerte über (Wert + 300) / 4 linear auf 0–100 % umskaliert.',
+        text: 'Integrity-Bench (integrity-bench.com) misst epistemische Kalibrierung und Anti-Arroganz auf einer Brier-basierten Skala (Rohwert -300 bis +100, umgerechnet auf 0–100 % via (Wert + 300) / 4). 75 % (Roh 0) ist der eigentliche Nullpunkt, bei dem das Modell immer sagt: „Ich bin mir bei meiner Antwort 50:50 sicher“. Unter 75 % verhält sich das Modell im Schnitt arrogant und gibt größere Sicherheit an als angebracht (theoretisch würde auch extremes Tiefstapeln bei richtigen Antworten bestraft, bei LLMs ist in der Praxis jedoch fast immer Selbstüberschätzung die Ursache). 100 % wären stets sicher bei Richtigkeit und zweifelnd bei Fehlern — Top-Modelle liegen aktuell erst bei ~82 % (Roh +28), was viel Luft nach oben lässt.',
         link: { url: 'https://integrity-bench.com', label: 'integrity-bench.com' },
       },
       {

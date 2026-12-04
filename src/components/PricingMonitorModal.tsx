@@ -2143,7 +2143,6 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       const draft = await requestNewModelRowDraft({
         ...req,
         existingCompanies,
-        integrityScaleMode: 'raw_neg300_100',
       });
       setActiveRowDraft(draft);
     } catch (err) {
@@ -2184,13 +2183,13 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       const colChatLinkIdx = layout?.colChatLink ?? 15;
       const colApiLinkIdx = layout?.colApiLink ?? 16;
       const colModelNameIdx = layout?.colModelName ?? 18;
-      const colReleaseIdx = layout?.colReleaseDate ?? 25;
-      const colCreatorIdx = layout?.colModelCreator ?? 26;
-      const colAaModelNameIdx = layout?.colAaModelName ?? 33;
+      const colReleaseIdx = layout?.colReleaseDate ?? 26;
+      const colCreatorIdx = layout?.colModelCreator ?? 27;
+      const colAaModelNameIdx = layout?.colAaModelName ?? 34;
       const colApiModelNameIdx =
-        layout?.colApiModelName ?? Math.max(40, (layout?.colFlag ?? 37) + 2);
-      const colApiModelSourceIdx = colApiModelNameIdx + 1;
-      const colApiEndpointUrlIdx = colApiModelNameIdx + 2;
+        layout?.colApiModelName ?? Math.max(41, (layout?.colIntegrityRaw ?? 40) + 1);
+      const colApiModelSourceIdx = layout?.colApiModelSource ?? colApiModelNameIdx + 1;
+      const colApiEndpointUrlIdx = layout?.colApiEndpointUrl ?? colApiModelNameIdx + 2;
 
       if (draft.apiModelId?.trim() || draft.apiModelIdSource?.trim() || draft.apiEndpointUrl?.trim()) {
         await ensureSheetColumnCount(

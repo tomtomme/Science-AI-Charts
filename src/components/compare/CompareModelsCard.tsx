@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { ExternalLink, Eye, EyeOff, Globe, Trophy, Crosshair } from 'lucide-react';
 import { ModelRecord, ScoreMode } from '../../types';
 import { Language } from '../../utils/i18n';
-import { translateStoryline } from '../../utils/storylineHelper';
+import { translateStoryline, useStorylineTranslations } from '../../utils/storylineHelper';
 import {
   CompareSlot,
   CompareSummaryStats,
@@ -63,6 +63,7 @@ export const CompareModelsCard: React.FC<CompareModelsCardProps> = ({
   hideActionLabel,
   showActionLabel,
 }) => {
+  const dynamicStorylines = useStorylineTranslations();
   const slotIndexMap = useMemo(() => {
     const map = new Map<CompareSlot, number>();
     activeSlots.forEach((s, idx) => map.set(s.slot, idx));
@@ -120,7 +121,7 @@ export const CompareModelsCard: React.FC<CompareModelsCardProps> = ({
           const slotIdx = slotIndexMap.get(slot) ?? 0;
           const priceText = formatCompactPrice(model, lang);
           const chatUrl = model.chatLink || model.modelUrl;
-          const storylineText = translateStoryline(model.storyline, lang)
+          const storylineText = translateStoryline(model.storyline, lang, dynamicStorylines)
             .replace(/^["„“'»«\s]+/, '')
             .replace(/["„“'»«\s]+$/, '')
             .trim();

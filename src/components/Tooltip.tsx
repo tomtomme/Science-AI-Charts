@@ -148,6 +148,18 @@ export const Tooltip: React.FC<TooltipProps> = memo(({
     updatePosition();
   }, [isOpen, updatePosition, content, title, badge]);
 
+  const scheduleClose = useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      clearTimeout(closeTimerRef.current);
+    }
+    closeTimerRef.current = window.setTimeout(() => {
+      if (!pointerOnTriggerRef.current && !pointerOnPopupRef.current && !focusWithinRef.current) {
+        setIsOpen(false);
+      }
+      closeTimerRef.current = null;
+    }, closeDelay);
+  }, [closeDelay]);
+
   useEffect(() => {
     if (!isOpen) return;
     const handleScrollOrResize = () => {
@@ -168,29 +180,76 @@ export const Tooltip: React.FC<TooltipProps> = memo(({
       }
       closeImmediately();
     };
+    const isPointerInsideTriggerOrPopup = (clientX: number, clientY: number): boolean => {
+      const tRect = triggerRef.current?.getBoundingClientRect();
+      const pRect = popupRef.current?.getBoundingClientRect();
+      const pad = 4;
+      const inTrigger =
+        Boolean(tRect) &&
+        clientX >= tRect!.left - pad &&
+        clientX <= tRect!.right + pad &&
+        clientY >= tRect!.top - pad &&
+        clientY <= tRect!.bottom + pad;
+      if (inTrigger) return true;
+      const inPopup =
+        Boolean(pRect) &&
+        clientX >= pRect!.left - pad &&
+        clientX <= pRect!.right + pad &&
+        clientY >= pRect!.top - pad &&
+        clientY <= pRect!.bottom + pad;
+      if (inPopup) return true;
+      // Also allow the 12px hover bridge band directly between trigger and popup
+      if (tRect && pRect) {
+        const minX = Math.min(tRect.left, pRect.left) - pad;
+        const maxX = Math.max(tRect.right, pRect.right) + pad;
+        const topY = Math.min(tRect.bottom, pRect.bottom);
+        const botY = Math.max(tRect.top, pRect.top);
+        if (
+          botY >= topY &&
+          botY - topY <= 24 &&
+          clientX >= minX &&
+          clientX <= maxX &&
+          clientY >= topY - pad &&
+          clientY <= botY + pad
+        ) {
+          return true;
+        }
+      }
+      return false;
+    };
+    const handleGlobalPointerMove = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse' || e.buttons !== 0) return;
+      if (focusWithinRef.current) return;
+      if (!isPointerInsideTriggerOrPopup(e.clientX, e.clientY)) {
+        pointerOnTriggerRef.current = false;
+        pointerOnPopupRef.current = false;
+        if (closeTimerRef.current === null) {
+          scheduleClose();
+        }
+      }
+    };
     window.addEventListener('scroll', handleScrollOrResize, true);
     window.addEventListener('resize', handleScrollOrResize);
     window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('pointermove', handleGlobalPointerMove, true);
     document.addEventListener('pointerdown', handleOutsidePointerDown, true);
     return () => {
       window.removeEventListener('scroll', handleScrollOrResize, true);
       window.removeEventListener('resize', handleScrollOrResize);
       window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('pointermove', handleGlobalPointerMove, true);
       document.removeEventListener('pointerdown', handleOutsidePointerDown, true);
     };
-  }, [isOpen, updatePosition, closeImmediately]);
+  }, [isOpen, updatePosition, closeImmediately, scheduleClose]);
 
-  const scheduleClose = useCallback(() => {
-    if (closeTimerRef.current !== null) {
-      clearTimeout(closeTimerRef.current);
+  const isKeyboardFocusVisible = (el: EventTarget | null): boolean => {
+    if (!(el instanceof HTMLElement)) return false;
+    try {
+      return el.matches(':focus-visible');
+    } catch {
+      return false;
     }
-    closeTimerRef.current = window.setTimeout(() => {
-      if (!pointerOnTriggerRef.current && !pointerOnPopupRef.current && !focusWithinRef.current) {
-        setIsOpen(false);
-      }
-      closeTimerRef.current = null;
-    }, closeDelay);
-  }, [closeDelay]);
+  };
 
   const handleMouseEnter = () => {
     if (disabled) return;
@@ -210,6 +269,11 @@ export const Tooltip: React.FC<TooltipProps> = memo(({
 
   const handleMouseLeave = () => {
     pointerOnTriggerRef.current = false;
+    // Clicking/dragging a mouse control inside the trigger (e.g. ScoreSlider range or +/- buttons)
+    // must never pin the tooltip open after the mouse leaves.
+    if (!isKeyboardFocusVisible(document.activeElement)) {
+      focusWithinRef.current = false;
+    }
     if (openTimerRef.current !== null) {
       clearTimeout(openTimerRef.current);
       openTimerRef.current = null;
@@ -218,7 +282,12 @@ export const Tooltip: React.FC<TooltipProps> = memo(({
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (disabled || e.pointerType !== 'touch') return;
+    if (disabled) return;
+    if (e.pointerType === 'mouse') {
+      focusWithinRef.current = false;
+      return;
+    }
+    if (e.pointerType !== 'touch') return;
     const target = e.target as HTMLElement | null;
     const isInteractive = Boolean(
       target?.closest('button, a, input, select, textarea, [role="button"]')
@@ -233,8 +302,12 @@ export const Tooltip: React.FC<TooltipProps> = memo(({
     }
   };
 
-  const handleFocus = () => {
+  const handleFocus = (e: React.FocusEvent) => {
     if (disabled) return;
+    // Only pin open on genuine keyboard focus (:focus-visible), never on mouse clicks/drags.
+    if (!isKeyboardFocusVisible(e.target)) {
+      return;
+    }
     focusWithinRef.current = true;
     if (closeTimerRef.current !== null) {
       clearTimeout(closeTimerRef.current);

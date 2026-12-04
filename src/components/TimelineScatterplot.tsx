@@ -1080,13 +1080,13 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
 
   // Unified Score Slider Value:
   // 0 = New Score (scoreMode='new', category=0)
-  // 1 = Old Score (scoreMode='old', category=0)
-  // 2 = Worst Case (scoreMode='worstCase', category=0)
+  // 1 = Worst Case (scoreMode='worstCase', category=0)
+  // 2 = Old Score (scoreMode='old', category=0)
   // 3..10 = Categories 1..8
   const unifiedSliderValue = useMemo(() => {
     if (selectedCategoryIndex === 0) {
-      if (scoreMode === 'old') return 1;
-      if (scoreMode === 'worstCase') return 2;
+      if (scoreMode === 'worstCase') return 1;
+      if (scoreMode === 'old') return 2;
       return 0;
     }
     return selectedCategoryIndex + 2;
@@ -1097,10 +1097,10 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
       onScoreModeChange('new');
       onCategoryIndexChange(0);
     } else if (newVal === 1) {
-      onScoreModeChange('old');
+      onScoreModeChange('worstCase');
       onCategoryIndexChange(0);
     } else if (newVal === 2) {
-      onScoreModeChange('worstCase');
+      onScoreModeChange('old');
       onCategoryIndexChange(0);
     } else {
       const catIdx = newVal - 2;
@@ -1201,8 +1201,8 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
   // Scroll targets for all 3 composite scores + all 8 benchmark categories + retired benchmarks
   const scoreScrollTargets = useMemo(() => {
     if (unifiedSliderValue === 0) return { targetId: 'note-col-m' };
-    if (unifiedSliderValue === 1) return { targetId: 'note-col-l' };
-    if (unifiedSliderValue === 2) return { targetId: 'note-col-n' };
+    if (unifiedSliderValue === 1) return { targetId: 'note-col-n' };
+    if (unifiedSliderValue === 2) return { targetId: 'note-col-l' };
 
     const catIdx = unifiedSliderValue - 2; // 1..8 active, 9..13 retired
     if (catIdx <= 8) {
@@ -1281,11 +1281,25 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
         ),
         desc:
           lang === 'de'
-            ? 'Umfassender Gesamt-Score aus allen 8 gleichgewichteten Benchmark-Kriterien (jeweils 12,5 %). Aktueller Standard für moderne Chatbots.'
-            : 'Comprehensive final score composed of all 8 equally weighted benchmark criteria (12.5% each). Modern standard for current chatbots.',
+            ? 'Mittelt 8 unabhängige Benchmarks zu Denkvermögen, Faktentreue, Fachwissen, Anti-Arroganz sowie anspruchsvoller Praxisarbeit (Diagnostik, Excel, Engineering, Wirtschaft & Recht) — ausgelegt auf verlässliche wissenschaftliche und berufliche Nutzung.'
+            : 'Averages 8 independent benchmarks spanning reasoning, non-hallucination, scientific knowledge, anti-arrogance, and real-world work (diagnostics, Excel, engineering, finance & legal) — built to measure reliable scientific and professional utility.',
       };
     }
     if (unifiedSliderValue === 1) {
+      const item = row33Meta?.scoreWorstCaseColN;
+      return {
+        title: worstCaseLabel,
+        badge: renderSyncedBadge(
+          item?.text || (lang === 'de' ? 'Straf-Score' : 'Penalty Score'),
+          item?.sourceUrl || '#note-col-n'
+        ),
+        desc:
+          lang === 'de'
+            ? 'Worst-Case-Score: Der 7-Benchmark-Durchschnitt wird mit der Nicht-Halluzinations-Rate multipliziert. Bestraft unzuverlässige und fabulierende Modelle drastisch.'
+            : 'Worst-case penalty score: 7-benchmark average multiplied by non-hallucination rate. Heavily penalizes fabricating models.',
+      };
+    }
+    if (unifiedSliderValue === 2) {
       const item = row33Meta?.scoreOldColL;
       return {
         title: oldScoreLabel,
@@ -1299,20 +1313,6 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
             ? `Historischer Gesamt-Score basierend auf den ursprünglichen 5 Benchmarks. Ermöglicht den Langzeitvergleich über ${oldCount} Modelle.`
             : `Historical final score based on the original 5 benchmarks. Enables long-term tracking across ${oldCount} models.`;
         })(),
-      };
-    }
-    if (unifiedSliderValue === 2) {
-      const item = row33Meta?.scoreWorstCaseColN;
-      return {
-        title: worstCaseLabel,
-        badge: renderSyncedBadge(
-          item?.text || (lang === 'de' ? 'Straf-Score' : 'Penalty Score'),
-          item?.sourceUrl || '#note-col-n'
-        ),
-        desc:
-          lang === 'de'
-            ? 'Worst-Case-Score: Der 7-Benchmark-Durchschnitt wird mit der Nicht-Halluzinations-Rate multipliziert. Bestraft unzuverlässige und fabulierende Modelle drastisch.'
-            : 'Worst-case penalty score: 7-benchmark average multiplied by non-hallucination rate. Heavily penalizes fabricating models.',
       };
     }
     if (activeComponent) {
@@ -1340,7 +1340,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
       };
     }
     return null;
-  }, [unifiedSliderValue, activeComponent, activeCategoryName, lang, newScoreLabel, oldScoreLabel, worstCaseLabel, row33Meta]);
+  }, [unifiedSliderValue, activeComponent, activeCategoryName, lang, newScoreLabel, oldScoreLabel, worstCaseLabel, row33Meta, allModels]);
 
   return (
     <div className="w-full space-y-3.5">
@@ -1436,12 +1436,12 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        handleScroll('note-col-l');
+                        handleScroll('note-col-n');
                       }}
-                      className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-amber-600 text-white shadow-2xs flex items-center gap-1.5 truncate w-full cursor-pointer hover:bg-amber-500 transition-colors"
+                      className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-rose-600 text-white shadow-2xs flex items-center gap-1.5 truncate w-full cursor-pointer hover:bg-rose-500 transition-colors"
                     >
                       <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0" />
-                      <span className="truncate">{oldScoreLabel}</span>
+                      <span className="truncate">{worstCaseLabel}</span>
                     </button>
                   )}
                   {unifiedSliderValue === 2 && (
@@ -1449,12 +1449,12 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        handleScroll('note-col-n');
+                        handleScroll('note-col-l');
                       }}
-                      className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-rose-600 text-white shadow-2xs flex items-center gap-1.5 truncate w-full cursor-pointer hover:bg-rose-500 transition-colors"
+                      className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-amber-600 text-white shadow-2xs flex items-center gap-1.5 truncate w-full cursor-pointer hover:bg-amber-500 transition-colors"
                     >
                       <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0" />
-                      <span className="truncate">{worstCaseLabel}</span>
+                      <span className="truncate">{oldScoreLabel}</span>
                     </button>
                   )}
                   {unifiedSliderValue >= 3 && activeComponent && (

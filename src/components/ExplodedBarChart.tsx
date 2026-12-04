@@ -6,23 +6,25 @@ import {
   ExplosionMode,
   ScoreMode,
   BenchmarkWeights,
-  ActiveBenchmarkKey,
   Row33Metadata,
 } from '../types';
-import { BENCHMARK_COMPONENTS, getBenchmarkCategoryLabel } from '../data/benchmarks';
+import {
+  BENCHMARK_COMPONENTS,
+  RETIRED_TIMELINE_BENCHMARKS,
+  getBenchmarkCategoryLabel,
+} from '../data/benchmarks';
 import { Language, TRANSLATIONS } from '../utils/i18n';
 import { matchesSearchQuery } from '../utils/searchUtils';
 import { createModelBreakdown } from '../utils/csvParser';
-import { translateStoryline } from '../utils/storylineHelper';
-import { getNormalizedWeights } from '../utils/weighting';
-import { ExternalLink } from 'lucide-react';
+import { translateStoryline, useStorylineTranslations } from '../utils/storylineHelper';
+import { Calendar, ExternalLink, Globe, Plug } from 'lucide-react';
 import { Tooltip } from './Tooltip';
 import { roundCurrencyString, roundCurrencyTokensInText } from '../utils/priceFormat';
 import { getSubscriptionBookingUrl } from '../data/subscriptionLinks';
 import { LabPlanInfo } from '../types/pricingMonitor';
 import { DEFAULT_LAB_PLANS } from '../data/pricingPlansFallback';
 import { resolveModelStarterPriceRange } from '../utils/labMatrixPricing';
-import { getPreferredScrollBehavior } from '../utils/dateUtils';
+import { formatReleaseDateLocalized, getPreferredScrollBehavior } from '../utils/dateUtils';
 
 interface ExplodedBarChartProps {
   models: ModelRecord[];
@@ -51,6 +53,7 @@ interface ExplodedBarChartProps {
   categoryNames?: string[];
   isPreTranslatedCategoryNames?: boolean;
   row33Meta?: Row33Metadata;
+  oldScoreModelCount?: number;
   onScrollToParagraph?: (targetId: string) => void;
   onSelectCompany?: (company: string) => void;
 }
@@ -126,11 +129,12 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
   pricingPlans = DEFAULT_LAB_PLANS,
   categoryNames,
   isPreTranslatedCategoryNames = false,
-  row33Meta,
+  oldScoreModelCount,
   onScrollToParagraph,
   onSelectCompany,
 }) => {
   const t = TRANSLATIONS[lang];
+  const dynamicStorylines = useStorylineTranslations();
   const formatDec = useCallback(
     (val: number, decimals = 1) =>
       lang === 'de' ? val.toFixed(decimals).replace('.', ',') : val.toFixed(decimals),
@@ -144,84 +148,6 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
       Boolean(benchmarkWeights) &&
       Object.values(benchmarkWeights!).every((v) => v <= 0),
     [scoreMode, isCustomWeighted, benchmarkWeights]
-  );
-
-  const normalizedWeights = useMemo(
-    () => (benchmarkWeights ? getNormalizedWeights(benchmarkWeights) : null),
-    [benchmarkWeights]
-  );
-
-  const resolveLiveSource = useCallback(
-    (comp: BenchmarkComponent): { name: string; url?: string } => {
-      if (row33Meta?.retiredBenchmarks) {
-        const directRetired =
-          row33Meta.retiredBenchmarks[comp.id as keyof typeof row33Meta.retiredBenchmarks];
-        if (directRetired?.text) {
-          return {
-            name: directRetired.text,
-            url: directRetired.sourceUrl || comp.sourceUrl,
-          };
-        }
-        if (scoreMode === 'old') {
-          const oldKeyMap: Record<string, keyof typeof row33Meta.retiredBenchmarks> = {
-            actCodeReason: 'iqOld',
-            nonHallucination: 'nonHalluOld',
-            scienceKnowledge: 'scienceKnowledgeOld',
-            integrity: 'visionPlotOld',
-            trickQuestions: 'trickQuestionsOld',
-          };
-          const oldKey = oldKeyMap[comp.id];
-          if (oldKey && row33Meta.retiredBenchmarks[oldKey]?.text) {
-            return {
-              name: row33Meta.retiredBenchmarks[oldKey]!.text,
-              url: row33Meta.retiredBenchmarks[oldKey]!.sourceUrl || comp.sourceUrl,
-            };
-          }
-        }
-      }
-      const synced =
-        row33Meta?.benchmarks?.[comp.id as keyof typeof row33Meta.benchmarks];
-      return {
-        name: synced?.text?.trim() || comp.sourceName,
-        url: synced?.sourceUrl || comp.sourceUrl,
-      };
-    },
-    [row33Meta, scoreMode]
-  );
-
-  const formatActiveWeightLabel = useCallback(
-    (comp: BenchmarkComponent): string => {
-      let pct: number;
-      if (scoreMode === 'old') {
-        const inOld = [
-          'actCodeReason',
-          'nonHallucination',
-          'scienceKnowledge',
-          'trickQuestions',
-          'iqOld',
-          'nonHalluOld',
-          'scienceKnowledgeOld',
-          'visionPlotOld',
-          'trickQuestionsOld',
-        ].includes(comp.id);
-        pct = inOld ? 20 : 0;
-      } else if (scoreMode === 'worstCase') {
-        if (comp.id === 'nonHallucination') {
-          return lang === 'de' ? 'Multiplikator' : 'Multiplier';
-        }
-        pct = 100 / 7;
-      } else if (isCustomWeighted && normalizedWeights) {
-        pct = (normalizedWeights[comp.key as ActiveBenchmarkKey] ?? 1 / 8) * 100;
-      } else {
-        pct = 12.5;
-      }
-      const rounded = Math.round(pct * 10) / 10;
-      const numStr = Number.isInteger(rounded) ? rounded.toFixed(0) : rounded.toFixed(1);
-      return lang === 'de'
-        ? `${numStr.replace('.', ',')} % Gewichtung`
-        : `${numStr}% Weight`;
-    },
-    [scoreMode, isCustomWeighted, normalizedWeights, lang]
   );
 
   // Explosion state: 'on' (an) | 'hover' (teils) | 'off' (aus)
@@ -255,7 +181,6 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
   const [priceTooltip, setPriceTooltip] = useState<{
     title: string;
     text: string;
-    code?: string;
     link?: string;
   } | null>(null);
   const priceTooltipRef = useRef<HTMLDivElement>(null);
@@ -283,12 +208,12 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
     el.style.transform = `translate3d(${tx}, ${ty}, 0)`;
   }, []);
 
-  const showPriceTooltip = useCallback((title: string, text: string, x: number, y: number, code?: string) => {
+  const showPriceTooltip = useCallback((title: string, text: string, x: number, y: number) => {
     pricePointerRef.current = { x, y };
     setPriceTooltip((prev) =>
-      prev && prev.title === title && prev.text === text && prev.code === code
+      prev && prev.title === title && prev.text === text
         ? prev
-        : { title, text, code }
+        : { title, text }
     );
     applyPriceTooltipPosition(x, y);
   }, [applyPriceTooltipPosition]);
@@ -388,7 +313,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
     }
   };
 
-  // Score details for default banner state (when no individual category is selected)
+  // Score details for default banner state & Row 2 fallback (synchronized with ScoreSlider popup descriptions)
   const currentScoreInfo = useMemo(() => {
     const isDe = lang === 'de';
     if (scoreMode === 'old') {
@@ -396,14 +321,13 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
         name: isDe ? 'Alter Score' : 'OLD Score',
         color: '#D97706', // Amber
         badgeLabel: isDe ? '5 Benchmarks' : '5 Benchmarks',
-        sourceName: 'ArtificialAnalysis · Simple-Bench',
-        sources: [
-          { name: 'ArtificialAnalysis', url: 'https://artificialanalysis.ai' },
-          { name: 'Simple-Bench', url: 'https://simple-bench.com' },
-        ],
         description: isDe
-          ? 'Früherer Gesamt-Score über 5 Benchmarks vor Integration der Rechts-/Wirtschafts-Kategorie.'
-          : 'Earlier composite score across 5 benchmarks prior to legal/economics integration.',
+          ? oldScoreModelCount
+            ? `Historischer Gesamt-Score basierend auf den ursprünglichen 5 Benchmarks. Ermöglicht den Langzeitvergleich über ${oldScoreModelCount} Modelle.`
+            : 'Historischer Gesamt-Score basierend auf den ursprünglichen 5 Benchmarks für den Langzeitvergleich.'
+          : oldScoreModelCount
+          ? `Historical final score based on the original 5 benchmarks. Enables long-term tracking across ${oldScoreModelCount} models.`
+          : 'Historical final score based on the original 5 benchmarks for long-term tracking.',
         targetId: 'note-col-l',
       };
     }
@@ -411,17 +335,10 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
       return {
         name: 'Worst-Case',
         color: '#F43F5E', // Rose
-        badgeLabel: isDe ? 'Konservatives Szenario' : 'Conservative Scenario',
-        sourceName: 'ArtificialAnalysis · Integrity-Bench · SemiAnalysis GDPx · Vals.ai',
-        sources: [
-          { name: 'ArtificialAnalysis', url: 'https://artificialanalysis.ai' },
-          { name: 'Integrity-Bench', url: 'https://integrity-bench.com' },
-          { name: 'SemiAnalysis GDPx', url: 'https://gdpx.semianalysis.com' },
-          { name: 'Vals.ai', url: 'https://www.vals.ai' },
-        ],
+        badgeLabel: isDe ? 'Straf-Score' : 'Penalty Score',
         description: isDe
-          ? '7-Benchmark-Durchschnitt multipliziert mit der Nicht-Halluzinations-Rate.'
-          : 'Conservative scenario: 7-benchmark average multiplied by Non-Hallucination Rate.',
+          ? 'Worst-Case-Score: Der 7-Benchmark-Durchschnitt wird mit der Nicht-Halluzinations-Rate multipliziert. Bestraft unzuverlässige und fabulierende Modelle drastisch.'
+          : 'Worst-case penalty score: 7-benchmark average multiplied by non-hallucination rate. Heavily penalizes fabricating models.',
         targetId: 'note-col-n',
       };
     }
@@ -431,13 +348,6 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
         name: isDe ? 'Neuer Score (Personalisiert)' : 'NEW Score (Personalized)',
         color: '#10B981', // Emerald
         badgeLabel: isDe ? '8 Benchmarks (Gewichtet)' : '8 Benchmarks (Weighted)',
-        sourceName: 'ArtificialAnalysis · Integrity-Bench · SemiAnalysis GDPx · Vals.ai',
-        sources: [
-          { name: 'ArtificialAnalysis', url: 'https://artificialanalysis.ai' },
-          { name: 'Integrity-Bench', url: 'https://integrity-bench.com' },
-          { name: 'SemiAnalysis GDPx', url: 'https://gdpx.semianalysis.com' },
-          { name: 'Vals.ai', url: 'https://www.vals.ai' },
-        ],
         description: isDe
           ? 'Personalisierter Gesamt-Score mit Ihren individuellen Faktor-Gewichtungen in Echtzeit.'
           : 'Personalized total score recalculated in real time using your custom factor weights.',
@@ -447,20 +357,13 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
     return {
       name: isDe ? 'Neuer Score' : 'NEW Score',
       color: '#10B981', // Emerald
-      badgeLabel: isDe ? '8 Benchmarks (12,5 % je)' : '8 Benchmarks (12.5% each)',
-      sourceName: 'ArtificialAnalysis · Integrity-Bench · SemiAnalysis GDPx · Vals.ai',
-      sources: [
-        { name: 'ArtificialAnalysis', url: 'https://artificialanalysis.ai' },
-        { name: 'Integrity-Bench', url: 'https://integrity-bench.com' },
-        { name: 'SemiAnalysis GDPx', url: 'https://gdpx.semianalysis.com' },
-        { name: 'Vals.ai', url: 'https://www.vals.ai' },
-      ],
+      badgeLabel: '8 Benchmarks',
       description: isDe
-        ? 'Gewichteter Gesamt-Score über alle 8 wissenschaftlichen Benchmarks mit jeweils 12,5 % Gewichtung.'
-        : 'Weighted total score across all 8 scientific benchmarks with 12.5% weight each.',
+        ? 'Mittelt 8 unabhängige Benchmarks zu Denkvermögen, Faktentreue, Fachwissen, Anti-Arroganz sowie anspruchsvoller Praxisarbeit (Diagnostik, Excel, Engineering, Wirtschaft & Recht) — ausgelegt auf verlässliche wissenschaftliche und berufliche Nutzung.'
+        : 'Averages 8 independent benchmarks spanning reasoning, non-hallucination, scientific knowledge, anti-arrogance, and real-world work (diagnostics, Excel, engineering, finance & legal) — built to measure reliable scientific and professional utility.',
       targetId: 'note-col-m',
     };
-  }, [scoreMode, lang, isCustomWeighted]);
+  }, [scoreMode, lang, isCustomWeighted, oldScoreModelCount]);
 
   // Dynamic Y-axis scale based on single category (0-100%) or overall score (e.g. 74 in OLD mode, 69 in NEW mode)
   const maxScoreInPlot = activeComp
@@ -556,8 +459,8 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
         // Multi-Kategorie Modus: Falls bereits ein Segment vorgewählt war, auf das neue Modell übertragen
         if (persistentSegment) {
           const comp = persistentSegment.comp;
-          const raw = m.rawScores[comp.key] ?? 0;
           const breakdown = m.breakdown.find((b) => b.id === comp.id);
+          const raw = breakdown?.rawValue ?? m.rawScores[comp.key] ?? 0;
           const pts = breakdown?.pointsContribution ?? (comp.transform(raw) / benchmarkDivisor);
           const segInfo: HoveredSegmentInfo = {
             comp,
@@ -1127,27 +1030,36 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
 
   return (
     <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 sm:p-3.5 shadow-xs transition-colors">
-      {/* Sleek locked 2-row explainer & info bar above chart: locked 54px height for zero layout shift with complete readability */}
-      <div className="relative z-20 flex flex-row items-center justify-between gap-2.5 min-h-[54px] md:h-[54px] md:max-h-[54px] px-2.5 py-1 md:py-0 mb-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 text-xs overflow-visible">
-        <div className="flex-1 min-w-0 overflow-visible flex flex-col justify-center gap-0.5">
+      {/* Unified 2-row explainer & info bar above chart: locked 62px height for zero layout shift */}
+      <div className="relative z-20 flex flex-row items-center justify-between gap-3 min-h-[62px] md:h-[62px] md:max-h-[62px] px-3 py-2 mb-2 rounded-lg bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/90 dark:border-slate-700/80 text-xs font-sans overflow-visible">
+        <div className="flex-1 min-w-0 overflow-visible flex flex-col justify-center gap-1">
           {displayedModel ? (
             <>
-              {/* Row 1: Model Name, Company, Release Date, Total Score & Rank */}
-              <div className="flex items-center gap-x-2 text-slate-700 dark:text-slate-300 h-[22px] min-h-[22px] whitespace-nowrap overflow-x-auto no-scrollbar">
+              {/* Row 1: Flowing sentence — Rank, Favicon + Model Link, Release Date, Score, Active Segment, Storyline */}
+              <div className="flex items-baseline gap-x-1 text-slate-600 dark:text-slate-300 h-5 min-h-[20px] whitespace-nowrap overflow-x-auto no-scrollbar text-xs leading-5 font-sans">
+                <span className="shrink-0 leading-5">
+                  {lang === 'de' ? 'Auf Rang' : 'Rank'}{' '}
+                  <strong className="font-semibold text-slate-900 dark:text-white tabular-nums">
+                    #{displayedModel.rank}
+                  </strong>
+                  :
+                </span>
+
                 {displayedModel.modelUrl ? (
                   <Tooltip
                     content={`${displayedModel.displayName} · ${t.openChatbotApp}`}
                     position="bottom"
                     align="left"
                     width="w-auto max-w-xs"
+                    className="shrink-0 items-baseline"
                   >
                     <a
                       href={displayedModel.modelUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="font-bold text-slate-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 flex items-center gap-1.5 transition-colors group cursor-pointer shrink-0"
+                      className="leading-5 font-bold text-slate-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 transition-colors group cursor-pointer shrink-0"
                     >
-                      <span className="w-4.5 h-4.5 rounded-full overflow-hidden flex items-center justify-center bg-white border border-slate-200 dark:border-slate-700 shadow-2xs shrink-0 group-hover:scale-105 transition-transform">
+                      <span className="w-4 h-4 rounded-full overflow-hidden inline-flex items-center justify-center align-[-3px] mr-1 bg-white border border-slate-200 dark:border-slate-700 shadow-2xs shrink-0 group-hover:scale-105 transition-transform">
                         {displayedModel.faviconUrl ? (
                           <img
                             src={displayedModel.faviconUrl}
@@ -1168,12 +1080,12 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                       <span className="underline decoration-slate-300 dark:decoration-slate-600 underline-offset-2 group-hover:decoration-blue-500">
                         {displayedModel.displayName}
                       </span>
-                      <ExternalLink className="w-3 h-3 opacity-60 group-hover:opacity-100" />
+                      <ExternalLink className="w-3 h-3 inline-block align-[-1.5px] ml-1 opacity-60 group-hover:opacity-100 shrink-0" />
                     </a>
                   </Tooltip>
                 ) : (
-                  <span className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5 shrink-0">
-                    <span className="w-4.5 h-4.5 rounded-full overflow-hidden flex items-center justify-center bg-white border border-slate-200 dark:border-slate-700 shadow-2xs shrink-0">
+                  <span className="leading-5 font-bold text-slate-900 dark:text-white shrink-0">
+                    <span className="w-4 h-4 rounded-full overflow-hidden inline-flex items-center justify-center align-[-3px] mr-1 bg-white border border-slate-200 dark:border-slate-700 shadow-2xs shrink-0">
                       {displayedModel.faviconUrl ? (
                         <img
                           src={displayedModel.faviconUrl}
@@ -1191,53 +1103,113 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                         </span>
                       )}
                     </span>
-                    {displayedModel.displayName}
+                    <span>{displayedModel.displayName}</span>
                   </span>
                 )}
 
-                <span className="text-slate-500 dark:text-slate-400">·</span>
-                <button
-                  type="button"
-                  onClick={() => onSelectCompany?.(displayedModel.companyName)}
-                  className="font-mono text-slate-700 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 shrink-0 cursor-pointer text-left transition-colors"
-                  title={lang === 'de' ? `Nach Hersteller filtern: ${displayedModel.companyName}` : `Filter by company: ${displayedModel.companyName}`}
-                >
-                  {t.company} <strong className="underline decoration-dotted underline-offset-2">{displayedModel.companyName}</strong>
-                </button>
-
                 {displayedModel.releaseDate && (
-                  <>
-                    <span className="text-slate-500 dark:text-slate-400">·</span>
-                    <span className="font-mono text-blue-700 dark:text-blue-400 font-semibold flex items-center gap-1 shrink-0">
-                      <span className="opacity-75">📅</span>
-                      <span>{displayedModel.releaseDate}</span>
+                  <span className="shrink-0 leading-5">
+                    {lang === 'de' ? 'veröffentlicht' : 'released'}{' '}
+                    <span className="font-medium text-slate-800 dark:text-slate-100 tabular-nums">
+                      {formatReleaseDateLocalized(displayedModel.releaseDate, lang)}
                     </span>
-                  </>
+                  </span>
                 )}
 
-                {activeCategoryIndex === 0 && (
-                  <>
-                    <span className="text-slate-500 dark:text-slate-400">·</span>
-                    <span className="font-mono text-emerald-700 dark:text-emerald-400 font-bold shrink-0">
-                      {scoreMode === 'worstCase' ? t.scoreModeWorstCase : scoreMode === 'old' ? t.scoreModeOld : t.score}: {displayedModel.score ?? (scoreMode === 'old' ? (displayedModel.scoreOld ?? displayedModel.scoreOldCalculated) : (displayedModel.scoreNewReported ?? displayedModel.scoreNewCalculated))} {t.points} ({t.rank} #{displayedModel.rank})
+                {activeCategoryIndex === 0 && (() => {
+                  const rawScore =
+                    displayedModel.score ??
+                    (scoreMode === 'old'
+                      ? (displayedModel.scoreOld ?? displayedModel.scoreOldCalculated)
+                      : (displayedModel.scoreNewReported ?? displayedModel.scoreNewCalculated));
+                  if (rawScore === null || rawScore === undefined) return null;
+                  const formattedScore =
+                    typeof rawScore === 'number'
+                      ? Number.isInteger(rawScore)
+                        ? String(rawScore)
+                        : formatDec(rawScore, 1)
+                      : String(rawScore);
+                  const pointsWord =
+                    lang === 'de'
+                      ? rawScore === 1
+                        ? 'Punkt'
+                        : 'Punkten'
+                      : rawScore === 1
+                      ? 'point'
+                      : 'points';
+                  return (
+                    <span className="shrink-0 leading-5">
+                      {lang === 'de' ? 'mit' : 'with'}{' '}
+                      <strong className="font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                        {formattedScore}
+                      </strong>{' '}
+                      {pointsWord}
                     </span>
-                  </>
-                )}
+                  );
+                })()}
 
-                {!displayedModel.isFreeApi && displayedModel.apiModelName && (
+                {/* Active Benchmark Segment Breakdown (merged cleanly from Row 2; full explanation in popup tooltip) */}
+                {displayedSegment && (
                   <>
-                    <span className="text-slate-500 dark:text-slate-400">·</span>
-                    <span
-                      className="font-mono text-slate-700 dark:text-slate-300 shrink-0 flex items-center gap-1"
-                      title={lang === 'de' ? `API-Modellname: ${displayedModel.apiModelName}` : `API model name: ${displayedModel.apiModelName}`}
+                    <span aria-hidden="true" className="text-slate-300 dark:text-slate-600 select-none shrink-0 mx-1 leading-5">
+                      ·
+                    </span>
+                    <Tooltip
+                      title={lang === 'de' ? displayedSegment.comp.nameDe : displayedSegment.comp.nameEn}
+                      badge={displayedSegment.comp.sourceName}
+                      content={
+                        <div className="space-y-1.5">
+                          <p>{lang === 'en' ? displayedSegment.comp.descriptionEn : displayedSegment.comp.descriptionDe}</p>
+                          <p className="text-[11px] text-slate-400">
+                            {lang === 'de'
+                              ? 'Klicken für Details in „Anleitung & Methodik“'
+                              : 'Click for details in "How to read this"'}
+                          </p>
+                        </div>
+                      }
+                      position="bottom"
+                      align="left"
+                      width="w-80 max-w-sm"
+                      className="shrink-0 items-baseline"
                     >
-                      <span className="text-slate-500 dark:text-slate-400">API:</span>
-                      <code className="font-mono font-semibold text-indigo-700 dark:text-indigo-300 select-all">
-                        {displayedModel.apiModelName}
-                      </code>
-                    </span>
+                      <button
+                        type="button"
+                        onClick={() => scrollToCategoryExplanation(displayedSegment.comp.id)}
+                        className="leading-5 font-semibold shrink-0 hover:underline cursor-pointer group"
+                      >
+                        <span
+                          className="inline-block w-2.5 h-2.5 rounded-xs align-[-1px] mr-1.5 shadow-2xs border border-black/10 dark:border-white/10 group-hover:scale-110 transition-transform"
+                          style={{ backgroundColor: displayedSegment.comp.color }}
+                        />
+                        <span style={{ color: displayedSegment.comp.color }}>
+                          {lang === 'de' ? displayedSegment.comp.nameDe : displayedSegment.comp.nameEn}
+                        </span>{' '}
+                        <span className="tabular-nums text-slate-900 dark:text-white font-bold">
+                          {activeCategoryIndex === 0
+                            ? `+${formatDec(displayedSegment.points, 1)} ${t.points}`
+                            : formatRawCategoryScore(displayedSegment.comp, displayedSegment.raw, lang)}
+                        </span>
+                      </button>
+                    </Tooltip>
                   </>
                 )}
+
+                {/* Storyline from CSV Col O — directly integrated without prefix */}
+                {activeCategoryIndex === 0 && displayedModel.storyline && (() => {
+                  const rawStory = translateStoryline(displayedModel.storyline, lang, dynamicStorylines);
+                  const cleanStory = rawStory.replace(/^["„“'»«\s]+/, '').replace(/["„“'»«\s]+$/, '').trim();
+                  if (!cleanStory) return null;
+                  return (
+                    <>
+                      <span aria-hidden="true" className="text-slate-300 dark:text-slate-600 select-none shrink-0 mx-1 leading-5">
+                        ·
+                      </span>
+                      <span className="text-slate-700 dark:text-slate-200 font-normal shrink-0 leading-5">
+                        {cleanStory}
+                      </span>
+                    </>
+                  );
+                })()}
 
                 {(() => {
                   const activeDisplayedPriceRaw = lang === 'de' ? displayedModel.priceDeMonthly : displayedModel.priceUsMonthly;
@@ -1246,9 +1218,11 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                   if (pInfo.type === 'note') {
                     return (
                       <>
-                        <span className="text-slate-500 dark:text-slate-400">·</span>
-                        <span className="font-mono text-amber-700 dark:text-amber-400 font-semibold flex items-center gap-1 shrink-0">
-                          <span className="inline-flex items-center justify-center w-4.5 h-4.5 rounded-full bg-amber-100 dark:bg-amber-950 border border-amber-500 text-amber-800 dark:text-amber-200 text-xs font-bold leading-none">!</span>
+                        <span aria-hidden="true" className="text-slate-300 dark:text-slate-600 select-none shrink-0 mx-1 leading-5">
+                          ·
+                        </span>
+                        <span className="text-amber-700 dark:text-amber-400 font-medium leading-5 shrink-0">
+                          <span className="inline-flex items-center justify-center align-[-2px] mr-1 w-4 h-4 rounded-full bg-amber-100 dark:bg-amber-950 border border-amber-500 text-amber-800 dark:text-amber-200 text-[10px] font-bold leading-none shrink-0">!</span>
                           <span>{pInfo.text}</span>
                         </span>
                       </>
@@ -1256,117 +1230,116 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                   }
                   return null;
                 })()}
-
-                {/* Storyline aus CSV Spalte O: In Zeile 1 ohne Anführungszeichen, eingeleitet mit "Kommentar:" / "Comment:" */}
-                {activeCategoryIndex === 0 && displayedModel.storyline && (() => {
-                  const rawStory = translateStoryline(displayedModel.storyline, lang);
-                  const cleanStory = rawStory.replace(/^["„“'»«\s]+/, '').replace(/["„“'»«\s]+$/, '').trim();
-                  if (!cleanStory) return null;
-                  return (
-                    <>
-                      <span className="text-slate-500 dark:text-slate-400">·</span>
-                      <span className="text-slate-800 dark:text-slate-300 font-mono text-xs shrink-0 flex items-center gap-1">
-                        <strong className="font-semibold text-slate-900 dark:text-slate-200">
-                          {lang === 'de' ? 'Kommentar:' : 'Comment:'}
-                        </strong>
-                        <span className="font-normal italic text-slate-700 dark:text-slate-300">
-                          {cleanStory}
-                        </span>
-                      </span>
-                    </>
-                  );
-                })()}
               </div>
 
-              {/* Row 2: Hovered segment breakdown OR Non-hallucination + interaction hint */}
-              <div className="flex items-center gap-x-2 text-xs text-slate-700 dark:text-slate-300 h-[22px] min-h-[22px] whitespace-nowrap overflow-x-auto no-scrollbar">
-                {displayedSegment ? (
-                  <>
-                    <Tooltip
-                      content={
-                        lang === 'de'
-                          ? `${displayedSegment.comp.nameDe}: Zur Erläuterung in „Anleitung & Methodik“ springen`
-                          : `${displayedSegment.comp.nameEn}: Jump to explanation in "How to read this"`
-                      }
-                      position="bottom"
-                      align="left"
-                      width="w-72 max-w-sm"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => scrollToCategoryExplanation(displayedSegment.comp.id)}
-                        className="flex items-center gap-1.5 font-bold shrink-0 hover:underline cursor-pointer group"
-                      >
-                        <span
-                          className="w-2.5 h-2.5 rounded-xs shrink-0 shadow-2xs border border-black/10 dark:border-white/10 group-hover:scale-110 transition-transform"
-                          style={{ backgroundColor: displayedSegment.comp.color }}
-                        />
-                        <span style={{ color: displayedSegment.comp.color }}>
-                          {lang === 'de' ? displayedSegment.comp.nameDe : displayedSegment.comp.nameEn}
-                        </span>
-                        <span className="font-mono text-slate-900 dark:text-white font-bold">
-                          {activeCategoryIndex === 0
-                            ? `+${formatDec(displayedSegment.points, 1)} ${t.points}`
-                            : formatRawCategoryScore(displayedSegment.comp, displayedSegment.raw, lang)}
-                        </span>
-                      </button>
-                    </Tooltip>
-
-                    <span className="text-slate-500 dark:text-slate-400">·</span>
-                    {(() => {
-                      const liveSrc = resolveLiveSource(displayedSegment.comp);
-                      return liveSrc.url ? (
-                        <Tooltip
-                          content={`${liveSrc.name} · ${t.openWebsite} (${liveSrc.url})`}
-                          position="bottom"
-                          align="left"
-                          width="w-auto max-w-sm"
-                        >
-                          <a
-                            href={liveSrc.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="font-mono text-xs text-slate-700 hover:text-blue-600 dark:text-slate-300 dark:hover:text-blue-300 inline-flex items-center gap-1 transition-colors underline decoration-slate-400 dark:decoration-slate-600 cursor-pointer shrink-0"
-                          >
-                            <span>{t.sourceLabel} <strong>{liveSrc.name}</strong></span>
-                            <ExternalLink className="w-2.5 h-2.5 opacity-60 shrink-0" />
-                          </a>
-                        </Tooltip>
-                      ) : (
-                        <span className="font-mono text-xs text-slate-700 dark:text-slate-300 shrink-0">
-                          {t.sourceLabel} {liveSrc.name}
-                        </span>
-                      );
-                    })()}
-
-                    <span className="text-slate-500 dark:text-slate-400">·</span>
-                    <span className="text-slate-700 dark:text-slate-300 truncate">
-                      {lang === 'en' ? displayedSegment.comp.descriptionEn : displayedSegment.comp.descriptionDe}
-                    </span>
-                  </>
+              {/* Row 2: API metadata (Col AQ Endpoint URL first, Col AO Model ID second) or fallback notice */}
+              {(() => {
+                const hasApiDetails = Boolean(displayedModel.apiEndpointUrl || displayedModel.apiModelName);
+                const safeApiHref =
+                  displayedModel.apiLink && /^https?:\/\//i.test(displayedModel.apiLink)
+                    ? displayedModel.apiLink
+                    : null;
+                const apiLeadIcon = displayedModel.isFreeApi ? (
+                  <Globe className="w-3 h-3 inline-block align-[-2px] mr-1 shrink-0" aria-hidden="true" />
                 ) : (
-                  <>
-                    {displayedModel.rawScores.nonHallucination !== null && (
+                  <Plug
+                    className={`w-3 h-3 inline-block align-[-2px] mr-1 shrink-0 ${
+                      hasApiDetails || safeApiHref ? '' : 'opacity-60'
+                    }`}
+                    aria-hidden="true"
+                  />
+                );
+                const apiLeadLabel = displayedModel.isFreeApi ? 'Free API' : 'API';
+
+                return (
+                  <div className="flex items-baseline gap-x-2 text-slate-700 dark:text-slate-300 h-5 min-h-[20px] whitespace-nowrap overflow-x-auto no-scrollbar text-xs leading-5 font-sans">
+                    {safeApiHref ? (
+                      <a
+                        href={safeApiHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={`leading-5 font-semibold underline underline-offset-2 shrink-0 transition-colors cursor-pointer ${
+                          displayedModel.isFreeApi
+                            ? 'text-blue-700 dark:text-blue-400 decoration-blue-300 dark:decoration-blue-500/60 hover:text-blue-800 dark:hover:text-blue-300'
+                            : 'text-slate-800 dark:text-slate-100 decoration-slate-300 dark:decoration-slate-600 hover:text-blue-600 dark:hover:text-blue-400'
+                        }`}
+                        title={
+                          displayedModel.isFreeApi
+                            ? lang === 'de'
+                              ? 'Kostenlosen API-Schlüssel öffnen'
+                              : 'Open free API key page'
+                            : lang === 'de'
+                            ? 'API-Seite öffnen'
+                            : 'Open API page'
+                        }
+                      >
+                        {apiLeadIcon}
+                        <span>{apiLeadLabel}</span>
+                        <ExternalLink className="w-2.5 h-2.5 inline-block align-[-1px] ml-1 opacity-60 shrink-0" />
+                      </a>
+                    ) : (
+                      <span
+                        className={`leading-5 font-semibold shrink-0 ${
+                          displayedModel.isFreeApi
+                            ? 'text-blue-700 dark:text-blue-400'
+                            : hasApiDetails
+                            ? 'text-slate-700 dark:text-slate-200'
+                            : 'text-slate-500 dark:text-slate-400'
+                        }`}
+                      >
+                        {apiLeadIcon}
+                        <span>{apiLeadLabel}</span>
+                      </span>
+                    )}
+
+                    {hasApiDetails ? (
                       <>
-                        <span className="font-mono text-emerald-700 dark:text-emerald-400 font-semibold shrink-0">
-                          {t.nonHallucinationLabel}: {displayedModel.rawScores.nonHallucination}%
+                        {displayedModel.apiEndpointUrl && (
+                          <>
+                            <span aria-hidden="true" className="text-slate-300 dark:text-slate-600 select-none shrink-0 leading-5">·</span>
+                            <span className="leading-5 shrink-0">
+                              <span className="text-slate-500 dark:text-slate-400 font-medium">
+                                {lang === 'de' ? 'Endpunkt:' : 'Endpoint:'}
+                              </span>{' '}
+                              <code className="ml-0.5 px-1.5 py-px rounded bg-slate-200/75 dark:bg-slate-700/70 font-mono text-[12px] text-slate-800 dark:text-slate-100 select-all">
+                                {displayedModel.apiEndpointUrl}
+                              </code>
+                            </span>
+                          </>
+                        )}
+
+                        {displayedModel.apiModelName && (
+                          <>
+                            <span aria-hidden="true" className="text-slate-300 dark:text-slate-600 select-none shrink-0 leading-5">·</span>
+                            <span className="leading-5 shrink-0">
+                              <span className="text-slate-500 dark:text-slate-400 font-medium">
+                                {lang === 'de' ? 'Modell:' : 'Model:'}
+                              </span>{' '}
+                              <code className="ml-0.5 px-1.5 py-px rounded bg-slate-200/75 dark:bg-slate-700/70 font-mono text-[12px] font-semibold text-slate-900 dark:text-white select-all">
+                                {displayedModel.apiModelName}
+                              </code>
+                            </span>
+                          </>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <span aria-hidden="true" className="text-slate-300 dark:text-slate-600 select-none shrink-0 leading-5">·</span>
+                        <span className="text-slate-500 dark:text-slate-400 font-normal leading-5 shrink-0">
+                          {lang === 'de'
+                            ? 'Keine API-Infos hinterlegt'
+                            : 'No API details listed'}
                         </span>
-                        <span className="text-slate-500 dark:text-slate-400">·</span>
                       </>
                     )}
-                    <span className="text-slate-600 dark:text-slate-400 text-xs truncate">
-                      {lang === 'de'
-                        ? 'Balkensegmente berühren für Kriterien-Details · Firmenlogo klicken zum Filtern'
-                        : 'Hover segments for benchmark details · Click company logo to filter'}
-                    </span>
-                  </>
-                )}
-              </div>
+                  </div>
+                );
+              })()}
             </>
           ) : displayedCategoryComp ? (
             <>
-              {/* Row 1: Category Name, Source, Weight, Date Sort */}
-              <div className="flex items-center gap-x-2 text-slate-700 dark:text-slate-300 h-[22px] min-h-[22px] whitespace-nowrap overflow-x-auto no-scrollbar">
+              {/* Row 1: Category Name, Weight, Date Sort */}
+              <div className="flex items-baseline gap-x-2 text-slate-700 dark:text-slate-300 h-5 min-h-[20px] whitespace-nowrap overflow-x-auto no-scrollbar text-xs leading-5 font-sans">
                 <Tooltip
                   content={
                     lang === 'de'
@@ -1376,15 +1349,16 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                   align="left"
                   position="bottom"
                   width="w-72 max-w-sm"
+                  className="shrink-0"
                 >
                   <button
                     type="button"
                     onClick={() => scrollToCategoryExplanation(displayedCategoryComp.id)}
-                    className="flex items-center gap-1.5 font-bold shrink-0 hover:underline cursor-pointer group"
+                    className="leading-5 font-bold shrink-0 hover:underline cursor-pointer group"
                     style={{ color: displayedCategoryComp.color }}
                   >
                     <span
-                      className="w-2.5 h-2.5 rounded-xs shrink-0 shadow-2xs border border-black/10 dark:border-white/10 group-hover:scale-110 transition-transform"
+                      className="inline-block w-2.5 h-2.5 rounded-xs align-[-1px] mr-1.5 shadow-2xs border border-black/10 dark:border-white/10 group-hover:scale-110 transition-transform"
                       style={{ backgroundColor: displayedCategoryComp.color }}
                     />
                     <span className="font-bold text-slate-900 dark:text-white">
@@ -1398,60 +1372,28 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                   </button>
                 </Tooltip>
 
-                <span className="text-slate-500 dark:text-slate-400">·</span>
-                <span className="font-mono text-xs text-slate-700 dark:text-slate-300 shrink-0">
-                  {formatActiveWeightLabel(displayedCategoryComp)}
-                </span>
-
-                <span className="text-slate-500 dark:text-slate-400">·</span>
-                {(() => {
-                  const liveSrc = resolveLiveSource(displayedCategoryComp);
-                  return liveSrc.url ? (
-                    <Tooltip
-                      content={`${liveSrc.name} · ${t.openWebsite} (${liveSrc.url})`}
-                      position="bottom"
-                      align="left"
-                      width="w-auto max-w-sm"
-                    >
-                      <a
-                        href={liveSrc.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="font-mono text-xs text-slate-700 hover:text-blue-600 dark:text-slate-300 dark:hover:text-blue-300 inline-flex items-center gap-1 transition-colors underline decoration-slate-400 dark:decoration-slate-600 cursor-pointer shrink-0"
-                      >
-                        <span>{t.sourceLabel} <strong className="underline">{liveSrc.name}</strong></span>
-                        <ExternalLink className="w-2.5 h-2.5 opacity-60 shrink-0" />
-                      </a>
-                    </Tooltip>
-                  ) : (
-                    <span className="font-mono text-xs text-slate-700 dark:text-slate-300 shrink-0">
-                      {t.sourceLabel} {liveSrc.name}
-                    </span>
-                  );
-                })()}
-
                 {sortBy === 'date' && (
                   <>
-                    <span className="text-slate-500 dark:text-slate-400">·</span>
-                    <span className="text-blue-700 dark:text-blue-400 font-mono text-xs font-semibold flex items-center gap-1 shrink-0">
-                      <span>📅</span>
+                    <span aria-hidden="true" className="text-slate-300 dark:text-slate-600 select-none shrink-0 leading-5">·</span>
+                    <span className="text-blue-700 dark:text-blue-400 font-medium leading-5 shrink-0">
+                      <Calendar className="w-3 h-3 inline-block align-[-2px] mr-1 shrink-0" aria-hidden="true" />
                       <span>{t.sortedByDateLabel}</span>
                     </span>
                   </>
                 )}
               </div>
 
-              {/* Row 2: Full Category Description - completely readable & scrollable */}
-              <div className="flex items-center text-xs text-slate-700 dark:text-slate-300 h-[22px] min-h-[22px] whitespace-nowrap overflow-x-auto no-scrollbar leading-snug">
-                <span className="font-normal">
+              {/* Row 2: Full Category Description */}
+              <div className="flex items-baseline text-slate-600 dark:text-slate-300 h-5 min-h-[20px] whitespace-nowrap overflow-x-auto no-scrollbar text-xs leading-5 font-sans">
+                <span className="font-normal leading-5">
                   {lang === 'en' ? displayedCategoryComp.descriptionEn : displayedCategoryComp.descriptionDe}
                 </span>
               </div>
             </>
           ) : (
             <>
-              {/* Row 1: Score Mode, Badges, Source, Date Sort */}
-              <div className="flex items-center gap-x-2 text-slate-700 dark:text-slate-300 h-[22px] min-h-[22px] whitespace-nowrap overflow-x-auto no-scrollbar">
+              {/* Row 1: Score Mode, Criteria Badge, Date Sort */}
+              <div className="flex items-baseline gap-x-2 text-slate-700 dark:text-slate-300 h-5 min-h-[20px] whitespace-nowrap overflow-x-auto no-scrollbar text-xs leading-5 font-sans">
                 <Tooltip
                   content={
                     lang === 'de'
@@ -1461,15 +1403,16 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                   align="left"
                   position="bottom"
                   width="w-72 max-w-sm"
+                  className="shrink-0"
                 >
                   <button
                     type="button"
                     onClick={() => scrollToCategoryExplanation(currentScoreInfo.targetId)}
-                    className="flex items-center gap-1.5 font-bold shrink-0 hover:opacity-80 transition-opacity cursor-pointer group text-left"
+                    className="leading-5 font-bold shrink-0 hover:opacity-80 transition-opacity cursor-pointer group text-left"
                     style={{ color: currentScoreInfo.color }}
                   >
                     <span
-                      className="w-2.5 h-2.5 rounded-xs shrink-0 shadow-2xs border border-black/10 dark:border-white/10 group-hover:scale-110 transition-transform"
+                      className="inline-block w-2.5 h-2.5 rounded-xs align-[-1px] mr-1.5 shadow-2xs border border-black/10 dark:border-white/10 group-hover:scale-110 transition-transform"
                       style={{ backgroundColor: currentScoreInfo.color }}
                     />
                     <span className="font-bold text-slate-900 dark:text-white">
@@ -1478,45 +1421,25 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                   </button>
                 </Tooltip>
 
-                <span className="text-slate-500 dark:text-slate-400">·</span>
-                <span className="font-mono text-xs text-slate-700 dark:text-slate-300 shrink-0">
+                <span aria-hidden="true" className="text-slate-300 dark:text-slate-600 select-none shrink-0 leading-5">·</span>
+                <span className="tabular-nums text-slate-600 dark:text-slate-300 leading-5 shrink-0">
                   {currentScoreInfo.badgeLabel}
-                </span>
-
-                <span className="text-slate-500 dark:text-slate-400">·</span>
-                <span className="font-mono text-xs text-slate-700 dark:text-slate-300 shrink-0 inline-flex items-center gap-1">
-                  <span>{t.sourceLabel}</span>
-                  {currentScoreInfo.sources.map((src, idx) => (
-                    <React.Fragment key={src.name}>
-                      {idx > 0 && <span className="text-slate-500 dark:text-slate-400 mx-0.5">·</span>}
-                      <a
-                        href={src.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="hover:text-blue-600 dark:hover:text-blue-300 font-bold underline decoration-slate-400 dark:decoration-slate-600 underline-offset-2 inline-flex items-center gap-0.5 transition-colors cursor-pointer"
-                        title={`${src.name} (${src.url})`}
-                      >
-                        <span>{src.name}</span>
-                        <ExternalLink className="w-2.5 h-2.5 opacity-60 shrink-0" />
-                      </a>
-                    </React.Fragment>
-                  ))}
                 </span>
 
                 {sortBy === 'date' && (
                   <>
-                    <span className="text-slate-500 dark:text-slate-400">·</span>
-                    <span className="text-blue-700 dark:text-blue-400 font-mono text-xs font-semibold flex items-center gap-1 shrink-0">
-                      <span>📅</span>
+                    <span aria-hidden="true" className="text-slate-300 dark:text-slate-600 select-none shrink-0 leading-5">·</span>
+                    <span className="text-blue-700 dark:text-blue-400 font-medium leading-5 shrink-0">
+                      <Calendar className="w-3 h-3 inline-block align-[-2px] mr-1 shrink-0" aria-hidden="true" />
                       <span>{t.sortedByDateLabel}</span>
                     </span>
                   </>
                 )}
               </div>
 
-              {/* Row 2: Full Composite Score Description - completely readable & scrollable */}
-              <div className="flex items-center text-xs text-slate-700 dark:text-slate-300 h-[22px] min-h-[22px] whitespace-nowrap overflow-x-auto no-scrollbar leading-snug">
-                <span className="font-normal">
+              {/* Row 2: Full Composite Score Description */}
+              <div className="flex items-baseline text-slate-600 dark:text-slate-300 h-5 min-h-[20px] whitespace-nowrap overflow-x-auto no-scrollbar text-xs leading-5 font-sans">
+                <span className="font-normal leading-5">
                   {currentScoreInfo.description}
                 </span>
               </div>
@@ -1966,7 +1889,9 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                     const fillColor = exploded ? seg.comp.color : countryFill;
                     const opacity = isOtherFocused && exploded ? 0.35 : 1;
                     const isTop = sIdx === segments.length - 1;
-                    const benchMeta = BENCHMARK_COMPONENTS.find((b) => b.id === seg.comp.id);
+                    const benchMeta =
+                      BENCHMARK_COMPONENTS.find((b) => b.id === seg.comp.id) ??
+                      RETIRED_TIMELINE_BENCHMARKS.find((b) => b.id === seg.comp.id);
 
                     const handleSegmentClick = (e: React.MouseEvent) => {
                       e.stopPropagation();
@@ -2571,17 +2496,13 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                   </g>
                 )}
 
-                {/* Free API blue globe-grid icon: centered above bar (stacked neatly above price/note if present), showing Column AO API model ID in hover popup */}
+                {/* Free API blue globe-grid icon: centered above bar (stacked neatly above price/note if present) */}
                 {model.isFreeApi && (() => {
                   const apiHref = model.apiLink || model.modelUrl;
-                  const apiModelId = model.apiModelName;
-                  const tooltipTitle = apiModelId
-                    ? (lang === 'de' ? 'API-Modell' : 'API Model')
-                    : '';
                   const tooltipText = apiHref
                     ? (lang === 'de'
-                        ? (apiModelId ? 'Klick für kostenlosen API-Schlüssel' : 'klick mich für\nkostenlosen API-Schlüssel')
-                        : (apiModelId ? 'Click for free API key' : 'click me for\nfree API key'))
+                        ? 'klick mich für\nkostenlosen API-Schlüssel'
+                        : 'click me for\nfree API key')
                     : (lang === 'de' ? 'Kostenlose API' : 'Free API');
 
                   const globeContent = (
@@ -2615,7 +2536,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                       <g
                         className="cursor-help group/globe"
                         onMouseEnter={(e) => {
-                          showPriceTooltip(tooltipTitle, tooltipText, e.clientX, e.clientY, apiModelId);
+                          showPriceTooltip('', tooltipText, e.clientX, e.clientY);
                         }}
                         onMouseMove={(e) => movePriceTooltip(e.clientX, e.clientY)}
                         onMouseLeave={hidePriceTooltip}
@@ -2633,7 +2554,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                       className="cursor-pointer group/globe"
                       onClick={(e) => e.stopPropagation()}
                       onMouseEnter={(e) => {
-                        showPriceTooltip(tooltipTitle, tooltipText, e.clientX, e.clientY, apiModelId);
+                        showPriceTooltip('', tooltipText, e.clientX, e.clientY);
                       }}
                       onMouseMove={(e) => movePriceTooltip(e.clientX, e.clientY)}
                       onMouseLeave={hidePriceTooltip}
@@ -2772,15 +2693,10 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
           ref={priceTooltipRef}
           className="pointer-events-none fixed z-50 will-change-transform"
         >
-          <div className={`w-max max-w-[310px] px-2.5 py-1.5 rounded-lg shadow-xl bg-slate-900/[0.97] dark:bg-slate-950/[0.97] text-slate-100 border border-slate-700/80 text-xs font-sans ${priceTooltip.title || priceTooltip.code ? 'text-left' : 'text-center'}`}>
+          <div className={`w-max max-w-[310px] px-2.5 py-1.5 rounded-lg shadow-xl bg-slate-900/[0.97] dark:bg-slate-950/[0.97] text-slate-100 border border-slate-700/80 text-xs font-sans ${priceTooltip.title ? 'text-left' : 'text-center'}`}>
             {priceTooltip.title && (
               <div className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold mb-0.5">
                 {priceTooltip.title}
-              </div>
-            )}
-            {priceTooltip.code && (
-              <div className="font-mono text-xs font-semibold text-sky-300 bg-slate-800/90 border border-slate-700/80 rounded px-1.5 py-0.5 mb-1 break-all">
-                {priceTooltip.code}
               </div>
             )}
             <div className="font-medium text-slate-100 whitespace-pre-line leading-tight">
