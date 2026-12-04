@@ -59,27 +59,32 @@ export function sanitizeIgnoredIds(raw: unknown): string[] {
   return out;
 }
 
+const FORBIDDEN_MAP_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 export function sanitizeManualMappings(raw: unknown): Record<string, ManualRowMapping> {
-  const out: Record<string, ManualRowMapping> = {};
-  if (!raw || typeof raw !== 'object') return out;
+  const out: Record<string, ManualRowMapping> = Object.create(null);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
   for (const [rawKey, v] of Object.entries(raw as Record<string, unknown>)) {
-    const k = String(rawKey || '').trim();
-    if (!k) continue;
-    if (v && typeof v === 'object') {
+    const k = String(rawKey || '').trim().slice(0, 160);
+    if (!k || FORBIDDEN_MAP_KEYS.has(k)) continue;
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
       const rec = v as Partial<ManualRowMapping>;
       if (
         typeof rec.sheetRowNumber === 'number' &&
         Number.isInteger(rec.sheetRowNumber) &&
-        rec.sheetRowNumber >= 2
+        rec.sheetRowNumber >= 2 &&
+        rec.sheetRowNumber <= 100_000
       ) {
+        const cleanModelId =
+          typeof rec.matchedModelId === 'string' ? rec.matchedModelId.trim().slice(0, 160) : '';
+        const cleanDisplayName =
+          typeof rec.matchedDisplayName === 'string'
+            ? rec.matchedDisplayName.trim().slice(0, 160)
+            : '';
         out[k] = {
           sheetRowNumber: rec.sheetRowNumber,
-          ...(typeof rec.matchedModelId === 'string' && rec.matchedModelId
-            ? { matchedModelId: rec.matchedModelId }
-            : {}),
-          ...(typeof rec.matchedDisplayName === 'string' && rec.matchedDisplayName
-            ? { matchedDisplayName: rec.matchedDisplayName }
-            : {}),
+          ...(cleanModelId ? { matchedModelId: cleanModelId } : {}),
+          ...(cleanDisplayName ? { matchedDisplayName: cleanDisplayName } : {}),
         };
         if (Object.keys(out).length >= 500) break;
       }

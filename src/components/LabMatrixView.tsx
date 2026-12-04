@@ -427,7 +427,7 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
   };
 
   return (
-    <div className="w-full max-w-[1720px] mx-auto px-3 sm:px-6 py-4 space-y-4">
+    <div className="w-full max-w-[1720px] mx-auto px-3 sm:px-6 py-3 sm:py-3.5 space-y-3">
       {/* Top Bar: Permanently visible Category Tabs on the left, Glossary / Original Sheet / Advanced on the right */}
       {!hideHeaderControls && (
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 pb-2 border-b border-slate-200 dark:border-slate-800">

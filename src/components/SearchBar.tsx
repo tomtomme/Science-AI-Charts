@@ -144,7 +144,7 @@ export const SearchBar: React.FC<SearchBarProps> = React.memo(({
                     onClick={() => handleTopStep(-5)}
                     disabled={displayVal <= minVal || maxAvailableModels <= 0}
                     aria-label={t.stepMinusChatbots}
-                    className="p-1 sm:p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0"
+                    className="w-7 h-7 sm:w-auto sm:h-auto sm:p-0.5 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0"
                   >
                     <Minus className="w-3 h-3" />
                   </button>
@@ -170,7 +170,7 @@ export const SearchBar: React.FC<SearchBarProps> = React.memo(({
                     onClick={() => handleTopStep(5)}
                     disabled={displayVal >= maxAvailableModels || maxAvailableModels <= 0}
                     aria-label={t.stepPlusChatbots}
-                    className="p-1 sm:p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0"
+                    className="w-7 h-7 sm:w-auto sm:h-auto sm:p-0.5 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0"
                   >
                     <Plus className="w-3 h-3" />
                   </button>

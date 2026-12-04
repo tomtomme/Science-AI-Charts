@@ -330,7 +330,7 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
         }}
         disabled={unifiedSliderValue <= 0}
         aria-label={lang === 'de' ? 'Vorheriges Score-Kriterium' : 'Previous score criterion'}
-        className="w-6 h-6 sm:w-5 sm:h-5 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0 transition-colors"
+        className="w-8 h-8 sm:w-5 sm:h-5 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0 transition-colors"
       >
         <Minus className="w-3 h-3" />
       </button>
@@ -352,7 +352,7 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
         }}
         disabled={unifiedSliderValue >= maxVal}
         aria-label={lang === 'de' ? 'Nächstes Score-Kriterium' : 'Next score criterion'}
-        className="w-6 h-6 sm:w-5 sm:h-5 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0 transition-colors"
+        className="w-8 h-8 sm:w-5 sm:h-5 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0 transition-colors"
       >
         <Plus className="w-3 h-3" />
       </button>

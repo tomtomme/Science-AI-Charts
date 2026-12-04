@@ -882,7 +882,7 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
           )}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 w-full sm:w-auto shrink-0">
           <button
             type="button"
             onClick={handleSwapOrRotate}
@@ -927,7 +927,7 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
               type="button"
               onClick={() => handleModelCountChange(effectiveCount - 1)}
               disabled={effectiveCount <= 2}
-              className="w-5 h-5 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0"
+              className="w-7 h-7 sm:w-5 sm:h-5 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0"
               aria-label={lang === 'de' ? 'Ein Modell weniger' : 'One fewer model'}
             >
               <Minus className="w-3 h-3" />
@@ -946,7 +946,7 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
               type="button"
               onClick={() => handleModelCountChange(effectiveCount + 1)}
               disabled={effectiveCount >= maxCompareCount}
-              className="w-5 h-5 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0"
+              className="w-7 h-7 sm:w-5 sm:h-5 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0"
               aria-label={lang === 'de' ? 'Ein Modell mehr' : 'One more model'}
             >
               <Plus className="w-3 h-3" />

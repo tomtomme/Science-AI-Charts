@@ -75,7 +75,9 @@ export async function verifyFirebaseIdToken(token: string): Promise<VerifiedFire
     sub?: string;
     exp?: number;
     iat?: number;
+    auth_time?: number;
     email?: string;
+    email_verified?: boolean;
   };
   try {
     header = JSON.parse(base64UrlDecode(headerB64).toString('utf8'));
@@ -89,9 +91,11 @@ export async function verifyFirebaseIdToken(token: string): Promise<VerifiedFire
   const nowSec = Math.floor(Date.now() / 1000);
   if (typeof payload.exp !== 'number' || payload.exp <= nowSec) return null;
   if (typeof payload.iat !== 'number' || payload.iat > nowSec + 300) return null;
+  if (typeof payload.auth_time === 'number' && payload.auth_time > nowSec + 300) return null;
   if (payload.aud !== projectId) return null;
   if (payload.iss !== `https://securetoken.google.com/${projectId}`) return null;
   if (typeof payload.sub !== 'string' || !payload.sub.trim()) return null;
+  if (payload.email_verified !== true) return null;
 
   const certs = await fetchFirebasePublicCerts();
   const certPem = certs[header.kid];

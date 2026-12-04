@@ -15,9 +15,24 @@ process.on('unhandledRejection', (reason) => {
 
 async function createAppServer() {
   const app = express();
+  app.disable('x-powered-by');
   const httpServer = http.createServer(app);
   const port =
     process.env.NODE_ENV === 'production' ? Number(process.env.PORT) || 3000 : 3000;
+
+  // Baseline browser security headers (keeps iframe compatibility for AI Studio preview)
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), payment=(), usb=()');
+    if (
+      process.env.NODE_ENV === 'production' &&
+      (req.secure || req.headers['x-forwarded-proto'] === 'https')
+    ) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    next();
+  });
 
   app.use(express.json({ limit: '1mb' }));
 
@@ -152,15 +167,16 @@ async function createAppServer() {
     try {
       const { getOrRefreshLabTiersEnTranslation } = await import('./server/sheetTranslator.ts');
       const rawEntries = req.body?.entries;
-      const entries: Record<string, string> = {};
-      if (rawEntries && typeof rawEntries === 'object') {
+      const entries: Record<string, string> = Object.create(null);
+      const forbiddenKeys = new Set(['__proto__', 'constructor', 'prototype']);
+      if (rawEntries && typeof rawEntries === 'object' && !Array.isArray(rawEntries)) {
         let count = 0;
         for (const [key, value] of Object.entries(rawEntries)) {
           if (count >= 120) break;
           if (typeof key === 'string' && typeof value === 'string' && value.trim()) {
             const cleanKey = key.trim().slice(0, 120);
             const cleanVal = value.trim().slice(0, 2000);
-            if (cleanKey && cleanVal) {
+            if (cleanKey && !forbiddenKeys.has(cleanKey) && cleanVal) {
               entries[cleanKey] = cleanVal;
               count += 1;
             }

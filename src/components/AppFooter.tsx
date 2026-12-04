@@ -80,7 +80,7 @@ export const AppFooter: React.FC<AppFooterProps> = React.memo(({
   };
 
   return (
-    <footer className="mt-auto border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 sm:px-6 py-3">
+    <footer className="mt-auto border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 sm:px-6 py-3">
       <div className="w-full max-w-[1720px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-xs font-mono">
         {/* Left: Author / Social Links (Cell O1) */}
         <div className="flex flex-col items-center sm:items-start">

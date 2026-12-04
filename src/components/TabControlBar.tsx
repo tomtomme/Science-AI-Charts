@@ -46,6 +46,15 @@ interface TabControlBarProps {
   onSelectCategoryIndex: (idx: number) => void;
   priceFilter: PriceFilter;
   onPriceFilterChange: (filter: PriceFilter) => void;
+  showAverageLine?: boolean;
+  onToggleAverageLine?: () => void;
+  barAverageMetrics?: {
+    avg: number;
+    aboveCount: number;
+    belowCount: number;
+    totalCount: number;
+    isCategory: boolean;
+  } | null;
   showAdvanced: boolean;
   onToggleAdvanced: () => void;
   activeAdvancedFiltersCount?: number;
@@ -111,6 +120,9 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
   onSelectCategoryIndex,
   priceFilter,
   onPriceFilterChange,
+  showAverageLine = false,
+  onToggleAverageLine,
+  barAverageMetrics = null,
   showAdvanced,
   onToggleAdvanced,
   activeAdvancedFiltersCount = 0,
@@ -322,7 +334,7 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                       onClick={() =>
                         onPriceFilterChange(priceFilter === 'free_api' ? 'free_chat' : 'free_api')
                       }
-                      className={`px-0 py-1 sm:py-0.5 font-bold text-xs select-none cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                      className={`px-1 sm:px-0 py-1.5 sm:py-0.5 font-bold text-xs select-none cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
                         priceFilter === 'free_api' || priceFilter === 'free_chat'
                           ? 'text-emerald-700 dark:text-emerald-300'
                           : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -369,7 +381,7 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                     <button
                       type="button"
                       onClick={() => onPriceFilterChange('free_api')}
-                      className={`px-0.5 sm:px-0 py-1 sm:py-0.5 rounded transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                      className={`px-1.5 sm:px-0.5 py-1.5 sm:py-0.5 rounded transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                         priceFilter === 'free_api'
                           ? 'bg-emerald-600 text-white shadow-2xs font-extrabold'
                           : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
@@ -401,7 +413,7 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                     <button
                       type="button"
                       onClick={() => onPriceFilterChange('free_chat')}
-                      className={`px-0.5 sm:px-0 py-1 sm:py-0.5 rounded transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                      className={`px-1.5 sm:px-0.5 py-1.5 sm:py-0.5 rounded transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                         priceFilter === 'free_chat'
                           ? 'bg-emerald-600 text-white shadow-2xs font-extrabold'
                           : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
@@ -440,7 +452,7 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                   <button
                     type="button"
                     onClick={() => onPriceFilterChange('paid')}
-                    className={`px-2 py-1 sm:py-0.5 rounded transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                    className={`px-2.5 sm:px-2 py-1.5 sm:py-0.5 rounded transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                       priceFilter === 'paid'
                         ? 'bg-amber-600 text-white shadow-2xs font-extrabold'
                         : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
@@ -472,7 +484,7 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                   <button
                     type="button"
                     onClick={() => onPriceFilterChange('all')}
-                    className={`px-2 py-1 sm:py-0.5 rounded transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                    className={`px-2.5 sm:px-2 py-1.5 sm:py-0.5 rounded transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                       priceFilter === 'all'
                         ? 'bg-blue-600 text-white shadow-2xs font-extrabold'
                         : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
@@ -483,6 +495,45 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                   </button>
                 </Tooltip>
               </div>
+
+              {/* Global Average Trendline Toggle */}
+              {barAverageMetrics !== null && onToggleAverageLine && (
+                <Tooltip
+                  align="center"
+                  position="bottom"
+                  width="w-64"
+                  title={lang === 'de' ? 'Globaler Durchschnitt (Ø)' : 'Global Average Trendline'}
+                  content={
+                    lang === 'de'
+                      ? `Mittelwert über alle ${barAverageMetrics.totalCount} angezeigten Modelle: ${barAverageMetrics.avg.toFixed(1).replace('.', ',')}${barAverageMetrics.isCategory ? '%' : ' Pkt.'} (↑ ${barAverageMetrics.aboveCount} darüber · ↓ ${barAverageMetrics.belowCount} darunter).`
+                      : `Mean across all ${barAverageMetrics.totalCount} visible models: ${barAverageMetrics.avg.toFixed(1)}${barAverageMetrics.isCategory ? '%' : ' pts'} (↑ ${barAverageMetrics.aboveCount} above · ↓ ${barAverageMetrics.belowCount} below).`
+                  }
+                >
+                  <button
+                    type="button"
+                    onClick={onToggleAverageLine}
+                    aria-pressed={showAverageLine}
+                    className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-lg border text-xs font-mono font-bold transition-all cursor-pointer tabular-nums whitespace-nowrap ${
+                      showAverageLine
+                        ? 'bg-amber-500 text-white border-amber-600 shadow-2xs hover:bg-amber-600'
+                        : 'bg-slate-100 dark:bg-slate-800/90 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700/80 hover:border-amber-400 hover:text-amber-600 dark:hover:text-amber-400'
+                    }`}
+                  >
+                    <span
+                      className={`w-3.5 h-0 border-t-2 border-dashed ${
+                        showAverageLine ? 'border-white' : 'border-amber-500'
+                      }`}
+                    />
+                    <span>
+                      {showAverageLine
+                        ? `Ø ${lang === 'de' ? barAverageMetrics.avg.toFixed(1).replace('.', ',') : barAverageMetrics.avg.toFixed(1)}${barAverageMetrics.isCategory ? '%' : ''}`
+                        : lang === 'de'
+                        ? 'Ø Schnitt'
+                        : 'Ø Avg'}
+                    </span>
+                  </button>
+                </Tooltip>
+              )}
 
               {/* Advanced Toggle */}
               <button
@@ -583,7 +634,7 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                   lang === 'de' ? 'Score-Modus für Vergleich' : 'Comparison score mode'
                 }
               >
-                {(['new', 'old', 'worstCase'] as ScoreMode[]).map((mode) => (
+                {(['new', 'worstCase', 'old'] as ScoreMode[]).map((mode) => (
                   <button
                     key={mode}
                     type="button"

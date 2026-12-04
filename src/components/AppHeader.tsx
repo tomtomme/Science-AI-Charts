@@ -45,19 +45,19 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
   const t = TRANSLATIONS[lang];
 
   return (
-    <header className="relative z-40 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 sm:px-6 py-2.5">
+    <header className="relative z-40 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 sm:px-6 py-2.5">
       <div className="w-full max-w-[1720px] mx-auto flex flex-col xl:flex-row xl:items-center justify-between gap-3">
         {/* Title directly from CSV: links to site & resets on click; subtitle popup on hover */}
         <div className="min-w-0 flex-1">
           <Tooltip
             content={
-              <div className="space-y-2 text-xs sm:text-sm text-slate-100 font-normal leading-relaxed">
+              <div className="space-y-2 text-xs text-slate-100 font-normal leading-relaxed">
                 <p className="leading-relaxed text-slate-200">
                   {lang === 'de'
                     ? headerMeta?.subtitleDe || t.subtitle
                     : headerMeta?.subtitle || t.subtitle}
                 </p>
-                <div className="pt-1.5 border-t border-slate-700/60 flex items-center text-xs font-mono">
+                <div className="pt-1.5 border-t border-slate-700/60 flex items-center text-[11px] font-mono">
                   <button
                     type="button"
                     onClick={onResetToDefaults}
@@ -72,16 +72,24 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
             }
             position="bottom"
             align="left"
-            width="w-[90vw] sm:w-[580px] md:w-[720px] lg:w-[840px] xl:w-[920px]"
-            popupClassName="p-3.5 sm:p-4 text-xs sm:text-sm leading-relaxed shadow-2xl rounded-xl bg-slate-900/98 dark:bg-slate-950/98 border border-slate-700/90"
+            width="w-[min(90vw,460px)]"
+            popupClassName="shadow-2xl rounded-xl bg-slate-900/98 dark:bg-slate-950/98 border border-slate-700/90"
             className="inline-block max-w-full"
           >
             <a
               href="https://tomtomme.github.io/Science-AI-Charts/"
               onClick={onResetToDefaults}
-              className="group cursor-pointer inline-block max-w-full text-left focus:outline-hidden"
+              className="group cursor-pointer inline-flex items-center gap-2.5 max-w-full text-left focus:outline-hidden"
             >
-              <h1 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-tight leading-snug line-clamp-2 transition-colors group-hover:text-blue-600 dark:group-hover:text-blue-400">
+              <img
+                src={`${import.meta.env.BASE_URL}favicon.svg`}
+                alt=""
+                aria-hidden="true"
+                width={28}
+                height={28}
+                className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg shrink-0 shadow-2xs transition-transform group-hover:scale-105"
+              />
+              <h1 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-tight leading-snug line-clamp-2 text-balance transition-colors group-hover:text-blue-600 dark:group-hover:text-blue-400">
                 {lang === 'de'
                   ? headerMeta?.titleDe || t.title
                   : headerMeta?.combinedTitle || t.title}
@@ -171,7 +179,7 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
                 type="button"
                 onClick={() => onSelectLanguage('de')}
                 aria-pressed={lang === 'de'}
-                className={`px-2 py-0.5 rounded text-xs font-bold transition-colors cursor-pointer ${
+                className={`px-2.5 sm:px-2 py-1 sm:py-0.5 rounded text-xs font-bold transition-colors cursor-pointer ${
                   lang === 'de'
                     ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -189,7 +197,7 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
                 type="button"
                 onClick={() => onSelectLanguage('en')}
                 aria-pressed={lang === 'en'}
-                className={`px-2 py-0.5 rounded text-xs font-bold transition-colors cursor-pointer ${
+                className={`px-2.5 sm:px-2 py-1 sm:py-0.5 rounded text-xs font-bold transition-colors cursor-pointer ${
                   lang === 'en'
                     ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -223,7 +231,7 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
               <button
                 type="button"
                 onClick={() => onSelectTheme('light')}
-                className={`p-1 sm:px-1.5 py-0.5 rounded text-xs font-bold transition-all cursor-pointer flex items-center justify-center ${
+                className={`p-1.5 sm:px-1.5 sm:py-0.5 rounded text-xs font-bold transition-all cursor-pointer flex items-center justify-center ${
                   themePref === 'light'
                     ? 'bg-white dark:bg-slate-700 text-amber-500 shadow-2xs'
                     : themePref === 'auto' && effectiveTheme === 'light'
@@ -249,7 +257,7 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
               <button
                 type="button"
                 onClick={() => onSelectTheme('dark')}
-                className={`p-1 sm:px-1.5 py-0.5 rounded text-xs font-bold transition-all cursor-pointer flex items-center justify-center ${
+                className={`p-1.5 sm:px-1.5 sm:py-0.5 rounded text-xs font-bold transition-all cursor-pointer flex items-center justify-center ${
                   themePref === 'dark'
                     ? 'bg-white dark:bg-slate-700 text-blue-500 shadow-2xs'
                     : themePref === 'auto' && effectiveTheme === 'dark'
@@ -288,7 +296,7 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
               <button
                 type="button"
                 onClick={() => onSelectTheme('auto')}
-                className={`px-1.5 py-0.5 rounded text-xs font-bold font-mono transition-all cursor-pointer ${
+                className={`px-2 sm:px-1.5 py-1 sm:py-0.5 rounded text-xs font-bold font-mono transition-all cursor-pointer ${
                   themePref === 'auto'
                     ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -325,7 +333,7 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
                 type="button"
                 onClick={onRequestGeoLocation}
                 disabled={isLocating}
-                className={`p-1 py-0.5 rounded text-xs transition-all cursor-pointer flex items-center justify-center ${
+                className={`p-1.5 sm:p-1 sm:py-0.5 rounded text-xs transition-all cursor-pointer flex items-center justify-center ${
                   geoCoords
                     ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'

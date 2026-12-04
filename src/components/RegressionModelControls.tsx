@@ -116,7 +116,7 @@ export const RegressionModelControls: React.FC<RegressionModelControlsProps> = (
               onRegressionIndexChange((prev) => Math.max(0, prev - 1));
             }}
             disabled={regressionIndex <= 0}
-            className="w-6 h-6 sm:w-5 sm:h-5 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0"
+            className="w-8 h-8 sm:w-5 sm:h-5 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0"
             title="-1"
           >
             <Minus className="w-3 h-3" />
@@ -137,7 +137,7 @@ export const RegressionModelControls: React.FC<RegressionModelControlsProps> = (
               onRegressionIndexChange((prev) => Math.min(options.length - 1, prev + 1));
             }}
             disabled={regressionIndex >= options.length - 1}
-            className="w-6 h-6 sm:w-5 sm:h-5 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0"
+            className="w-8 h-8 sm:w-5 sm:h-5 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0"
             title="+1"
           >
             <Plus className="w-3 h-3" />

@@ -5,6 +5,7 @@
 
 import React, { Suspense, lazy, useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { ScoreMode, ModelScope } from './types';
+import { BENCHMARK_COMPONENTS } from './data/benchmarks';
 import { mergePricingPlansWithDefaults } from './data/pricingPlansFallback';
 import {
   DEFAULT_TIMELINE_REGRESSION_INDEX,
@@ -260,6 +261,12 @@ export default function App() {
     requestAnimationFrame(() => {
       window.scrollTo({ top: anchorTop, behavior: 'auto' });
     });
+  }, []);
+
+  // BarChart overlay state
+  const [showAverageLine, setShowAverageLine] = useState<boolean>(false);
+  const handleToggleAverageLine = useCallback(() => {
+    setShowAverageLine((prev) => !prev);
   }, []);
 
   // Timeline view state
@@ -660,6 +667,7 @@ export default function App() {
         e.preventDefault();
       }
       resetBenchmarkFilters();
+      setShowAverageLine(false);
       setTimelineScoreMode('old');
       setTimelineCategoryIndex(0);
       setActiveTab('benchmark');
@@ -710,6 +718,47 @@ export default function App() {
       syncAuth.loadedData.headerMeta.retiredCategoryNamesDe.length >=
         (syncAuth.loadedData.headerMeta.retiredCategoryNames?.length ?? 5)
   );
+
+  const barAverageMetrics = useMemo(() => {
+    const models = filters.displayedModels;
+    const activeComp =
+      filters.selectedCategoryIndex > 0
+        ? BENCHMARK_COMPONENTS[filters.selectedCategoryIndex - 1]
+        : null;
+    const isAllWeightsZero =
+      filters.scoreMode === 'new' &&
+      filters.weightedDataset.isWeighted &&
+      Object.values(filters.deferredBenchmarkWeights).every((v) => v <= 0);
+    if (models.length === 0 || (isAllWeightsZero && !activeComp)) return null;
+    const values = models.map((model) => {
+      if (activeComp) {
+        return model.rawScores[activeComp.key] ?? 0;
+      }
+      if (filters.scoreMode === 'worstCase') {
+        return model.scoreWorstCase ?? model.score;
+      }
+      if (filters.scoreMode === 'old') {
+        return model.scoreOld ?? model.score;
+      }
+      return model.scoreNew ?? model.scoreNewReported ?? model.score;
+    });
+    const sum = values.reduce((acc, v) => acc + v, 0);
+    const avg = sum / values.length;
+    const aboveCount = values.filter((v) => v >= avg).length;
+    return {
+      avg,
+      aboveCount,
+      belowCount: values.length - aboveCount,
+      totalCount: values.length,
+      isCategory: Boolean(activeComp),
+    };
+  }, [
+    filters.displayedModels,
+    filters.selectedCategoryIndex,
+    filters.scoreMode,
+    filters.weightedDataset.isWeighted,
+    filters.deferredBenchmarkWeights,
+  ]);
 
   return (
     <div className="min-h-screen bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 flex flex-col font-sans antialiased [overflow-anchor:none]">
@@ -772,6 +821,9 @@ export default function App() {
         onSelectCategoryIndex={filters.setSelectedCategoryIndex}
         priceFilter={filters.priceFilter}
         onPriceFilterChange={filters.setPriceFilter}
+        showAverageLine={showAverageLine}
+        onToggleAverageLine={handleToggleAverageLine}
+        barAverageMetrics={barAverageMetrics}
         showAdvanced={filters.showAdvanced}
         onToggleAdvanced={handleToggleAdvancedFromTabBar}
         activeAdvancedFiltersCount={filters.activeAdvancedFiltersCount}
@@ -808,7 +860,7 @@ export default function App() {
       <main className="flex-1 w-full">
         {activeTab === 'benchmark' ? (
           benchmarkView === 'timeline' ? (
-            <div className="w-full max-w-[1720px] mx-auto px-3 sm:px-6 py-4 flex flex-col space-y-4">
+            <div className="w-full max-w-[1720px] mx-auto px-3 sm:px-6 py-3 sm:py-3.5 flex flex-col space-y-3">
               <AppErrorBoundary
                 key="timeline"
                 lang={lang}
@@ -861,12 +913,12 @@ export default function App() {
                 </Suspense>
               </AppErrorBoundary>
 
-              <div className="w-full pt-1 pb-4">
+              <div className="w-full pb-2">
                 <CsvNotesSection appLang={lang} notesMeta={syncAuth.loadedData.notesMeta} />
               </div>
             </div>
           ) : benchmarkView === 'correlations' ? (
-            <div className="w-full max-w-[1720px] mx-auto px-3 sm:px-6 py-4 flex flex-col space-y-4">
+            <div className="w-full max-w-[1720px] mx-auto px-3 sm:px-6 py-3 sm:py-3.5 flex flex-col space-y-3">
               <AppErrorBoundary
                 key="correlations"
                 lang={lang}
@@ -904,12 +956,12 @@ export default function App() {
                 </Suspense>
               </AppErrorBoundary>
 
-              <div className="w-full pt-1 pb-4">
+              <div className="w-full pb-2">
                 <CsvNotesSection appLang={lang} notesMeta={syncAuth.loadedData.notesMeta} />
               </div>
             </div>
           ) : benchmarkView === 'compare' ? (
-            <div className="w-full max-w-[1720px] mx-auto px-3 sm:px-6 py-4 flex flex-col space-y-4">
+            <div className="w-full max-w-[1720px] mx-auto px-3 sm:px-6 py-3 sm:py-3.5 flex flex-col space-y-3">
               <AppErrorBoundary
                 key="compare"
                 lang={lang}
@@ -946,12 +998,12 @@ export default function App() {
                 </Suspense>
               </AppErrorBoundary>
 
-              <div className="w-full pt-1 pb-4">
+              <div className="w-full pb-2">
                 <CsvNotesSection appLang={lang} notesMeta={syncAuth.loadedData.notesMeta} />
               </div>
             </div>
           ) : (
-            <div className="w-full max-w-[1720px] mx-auto px-3 sm:px-6 py-2.5 sm:py-3 flex flex-col space-y-2.5">
+            <div className="w-full max-w-[1720px] mx-auto px-3 sm:px-6 py-3 sm:py-3.5 flex flex-col space-y-3">
               <AppErrorBoundary key="barchart" lang={lang} variant="inline">
                 <SearchBar
                   value={filters.searchFilter}
@@ -989,6 +1041,7 @@ export default function App() {
                     selectedCompany={filters.selectedCompany}
                     onSelectCompany={filters.handleSelectCompany}
                     lang={lang}
+                    showAverageLine={showAverageLine}
                     showAdvanced={filters.showAdvanced}
                     onToggleAdvanced={handleToggleAdvancedSimple}
                     priceFilter={filters.priceFilter}

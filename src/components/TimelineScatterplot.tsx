@@ -494,7 +494,7 @@ const TimelineChartCanvas = memo<TimelineChartCanvasProps>(function TimelineChar
   return (
     <div
       ref={plotBoxRef}
-      className="p-4 overflow-visible relative"
+      className="p-2 sm:p-4 overflow-visible relative"
       onClick={() => {
         if (hoveredDot) {
           clearCloseTimeout();
@@ -502,58 +502,64 @@ const TimelineChartCanvas = memo<TimelineChartCanvasProps>(function TimelineChar
         }
       }}
     >
-      <svg
-        role="img"
-        aria-label={
-          svgProps.lang === 'de'
-            ? `Verlaufsdiagramm der KI-Modell-Leistung über Zeit (${svgProps.renderedDots.length} Modelle)`
-            : `AI model performance history timeline chart (${svgProps.renderedDots.length} models)`
-        }
-        viewBox={`0 0 ${svgProps.svgWidth} ${svgProps.svgHeight}`}
-        className="w-full h-auto max-h-[640px] overflow-visible"
-      >
-        <TimelineSvgBase
-          {...svgProps}
-          onDotMouseEnter={handleDotMouseEnter}
-          onDotMouseLeave={handleDotMouseLeave}
-          onDotPointerDown={handleDotPointerDown}
-          onDotClick={handleDotClick}
-        />
+      <div className="sm:hidden flex items-center justify-end pb-1 text-xs font-mono text-slate-500 dark:text-slate-400">
+        {svgProps.lang === 'de' ? '← Diagramm wischen →' : '← Swipe chart →'}
+      </div>
 
-        {/* Lightweight Hover Highlight Overlay (only 1 dot re-renders on hover!) */}
-        {activeDot && (
-          <g className="pointer-events-none">
-            {activeDot.isFrontier && (
+      <div className="w-full overflow-x-auto custom-scrollbar pb-1 sm:pb-0">
+        <svg
+          role="img"
+          aria-label={
+            svgProps.lang === 'de'
+              ? `Verlaufsdiagramm der KI-Modell-Leistung über Zeit (${svgProps.renderedDots.length} Modelle)`
+              : `AI model performance history timeline chart (${svgProps.renderedDots.length} models)`
+          }
+          viewBox={`0 0 ${svgProps.svgWidth} ${svgProps.svgHeight}`}
+          className="w-full min-w-[640px] sm:min-w-0 h-auto max-h-[640px] overflow-visible"
+        >
+          <TimelineSvgBase
+            {...svgProps}
+            onDotMouseEnter={handleDotMouseEnter}
+            onDotMouseLeave={handleDotMouseLeave}
+            onDotPointerDown={handleDotPointerDown}
+            onDotClick={handleDotClick}
+          />
+
+          {/* Lightweight Hover Highlight Overlay (only 1 dot re-renders on hover!) */}
+          {activeDot && (
+            <g className="pointer-events-none">
+              {activeDot.isFrontier && (
+                <circle
+                  cx={activeDot.cx}
+                  cy={activeDot.cy}
+                  r={11}
+                  fill="none"
+                  stroke="#f59e0b"
+                  strokeWidth={2}
+                  strokeDasharray={svgProps.timelineScope === 'frontier' ? undefined : '2,2'}
+                />
+              )}
               <circle
                 cx={activeDot.cx}
                 cy={activeDot.cy}
-                r={11}
+                r={13}
                 fill="none"
-                stroke="#f59e0b"
-                strokeWidth={2}
-                strokeDasharray={svgProps.timelineScope === 'frontier' ? undefined : '2,2'}
+                stroke="#f43f5e"
+                strokeWidth="2.5"
+                className="animate-pulse"
               />
-            )}
-            <circle
-              cx={activeDot.cx}
-              cy={activeDot.cy}
-              r={13}
-              fill="none"
-              stroke="#f43f5e"
-              strokeWidth="2.5"
-              className="animate-pulse"
-            />
-            <circle
-              cx={activeDot.cx}
-              cy={activeDot.cy}
-              r={7}
-              fill="#f43f5e"
-              stroke="#ffffff"
-              strokeWidth={2}
-            />
-          </g>
-        )}
-      </svg>
+              <circle
+                cx={activeDot.cx}
+                cy={activeDot.cy}
+                r={7}
+                fill="#f43f5e"
+                stroke="#ffffff"
+                strokeWidth={2}
+              />
+            </g>
+          )}
+        </svg>
+      </div>
 
       {/* Hover / Tap Tooltip Popup (no backdrop-blur, no clipping on small screens) */}
       {hoveredDot && activeDot && (

@@ -25,6 +25,7 @@ import { LabPlanInfo } from '../types/pricingMonitor';
 import { DEFAULT_LAB_PLANS } from '../data/pricingPlansFallback';
 import { resolveModelStarterPriceRange } from '../utils/labMatrixPricing';
 import { formatReleaseDateLocalized, getPreferredScrollBehavior } from '../utils/dateUtils';
+import { toSafeHttpUrl } from '../utils/urlSafety';
 
 interface ExplodedBarChartProps {
   models: ModelRecord[];
@@ -45,6 +46,7 @@ interface ExplodedBarChartProps {
   lang: Language;
   onExplosionStateChange?: (isExplodedActive: boolean) => void;
   hoveredCategoryComp?: BenchmarkComponent | null;
+  showAverageLine?: boolean;
   showAdvanced?: boolean;
   onToggleAdvanced?: () => void;
   priceFilter?: PriceFilter;
@@ -122,6 +124,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
   lang,
   onExplosionStateChange,
   hoveredCategoryComp = null,
+  showAverageLine = false,
   showAdvanced = false,
   onToggleAdvanced,
   priceFilter = 'paid',
@@ -170,7 +173,6 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
     return idx >= 0 ? idx : null;
   }, [hoveredModelId, models]);
   const [hoveredSegment, setHoveredSegment] = useState<HoveredSegmentInfo | null>(null);
-  const [showAverageLine, setShowAverageLine] = useState<boolean>(false);
 
 
   // Persistent model & segment detail to keep showing the info even after the mouse leaves the bar
@@ -365,16 +367,16 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
     };
   }, [scoreMode, lang, isCustomWeighted, oldScoreModelCount]);
 
-  // Dynamic Y-axis scale based on single category (0-100%) or overall score (e.g. 74 in OLD mode, 69 in NEW mode)
+  // Dynamic Y-axis scale based on single category (0-100%) or overall score
   const maxScoreInPlot = activeComp
     ? 100
-    : Math.max(70, ...models.map((m) => m.score ?? m.scoreNewReported ?? 0));
-  const maxAxisScore = activeComp ? 100 : Math.ceil((maxScoreInPlot + 2) / 10) * 10;
-  const chartHeight = 551;
-  const topPadding = 98; // Generous headroom for vertically stacked globe icon, price, staggered tiers & notice icon above hovered favicon
+    : Math.max(40, ...models.map((m) => m.score ?? m.scoreNewReported ?? 0));
+  const maxAxisScore = activeComp ? 100 : Math.ceil((maxScoreInPlot + 5) / 10) * 10;
+  const topPadding = activeComp ? 46 : 62; // Compact headroom for hovered favicon, price & free-API globe without excess whitespace
   const bottomPadding = 200; // Generous space below baseline for rotated model names with badges without clipping
-  const availablePlotHeight = chartHeight - topPadding - bottomPadding; // 253px
-  const baselineY = chartHeight - bottomPadding; // 351px
+  const availablePlotHeight = 253; // Preserves consistent vertical bar scale across modes
+  const chartHeight = topPadding + availablePlotHeight + bottomPadding;
+  const baselineY = topPadding + availablePlotHeight;
 
   const barWidth = 26;
   const barGap = 12;
@@ -506,7 +508,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
   const yTicks = activeComp
     ? [0, 20, 40, 60, 80, 100]
     : Array.from(
-        { length: Math.floor(Math.max(70, maxAxisScore) / 10) + 1 },
+        { length: Math.floor(maxAxisScore / 10) + 1 },
         (_, idx) => idx * 10
       );
 
@@ -1029,7 +1031,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
   }, [barLayouts, activeComp]);
 
   return (
-    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 sm:p-3.5 shadow-xs transition-colors">
+    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 pb-3 pt-1.5 sm:px-3.5 sm:pb-3.5 sm:pt-2 shadow-xs transition-colors">
       {/* SVG Chart Container: Retains full readable bar scale and supports smooth mousewheel scrolling */}
       <div
         ref={chartScrollRef}
@@ -1982,19 +1984,22 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                           pointerEvents="none"
                         />
                       )}
-                      {bookingHref ? (
-                        <a
-                          href={bookingHref}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="cursor-pointer group/price"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          {priceBadgeInner}
-                        </a>
-                      ) : (
-                        priceBadgeInner
-                      )}
+                      {(() => {
+                        const safeBookingHref = toSafeHttpUrl(bookingHref);
+                        return safeBookingHref ? (
+                          <a
+                            href={safeBookingHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="cursor-pointer group/price"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            {priceBadgeInner}
+                          </a>
+                        ) : (
+                          priceBadgeInner
+                        );
+                      })()}
                     </g>
                   );
                 })()}
@@ -2041,7 +2046,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
 
                 {/* Free API blue globe-grid icon: centered above bar (stacked neatly above price/note if present) */}
                 {model.isFreeApi && (() => {
-                  const apiHref = model.apiLink || model.modelUrl;
+                  const apiHref = toSafeHttpUrl(model.apiLink) || toSafeHttpUrl(model.modelUrl);
                   const tooltipText = apiHref
                     ? (lang === 'de'
                         ? 'klick mich für\nkostenlosen API-Schlüssel'
@@ -2109,14 +2114,16 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
 
                 {/* Rotated Model Name below Baseline: OHNE Flagge, klickbar falls modelUrl vorhanden */}
                 <g transform={`translate(${localBarCenterX}, ${baselineY + 14})`}>
-                  {model.modelUrl ? (() => {
+                  {(() => {
+                    const safeModelHref = toSafeHttpUrl(model.modelUrl);
+                    return safeModelHref ? (() => {
                     const modelNameTooltipText = model.isPaid
                       ? (lang === 'de' ? 'zum kostenpflichtigen\nChat' : 'to paid\nchat')
                       : (lang === 'de' ? 'zum Chat' : 'to chat');
 
                     return (
                       <a
-                        href={model.modelUrl}
+                        href={safeModelHref}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="cursor-pointer group"
@@ -2162,7 +2169,8 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                         <tspan fill="#F59E0B" fontWeight="bold">{lang === 'de' ? ' ✦ NEU' : ' ✦ NEW'}</tspan>
                       )}
                     </text>
-                  )}
+                  );
+                  })()}
                 </g>
               </g>
             );
@@ -2245,7 +2253,9 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                   :
                 </span>
 
-                {displayedModel.modelUrl ? (
+                {(() => {
+                  const safeDisplayedModelHref = toSafeHttpUrl(displayedModel.modelUrl);
+                  return safeDisplayedModelHref ? (
                   <Tooltip
                     content={`${displayedModel.displayName} · ${t.openChatbotApp}`}
                     position="top"
@@ -2254,7 +2264,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                     className="shrink-0 items-baseline"
                   >
                     <a
-                      href={displayedModel.modelUrl}
+                      href={safeDisplayedModelHref}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="leading-5 font-bold text-slate-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 transition-colors group cursor-pointer shrink-0"
@@ -2305,7 +2315,8 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                     </span>
                     <span>{displayedModel.displayName}</span>
                   </span>
-                )}
+                  );
+                })()}
 
                 {displayedModel.releaseDate && (
                   <span className="shrink-0 leading-5">
@@ -2640,46 +2651,6 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
             </>
           )}
         </div>
-
-        {/* Global Average Trendline Toggle */}
-        {averageMetrics !== null && !(isAllWeightsZero && !activeComp) && (
-          <Tooltip
-            align="right"
-            position="top"
-            width="w-64"
-            className="self-end sm:self-center shrink-0"
-            title={lang === 'de' ? 'Globaler Durchschnitt (Ø)' : 'Global Average Trendline'}
-            content={
-              lang === 'de'
-                ? `Mittelwert über alle ${barLayouts.length} angezeigten Modelle: ${formatDec(averageMetrics.avg, 1)}${activeComp ? '%' : ' Pkt.'} (↑ ${averageMetrics.aboveCount} darüber · ↓ ${averageMetrics.belowCount} darunter).`
-                : `Mean across all ${barLayouts.length} visible models: ${formatDec(averageMetrics.avg, 1)}${activeComp ? '%' : ' pts'} (↑ ${averageMetrics.aboveCount} above · ↓ ${averageMetrics.belowCount} below).`
-            }
-          >
-            <button
-              type="button"
-              onClick={() => setShowAverageLine((prev) => !prev)}
-              aria-pressed={showAverageLine}
-              className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-mono font-bold transition-all cursor-pointer tabular-nums ${
-                showAverageLine
-                  ? 'bg-amber-500 text-white border-amber-600 shadow-xs hover:bg-amber-600'
-                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-amber-400 hover:text-amber-600 dark:hover:text-amber-400'
-              }`}
-            >
-              <span
-                className={`w-3.5 h-0 border-t-2 border-dashed ${
-                  showAverageLine ? 'border-white' : 'border-amber-500'
-                }`}
-              />
-              <span>
-                {showAverageLine
-                  ? `Ø ${formatDec(averageMetrics.avg, 1)}${activeComp ? '%' : ''}`
-                  : lang === 'de'
-                  ? 'Ø Schnitt'
-                  : 'Ø Avg'}
-              </span>
-            </button>
-          </Tooltip>
-        )}
       </div>
 
       {/* Floating compact price / availability note & action tooltip (rAF ref-positioned, 0 re-renders on mousemove, no backdrop-blur) */}

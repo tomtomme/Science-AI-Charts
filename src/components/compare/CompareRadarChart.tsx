@@ -312,7 +312,7 @@ export const CompareRadarChart: React.FC<CompareRadarChartProps> = React.memo(({
       {/* Main Responsive Grid: Radar SVG + Unified Compact Cards */}
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.38fr)_minmax(360px,1fr)] gap-3 items-start">
         {/* Left: SVG Spider / Radar Chart */}
-        <div className="relative rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 p-1 sm:p-1.5">
+        <div className="relative rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 p-1 sm:p-1.5 overflow-x-clip">
           <svg
             viewBox="0 0 740 504"
             className="w-full h-auto max-h-[560px] select-none overflow-visible"
