@@ -49,14 +49,14 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
   oldScoreModelCount,
 }) => {
   const t = TRANSLATIONS[lang];
-  const maxVal = allowRetiredScores ? 14 : 10;
+  const maxVal = allowRetiredScores ? 15 : 10;
 
   // Unified Slider Value:
   // 0 = New Score (scoreMode='new', category=0)
   // 1 = Old Score (scoreMode='old', category=0)
   // 2 = Worst Case (scoreMode='worstCase', category=0)
   // 3..10 = Categories 1..8
-  // 11..14 = Retired Categories 9..12 (Columns V..Y)
+  // 11..15 = Retired Categories 9..13 (Columns V..Z)
   const unifiedSliderValue = useMemo(() => {
     if (selectedCategoryIndex === 0) {
       if (scoreMode === 'old') return 1;
@@ -99,7 +99,7 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
     if (selectedCategoryIndex >= 1 && selectedCategoryIndex <= 8) {
       return BENCHMARK_COMPONENTS[selectedCategoryIndex - 1];
     }
-    if (allowRetiredScores && selectedCategoryIndex >= 9 && selectedCategoryIndex <= 12) {
+    if (allowRetiredScores && selectedCategoryIndex >= 9 && selectedCategoryIndex <= 13) {
       return RETIRED_TIMELINE_BENCHMARKS[selectedCategoryIndex - 9];
     }
     return null;
@@ -166,7 +166,13 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
       };
     }
     // Retired benchmarks: point to related note sections or top of notes
-    const retiredTargets = ['note-col-d', 'note-col-e', 'note-col-f', 'note-col-simplebench'];
+    const retiredTargets = [
+      'note-col-d',
+      'note-col-e',
+      'note-col-f',
+      'note-col-simplebench',
+      'note-col-mmmu',
+    ];
     return {
       targetId: retiredTargets[catIdx - 9] || 'note-col-simplebench',
     };

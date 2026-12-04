@@ -7,7 +7,7 @@ export const BENCHMARK_ANCHOR_MAP: Record<string, string> = {
   actCodeReason: 'note-col-d',
   nonHallucination: 'note-col-e',
   scienceKnowledge: 'note-col-f',
-  visionPlot: 'note-col-g',
+  integrity: 'note-col-g',
   medReasoning: 'note-col-h',
   excelAgent: 'note-col-i',
   trickQuestions: 'note-col-j',
@@ -16,6 +16,7 @@ export const BENCHMARK_ANCHOR_MAP: Record<string, string> = {
   nonHalluOld: 'note-col-e',
   scienceKnowledgeOld: 'note-col-f',
   trickQuestionsOld: 'note-col-simplebench',
+  visionPlotOld: 'note-col-mmmu',
 };
 
 export const COMPARE_SLOTS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] as const;
@@ -452,7 +453,7 @@ export function getRow33Source(
     actCodeReason: 'actCodeReason',
     nonHallucination: 'nonHallucination',
     scienceKnowledge: 'scienceKnowledge',
-    visionPlot: 'visionPlot',
+    integrity: 'integrity',
     medReasoning: 'medReasoning',
     excelAgent: 'excelAgent',
     trickQuestions: 'trickQuestions',
@@ -469,6 +470,7 @@ export function getRow33Source(
       nonHalluOld: 'nonHalluOld',
       scienceKnowledgeOld: 'scienceKnowledgeOld',
       trickQuestionsOld: 'trickQuestionsOld',
+      visionPlotOld: 'visionPlotOld',
     };
     const retiredKey = retiredMap[compId];
     if (retiredKey) {

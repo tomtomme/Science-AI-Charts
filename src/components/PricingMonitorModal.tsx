@@ -67,6 +67,7 @@ import {
   mergePricingPlansWithDefaults,
 } from '../data/pricingPlansFallback';
 import { Language } from '../utils/i18n';
+import { syncStorylineFreeJaspTag } from '../utils/storylineUtils';
 import {
   IGNORE_OPTION_VALUE,
   INSERT_NEW_ROW_OPTION_VALUE,
@@ -94,6 +95,12 @@ import {
 import { NewModelRowDraftDialog } from './monitor/NewModelRowDraftDialog';
 import { SheetWriteConfirmDialog } from './monitor/SheetWriteConfirmDialog';
 import { MissingLabsSection } from './monitor/MissingLabsSection';
+import { FreeApiCheckReport, FreeApiDiffItem } from '../types/freeApiMonitor';
+import { resolveFreeApiSheetColumns } from '../services/freeApiMonitorService';
+import {
+  FreeApiDiffSection,
+  ResolvedFreeApiTarget,
+} from './monitor/FreeApiDiffSection';
 
 interface PricingMonitorModalProps {
   isOpen: boolean;
@@ -139,6 +146,12 @@ interface PricingMonitorModalProps {
   isCheckingSimpleBench: boolean;
   simpleBenchCheckError: string | null;
   onRunSimpleBenchCheck: () => Promise<void>;
+  // Free-API endpoints monitor state (Columns Q, AO–AQ)
+  freeApiReport: FreeApiCheckReport | null;
+  isFreeApiDiffValid?: boolean;
+  isCheckingFreeApi: boolean;
+  freeApiCheckError: string | null;
+  onRunFreeApiCheck: () => Promise<void>;
   // Persistent ignore & manual row mapping callbacks
   onIgnoreGdpxModel?: (gdpxId: string) => Promise<void>;
   onRestoreGdpxModel?: (gdpxId: string) => Promise<void>;
@@ -156,12 +169,17 @@ interface PricingMonitorModalProps {
   onRestoreIntegrityModel?: (integrityId: string) => Promise<void>;
   onPersistIntegrityMapping?: (integrityId: string, mapping: ManualRowMapping) => Promise<void>;
   onRemoveIntegrityMapping?: (integrityId: string) => Promise<void>;
+  onIgnoreFreeApiModel?: (entryId: string) => Promise<void>;
+  onRestoreFreeApiModel?: (entryId: string) => Promise<void>;
+  onPersistFreeApiMapping?: (entryId: string, mapping: ManualRowMapping) => Promise<void>;
+  onRemoveFreeApiMapping?: (entryId: string) => Promise<void>;
   onSaveManualMappings?: (mappings: {
     aa?: Record<string, ManualRowMapping>;
     gdpx?: Record<string, ManualRowMapping>;
     integrity?: Record<string, ManualRowMapping>;
     vals?: Record<string, ManualRowMapping>;
     simpleBench?: Record<string, ManualRowMapping>;
+    freeApi?: Record<string, ManualRowMapping>;
   }) => Promise<void>;
   // Shared auto-24h & Google Sheets state
   dailyAutoEnabled: boolean;
@@ -221,6 +239,11 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
   isCheckingSimpleBench,
   simpleBenchCheckError,
   onRunSimpleBenchCheck,
+  freeApiReport,
+  isFreeApiDiffValid = true,
+  isCheckingFreeApi,
+  freeApiCheckError,
+  onRunFreeApiCheck,
   onIgnoreGdpxModel,
   onRestoreGdpxModel,
   onPersistGdpxMapping,
@@ -237,6 +260,10 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
   onRestoreIntegrityModel,
   onPersistIntegrityMapping,
   onRemoveIntegrityMapping,
+  onIgnoreFreeApiModel,
+  onRestoreFreeApiModel,
+  onPersistFreeApiMapping,
+  onRemoveFreeApiMapping,
   onSaveManualMappings,
   dailyAutoEnabled,
   onToggleDailyAuto,
@@ -260,6 +287,9 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
   const [selectedAaCells, setSelectedAaCells] = useState<Record<string, boolean>>({});
   const [aaManualOverrides, setAaManualOverrides] = useState<Record<string, number>>({});
   const [aaShowIgnored, setAaShowIgnored] = useState<boolean>(false);
+  const [selectedFreeApiIds, setSelectedFreeApiIds] = useState<Record<string, boolean>>({});
+  const [freeApiManualOverrides, setFreeApiManualOverrides] = useState<Record<string, number>>({});
+  const [freeApiShowIgnored, setFreeApiShowIgnored] = useState<boolean>(false);
   const [researchingRowId, setResearchingRowId] = useState<string | null>(null);
   const [activeRowDraft, setActiveRowDraft] = useState<NewModelRowDraft | null>(null);
   const [isWritingFullRow, setIsWritingFullRow] = useState<boolean>(false);
@@ -277,7 +307,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       iq: layout?.colActCodeReason ?? 3,
       nonHallucination: layout?.colNonHallucination ?? 4,
       accuracy: layout?.colScienceKnowledge ?? 5,
-      mmmuPro: layout?.colVisionPlot ?? 6,
+      mmmuPro: layout?.colMmmuProOld ?? 25,
       mlcr: layout?.colMedReasoning ?? 7,
       excelAgent: layout?.colExcelAgent ?? 8,
     }),
@@ -286,7 +316,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
   const gdpxColIdx = layout?.colTrickQuestions ?? GDPX_COL_INDEX;
   const valsColIdx = layout?.colEconLegal ?? VALS_COL_INDEX;
   const simpleBenchColIdx = layout?.colTrickOld ?? DEFAULT_SIMPLEBENCH_COL_INDEX;
-  const integrityColIdx = layout?.colIntegrity ?? INTEGRITY_COL_INDEX;
+  const integrityColIdx = layout?.colIntegrityRaw ?? INTEGRITY_COL_INDEX;
   const colDeLetter = columnIndexToA1(colDeIdx);
   const colUsLetter = colUsIdx !== null ? columnIndexToA1(colUsIdx) : null;
   const gdpxColLetter = columnIndexToA1(gdpxColIdx);
@@ -321,6 +351,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
     simpleBenchReport.diffs.length > 0
       ? simpleBenchReport
       : null;
+  const freeApiCols = useMemo(() => resolveFreeApiSheetColumns(layout), [layout]);
   const effectiveIntegrityDiffReport =
     showBackendControls &&
     isSheetsConnected &&
@@ -328,6 +359,14 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
     integrityReport &&
     integrityReport.diffs.length > 0
       ? integrityReport
+      : null;
+  const effectiveFreeApiDiffReport =
+    showBackendControls &&
+    isSheetsConnected &&
+    isFreeApiDiffValid &&
+    freeApiReport &&
+    freeApiReport.diffs.length > 0
+      ? freeApiReport
       : null;
 
   const sheetRowsForPicker = useMemo(() => {
@@ -395,6 +434,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       setWriteSuccess(null);
       setPendingWrite(null);
       setAaManualOverrides({});
+      setFreeApiManualOverrides({});
       setActiveRowDraft(null);
       onClearSignInError?.();
     }
@@ -444,7 +484,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
           iq: typeof raw?.actCodeReason === 'number' ? raw.actCodeReason : null,
           nonHallucination: typeof raw?.nonHallucination === 'number' ? raw.nonHallucination : null,
           accuracy: typeof raw?.scienceKnowledge === 'number' ? raw.scienceKnowledge : null,
-          mmmuPro: typeof raw?.visionPlot === 'number' ? raw.visionPlot : null,
+          mmmuPro: typeof raw?.visionPlotOld === 'number' ? raw.visionPlotOld : null,
           mlcr: typeof raw?.medReasoning === 'number' ? raw.medReasoning : null,
           excelAgent: typeof raw?.excelAgent === 'number' ? raw.excelAgent : null,
         };
@@ -1031,13 +1071,178 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
     return entries;
   }, [aaRows, resolveAaTarget, minHistoryRow, selectedAaCells]);
 
+  // --- Free-API Endpoints rows, target resolution & selection ---
+  const freeApiRows = useMemo((): FreeApiDiffItem[] => {
+    if (!effectiveFreeApiDiffReport) return [];
+    return effectiveFreeApiDiffReport.diffs.filter(
+      (d) => d.status !== 'unchanged' && d.status !== 'ignored'
+    );
+  }, [effectiveFreeApiDiffReport]);
+
+  const freeApiIgnored = useMemo(
+    () =>
+      (effectiveFreeApiDiffReport?.diffs ?? [])
+        .filter((d) => d.status === 'ignored')
+        .map((d) => ({ id: d.entryId, name: d.displayName })),
+    [effectiveFreeApiDiffReport]
+  );
+
+  const freeApiMapped = useMemo(() => {
+    const mappings = effectiveFreeApiDiffReport?.manualMappings ?? {};
+    const byId = new Map(
+      (effectiveFreeApiDiffReport?.diffs ?? []).map((d) => [d.entryId, d.displayName])
+    );
+    return Object.entries(mappings).map(([id, m]) => ({
+      id,
+      sourceName: byId.get(id) || id,
+      sheetRowNumber: m.sheetRowNumber,
+      matchedDisplayName: m.matchedDisplayName || sheetRowByNumber.get(m.sheetRowNumber)?.displayName,
+    }));
+  }, [effectiveFreeApiDiffReport, sheetRowByNumber]);
+
+  const resolveFreeApiTarget = useCallback(
+    (
+      item: FreeApiDiffItem,
+      overrides: Record<string, number> = freeApiManualOverrides
+    ): ResolvedFreeApiTarget => {
+      const targetWillBeFree =
+        item.status !== 'deprecated_in_sheet' ||
+        /\bfree\b/i.test(item.proposedApiSource || '') ||
+        /:free$/i.test(item.proposedApiModelId || '');
+      const overrideRow = overrides[item.entryId];
+      if (typeof overrideRow === 'number' && overrideRow >= minHistoryRow) {
+        const sheetModel = sheetRowByNumber.get(overrideRow);
+        const rawRow = loadedData.rawRows?.[overrideRow - 1];
+        const currentStoryline = String(
+          rawRow?.[freeApiCols.colStoryline] ?? sheetModel?.storyline ?? ''
+        ).trim();
+        return {
+          sheetRowNumber: overrideRow,
+          matchedDisplayName: sheetModel?.displayName || `Row ${overrideRow}`,
+          currentStoryline,
+          proposedStoryline: syncStorylineFreeJaspTag(currentStoryline, targetWillBeFree),
+          currentApiLink: String(rawRow?.[freeApiCols.colApiLink] ?? sheetModel?.apiLink ?? '').trim(),
+          currentApiModelId: String(rawRow?.[freeApiCols.colApiModelName] ?? '').trim(),
+          currentApiSource: String(rawRow?.[freeApiCols.colApiModelSource] ?? '').trim(),
+          currentApiEndpointUrl: String(rawRow?.[freeApiCols.colApiEndpointUrl] ?? '').trim(),
+        };
+      }
+      const currentStoryline = item.currentStoryline ?? '';
+      return {
+        sheetRowNumber: item.sheetRowNumber,
+        matchedDisplayName: item.matchedDisplayName,
+        currentStoryline,
+        proposedStoryline:
+          item.proposedStoryline ?? syncStorylineFreeJaspTag(currentStoryline, targetWillBeFree),
+        currentApiLink: item.currentApiLink,
+        currentApiModelId: item.currentApiModelId,
+        currentApiSource: item.currentApiSource,
+        currentApiEndpointUrl: item.currentApiEndpointUrl,
+      };
+    },
+    [freeApiManualOverrides, minHistoryRow, sheetRowByNumber, loadedData.rawRows, freeApiCols]
+  );
+
+  useEffect(() => {
+    if (!effectiveFreeApiDiffReport) {
+      setSelectedFreeApiIds({});
+      return;
+    }
+    const next: Record<string, boolean> = {};
+    for (const item of freeApiRows) {
+      if (
+        typeof item.sheetRowNumber === 'number' &&
+        item.sheetRowNumber >= minHistoryRow &&
+        (item.status === 'deprecated_in_sheet' ||
+          item.status === 'upgrade_to_primary' ||
+          item.status === 'new_free_for_model')
+      ) {
+        next[item.entryId] = true;
+      }
+    }
+    setSelectedFreeApiIds(next);
+  }, [effectiveFreeApiDiffReport, freeApiRows, minHistoryRow]);
+
+  const handleToggleFreeApiItem = useCallback((entryId: string) => {
+    setSelectedFreeApiIds((prev) => ({ ...prev, [entryId]: !prev[entryId] }));
+  }, []);
+
+  const handleToggleFreeApiAll = useCallback(
+    (checked: boolean) => {
+      if (!checked) {
+        setSelectedFreeApiIds({});
+        return;
+      }
+      const next: Record<string, boolean> = {};
+      for (const item of freeApiRows) {
+        const target = resolveFreeApiTarget(item);
+        if (target.sheetRowNumber && target.sheetRowNumber >= minHistoryRow) {
+          next[item.entryId] = true;
+        }
+      }
+      setSelectedFreeApiIds(next);
+    },
+    [freeApiRows, resolveFreeApiTarget, minHistoryRow]
+  );
+
+  const handleAssignFreeApiManualRow = useCallback(
+    (entryId: string, rowValue: string) => {
+      if (rowValue === IGNORE_OPTION_VALUE) {
+        setFreeApiManualOverrides((prev) => {
+          const next = { ...prev };
+          delete next[entryId];
+          return next;
+        });
+        setSelectedFreeApiIds((prev) => ({ ...prev, [entryId]: false }));
+        if (onIgnoreFreeApiModel) void onIgnoreFreeApiModel(entryId);
+        return;
+      }
+
+      const parsed = Number(rowValue);
+      if (!rowValue || !Number.isFinite(parsed) || parsed < minHistoryRow) {
+        setFreeApiManualOverrides((prev) => {
+          const next = { ...prev };
+          delete next[entryId];
+          return next;
+        });
+        setSelectedFreeApiIds((prev) => ({ ...prev, [entryId]: false }));
+        return;
+      }
+
+      setFreeApiManualOverrides((prev) => ({ ...prev, [entryId]: parsed }));
+      setSelectedFreeApiIds((prev) => ({ ...prev, [entryId]: true }));
+
+      const sheetModel = sheetRowByNumber.get(parsed);
+      if (onPersistFreeApiMapping) {
+        void onPersistFreeApiMapping(entryId, {
+          sheetRowNumber: parsed,
+          ...(sheetModel
+            ? { matchedModelId: sheetModel.id, matchedDisplayName: sheetModel.displayName }
+            : {}),
+        });
+      }
+    },
+    [minHistoryRow, onIgnoreFreeApiModel, onPersistFreeApiMapping, sheetRowByNumber]
+  );
+
+  const selectedFreeApiItems = useMemo(
+    () =>
+      freeApiRows.filter((item) => {
+        if (!selectedFreeApiIds[item.entryId]) return false;
+        const target = resolveFreeApiTarget(item);
+        return typeof target.sheetRowNumber === 'number' && target.sheetRowNumber >= minHistoryRow;
+      }),
+    [freeApiRows, selectedFreeApiIds, resolveFreeApiTarget, minHistoryRow]
+  );
+
   const totalSelectedCount =
     selectedPriceCount +
     selectedAaCellEntries.length +
     selectedGdpxItems.length +
     selectedValsItems.length +
     selectedSimpleBenchItems.length +
-    selectedIntegrityItems.length;
+    selectedIntegrityItems.length +
+    selectedFreeApiItems.length;
 
   const hasAnyActionable =
     actionablePriceDiffs.length > 0 ||
@@ -1045,7 +1250,8 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
     gdpxRows.length > 0 ||
     valsRows.length > 0 ||
     simpleBenchRows.length > 0 ||
-    integrityRows.length > 0;
+    integrityRows.length > 0 ||
+    freeApiRows.length > 0;
 
   const isAnyChecking =
     isChecking ||
@@ -1053,7 +1259,8 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
     isCheckingGdpx ||
     isCheckingVals ||
     isCheckingSimpleBench ||
-    isCheckingIntegrity;
+    isCheckingIntegrity ||
+    isCheckingFreeApi;
 
   const displayedLabs = useMemo(
     () => mergePricingPlansWithDefaults(report?.labs),
@@ -1080,6 +1287,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       onRunValsCheck(),
       onRunSimpleBenchCheck(),
       onRunIntegrityCheck(),
+      onRunFreeApiCheck(),
     ]);
   };
 
@@ -1234,6 +1442,31 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         : lang === 'de'
         ? 'leer'
         : 'empty';
+    });
+  };
+
+  const getFreeApiPickerOptions = (item: FreeApiDiffItem) => {
+    const sorted = sortRowsByNameSimilarity(
+      item.displayName,
+      item.publisher || undefined,
+      (m) => {
+        const rowNum = m.sheetRowNumber ?? 0;
+        const src = String(loadedData.rawRows?.[rowNum - 1]?.[freeApiCols.colApiModelSource] ?? '');
+        return !/\bfree\b|nvidia/i.test(src);
+      }
+    );
+    return buildPickerOptions(sorted, (m) => {
+      const rowNum = m.sheetRowNumber ?? 0;
+      const src = String(
+        loadedData.rawRows?.[rowNum - 1]?.[freeApiCols.colApiModelSource] ?? ''
+      ).trim();
+      const apiId = String(
+        loadedData.rawRows?.[rowNum - 1]?.[freeApiCols.colApiModelName] ?? ''
+      ).trim();
+      if (src && apiId) return `${src}: ${apiId}`;
+      if (apiId) return apiId;
+      if (src) return src;
+      return lang === 'de' ? 'API leer' : 'API empty';
     });
   };
 
@@ -1534,6 +1767,78 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       }
     }
 
+    if (effectiveFreeApiDiffReport) {
+      const quotedTitle = quoteSheetTitle(sheetTitle);
+      const colSpecs: Array<{
+        colIdx: number;
+        fieldLabel: string;
+        allowEmpty?: boolean;
+        getCur: (t: ResolvedFreeApiTarget) => string;
+        getNext: (it: FreeApiDiffItem, t: ResolvedFreeApiTarget) => string;
+      }> = [
+        {
+          colIdx: freeApiCols.colStoryline,
+          fieldLabel: 'Storyline',
+          allowEmpty: true,
+          getCur: (t) => t.currentStoryline,
+          getNext: (_it, t) => t.proposedStoryline,
+        },
+        {
+          colIdx: freeApiCols.colApiLink,
+          fieldLabel: 'API Link',
+          getCur: (t) => t.currentApiLink,
+          getNext: (it) => it.proposedApiLink,
+        },
+        {
+          colIdx: freeApiCols.colApiModelName,
+          fieldLabel: 'API Model',
+          getCur: (t) => t.currentApiModelId,
+          getNext: (it) => it.proposedApiModelId,
+        },
+        {
+          colIdx: freeApiCols.colApiModelSource,
+          fieldLabel: 'API Provider',
+          getCur: (t) => t.currentApiSource,
+          getNext: (it) => it.proposedApiSource,
+        },
+        {
+          colIdx: freeApiCols.colApiEndpointUrl,
+          fieldLabel: 'Endpoint URL',
+          getCur: (t) => t.currentApiEndpointUrl,
+          getNext: (it) => it.proposedApiEndpointUrl,
+        },
+      ];
+
+      for (const item of selectedFreeApiItems) {
+        const target = resolveFreeApiTarget(item);
+        if (!target.sheetRowNumber || target.sheetRowNumber < minHistoryRow) continue;
+        const sheetModel = sheetRowByNumber.get(target.sheetRowNumber);
+        const isManual = typeof freeApiManualOverrides[item.entryId] === 'number';
+        for (const spec of colSpecs) {
+          const curVal = spec.getCur(target).trim();
+          const nextVal = spec.getNext(item, target).trim();
+          if (curVal === nextVal) continue;
+          if (!nextVal && !spec.allowEmpty && item.status !== 'deprecated_in_sheet') continue;
+          const colLetter = columnIndexToA1(spec.colIdx);
+          changes.push({
+            cellRef: `${colLetter}${target.sheetRowNumber}`,
+            label: `Free API (${spec.fieldLabel}): ${target.matchedDisplayName || item.displayName}`,
+            before: curVal || (lang === 'de' ? '(leer)' : '(empty)'),
+            after: nextVal || (lang === 'de' ? '(leer)' : '(empty)'),
+            range: `${quotedTitle}!${colLetter}${target.sheetRowNumber}`,
+            value: nextVal,
+            kind: 'freeApi',
+            sourceId: item.entryId,
+            sheetRowNumber: target.sheetRowNumber,
+            col0Based: spec.colIdx,
+            matchedModelId: sheetModel?.id ?? item.matchedModelId ?? undefined,
+            matchedDisplayName: sheetModel?.displayName ?? target.matchedDisplayName ?? undefined,
+            isManualAssignment: isManual,
+          });
+        }
+      }
+    }
+
     if (changes.length === 0) {
       setWriteError(
         lang === 'de'
@@ -1563,6 +1868,18 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
 
       // 1. Update existing rows FIRST before row insertions shift row indices
       if (existingUpdates.length > 0) {
+        const maxUpdateCol = existingUpdates.reduce(
+          (acc, c) => (typeof c.col0Based === 'number' && c.col0Based > acc ? c.col0Based : acc),
+          0
+        );
+        if (maxUpdateCol >= 40) {
+          await ensureSheetColumnCount(
+            activeSpreadsheetId,
+            targetSheetId,
+            maxUpdateCol + 1,
+            accessToken
+          );
+        }
         const updates: CellUpdateSpec[] = existingUpdates.map((c) => ({
           range: c.range,
           value: c.value,
@@ -1649,7 +1966,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         layout?.colActCodeReason ?? 3,
         layout?.colNonHallucination ?? 4,
         layout?.colScienceKnowledge ?? 5,
-        layout?.colVisionPlot ?? 6,
+        layout?.colMmmuProOld ?? 25,
         layout?.colMedReasoning ?? 7,
         layout?.colExcelAgent ?? 8,
         gdpxColIdx,
@@ -1727,6 +2044,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       const valsMappings: Record<string, ManualRowMapping> = {};
       const simpleBenchMappings: Record<string, ManualRowMapping> = {};
       const integrityMappings: Record<string, ManualRowMapping> = {};
+      const freeApiMappings: Record<string, ManualRowMapping> = {};
       for (const c of existingUpdates) {
         if (!c.isManualAssignment || !c.sourceId || !c.sheetRowNumber) continue;
         const mapping: ManualRowMapping = {
@@ -1739,6 +2057,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         else if (c.kind === 'vals') valsMappings[c.sourceId] = mapping;
         else if (c.kind === 'simpleBench') simpleBenchMappings[c.sourceId] = mapping;
         else if (c.kind === 'integrity') integrityMappings[c.sourceId] = mapping;
+        else if (c.kind === 'freeApi') freeApiMappings[c.sourceId] = mapping;
       }
 
       if (
@@ -1747,7 +2066,8 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
           Object.keys(gdpxMappings).length > 0 ||
           Object.keys(valsMappings).length > 0 ||
           Object.keys(simpleBenchMappings).length > 0 ||
-          Object.keys(integrityMappings).length > 0)
+          Object.keys(integrityMappings).length > 0 ||
+          Object.keys(freeApiMappings).length > 0)
       ) {
         await onSaveManualMappings({
           aa: Object.keys(aaMappings).length > 0 ? aaMappings : undefined,
@@ -1756,6 +2076,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
           simpleBench:
             Object.keys(simpleBenchMappings).length > 0 ? simpleBenchMappings : undefined,
           integrity: Object.keys(integrityMappings).length > 0 ? integrityMappings : undefined,
+          freeApi: Object.keys(freeApiMappings).length > 0 ? freeApiMappings : undefined,
         });
       }
 
@@ -1770,6 +2091,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       );
       setPendingWrite(null);
       setAaManualOverrides({});
+      setFreeApiManualOverrides({});
       gdpxSel.clearOverrides();
       valsSel.clearOverrides();
       sbSel.clearOverrides();
@@ -1821,6 +2143,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       const draft = await requestNewModelRowDraft({
         ...req,
         existingCompanies,
+        integrityScaleMode: 'raw_neg300_100',
       });
       setActiveRowDraft(draft);
     } catch (err) {
@@ -1864,7 +2187,8 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       const colReleaseIdx = layout?.colReleaseDate ?? 25;
       const colCreatorIdx = layout?.colModelCreator ?? 26;
       const colAaModelNameIdx = layout?.colAaModelName ?? 33;
-      const colApiModelNameIdx = layout?.colApiModelName ?? Math.max(40, integrityColIdx + 1);
+      const colApiModelNameIdx =
+        layout?.colApiModelName ?? Math.max(40, (layout?.colFlag ?? 37) + 2);
       const colApiModelSourceIdx = colApiModelNameIdx + 1;
       const colApiEndpointUrlIdx = colApiModelNameIdx + 2;
 
@@ -2045,7 +2369,8 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
     (effectiveGdpxDiffReport?.actionableCount ?? 0) +
     (effectiveValsDiffReport?.actionableCount ?? 0) +
     (effectiveSimpleBenchDiffReport?.actionableCount ?? 0) +
-    (effectiveIntegrityDiffReport?.actionableCount ?? 0);
+    (effectiveIntegrityDiffReport?.actionableCount ?? 0) +
+    (effectiveFreeApiDiffReport?.actionableCount ?? 0);
 
   const errorBanners = [
     signInError,
@@ -2055,6 +2380,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
     valsCheckError,
     simpleBenchCheckError,
     integrityCheckError,
+    freeApiCheckError,
     writeError,
   ].filter((msg): msg is string => Boolean(msg));
 
@@ -2578,6 +2904,40 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                     knownScores: { integrity: row.liveScore },
                   })
                 }
+              />
+
+              {/* Free API Endpoints Section (Primary: NVIDIA NIM Free, Secondary: OpenRouter Free) */}
+              <FreeApiDiffSection
+                lang={lang}
+                isChecking={isCheckingFreeApi}
+                isSheetsConnected={isSheetsConnected}
+                rawReport={freeApiReport}
+                effectiveReport={effectiveFreeApiDiffReport}
+                actionableRows={freeApiRows}
+                ignoredRows={freeApiIgnored}
+                mappedRows={freeApiMapped}
+                selectedIds={selectedFreeApiIds}
+                manualRowOverrides={freeApiManualOverrides}
+                showIgnored={freeApiShowIgnored}
+                minHistoryRow={minHistoryRow}
+                researchingRowId={researchingRowId}
+                onToggleShowIgnored={() => setFreeApiShowIgnored((prev) => !prev)}
+                onToggleItem={handleToggleFreeApiItem}
+                onToggleAll={handleToggleFreeApiAll}
+                onAssignManualRow={handleAssignFreeApiManualRow}
+                onRestoreModel={onRestoreFreeApiModel}
+                onRemoveManualMapping={onRemoveFreeApiMapping}
+                onResearchNewModel={(item) =>
+                  void handleResearchNewModel({
+                    sourceMonitor: 'freeApi',
+                    sourceId: item.entryId,
+                    modelName: item.displayName,
+                    creatorHint: item.publisher || undefined,
+                    releaseDateHint: item.createdAt || undefined,
+                  })
+                }
+                resolveTarget={(item) => resolveFreeApiTarget(item)}
+                getPickerOptionsForRow={getFreeApiPickerOptions}
               />
             </>
           )}

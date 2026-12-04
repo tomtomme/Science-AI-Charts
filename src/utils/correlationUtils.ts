@@ -3,7 +3,7 @@ import { BENCHMARK_COMPONENTS, RETIRED_TIMELINE_BENCHMARKS } from '../data/bench
 
 export interface CorrelationDimension {
   id: string;
-  index: number; // 0..14
+  index: number; // 0..15
   nameDe: string;
   nameEn: string;
   shortDe: string;
@@ -36,7 +36,7 @@ export interface CorrelationMetricResult {
   color: string;
 }
 
-// 15 selectable dimensions: 3 composite scores + 8 active categories + 4 retired categories (Cols V-Y)
+// 16 selectable dimensions: 3 composite scores + 8 active categories + 5 retired categories (Cols V-Z)
 export const CORRELATION_DIMENSIONS: CorrelationDimension[] = [
   {
     id: 'new_score',
@@ -103,7 +103,13 @@ export const CORRELATION_DIMENSIONS: CorrelationDimension[] = [
     };
   }),
   ...RETIRED_TIMELINE_BENCHMARKS.map((comp: BenchmarkComponent, i: number) => {
-    const retiredTargets = ['note-col-d', 'note-col-e', 'note-col-f', 'note-col-simplebench'];
+    const retiredTargets = [
+      'note-col-d',
+      'note-col-e',
+      'note-col-f',
+      'note-col-simplebench',
+      'note-col-mmmu',
+    ];
     return {
       id: comp.id,
       index: i + 11,

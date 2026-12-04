@@ -6,7 +6,7 @@ import {
 } from '../types/integrityMonitor';
 import { createMonitorApiClient } from './monitorApiClient';
 
-export const INTEGRITY_COL_INDEX = 39; // Default Column AN (0-based index 39)
+export const INTEGRITY_COL_INDEX = 39; // Right-side raw Integrity-Bench column (-300..+100); dynamically overridden by columnLayout.colIntegrityRaw
 
 export function parseIntegrityCellNumber(raw: string | undefined): number | null {
   if (!raw) return null;
@@ -23,7 +23,8 @@ export function extractIntegritySheetSnapshots(
   rawRows?: string[][],
   boldMask?: boolean[][],
   colIndex: number = INTEGRITY_COL_INDEX,
-  minHistoryRow: number = 36
+  minHistoryRow: number = 36,
+  isRescaledSheet: boolean = false
 ): IntegritySheetModelSnapshot[] {
   return models
     .filter((m) => typeof m.sheetRowNumber === 'number' && m.sheetRowNumber >= minHistoryRow)
@@ -40,6 +41,7 @@ export function extractIntegritySheetSnapshots(
         sheetRowNumber: rowNum,
         colAN: parseIntegrityCellNumber(rawCell),
         colANIsBold: typeof maskCell === 'boolean' ? maskCell : null,
+        isRescaledSheet,
       };
     });
 }

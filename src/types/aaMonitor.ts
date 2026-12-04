@@ -149,7 +149,7 @@ export interface ResearchedBenchmarkCell {
 }
 
 export interface NewModelRowDraft {
-  sourceMonitor: 'aa' | 'gdpx' | 'vals' | 'simpleBench' | 'integrity';
+  sourceMonitor: 'aa' | 'gdpx' | 'vals' | 'simpleBench' | 'integrity' | 'freeApi';
   sourceId: string;
   sourceName: string;
   canonicalName: string;
@@ -187,7 +187,7 @@ export interface NewModelRowDraft {
 }
 
 export interface ModelResearchRequest {
-  sourceMonitor: 'aa' | 'gdpx' | 'vals' | 'simpleBench' | 'integrity';
+  sourceMonitor: 'aa' | 'gdpx' | 'vals' | 'simpleBench' | 'integrity' | 'freeApi';
   sourceId: string;
   modelName: string;
   creatorHint?: string;
@@ -195,6 +195,7 @@ export interface ModelResearchRequest {
   isOpenWeightsHint?: boolean;
   knownScores?: Partial<Record<keyof NewModelRowDraft['benchmarks'], number | null>>;
   existingCompanies?: Array<{ name: string; flag: string; domain?: string }>;
+  integrityScaleMode?: 'rescaled_0_100' | 'raw_neg300_100';
 }
 
 export interface BatchApiModelIdInput {

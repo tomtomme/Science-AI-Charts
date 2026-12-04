@@ -118,6 +118,8 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
   }, [allModels, scope, frontierPointIds]);
 
   const heatmapDims = useMemo(() => CORRELATION_DIMENSIONS.slice(3), []);
+  const retiredDimCount = Math.max(1, heatmapDims.length - 8);
+  const gridTemplateColumns = `132px repeat(8, minmax(0, 1fr)) 4px repeat(${retiredDimCount}, minmax(0, 1fr))`;
 
   const matrix = useMemo(() => {
     return heatmapDims.map((rowDim, rIdx) =>
@@ -243,12 +245,12 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
           <span>{lang === 'de' ? '← Matrix wischen →' : '← Swipe matrix →'}</span>
         </div>
         <div className="w-full overflow-x-auto flex-1 flex flex-col justify-center">
-          <div className="min-w-[500px] w-full pr-6">
+          <div className="min-w-[530px] w-full pr-6">
             {/* Rotated Column Headers */}
             <div
               className="grid items-end gap-[2px] mb-1"
               style={{
-                gridTemplateColumns: '132px repeat(8, minmax(0, 1fr)) 4px repeat(4, minmax(0, 1fr))',
+                gridTemplateColumns,
               }}
             >
               <div className="h-[92px]" />
@@ -277,7 +279,7 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
               })}
             </div>
 
-            {/* 12 Matrix Rows (8 active categories + 4 retired categories) */}
+            {/* 13 Matrix Rows (8 active categories + 5 retired categories) */}
             <div className="space-y-[2px]">
               {heatmapDims.map((rowDim, rIdx) => {
                 const isRowHovered = hoveredCell?.rowIdx === rIdx;
@@ -290,7 +292,7 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
                     <div
                       className="grid items-center gap-[2px]"
                       style={{
-                        gridTemplateColumns: '132px repeat(8, minmax(0, 1fr)) 4px repeat(4, minmax(0, 1fr))',
+                        gridTemplateColumns,
                       }}
                     >
                       {/* Row Header Label */}

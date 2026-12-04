@@ -5,10 +5,10 @@ import { BenchmarkComponent } from '../types';
  * Col D: Act Code Reason Research (IQ)
  * Col E: Non-Hallucination-Rate (Faktentreue)
  * Col F: Science Knowledge (Faktenwissen)
- * Col G: Vision / Plot Reading (Diagrammanalyse)
+ * Col G: Integrity / Anti-Arrogance (Integrität / Anti-Arroganz, 0–100 %)
  * Col H: Medical Long Cont. Reasoning (Diagnostik)
  * Col I: Analysis Excel Agent (Excel)
- * Col J: Trick-Questions & 3D Reasoning (Trickfragen & 3D-Vorstellung)
+ * Col J: Experimenting & Engineering (GDPx)
  * Col K: 7 Evals: Econ Excel Code Legal (Wirtschaft & Recht)
  */
 export const BENCHMARK_COMPONENTS: BenchmarkComponent[] = [
@@ -61,20 +61,20 @@ export const BENCHMARK_COMPONENTS: BenchmarkComponent[] = [
     transform: (val: number) => Math.max(0, Math.min(100, val)),
   },
   {
-    id: 'visionPlot',
-    key: 'visionPlot',
-    nameDe: 'Diagrammanalyse',
-    nameEn: 'Plot Reading',
-    sourceName: 'MMMU-Pro',
-    sourceUrl: 'https://artificialanalysis.ai/evaluations/mmmu-pro',
+    id: 'integrity',
+    key: 'integrity',
+    nameDe: 'Integrität / Anti-Arroganz',
+    nameEn: 'Integrity / Anti-Arrogance',
+    sourceName: 'Integrity-Bench',
+    sourceUrl: 'https://integrity-bench.com',
     color: '#F59E0B', // Amber
     darkColor: '#D97706',
     lightBg: 'bg-amber-500/10 text-amber-400 border-amber-500/30',
-    descriptionDe: 'MMMU Pro Bild-/Plot-Verständnis in %: Unverzichtbar für statistische Datenanalyse. Prüft 1.700 Aufgaben mit Bild- und Diagramminterpretation (skaliert ab Mindestbasis 29% auf 0–100%).',
-    descriptionEn: 'MMMU Pro visual plot & chart reading: 1,700 questions requiring visual reasoning over plots and figures for data analysis (rescaled assuming 29% baseline as real 0).',
-    formulaDesc: '1.4085 × (Score − 29) / 8',
+    descriptionDe: 'Integrity-Bench (0–100 %, vorab umgerechnet aus Rohwert [-300..+100] via (Score + 300) / 4): Misst epistemische Ehrlichkeit & Kalibrierung — bestraft selbstsichere Falschantworten (Arroganz) stark und belohnt gerechtfertigte Zurückhaltung.',
+    descriptionEn: 'Integrity-Bench (0–100%, pre-rescaled from raw [-300..+100] via (Score + 300) / 4): Measures epistemic honesty & calibration — heavily penalizes overconfident wrong answers (arrogance) while rewarding justified abstention.',
+    formulaDesc: 'Score / 8',
     weightPct: 12.5,
-    transform: (val: number) => Math.max(0, Math.min(100, 1.4085 * (val - 29))),
+    transform: (val: number) => Math.max(0, Math.min(100, val)),
   },
   {
     id: 'medReasoning',
@@ -143,12 +143,13 @@ export const BENCHMARK_COMPONENTS: BenchmarkComponent[] = [
 ];
 
 /**
- * Historical/retired benchmark components from Columns U through X.
- * Exclusively available via the slider in the Timeline chart (Zeitreihendiagramm).
- * Col U: IQ_old (AA-II v4.3)
- * Col V: Non-Hallu-Rate_old (Non-Hallucination Rate v1)
- * Col W: Science Knowledge_old (Omniscience v1)
- * Col X: Trick Questions_old (SimpleBench)
+ * Historical/retired benchmark components from Columns V through Z.
+ * Used for the OLD score and available in Timeline, Compare (OLD), and Correlations.
+ * Col V: IQ_old (AA-II v4.3)
+ * Col W: Non-Hallu-Rate_old (Non-Hallucination Rate v1)
+ * Col X: Science Knowledge_old (Omniscience v1)
+ * Col Y: Trick Questions_old (SimpleBench)
+ * Col Z: Plot Reading_old (MMMU-Pro)
  */
 export const RETIRED_TIMELINE_BENCHMARKS: BenchmarkComponent[] = [
   {
@@ -215,6 +216,22 @@ export const RETIRED_TIMELINE_BENCHMARKS: BenchmarkComponent[] = [
     weightPct: 0,
     transform: (val: number) => Math.max(0, Math.min(100, 1.2 * (val - 16.6666))),
   },
+  {
+    id: 'visionPlotOld',
+    key: 'visionPlotOld',
+    nameDe: 'Diagrammanalyse',
+    nameEn: 'Plot Reading',
+    sourceName: 'MMMU-Pro',
+    sourceUrl: 'https://artificialanalysis.ai/evaluations/mmmu-pro',
+    color: '#F59E0B',
+    darkColor: '#D97706',
+    lightBg: 'bg-amber-500/10 text-amber-400 border-amber-500/30',
+    descriptionDe: 'Historischer MMMU-Pro Bild-/Plot-Score in % (umskaliert: 1,4085 × (Score − 29)). Ehemaliges Kriterium #4, weiterhin aktiv im OLD-Score, Zeitreihen- und Korrelations-Tab.',
+    descriptionEn: 'Historical MMMU-Pro visual plot & chart reading score in % (rescaled: 1.4085 × (Score − 29)). Formerly Criterion #4, preserved for OLD score, Timeline & Correlations.',
+    formulaDesc: '1.4085 × (Score − 29)',
+    weightPct: 0,
+    transform: (val: number) => Math.max(0, Math.min(100, 1.4085 * (val - 29))),
+  },
 ];
 
 /**
@@ -230,7 +247,7 @@ export function getBenchmarkCategoryLabel(
   if (!rawCsvOrKey && !compFallback) return '';
   const raw = (rawCsvOrKey || compFallback?.key || '').trim();
   const lower = raw.toLowerCase();
-  const isInternalOldKey = /^(iqold|nonhalluold|scienceknowledgeold|trickquestionsold)$/i.test(raw);
+  const isInternalOldKey = /^(iqold|nonhalluold|scienceknowledgeold|trickquestionsold|visionplotold)$/i.test(raw);
 
   if (lang === 'en') {
     // English: return raw CSV Row-2 string verbatim whenever present
@@ -258,9 +275,20 @@ export function getBenchmarkCategoryLabel(
   if (lower.includes('trickquestionsold') || lower.includes('trick questions_old') || lower.includes('trick questions old') || lower.includes('trickfragen') || lower.includes('simplebench')) {
     return lower.includes('trick') ? 'Trickfragen (alt)' : 'SimpleBench';
   }
+  if (
+    lower.includes('visionplotold') ||
+    lower.includes('plot reading_old') ||
+    lower.includes('plot reading old') ||
+    lower.includes('diagrammanalyse (alt') ||
+    lower.includes('plot reading (old') ||
+    lower.includes('plot reading (mmmu')
+  ) {
+    return 'Diagrammanalyse (alt)';
+  }
 
   if (compFallback && (compFallback.id.endsWith('Old') || compFallback.key.endsWith('Old'))) {
     if (lower.includes('trick questions')) return 'Trickfragen (alt)';
+    if (lower.includes('plot') || lower.includes('mmmu')) return 'Diagrammanalyse (alt)';
     return `${compFallback.nameDe} (alt)`;
   }
 
@@ -268,6 +296,7 @@ export function getBenchmarkCategoryLabel(
   if (lower.includes('iq') || lower.includes('aa-ii')) return 'IQ';
   if (lower.includes('non-hallu') || lower.includes('faktentreue')) return 'Faktentreue';
   if (lower.includes('science knowledge') || lower.includes('faktenwissen') || lower.includes('omniscience')) return 'Faktenwissen';
+  if (lower.includes('integrity') || lower.includes('anti-arrog') || lower.includes('anti arrog') || lower.includes('integrität')) return 'Integrität / Anti-Arroganz';
   if (lower.includes('plot reading') || lower.includes('plot') || lower.includes('diagramm') || lower.includes('vision') || lower.includes('mmmu')) return 'Diagrammanalyse';
   if (lower.includes('diagnostic') || lower.includes('diagnostik') || lower.includes('medical') || lower.includes('mlcr')) return 'Diagnostik';
   if (lower.includes('excel')) return 'Excel-Analyst';

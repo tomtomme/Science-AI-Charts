@@ -102,11 +102,13 @@ export const AxisDimensionDropdown: React.FC<AxisDimensionDropdownProps> = ({
           </div>
         </div>
 
-        {/* Section 3: Retired Historical Benchmarks (Cols V-Y) */}
+        {/* Section 3: Retired Historical Benchmarks (Cols V-Z) */}
         {retiredDims.length > 0 && (
           <div>
             <div className="px-2 py-0.5 text-xs font-mono uppercase font-semibold text-slate-700 dark:text-slate-300">
-              {lang === 'de' ? 'Historische Scores (4)' : 'Historical Scores (4)'}
+              {lang === 'de'
+                ? `Historische Scores (${retiredDims.length})`
+                : `Historical Scores (${retiredDims.length})`}
             </div>
             <div className="space-y-0.5 mt-0.5">
               {retiredDims.map((dim) => {

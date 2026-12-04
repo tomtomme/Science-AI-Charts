@@ -705,7 +705,10 @@ export default function App() {
         syncAuth.loadedData.headerMeta?.retiredCategoryNames
       : syncAuth.loadedData.headerMeta?.retiredCategoryNames;
   const isPreTranslatedRetiredCategoryNames = Boolean(
-    lang === 'de' && syncAuth.loadedData.headerMeta?.retiredCategoryNamesDe?.length === 4
+    lang === 'de' &&
+      syncAuth.loadedData.headerMeta?.retiredCategoryNamesDe?.length &&
+      syncAuth.loadedData.headerMeta.retiredCategoryNamesDe.length >=
+        (syncAuth.loadedData.headerMeta.retiredCategoryNames?.length ?? 5)
   );
 
   return (
@@ -1077,9 +1080,11 @@ export default function App() {
         isSimpleBenchDiffValidForSheet={monitors.isSimpleBenchDiffValidForSheet}
         integrityReport={monitors.integrityReport}
         isIntegrityDiffValidForSheet={monitors.isIntegrityDiffValidForSheet}
+        freeApiReport={monitors.freeApiReport}
+        isFreeApiDiffValidForSheet={monitors.isFreeApiDiffValidForSheet}
       />
 
-      {/* Unified Plans, Pricing, AA (6), GDPx, Vals, SimpleBench & Integrity Monitor Modal */}
+      {/* Unified Plans, Pricing, AA (6), GDPx, Vals, SimpleBench, Integrity & Free-API Monitor Modal */}
       {isPricingModalOpen && (
         <AppErrorBoundary lang={lang} variant="modal" onReset={handleCloseCheckerModal}>
           <Suspense fallback={null}>
@@ -1121,6 +1126,11 @@ export default function App() {
               isCheckingIntegrity={monitors.isCheckingIntegrity}
               integrityCheckError={monitors.integrityCheckError}
               onRunIntegrityCheck={() => monitors.handleRunIntegrityCheck('manual')}
+              freeApiReport={monitors.freeApiReport}
+              isFreeApiDiffValid={monitors.isFreeApiDiffValidForSheet}
+              isCheckingFreeApi={monitors.isCheckingFreeApi}
+              freeApiCheckError={monitors.freeApiCheckError}
+              onRunFreeApiCheck={() => monitors.handleRunFreeApiCheck('manual')}
               onIgnoreGdpxModel={monitors.handleIgnoreGdpxModel}
               onRestoreGdpxModel={monitors.handleRestoreGdpxModel}
               onPersistGdpxMapping={monitors.handlePersistGdpxMapping}
@@ -1137,6 +1147,10 @@ export default function App() {
               onRestoreIntegrityModel={monitors.handleRestoreIntegrityModel}
               onPersistIntegrityMapping={monitors.handlePersistIntegrityMapping}
               onRemoveIntegrityMapping={monitors.handleRemoveIntegrityMapping}
+              onIgnoreFreeApiModel={monitors.handleIgnoreFreeApiModel}
+              onRestoreFreeApiModel={monitors.handleRestoreFreeApiModel}
+              onPersistFreeApiMapping={monitors.handlePersistFreeApiMapping}
+              onRemoveFreeApiMapping={monitors.handleRemoveFreeApiMapping}
               onSaveManualMappings={monitors.handleSaveManualMappings}
               dailyAutoEnabled={monitors.dailyAutoCheckEnabled}
               onToggleDailyAuto={monitors.handleToggleDailyAutoCheck}

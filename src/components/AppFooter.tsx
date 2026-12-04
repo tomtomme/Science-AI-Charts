@@ -8,6 +8,7 @@ import { GdpxCheckReport } from '../types/gdpxMonitor';
 import { ValsCheckReport } from '../types/valsMonitor';
 import { SimpleBenchCheckReport } from '../types/simpleBenchMonitor';
 import { IntegrityCheckReport } from '../types/integrityMonitor';
+import { FreeApiCheckReport } from '../types/freeApiMonitor';
 import { Language, TRANSLATIONS } from '../utils/i18n';
 import { AuthorSocialSubtitle } from './AuthorSocialIcons';
 import { Tooltip } from './Tooltip';
@@ -36,6 +37,8 @@ interface AppFooterProps {
   isSimpleBenchDiffValidForSheet: boolean;
   integrityReport: IntegrityCheckReport | null;
   isIntegrityDiffValidForSheet: boolean;
+  freeApiReport: FreeApiCheckReport | null;
+  isFreeApiDiffValidForSheet: boolean;
 }
 
 export const AppFooter: React.FC<AppFooterProps> = React.memo(({
@@ -62,6 +65,8 @@ export const AppFooter: React.FC<AppFooterProps> = React.memo(({
   isSimpleBenchDiffValidForSheet,
   integrityReport,
   isIntegrityDiffValidForSheet,
+  freeApiReport,
+  isFreeApiDiffValidForSheet,
 }) => {
   const t = TRANSLATIONS[lang];
 
@@ -162,7 +167,7 @@ export const AppFooter: React.FC<AppFooterProps> = React.memo(({
                 ? `${totalAlerts} Diff`
                 : allSyncedOk
                 ? 'OK'
-                : '6'
+                : '7'
             }
             content={
               <div className="space-y-0.5 text-[11px] font-mono tabular-nums">
@@ -197,6 +202,11 @@ export const AppFooter: React.FC<AppFooterProps> = React.memo(({
                     label: 'Integrity',
                     valid: isIntegrityDiffValidForSheet && Boolean(integrityReport),
                     count: integrityReport?.actionableCount ?? 0,
+                  },
+                  {
+                    label: 'Free API',
+                    valid: isFreeApiDiffValidForSheet && Boolean(freeApiReport),
+                    count: freeApiReport?.actionableCount ?? 0,
                   },
                 ].map((row) => (
                   <div key={row.label} className="flex items-center justify-between gap-3">

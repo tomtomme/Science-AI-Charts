@@ -13,8 +13,20 @@ import { fetchLiveAaLeaderboard, getAaMonitorStatus } from './aaMonitor.ts';
 import { getGdpxMonitorStatus } from './gdpxMonitor.ts';
 import { getValsMonitorStatus } from './valsMonitor.ts';
 import { getSimpleBenchMonitorStatus } from './simpleBenchMonitor.ts';
-import { getIntegrityMonitorStatus } from './integrityMonitor.ts';
+import { getIntegrityMonitorStatus, rescaleIntegrityScore } from './integrityMonitor.ts';
 import { getPricingMonitorStatus } from './pricingMonitor.ts';
+import {
+  NVIDIA_CHAT_ENDPOINT_URL,
+  OPENROUTER_CHAT_ENDPOINT_URL,
+  fetchLiveFreeApiCatalog,
+  findBestFreeApiCatalogMatch,
+  hasOfficialLabFreeApiTier,
+} from './freeApiCatalog.ts';
+import type { FreeApiCatalogEntry } from '../src/types/freeApiMonitor.ts';
+import {
+  compactBaseStoryline,
+  syncStorylineFreeJaspTag,
+} from '../src/utils/storylineUtils.ts';
 
 function normalizeCompact(raw: string): string {
   return (raw || '')
@@ -195,6 +207,8 @@ interface LiveWebModelEvidence {
   releaseDateSource: string | null;
   officialApiModelId: string | null;
   nvidiaApiModelId: string | null;
+  nvidiaFreeEntry: FreeApiCatalogEntry | null;
+  openRouterFreeEntry: FreeApiCatalogEntry | null;
   description: string | null;
   huggingFaceId: string | null;
   openRouterId: string | null;
@@ -1018,8 +1032,19 @@ async function gatherFreeLiveWebEvidence(
     fetchModelsDevCatalog(),
   ]);
 
-  const nvidiaCatalog = await fetchNvidiaNimCatalog(modelsDevByProvider);
+  const [nvidiaCatalog, freeApiCatalog] = await Promise.all([
+    fetchNvidiaNimCatalog(modelsDevByProvider),
+    fetchLiveFreeApiCatalog({ openRouterRawCatalog: orCatalog }),
+  ]);
   const nvidiaMatch = findBestNvidiaNimMatch(nvidiaCatalog, canonicalName);
+  const nvidiaFreeEntry = findBestFreeApiCatalogMatch(
+    freeApiCatalog.nvidiaChatFree,
+    canonicalName
+  );
+  const openRouterFreeEntry = findBestFreeApiCatalogMatch(
+    freeApiCatalog.openRouterFreeChat,
+    canonicalName
+  );
   const officialMatch = findBestOfficialProviderMatch(
     modelsDevByProvider,
     companyName,
@@ -1076,16 +1101,26 @@ async function gatherFreeLiveWebEvidence(
 
   const huggingFaceId = (orMatch?.hugging_face_id || hfMatch?.id || '').trim() || null;
   const openRouterId = orMatch?.id ? orMatch.id.split(':')[0] : null;
-  const nvidiaApiModelId = nvidiaMatch?.id || null;
+  const nvidiaApiModelId = nvidiaFreeEntry?.apiModelId || nvidiaMatch?.id || null;
   const officialApiModelId = officialMatch?.id || null;
 
-  if (nvidiaApiModelId) {
+  if (nvidiaFreeEntry) {
+    sources.push({
+      title: `NVIDIA NIM Free Endpoint: ${nvidiaFreeEntry.apiModelId}`,
+      uri: nvidiaFreeEntry.pageUrl,
+    });
+  } else if (nvidiaApiModelId) {
     sources.push({
       title: `NVIDIA NIM: ${nvidiaApiModelId}`,
-      uri: 'https://build.nvidia.com/models',
+      uri: 'https://build.nvidia.com/models?filters=nimType%3Anim_type_preview',
     });
   }
-  if (openRouterId) {
+  if (openRouterFreeEntry) {
+    sources.push({
+      title: `OpenRouter Free: ${openRouterFreeEntry.apiModelId}`,
+      uri: openRouterFreeEntry.pageUrl,
+    });
+  } else if (openRouterId) {
     sources.push({
       title: `OpenRouter: ${orMatch?.name || openRouterId}`,
       uri: `https://openrouter.ai/${openRouterId}`,
@@ -1101,7 +1136,7 @@ async function gatherFreeLiveWebEvidence(
   const description =
     typeof orMatch?.description === 'string' && orMatch.description.trim().length > 15
       ? orMatch.description.replace(/\s+/g, ' ').trim().slice(0, 700)
-      : null;
+      : nvidiaFreeEntry?.description || null;
 
   return {
     aaFaqReleaseDate,
@@ -1112,10 +1147,12 @@ async function gatherFreeLiveWebEvidence(
     releaseDateSource,
     officialApiModelId,
     nvidiaApiModelId,
+    nvidiaFreeEntry,
+    openRouterFreeEntry,
     description,
     huggingFaceId,
     openRouterId,
-    hasFreeOpenRouterTier: hasFreeVariant,
+    hasFreeOpenRouterTier: Boolean(openRouterFreeEntry || hasFreeVariant),
     contextLength:
       typeof orMatch?.context_length === 'number' && Number.isFinite(orMatch.context_length)
         ? orMatch.context_length
@@ -1266,7 +1303,11 @@ export async function researchNewModelRowDraft(
       sbMatch ? 'SimpleBench' : undefined
     ),
     integrity: makeBenchCell(
-      intMatch?.score ?? known.integrity,
+      intMatch?.score != null
+        ? req.integrityScaleMode === 'rescaled_0_100'
+          ? rescaleIntegrityScore(intMatch.score)
+          : intMatch.score
+        : known.integrity,
       intMatch?.score != null || known.integrity != null,
       intMatch ? 'Integrity-Bench' : undefined
     ),
@@ -1351,17 +1392,21 @@ export async function researchNewModelRowDraft(
       webEvidence.releaseDate
         ? `Verified release date (${webEvidence.releaseDateSource || 'catalog'}): ${webEvidence.releaseDate}`
         : '',
+      webEvidence.nvidiaFreeEntry
+        ? `PRIMARY FREE ENDPOINT — NVIDIA NIM Free Preview (${webEvidence.nvidiaFreeEntry.pageUrl}): ${webEvidence.nvidiaFreeEntry.apiModelId}`
+        : webEvidence.nvidiaApiModelId
+        ? `Verified NVIDIA NIM API model ID: ${webEvidence.nvidiaApiModelId}`
+        : '',
+      webEvidence.openRouterFreeEntry
+        ? `SECONDARY FREE ENDPOINT — OpenRouter Free (${webEvidence.openRouterFreeEntry.pageUrl}): ${webEvidence.openRouterFreeEntry.apiModelId}`
+        : webEvidence.openRouterId
+        ? `Verified OpenRouter API model ID (paid): ${webEvidence.openRouterId}`
+        : '',
       webEvidence.officialApiModelId
         ? `Verified Official Provider API model ID: ${webEvidence.officialApiModelId}`
         : '',
-      webEvidence.nvidiaApiModelId
-        ? `Verified NVIDIA NIM API model ID (build.nvidia.com/models): ${webEvidence.nvidiaApiModelId}`
-        : '',
-      webEvidence.openRouterId
-        ? `Verified OpenRouter API model ID (openrouter.ai/models): ${webEvidence.openRouterId}`
-        : '',
       webEvidence.description
-        ? `Live model description (from OpenRouter): ${webEvidence.description}`
+        ? `Live model description: ${webEvidence.description}`
         : '',
       webEvidence.huggingFaceId
         ? `Verified HuggingFace repo: https://huggingface.co/${webEvidence.huggingFaceId}`
@@ -1387,20 +1432,36 @@ export async function researchNewModelRowDraft(
     const promptText = `You are helping populate a new row in the "Science-IQ of ChatBots" Google Sheet.
 IMPORTANT:
 - Keep the exact model name and version "${baseCanonical}" intact — NEVER rename or downgrade the version number even if this is a brand-new release.
-- Prioritize the live verified metadata provided in the Context below (Artificial Analysis FAQ release date, NVIDIA NIM / Official / OpenRouter API model ID, description, links, lab pricing).
+- Prioritize the live verified metadata provided in the Context below (Artificial Analysis FAQ release date, free API endpoints, description, links, lab pricing).
+- FREE API PRIORITY: For apiModelId and apiLink, ALWAYS prioritize free endpoints in this strict order:
+  1. Primary: NVIDIA NIM Free Endpoint (build.nvidia.com/models?filters=nimType%3Anim_type_preview)
+  2. Secondary: OpenRouter Free (:free / $0 on openrouter.ai/models?max_output_price=0&max_price=0)
+  3. Tertiary: Original LLM-lab free tier (e.g. Google AI Studio, Mistral Free Tier, Cohere Trial)
+  4. Fallback: Paid Official API (closed-weight) or OpenRouter/HuggingFace (open-weight) only if no free endpoint exists.
 Return ONLY a single valid JSON object matching the schema:
 - canonicalName: "${baseCanonical}"
 - displayNameColB: Display name without flag or badges for Column B (for OpenAI GPT consumer models use "ChatGPT-...", otherwise exact same as canonicalName)
 - companyName: Exact company/lab name matching the Sheet's existing company list if possible
 - countryFlag: 2-letter country flag emoji of the lab headquarters (e.g. 🇺🇸, 🇨🇳, 🇫🇷, 🇩🇪, 🇬🇧, 🇯🇵, 🇰🇷)
 - releaseDate: Official release date in YYYY-MM-DD format (use the verified release date if given)
-- apiModelId: Exact API model identifier string for Column AO. Priority: for closed-weight models use the official provider API model ID (e.g. "gemini-3.1-flash-lite", "claude-sonnet-4-6", "gpt-5.4", "grok-4"); for open-weight models use the NVIDIA NIM model ID from build.nvidia.com/models if available (e.g. "moonshotai/kimi-k3.1-pro"), otherwise the OpenRouter model ID from openrouter.ai/models.
+- apiModelId: Exact API model identifier string following the Free API Priority above.
 - isPaidOnly: true only if consumer web chat is strictly paid-only with no free tier
-- hasFreeApi: true if there is a known free API / free playground tier (e.g. Google AI Studio, NVIDIA NIM, Mistral free tier, OpenRouter :free)
+- hasFreeApi: true if there is a known free API / free playground tier (NVIDIA NIM Free, OpenRouter :free, Google AI Studio, Mistral free tier, etc.)
 - isOpenWeights: ${baseOpenWeights}
-- storyline: Concise, neutral English 1-sentence highlight (max 110 characters) summarizing what is notable about this model based on the live description & specs
+- storyline: Ultra-short English micro-note (3 to 8 words, HARD MAX 55 characters, NO trailing period). Match the punchy, informal-factual house style of these real entries from the Sheet:
+  * "Spanish 358B model based on GLM-5.3"
+  * "Vision now included per default"
+  * "Diffusion-based instead of transformer tech"
+  * "Open-weights from Korea"
+  * "A new leader to locally run on your PC"
+  * "Cheap US LLM, strong for its size"
+  * "Coders only"
+  * "Alibaba back in the top 10"
+  Mention ONLY one concrete distinguishing fact (parameter size/MoE, local PC suitability, origin country, architecture, vision/modality, coding niche, speed/price, or predecessor).
+  STRICTLY FORBIDDEN: generic PR filler ("Flagship", "Advanced", "Next-generation", "High-performing", "State-of-the-art", "Designed for complex tasks", "Delivering strong performance", "Excels at reasoning and coding", or repeating the model name).
+  Do NOT include "+free JASP API use" (the app adds/removes that suffix automatically).
 - chatLink: Official browser chat/playground URL (https://...) OR literally "paid" if web chat is strictly paid-only, OR "" if API/weights only
-- apiLink: Official API docs, playground, HuggingFace, OpenRouter, or NVIDIA NIM URL (https://...)
+- apiLink: Direct URL to the prioritized free API endpoint page (NVIDIA NIM model page -> OpenRouter :free page -> original lab free API console) or fallback API docs/playground URL (https://...)
 - priceDeMonthly: Monthly browser chat subscription cost in Germany (e.g. "23€", "0-8€", "90-180€") or "" if free/API-only/no consumer subscription
 - priceUsMonthly: Monthly browser chat subscription cost in USA (e.g. "$20", "$0-8", "$100-200") or "" if free/API-only/no consumer subscription
 
@@ -1526,18 +1587,24 @@ ${contextLines}`;
     (llmDate ? 'Gemini' : req.releaseDateHint ? 'Monitor' : undefined);
 
   const finalIsPaidOnly = Boolean(aiResult?.isPaidOnly ?? false);
+  const officialLabFree = hasOfficialLabFreeApiTier(finalCompany, finalCanonical);
   const finalHasFreeApi = Boolean(
-    aiResult?.hasFreeApi ??
-      (webEvidence.hasFreeOpenRouterTier ||
-        Boolean(webEvidence.nvidiaApiModelId) ||
-        matchedLabDefaults?.hasFreeApi ||
-        false)
+    webEvidence.nvidiaFreeEntry ||
+      webEvidence.openRouterFreeEntry ||
+      officialLabFree.hasFreeTier ||
+      webEvidence.hasFreeOpenRouterTier ||
+      matchedLabDefaults?.hasFreeApi ||
+      (!matchedLabDefaults && aiResult?.hasFreeApi) ||
+      false
   );
   const finalIsOpenWeights = Boolean(aiResult?.isOpenWeights ?? baseOpenWeights);
 
-  // Column AO (API Model Identifier) strict priority:
-  // - Closed-weight: Official provider API ID (models.dev -> derived from OpenRouter -> Gemini) -> OpenRouter fallback
-  // - Open-weight: NVIDIA NIM (build.nvidia.com/models) -> OpenRouter (openrouter.ai/models) -> Official/HF/Gemini fallback
+  // API Model Identifier (Col AO), Source (Col AP), Endpoint URL (Col AQ), and API Link (Col Q)
+  // STRICT FREE-ENDPOINT PRIORITY (applies to ALL models):
+  // 1. Primary: NVIDIA NIM Free Endpoint (build.nvidia.com/models?filters=nimType%3Anim_type_preview)
+  // 2. Secondary: OpenRouter Free (:free / $0 on openrouter.ai/models?max_output_price=0&max_price=0)
+  // 3. Tertiary: Original LLM-Lab Free Tier (e.g. Google AI Studio, Mistral Free Tier, Cohere Trial)
+  // 4. Fallback (Paid APIs): Official provider API (closed-weight) or OpenRouter / Official / HF (open-weight)
   const llmApiModelId = sanitizeApiModelId(aiResult?.apiModelId);
   const derivedOfficialId = deriveOfficialApiIdFromOpenRouter(
     webEvidence.openRouterId,
@@ -1546,8 +1613,27 @@ ${contextLines}`;
 
   let finalApiModelId = '';
   let finalApiModelIdSource: string | undefined;
+  let prioritizedFreeApiLink = '';
+  let prioritizedFreeEndpointUrl = '';
 
-  if (!finalIsOpenWeights) {
+  if (webEvidence.nvidiaFreeEntry) {
+    finalApiModelId = webEvidence.nvidiaFreeEntry.apiModelId;
+    finalApiModelIdSource = 'NVIDIA NIM (Free)';
+    prioritizedFreeApiLink = webEvidence.nvidiaFreeEntry.pageUrl;
+    prioritizedFreeEndpointUrl = NVIDIA_CHAT_ENDPOINT_URL;
+  } else if (webEvidence.openRouterFreeEntry) {
+    finalApiModelId = webEvidence.openRouterFreeEntry.apiModelId;
+    finalApiModelIdSource = 'OpenRouter (Free)';
+    prioritizedFreeApiLink = webEvidence.openRouterFreeEntry.pageUrl;
+    prioritizedFreeEndpointUrl = OPENROUTER_CHAT_ENDPOINT_URL;
+  } else if (
+    officialLabFree.hasFreeTier &&
+    (webEvidence.officialApiModelId || derivedOfficialId || llmApiModelId)
+  ) {
+    finalApiModelId = webEvidence.officialApiModelId || derivedOfficialId || llmApiModelId;
+    finalApiModelIdSource = 'Official API (Free Tier)';
+    prioritizedFreeApiLink = officialLabFree.apiLink || matchedLabDefaults?.apiLink || '';
+  } else if (!finalIsOpenWeights) {
     if (webEvidence.officialApiModelId) {
       finalApiModelId = webEvidence.officialApiModelId;
       finalApiModelIdSource = 'Official API';
@@ -1580,35 +1666,87 @@ ${contextLines}`;
     }
   }
 
-  const deterministicStorylineParts: string[] = [];
-  if (finalIsOpenWeights) deterministicStorylineParts.push('Open-weights');
-  if (aaMatch?.isReasoning) deterministicStorylineParts.push('reasoning');
-  const effectiveCtxTokens = aaMatch?.contextWindowTokens || webEvidence.contextLength;
-  const ctxK =
-    effectiveCtxTokens && effectiveCtxTokens >= 1000
-      ? effectiveCtxTokens >= 1_000_000
-        ? `${Math.round(effectiveCtxTokens / 100_000) / 10}M context`
-        : `${Math.round(effectiveCtxTokens / 1000)}k context`
-      : '';
-  const firstDescSentence = webEvidence.description
-    ? webEvidence.description.split(/(?<=[.!?])\s+/)[0]?.slice(0, 140) || ''
-    : '';
-  const fallbackStoryline =
-    firstDescSentence ||
-    `${
-      deterministicStorylineParts.length > 0
-        ? `${deterministicStorylineParts.join(' ')} model`
-        : 'Model'
-    } by ${finalCompany}${ctxK ? ` (${ctxK})` : ''}`.replace(/^./, (c) => c.toUpperCase());
+  const effectiveHasFreeApi = Boolean(
+    finalHasFreeApi ||
+      /:free$/i.test(finalApiModelId) ||
+      (finalApiModelIdSource && /\bfree\b/i.test(finalApiModelIdSource))
+  );
 
-  const finalStoryline = (
-    String(aiResult?.storyline || '')
-      .replace(/\s+/g, ' ')
-      .trim() || fallbackStoryline
-  ).slice(0, 180);
+  // Build a crisp, non-generic fallback micro-note (3-7 words, <= 55 chars) matching Sheet house style
+  const FLAG_COUNTRY_MAP: Record<string, string> = {
+    '🇨🇳': 'China',
+    '🇫🇷': 'France',
+    '🇰🇷': 'Korea',
+    '🇪🇸': 'Spain',
+    '🇸🇬': 'Singapore',
+    '🇩🇪': 'Germany',
+    '🇯🇵': 'Japan',
+    '🇬🇧': 'UK',
+    '🇨🇦': 'Canada',
+    '🇦🇪': 'UAE',
+    '🇮🇳': 'India',
+    '🇮🇱': 'Israel',
+  };
+  const combinedHint = `${finalCanonical} ${webEvidence.description || ''}`;
+  const paramMatch = combinedHint.match(/\b(\d+(?:\.\d+)?[BM])(?:\s+A\d+(?:\.\d+)?B)?\b/i);
+  const paramSizeRaw = paramMatch?.[0]?.trim() || '';
+  const paramBillions = paramMatch?.[1]?.toUpperCase().endsWith('B')
+    ? parseFloat(paramMatch[1])
+    : null;
+  const isMoe = /\bA\d+(?:\.\d+)?B\b|\bMoE\b|mixture[- ]of[- ]experts/i.test(combinedHint);
+  const isDiffusion = /\bdiffusion\b/i.test(combinedHint);
+  const isCoderFocused = /\b(?:coder|codestral|devstral|coding[- ]only)\b/i.test(combinedHint);
+  const isVisionNative = /\b(?:vision|multimodal|visual)\b/i.test(combinedHint);
+  const isSmallTier = /\b(?:mini|nano|lite|micro|small|flash|air)\b/i.test(finalCanonical);
+  const countryLabel = FLAG_COUNTRY_MAP[finalFlag] || '';
 
-  const fallbackCatalogApiLink = webEvidence.nvidiaApiModelId
-    ? 'https://build.nvidia.com/models'
+  let fallbackBaseStoryline = '';
+  if (isDiffusion) {
+    fallbackBaseStoryline = 'Diffusion-based instead of transformer tech';
+  } else if (isCoderFocused) {
+    fallbackBaseStoryline = finalIsOpenWeights ? 'Open-weights coding model' : 'Coders only';
+  } else if (finalIsOpenWeights && paramBillions !== null && paramBillions <= 35) {
+    fallbackBaseStoryline = `Open-weights ${paramSizeRaw} for local PCs`;
+  } else if (finalIsOpenWeights && paramSizeRaw) {
+    fallbackBaseStoryline = `Open-weights ${paramSizeRaw}${isMoe && !/A\d/i.test(paramSizeRaw) ? ' MoE' : ''}${
+      countryLabel ? ` from ${countryLabel}` : ''
+    }`;
+  } else if (finalIsOpenWeights && countryLabel) {
+    fallbackBaseStoryline = `Open-weights from ${countryLabel}`;
+  } else if (finalIsOpenWeights) {
+    fallbackBaseStoryline = isVisionNative
+      ? 'Open-weights with native vision'
+      : `Open-weights by ${finalCompany}`;
+  } else if (isSmallTier && aaMatch?.price1mInputTokens != null && aaMatch.price1mInputTokens <= 0.6) {
+    fallbackBaseStoryline = `Fast, cheap ${finalCompany} tier`;
+  } else if (isVisionNative && countryLabel) {
+    fallbackBaseStoryline = `Multimodal release from ${countryLabel}`;
+  } else if (countryLabel) {
+    fallbackBaseStoryline = `New ${finalCompany} model from ${countryLabel}`;
+  } else if (isSmallTier) {
+    fallbackBaseStoryline = `Fast ${finalCompany} mini variant`;
+  } else {
+    fallbackBaseStoryline = `New ${finalCompany} release`;
+  }
+
+  const GENERIC_STORYLINE_SLOP_RE =
+    /^(?:(?:a|an|the)\s+)?(?:flagship|advanced|powerful|next[- ]gen(?:eration)?|cutting[- ]edge|state[- ]of[- ]the[- ]art|high[- ]performing|versatile|comprehensive|innovative|leading)\b|\b(?:designed for (?:complex|various|diverse)|delivers? strong performance|excels at (?:reasoning|coding|math|a wide range)|wide range of tasks)\b/i;
+
+  const rawAiStoryline = compactBaseStoryline(aiResult?.storyline, 60);
+  const useAiStoryline =
+    rawAiStoryline.length >= 8 && !GENERIC_STORYLINE_SLOP_RE.test(rawAiStoryline);
+
+  const baseStoryline = useAiStoryline
+    ? rawAiStoryline
+    : compactBaseStoryline(fallbackBaseStoryline, 60);
+  const finalStoryline = syncStorylineFreeJaspTag(baseStoryline, effectiveHasFreeApi);
+
+  const fallbackCatalogApiLink = webEvidence.nvidiaFreeEntry
+    ? webEvidence.nvidiaFreeEntry.pageUrl
+    : webEvidence.openRouterFreeEntry
+    ? webEvidence.openRouterFreeEntry.pageUrl
+    : webEvidence.nvidiaApiModelId
+    ? 'https://build.nvidia.com/models?filters=nimType%3Anim_type_preview'
     : webEvidence.huggingFaceId
     ? `https://huggingface.co/${webEvidence.huggingFaceId}`
     : webEvidence.openRouterId
@@ -1620,18 +1758,21 @@ ${contextLines}`;
     matchedLabDefaults?.chatLink ||
     '';
   const finalApiLink =
+    prioritizedFreeApiLink ||
     sanitizeHttpUrl(aiResult?.apiLink) ||
     matchedLabDefaults?.apiLink ||
     fallbackCatalogApiLink;
   const finalPriceDe = (String(aiResult?.priceDeMonthly || '').trim() || defaultPriceDe).slice(0, 30);
   const finalPriceUs = (String(aiResult?.priceUsMonthly || '').trim() || defaultPriceUs).slice(0, 30);
 
-  const finalApiEndpointUrl = resolveApiEndpointUrl(
-    finalApiModelId,
-    finalApiModelIdSource,
-    finalCompany,
-    finalCanonical
-  );
+  const finalApiEndpointUrl =
+    prioritizedFreeEndpointUrl ||
+    resolveApiEndpointUrl(
+      finalApiModelId,
+      finalApiModelIdSource,
+      finalCompany,
+      finalCanonical
+    );
 
   return {
     sourceMonitor: req.sourceMonitor,
@@ -1647,7 +1788,7 @@ ${contextLines}`;
     ...(finalApiModelIdSource ? { apiModelIdSource: finalApiModelIdSource } : {}),
     ...(finalApiEndpointUrl ? { apiEndpointUrl: finalApiEndpointUrl } : {}),
     isPaidOnly: finalIsPaidOnly,
-    hasFreeApi: finalHasFreeApi,
+    hasFreeApi: effectiveHasFreeApi,
     isOpenWeights: finalIsOpenWeights,
     storyline: finalStoryline,
     chatLink: finalChatLink,
@@ -1999,8 +2140,14 @@ export async function resolveBatchApiModelIds(
     }
   }
 
-  const nvidiaCatalog = await fetchNvidiaNimCatalog(modelsDevByProvider);
-  const nvidiaIdSet = new Set(nvidiaCatalog.map((e) => e.id.toLowerCase()));
+  const [nvidiaCatalog, freeApiCatalog] = await Promise.all([
+    fetchNvidiaNimCatalog(modelsDevByProvider),
+    fetchLiveFreeApiCatalog({ openRouterRawCatalog: orCatalog }),
+  ]);
+  const nvidiaIdSet = new Set([
+    ...nvidiaCatalog.map((e) => e.id.toLowerCase()),
+    ...freeApiCatalog.nvidiaAllPreview.map((e) => e.apiModelId.toLowerCase()),
+  ]);
   const openRouterIdSet = new Set(orCatalog.map((m) => (m.id || '').split(':')[0].toLowerCase()).filter(Boolean));
   const modelsDevIdSet = new Set<string>();
   for (const list of modelsDevByProvider.values()) {
@@ -2023,6 +2170,7 @@ export async function resolveBatchApiModelIds(
     if (existingSource?.trim()) return existingSource.trim();
     const low = knownId.trim().toLowerCase();
     if (!low) return '';
+    if (low.endsWith(':free')) return 'OpenRouter (Free)';
     if (isOpenWeights) {
       if (nvidiaIdSet.has(low)) return 'NVIDIA NIM';
       if (openRouterIdSet.has(low)) return 'OpenRouter';
@@ -2053,6 +2201,20 @@ export async function resolveBatchApiModelIds(
         (m) => m.scores.iq ?? -1
       );
       if (aaMatch) break;
+    }
+
+    let nvidiaFreeMatch: FreeApiCatalogEntry | null = null;
+    for (const cand of candidates) {
+      nvidiaFreeMatch = findBestFreeApiCatalogMatch(freeApiCatalog.nvidiaChatFree, cand);
+      if (nvidiaFreeMatch) break;
+    }
+
+    let openRouterFreeMatch: FreeApiCatalogEntry | null = null;
+    if (!nvidiaFreeMatch) {
+      for (const cand of candidates) {
+        openRouterFreeMatch = findBestFreeApiCatalogMatch(freeApiCatalog.openRouterFreeChat, cand);
+        if (openRouterFreeMatch) break;
+      }
     }
 
     let orMatch: OpenRouterRawModel | null = null;
@@ -2087,6 +2249,7 @@ export async function resolveBatchApiModelIds(
     const openRouterId = orMatch?.id ? orMatch.id.split(':')[0] : null;
     const isOpenWeights = inferOpenWeightsForBatchRow(item, aaMatch, orMatch, nvidiaMatch);
     const derivedOfficial = deriveOfficialApiIdFromOpenRouter(openRouterId, item.companyName);
+    const officialFreeTier = hasOfficialLabFreeApiTier(item.companyName, item.name);
 
     let apiModelId = (item.existingApiModelId || '').trim();
     let apiModelIdSource: string | undefined = (item.existingApiModelSource || '').trim() || undefined;
@@ -2095,6 +2258,15 @@ export async function resolveBatchApiModelIds(
       if (!apiModelIdSource) {
         apiModelIdSource = inferSourceForKnownId(apiModelId, isOpenWeights, item.existingApiModelSource);
       }
+    } else if (nvidiaFreeMatch) {
+      apiModelId = nvidiaFreeMatch.apiModelId;
+      apiModelIdSource = 'NVIDIA NIM (Free)';
+    } else if (openRouterFreeMatch) {
+      apiModelId = openRouterFreeMatch.apiModelId;
+      apiModelIdSource = 'OpenRouter (Free)';
+    } else if (officialFreeTier.hasFreeTier && (officialMatch?.id || liteLlmId || derivedOfficial)) {
+      apiModelId = officialMatch?.id || liteLlmId || derivedOfficial || '';
+      apiModelIdSource = 'Official API (Free Tier)';
     } else if (!isOpenWeights) {
       if (officialMatch?.id) {
         apiModelId = officialMatch.id;

@@ -4,6 +4,8 @@ import { BenchmarkMonitorApiClient } from '../services/monitorApiClient';
 import { isGitHubPagesHost, isStaticPreviewError } from '../services/pricingMonitorService';
 import { ManualRowMapping } from '../types/integrityMonitor';
 import {
+  LocalMonitorKey,
+  MonitorKey,
   MonitorPreferencesState,
   loadLocalMonitorPreferences,
   prefsSignature,
@@ -41,6 +43,8 @@ interface UseBenchmarkMonitorOptions<
   hasLoadedModels: boolean;
   isModalOpen: boolean;
   dailyAutoCheckEnabled: boolean;
+  useFirestore?: boolean;
+  localMonitorKey?: LocalMonitorKey;
 }
 
 export function useBenchmarkMonitor<
@@ -57,8 +61,17 @@ export function useBenchmarkMonitor<
   hasLoadedModels,
   isModalOpen,
   dailyAutoCheckEnabled,
+  useFirestore = true,
+  localMonitorKey,
 }: UseBenchmarkMonitorOptions<TStatus, TReport, TSnapshot>) {
-  const monitorKey = useMemo(() => toMonitorKey(label), [label]);
+  const firestoreKey = useMemo<MonitorKey | null>(
+    () => (useFirestore ? toMonitorKey(label) : null),
+    [label, useFirestore]
+  );
+  const monitorKey = useMemo<LocalMonitorKey>(
+    () => localMonitorKey ?? firestoreKey ?? 'freeapi',
+    [localMonitorKey, firestoreKey]
+  );
   const authUid = authUser?.uid ?? null;
 
   const [report, setReport] = useState<TReport | null>(null);
@@ -67,7 +80,7 @@ export function useBenchmarkMonitor<
   const [apiAvailable, setApiAvailable] = useState<boolean>(() => !isGitHubPagesHost());
   const [loadedUid, setLoadedUid] = useState<string | null>(null);
 
-  const prefsReady = authUid === null || loadedUid === authUid;
+  const prefsReady = !useFirestore || authUid === null || loadedUid === authUid;
   const prefsRef = useRef<MonitorPreferencesState>(
     loadLocalMonitorPreferences(monitorKey, label, authUid)
   );
@@ -147,8 +160,8 @@ export function useBenchmarkMonitor<
               prefsRef.current = healed;
               saveLocalMonitorPreferences(monitorKey, label, healed, authUid);
               lastPushedSigRef.current = prefsSignature(healed);
-              if (authUid) {
-                void saveMonitorPreferencesToFirestore(authUid, monitorKey, healed).catch((err) => {
+              if (authUid && firestoreKey) {
+                void saveMonitorPreferencesToFirestore(authUid, firestoreKey, healed).catch((err) => {
                   console.warn(`Could not persist healed ${label} mappings:`, err);
                 });
               }
@@ -161,22 +174,25 @@ export function useBenchmarkMonitor<
       }
       return incoming;
     },
-    [api, authUid, label, monitorKey]
+    [api, authUid, firestoreKey, label, monitorKey]
   );
 
-  // Subscribe to Firestore when signed in; load localStorage when anonymous
+  // Subscribe to Firestore when signed in; load localStorage when anonymous or local-only monitor
   useEffect(() => {
     lastPushedSigRef.current = null;
 
-    if (!authUid) {
-      prefsRef.current = loadLocalMonitorPreferences(monitorKey, label, null);
+    if (!authUid || !firestoreKey) {
+      prefsRef.current = loadLocalMonitorPreferences(monitorKey, label, authUid);
+      if (authUid && !firestoreKey) {
+        setLoadedUid(authUid);
+      }
       return;
     }
 
     let cancelled = false;
     prefsRef.current = loadLocalMonitorPreferences(monitorKey, label, authUid);
 
-    const unsubscribe = subscribeMonitorPreferences(authUid, monitorKey, {
+    const unsubscribe = subscribeMonitorPreferences(authUid, firestoreKey, {
       onSnapshotData: ({ exists, prefs }) => {
         if (cancelled) return;
 
@@ -239,7 +255,7 @@ export function useBenchmarkMonitor<
             Object.keys(mergedSeed.manualMappings).length > 0
           ) {
             try {
-              await seedMonitorPreferencesIfMissing(authUid, monitorKey, mergedSeed);
+              await seedMonitorPreferencesIfMissing(authUid, firestoreKey, mergedSeed);
             } catch (err) {
               console.warn(`Could not seed ${label} preferences to Firestore:`, err);
             }
@@ -262,7 +278,7 @@ export function useBenchmarkMonitor<
       cancelled = true;
       unsubscribe();
     };
-  }, [api, authUid, label, monitorKey]);
+  }, [api, authUid, firestoreKey, label, monitorKey]);
 
   const handleRunCheck = useCallback(
     async (trigger: 'manual' | 'daily_auto' = 'manual') => {
@@ -300,8 +316,8 @@ export function useBenchmarkMonitor<
             prefsRef.current = healed;
             saveLocalMonitorPreferences(monitorKey, label, healed, authUid);
             lastPushedSigRef.current = prefsSignature(healed);
-            if (authUid) {
-              void saveMonitorPreferencesToFirestore(authUid, monitorKey, healed).catch((err) => {
+            if (authUid && firestoreKey) {
+              void saveMonitorPreferencesToFirestore(authUid, firestoreKey, healed).catch((err) => {
                 console.warn(`Could not persist healed ${label} mappings:`, err);
               });
             }
@@ -322,7 +338,7 @@ export function useBenchmarkMonitor<
         setIsChecking(false);
       }
     },
-    [api, authUid, extractSnapshots, isSheetsConnected, label, monitorKey]
+    [api, authUid, extractSnapshots, firestoreKey, isSheetsConnected, label, monitorKey]
   );
 
   const isDiffValidForSheet = useMemo(() => {
@@ -413,9 +429,10 @@ export function useBenchmarkMonitor<
       lastPushedSigRef.current = prefsSignature(nextPrefs);
 
       const snapshots = isSheetsConnected ? extractSnapshots() : [];
-      const firestorePromise = authUid
-        ? saveMonitorPreferencesToFirestore(authUid, monitorKey, nextPrefs)
-        : Promise.resolve();
+      const firestorePromise =
+        authUid && firestoreKey
+          ? saveMonitorPreferencesToFirestore(authUid, firestoreKey, nextPrefs)
+          : Promise.resolve();
       const serverPromise = authUid
         ? api.updatePreferences({
             replaceAll: true,
@@ -443,7 +460,7 @@ export function useBenchmarkMonitor<
         console.warn(`Could not persist ${label} preferences to Firestore:`, fsResult.reason);
       }
     },
-    [api, authUid, extractSnapshots, isSheetsConnected, label, monitorKey]
+    [api, authUid, extractSnapshots, firestoreKey, isSheetsConnected, label, monitorKey]
   );
 
   const handleIgnoreModel = useCallback(

@@ -62,7 +62,7 @@ export const BENCHMARK_ANCHOR_MAP: Record<string, string> = {
   actCodeReason: 'note-col-d',
   nonHallucination: 'note-col-e',
   scienceKnowledge: 'note-col-f',
-  visionPlot: 'note-col-g',
+  integrity: 'note-col-g',
   medReasoning: 'note-col-h',
   excelAgent: 'note-col-i',
   trickQuestions: 'note-col-j',
@@ -72,6 +72,11 @@ export const BENCHMARK_ANCHOR_MAP: Record<string, string> = {
   experimenting: 'note-col-j',
   gdpx: 'note-col-j',
   econLegal: 'note-col-k',
+  iqOld: 'note-col-d',
+  nonHalluOld: 'note-col-e',
+  scienceKnowledgeOld: 'note-col-f',
+  visionPlotOld: 'note-col-mmmu',
+  trickQuestionsOld: 'note-col-simplebench',
 };
 
 interface HoveredSegmentInfo {
@@ -148,19 +153,30 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
 
   const resolveLiveSource = useCallback(
     (comp: BenchmarkComponent): { name: string; url?: string } => {
-      if (scoreMode === 'old' && row33Meta?.retiredBenchmarks) {
-        const oldKeyMap: Record<string, keyof typeof row33Meta.retiredBenchmarks> = {
-          actCodeReason: 'iqOld',
-          nonHallucination: 'nonHalluOld',
-          scienceKnowledge: 'scienceKnowledgeOld',
-          trickQuestions: 'trickQuestionsOld',
-        };
-        const oldKey = oldKeyMap[comp.id];
-        if (oldKey && row33Meta.retiredBenchmarks[oldKey]?.text) {
+      if (row33Meta?.retiredBenchmarks) {
+        const directRetired =
+          row33Meta.retiredBenchmarks[comp.id as keyof typeof row33Meta.retiredBenchmarks];
+        if (directRetired?.text) {
           return {
-            name: row33Meta.retiredBenchmarks[oldKey]!.text,
-            url: row33Meta.retiredBenchmarks[oldKey]!.sourceUrl || comp.sourceUrl,
+            name: directRetired.text,
+            url: directRetired.sourceUrl || comp.sourceUrl,
           };
+        }
+        if (scoreMode === 'old') {
+          const oldKeyMap: Record<string, keyof typeof row33Meta.retiredBenchmarks> = {
+            actCodeReason: 'iqOld',
+            nonHallucination: 'nonHalluOld',
+            scienceKnowledge: 'scienceKnowledgeOld',
+            integrity: 'visionPlotOld',
+            trickQuestions: 'trickQuestionsOld',
+          };
+          const oldKey = oldKeyMap[comp.id];
+          if (oldKey && row33Meta.retiredBenchmarks[oldKey]?.text) {
+            return {
+              name: row33Meta.retiredBenchmarks[oldKey]!.text,
+              url: row33Meta.retiredBenchmarks[oldKey]!.sourceUrl || comp.sourceUrl,
+            };
+          }
         }
       }
       const synced =
@@ -181,8 +197,12 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
           'actCodeReason',
           'nonHallucination',
           'scienceKnowledge',
-          'visionPlot',
           'trickQuestions',
+          'iqOld',
+          'nonHalluOld',
+          'scienceKnowledgeOld',
+          'visionPlotOld',
+          'trickQuestionsOld',
         ].includes(comp.id);
         pct = inOld ? 20 : 0;
       } else if (scoreMode === 'worstCase') {
@@ -392,9 +412,10 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
         name: 'Worst-Case',
         color: '#F43F5E', // Rose
         badgeLabel: isDe ? 'Konservatives Szenario' : 'Conservative Scenario',
-        sourceName: 'ArtificialAnalysis · SemiAnalysis GDPx · Vals.ai',
+        sourceName: 'ArtificialAnalysis · Integrity-Bench · SemiAnalysis GDPx · Vals.ai',
         sources: [
           { name: 'ArtificialAnalysis', url: 'https://artificialanalysis.ai' },
+          { name: 'Integrity-Bench', url: 'https://integrity-bench.com' },
           { name: 'SemiAnalysis GDPx', url: 'https://gdpx.semianalysis.com' },
           { name: 'Vals.ai', url: 'https://www.vals.ai' },
         ],
@@ -410,9 +431,10 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
         name: isDe ? 'Neuer Score (Personalisiert)' : 'NEW Score (Personalized)',
         color: '#10B981', // Emerald
         badgeLabel: isDe ? '8 Benchmarks (Gewichtet)' : '8 Benchmarks (Weighted)',
-        sourceName: 'ArtificialAnalysis · SemiAnalysis GDPx · Vals.ai',
+        sourceName: 'ArtificialAnalysis · Integrity-Bench · SemiAnalysis GDPx · Vals.ai',
         sources: [
           { name: 'ArtificialAnalysis', url: 'https://artificialanalysis.ai' },
+          { name: 'Integrity-Bench', url: 'https://integrity-bench.com' },
           { name: 'SemiAnalysis GDPx', url: 'https://gdpx.semianalysis.com' },
           { name: 'Vals.ai', url: 'https://www.vals.ai' },
         ],
@@ -426,9 +448,10 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
       name: isDe ? 'Neuer Score' : 'NEW Score',
       color: '#10B981', // Emerald
       badgeLabel: isDe ? '8 Benchmarks (12,5 % je)' : '8 Benchmarks (12.5% each)',
-      sourceName: 'ArtificialAnalysis · SemiAnalysis GDPx · Vals.ai',
+      sourceName: 'ArtificialAnalysis · Integrity-Bench · SemiAnalysis GDPx · Vals.ai',
       sources: [
         { name: 'ArtificialAnalysis', url: 'https://artificialanalysis.ai' },
+        { name: 'Integrity-Bench', url: 'https://integrity-bench.com' },
         { name: 'SemiAnalysis GDPx', url: 'https://gdpx.semianalysis.com' },
         { name: 'Vals.ai', url: 'https://www.vals.ai' },
       ],

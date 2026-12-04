@@ -21,7 +21,17 @@ import {
 
 const INTEGRITY_URL = 'https://integrity-bench.com/';
 const INTEGRITY_INDEX_URL = 'https://integrity-bench.com/data/index.json';
-const CACHE_FILE_PATH = path.join(os.tmpdir(), 'science-iq-integrity-monitor-cache-v2.json');
+const CACHE_FILE_PATH = path.join(os.tmpdir(), 'science-iq-integrity-monitor-cache-v3.json');
+
+/**
+ * Rescales raw Integrity-Bench scores from [-300, +100] onto [0, 100] rounded to 1 decimal place.
+ * Matches Google Sheet formula `=ROUND((raw + 300) / 4; 1)`.
+ */
+export function rescaleIntegrityScore(raw: number): number {
+  const scaled = ((raw + 300) / 4);
+  const clamped = Math.max(0, Math.min(100, scaled));
+  return Math.round(clamped * 10) / 10;
+}
 
 // The 43 baseline models present in the Integrity-Bench Table view when initialized.
 // Any model outside this set is a new leaderboard entry; if a Sheet row already has an estimate in Col AN, it is flagged to overwrite.
@@ -358,13 +368,19 @@ export function buildIntegrityDiffs(
     }
   }
 
+  const isRescaledSheet = sheetModels.some((m) => m.isRescaledSheet === true);
+
   return sourceModels.map((src): IntegrityDiffItem => {
+    const effectiveLiveScore = isRescaledSheet ? rescaleIntegrityScore(src.score) : src.score;
+    const effectiveDecimals = isRescaledSheet ? 1 : src.scoreDecimals;
     const base = {
       integrityId: src.id,
       integrityName: src.name,
       rank: src.rank,
-      liveScore: src.score,
-      scoreDecimals: src.scoreDecimals,
+      liveScore: effectiveLiveScore,
+      rawLiveScore: src.score,
+      isRescaled: isRescaledSheet,
+      scoreDecimals: effectiveDecimals,
       scoreError: src.scoreError,
       accuracy: src.accuracy,
       isSiteNew: src.isSiteNew,
@@ -408,13 +424,18 @@ export function buildIntegrityDiffs(
         sheetRowNumber: bestMatch.sheetRowNumber,
         currentColAN: null,
         currentColANIsBold: bestMatch.colANIsBold,
-        reason: 'Wert fehlt noch (wird offiziell übernommen).',
+        reason: isRescaledSheet
+          ? `Wert fehlt noch (${formatExactScore(effectiveLiveScore, 1)}% aus Rohwert ${formatExactScore(src.score, src.scoreDecimals)}).`
+          : 'Wert fehlt noch (wird offiziell übernommen).',
       };
     }
 
     const isEstimateNonBold = bestMatch.colANIsBold === false;
-    const delta = Math.abs(bestMatch.colAN - src.score);
-    const liveFormatted = formatExactScore(src.score, src.scoreDecimals);
+    const delta = Math.abs(bestMatch.colAN - effectiveLiveScore);
+    const liveFormatted = formatExactScore(effectiveLiveScore, effectiveDecimals);
+    const rawHint = isRescaledSheet
+      ? ` [Roh: ${formatExactScore(src.score, src.scoreDecimals)}]`
+      : '';
 
     if (isEstimateNonBold) {
       return {
@@ -425,7 +446,7 @@ export function buildIntegrityDiffs(
         sheetRowNumber: bestMatch.sheetRowNumber,
         currentColAN: bestMatch.colAN,
         currentColANIsBold: false,
-        reason: `Schätzwert (${bestMatch.colAN}) → offiziellen Wert (${liveFormatted}) übernehmen.`,
+        reason: `Schätzwert (${bestMatch.colAN}) → offiziellen Wert (${liveFormatted}${rawHint}) übernehmen.`,
       };
     }
 
@@ -438,7 +459,7 @@ export function buildIntegrityDiffs(
         sheetRowNumber: bestMatch.sheetRowNumber,
         currentColAN: bestMatch.colAN,
         currentColANIsBold: bestMatch.colANIsBold,
-        reason: `Offizieller Wert weicht ab (${bestMatch.colAN} → ${liveFormatted}).`,
+        reason: `Offizieller Wert weicht ab (${bestMatch.colAN} → ${liveFormatted}${rawHint}).`,
       };
     }
 

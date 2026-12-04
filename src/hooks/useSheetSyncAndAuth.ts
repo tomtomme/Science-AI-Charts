@@ -45,7 +45,8 @@ function applySheetTranslation(
           ? translated.compositeScoreNamesDe
           : data.headerMeta.compositeScoreNamesDe,
       retiredCategoryNamesDe:
-        Array.isArray(translated.retiredCategoryNamesDe) && translated.retiredCategoryNamesDe.length === 4
+        Array.isArray(translated.retiredCategoryNamesDe) &&
+        translated.retiredCategoryNamesDe.length >= (data.headerMeta.retiredCategoryNames?.length ?? 5)
           ? translated.retiredCategoryNamesDe
           : data.headerMeta.retiredCategoryNamesDe,
       translatedAt: tr.translatedAt ?? data.headerMeta.translatedAt,

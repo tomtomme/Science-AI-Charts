@@ -384,11 +384,13 @@ async function fetchOfficialPricingPages(): Promise<OfficialPageFetchResult[]> {
       try {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 5500);
+        const isWikipedia = target.url.includes('wikipedia.org');
         const res = await fetch(target.url, {
           signal: controller.signal,
           headers: {
-            'User-Agent':
-              'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+            'User-Agent': isWikipedia
+              ? 'ScienceIQPricingMonitor/1.0 (https://ai-charts.app)'
+              : 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
             Accept: 'text/html,application/xhtml+xml',
             'Accept-Language':
               target.key === 'google_de' ? 'de-DE,de;q=0.9,en;q=0.8' : 'en-US,en;q=0.9,de;q=0.8',
@@ -846,7 +848,16 @@ async function fetchUnresolvedLabsViaGeminiFallback(
   const ai = getOptionalGeminiClient();
   if (!ai) return result;
 
+  const summarizeGeminiFailure = (raw: string): string => {
+    if (/timed out/i.test(raw)) return 'timeout';
+    if (/503|UNAVAILABLE|high demand|overloaded/i.test(raw)) return '503 high demand';
+    if (/429|RESOURCE_EXHAUSTED|quota/i.test(raw)) return '429 quota limit';
+    if (/403|400|billing|permission|grounding|search/i.test(raw)) return 'unavailable on current tier';
+    return 'request unsuccessful';
+  };
+
   const remainingLabs = new Set<MonitoredLab>(unresolvedLabs);
+  let tier2aHitOverload = false;
 
   // --- Tier 2a: Optional Google Search Grounding (covers SPAs like xAI/Moonshot + redesigned pages) ---
   if (!isCooldownActive(result.nextSearchCooldownUntil)) {
@@ -859,8 +870,8 @@ async function fetchUnresolvedLabsViaGeminiFallback(
     let searchTimer: ReturnType<typeof setTimeout> | undefined;
     const timeoutPromise = new Promise<never>((_, reject) => {
       searchTimer = setTimeout(
-        () => reject(new Error('Gemini Search fallback timed out (20s).')),
-        20000
+        () => reject(new Error('Gemini Search fallback timed out (18s).')),
+        18000
       );
     });
 
@@ -913,8 +924,10 @@ async function fetchUnresolvedLabsViaGeminiFallback(
         raw.includes('503') ||
         raw.includes('UNAVAILABLE') ||
         /high demand|overloaded|timed out/i.test(raw);
-      const logFn = isQuotaOrFreeTierRestriction || isTransientOverload ? console.info : console.warn;
-      logFn(`[PricingMonitor] Tier 2a (Search Grounding) skipped: ${raw.slice(0, 220)}`);
+      tier2aHitOverload = isTransientOverload;
+      console.info(
+        `[PricingMonitor] Tier 2a (Search Grounding) deferred to cooldown (${summarizeGeminiFailure(raw)}).`
+      );
       const cooldownMs = isQuotaOrFreeTierRestriction
         ? GEMINI_QUOTA_COOLDOWN_MS
         : GEMINI_OVERLOAD_COOLDOWN_MS;
@@ -939,29 +952,26 @@ async function fetchUnresolvedLabsViaGeminiFallback(
     });
     const htmlLabSet = new Set<MonitoredLab>(htmlFallbackLabs);
 
-    // Prefer fast non-thinking gemini-3.1-flash-lite first for HTML-to-JSON extraction,
-    // falling back to gemini-4-hydrogen (ThinkingLevel.LOW) and one brief retry if transient 503 occurs.
+    // Prefer fast non-thinking gemini-3.1-flash-lite first for HTML-to-JSON extraction.
+    // Skip repeating gemini-4-hydrogen if Tier 2a just hit transient 503 overload.
     const freeTierAttempts: Array<{
       model: string;
       thinkingLevel?: ThinkingLevel;
       timeoutMs: number;
       delayBeforeMs?: number;
-    }> = [
-      { model: 'gemini-3.1-flash-lite', timeoutMs: 20000 },
-      { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW, timeoutMs: 25000, delayBeforeMs: 1200 },
-      { model: 'gemini-3.1-flash-lite', timeoutMs: 20000, delayBeforeMs: 1800 },
-    ];
+    }> = tier2aHitOverload
+      ? [{ model: 'gemini-3.1-flash-lite', timeoutMs: 15000 }]
+      : [
+          { model: 'gemini-3.1-flash-lite', timeoutMs: 15000 },
+          { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW, timeoutMs: 18000, delayBeforeMs: 800 },
+        ];
 
     let htmlSucceeded = false;
     let lastHtmlErr = '';
-    const attemptErrors: string[] = [];
+    const attemptSummaries: string[] = [];
 
     for (let idx = 0; idx < freeTierAttempts.length; idx++) {
       const attempt = freeTierAttempts[idx];
-      // Only run the 3rd retry attempt if previous failure was a transient 503/overload (not quota/400/auth)
-      if (idx === 2 && !/503|UNAVAILABLE|high demand|overloaded/i.test(lastHtmlErr)) {
-        break;
-      }
       if (idx > 0 && attempt.delayBeforeMs) {
         await new Promise((resolve) => setTimeout(resolve, attempt.delayBeforeMs));
       }
@@ -1009,7 +1019,7 @@ async function fetchUnresolvedLabsViaGeminiFallback(
         break;
       } catch (err) {
         lastHtmlErr = err instanceof Error ? err.message : String(err || '');
-        attemptErrors.push(`${attempt.model}: ${lastHtmlErr.slice(0, 140)}`);
+        attemptSummaries.push(`${attempt.model}: ${summarizeGeminiFailure(lastHtmlErr)}`);
       } finally {
         if (attemptTimer) clearTimeout(attemptTimer);
       }
@@ -1020,13 +1030,8 @@ async function fetchUnresolvedLabsViaGeminiFallback(
         lastHtmlErr.includes('429') ||
         lastHtmlErr.includes('RESOURCE_EXHAUSTED') ||
         lastHtmlErr.toLowerCase().includes('quota');
-      const isTransientOverload =
-        lastHtmlErr.includes('503') ||
-        lastHtmlErr.includes('UNAVAILABLE') ||
-        /high demand|overloaded|timed out/i.test(lastHtmlErr);
-      const logFn = isQuota || isTransientOverload ? console.info : console.warn;
-      logFn(
-        `[PricingMonitor] Tier 2b (no search) deferred to cooldown: ${attemptErrors.join(' | ')}`
+      console.info(
+        `[PricingMonitor] Tier 2b (no search) deferred to cooldown (${attemptSummaries.join(', ')}).`
       );
       const cooldownMs = isQuota ? GEMINI_QUOTA_COOLDOWN_MS : GEMINI_OVERLOAD_COOLDOWN_MS;
       result.nextHtmlLlmCooldownUntil = new Date(Date.now() + cooldownMs).toISOString();

@@ -163,7 +163,9 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
       ? headerMeta?.retiredCategoryNamesDe || headerMeta?.retiredCategoryNames
       : headerMeta?.retiredCategoryNames;
   const isPreTranslatedRetiredCategoryNames = Boolean(
-    lang === 'de' && headerMeta?.retiredCategoryNamesDe?.length === 4
+    lang === 'de' &&
+      headerMeta?.retiredCategoryNamesDe?.length &&
+      headerMeta.retiredCategoryNamesDe.length >= (headerMeta.retiredCategoryNames?.length ?? 5)
   );
 
   return (

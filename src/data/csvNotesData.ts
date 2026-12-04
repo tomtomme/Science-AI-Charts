@@ -47,9 +47,9 @@ export const CSV_NOTES_DATA: {
         text: 'Contains again non-hallucination-rate (33% weight), and in addition scientific knowledge tasks (67% weight), which combined gives AA-Omniscience. Its score rewards correct answers, penalizes hallucinations, and has no penalty for refusing to answer. Scores range from -100 to 100, where 0 means as many correct as incorrect answers. For the final scores this score is rescaled to percent (0 to 100 %).',
       },
       {
-        heading: 'Plot Reading',
-        text: 'This contains the MMMU Pro image reading score in %. For statistical data analysis we need graph / plot analysis. Consequently MMMU Pro asks 1.7k questions which require interpreting and reasoning over images. Some MMMU Pro estimated of MMMU non-Pro scores, some reflect MMMU Pro score of bolted on Vision model (if main model is text only). Because the lowest score besides 0 is 29, the score is rescaled to assume the bottom of 29 as the real 0.',
-        link: { url: 'https://artificialanalysis.ai/evaluations/mmmu-pro', label: 'artificialanalysis.ai' },
+        heading: 'Integrity / Anti-Arrogance',
+        text: 'Integrity-Bench (integrity-bench.com) measures epistemic calibration and anti-arrogance: whether a bot genuinely knows what it knows — and admits when it does not. Unlike standard accuracy tests where confident guessing is rewarded, Integrity-Bench penalizes overconfident wrong answers far more harshly than honest abstention. Raw scores range from -300 to +100 and are rescaled linearly to 0–100% via (Score + 300) / 4 for the table and composite scores.',
+        link: { url: 'https://integrity-bench.com', label: 'integrity-bench.com' },
       },
       {
         heading: 'Diagnostic',
@@ -75,17 +75,22 @@ export const CSV_NOTES_DATA: {
         link: { url: 'https://simple-bench.com', label: 'SimpleBench.com' },
       },
       {
+        heading: 'Plot Reading (MMMU-Pro)',
+        text: 'This historical benchmark contains the MMMU-Pro image and chart reading score in % across 1,730 multi-discipline visual reasoning questions. Formerly active Benchmark #4 (now replaced in the NEW & Worst-Case scores by Integrity / Anti-Arrogance as top models increasingly saturate MMMU-Pro), it remains preserved for the OLD Score, Timeline, and Correlation tabs. Because the lowest non-zero baseline is 29%, it is rescaled via 1.4085 × (X - 29) for the OLD Score.',
+        link: { url: 'https://artificialanalysis.ai/evaluations/mmmu-pro', label: 'artificialanalysis.ai' },
+      },
+      {
         heading: 'The "Final Scores" which are comprised of the benchmarks above',
         isMajor: true,
         text: '',
       },
       {
         heading: 'OLD',
-        text: 'Averages 5 benchmarks: IQ, non-hallucination, science knowledge, vision/plot reading, (3D) trick-questions. The non-hallucination-rate weight is 27.6 %.',
+        text: 'Averages 5 benchmarks: IQ, non-hallucination, science knowledge, vision/plot reading (MMMU-Pro), and (3D) trick-questions (SimpleBench). The non-hallucination-rate weight is 27.6%.',
       },
       {
         heading: 'NEW',
-        text: 'Averages all 8 benchmarks. The non-hallucination-rate weight is 17.25 %.',
+        text: 'Averages all 8 active benchmarks above (excluding historical SimpleBench and MMMU-Pro), now featuring Integrity / Anti-Arrogance alongside Artificial Analysis v5, GDPx, and Vals Index v2.2.',
       },
       {
         heading: 'Worst-Case',
@@ -129,9 +134,9 @@ export const CSV_NOTES_DATA: {
         text: 'Enthält erneut die Non-Hallucination-Rate (33 % Gewichtung) und zusätzlich Aufgaben zu wissenschaftlichem Fachwissen (67 % Gewichtung), was zusammen AA-Omniscience ergibt. Der Score belohnt korrekte Antworten, bestraft Halluzinationen und verhängt keine Strafe für das Verweigern einer Antwort. Die Werte reichen von -100 bis 100, wobei 0 genauso viele richtige wie falsche Antworten bedeutet. Für die finalen Scores wird dieser Wert auf Prozent (0 bis 100 %) umskaliert.',
       },
       {
-        heading: 'Plot Reading',
-        text: 'Enthält den MMMU-Pro-Score für „Bildlesen“ in %. Für die statistische Datenanalyse benötigen wir Graph- / Plot-Analysen. Dementsprechend stellt MMMU Pro 1.700 Fragen, die das Interpretieren von und logische Schlussfolgern über Bilder erfordern. Einige MMMU-Pro-Werte sind Schätzungen aus MMMU-Non-Pro-Scores, einige spiegeln den MMMU-Pro-Score eines angeflanschten Vision-Modells wider (falls das Hauptmodell rein textbasiert ist). Da der niedrigste Wert neben 0 bei 29 liegt, wird der Score so umskaliert, dass der Tiefstwert von 29 als echte 0 angenommen wird.',
-        link: { url: 'https://artificialanalysis.ai/evaluations/mmmu-pro', label: 'artificialanalysis.ai' },
+        heading: 'Integrität / Anti-Arroganz',
+        text: 'Integrity-Bench (integrity-bench.com) misst epistemische Kalibrierung und Anti-Arroganz: ob ein Bot zuverlässig erkennt, was er weiß – und offen zugibt, wenn er etwas nicht weiß. Anders als klassische Genauigkeits-Tests bestraft Integrity-Bench selbstbewusst vorgetragene Falschantworten deutlich härter als ehrliche Enthaltung. Die Rohwerte von -300 bis +100 werden für die Tabelle und Gesamtwerte über (Wert + 300) / 4 linear auf 0–100 % umskaliert.',
+        link: { url: 'https://integrity-bench.com', label: 'integrity-bench.com' },
       },
       {
         heading: 'Diagnostic',
@@ -157,17 +162,22 @@ export const CSV_NOTES_DATA: {
         link: { url: 'https://simple-bench.com', label: 'SimpleBench.com' },
       },
       {
+        heading: 'Diagrammanalyse (MMMU-Pro)',
+        text: 'Dieser historische Benchmark enthält den MMMU-Pro-Score für Bild- und Diagrammanalyse in % über 1.730 multidisziplinäre visuelle Fragen. Ursprünglich Benchmark #4 (im neuen Gesamt-Score und Worst-Case-Score aufgrund zunehmender Sättigung durch Integrität / Anti-Arroganz abgelöst), bleibt MMMU-Pro für den Alten Score, die Zeitreihe und die Korrelationen erhalten. Da der niedrigste Wert neben 0 bei 29 % liegt, wird er im Alten Score über 1,4085 × (X - 29) umskaliert.',
+        link: { url: 'https://artificialanalysis.ai/evaluations/mmmu-pro', label: 'artificialanalysis.ai' },
+      },
+      {
         heading: 'Die „Final Scores“, die sich aus den obigen Benchmarks zusammensetzen',
         isMajor: true,
         text: '',
       },
       {
         heading: 'OLD',
-        text: 'Bildet den Durchschnitt aus 5 Benchmarks (Details siehe oben): IQ, Non-Hallucination & wissenschaftliches Fachwissen aus der älteren AA-Index-Version 4.3, die für viele, auch jahre-alte Modelle vorliegt; ebenso Bildlesen & (3D) Fangfragen. Die Gewichtung der Non-Hallucination-Rate beträgt 27,6 %.',
+        text: 'Bildet den Durchschnitt aus 5 Benchmarks (Details siehe oben): IQ, Non-Hallucination & wissenschaftliches Fachwissen aus der älteren AA-Index-Version 4.3, die für viele, auch jahre-alte Modelle vorliegt; ebenso Diagrammanalyse (MMMU-Pro) & (3D) Fangfragen (SimpleBench). Die Gewichtung der Non-Hallucination-Rate beträgt 27,6 %.',
       },
       {
         heading: 'NEW',
-        text: 'Bildet den Durchschnitt aller 8 Benchmarks (Details oben). Der IQ und weitere Kriterien werden aktuell jedoch auf die neuere Version AA-Index v5.x umgestellt, welche nur für neuere Modelle verfügbar ist. Die Gewichtung der Non-Hallucination-Rate beträgt 17,25 %.',
+        text: 'Bildet den Durchschnitt aller 8 aktiven Benchmarks oben (ohne die historischen Benchmarks SimpleBench und MMMU-Pro) – inklusive Integrität / Anti-Arroganz, AA-Index v5, GDPx und Vals Index v2.2.',
       },
       {
         heading: 'Worst-Case',

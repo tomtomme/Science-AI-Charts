@@ -476,11 +476,100 @@ async function createAppServer() {
     }
   });
 
+  app.get('/api/free-api-monitor/status', async (_req, res) => {
+    try {
+      const { getFreeApiMonitorStatus } = await import('./server/freeApiMonitor.ts');
+      const status = await getFreeApiMonitorStatus();
+      res.json(status);
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Failed to load Free-API monitor status.';
+      res.status(500).json({ error: message });
+    }
+  });
+
+  app.post('/api/free-api-monitor/check', requireAuthenticatedUser, monitorCheckLimiter, async (req, res) => {
+    try {
+      const { runFreeApiCheck } = await import('./server/freeApiMonitor.ts');
+      const rawModels = Array.isArray(req.body?.models) ? req.body.models.slice(0, 800) : undefined;
+      const models = rawModels
+        ? rawModels
+            .map((m: any) => ({
+              id: String(m?.id || '').trim().slice(0, 160),
+              name: String(m?.name || '').trim().slice(0, 160),
+              displayName: String(m?.displayName || '').trim().slice(0, 160),
+              companyName: String(m?.companyName || '').trim().slice(0, 100),
+              releaseDate: String(m?.releaseDate || '').trim().slice(0, 20),
+              sheetRowNumber: Number(m?.sheetRowNumber ?? 0),
+              storyline: String(m?.storyline || '').trim().slice(0, 400),
+              apiLink: String(m?.apiLink || '').trim().slice(0, 320),
+              apiModelId: String(m?.apiModelId || '').trim().slice(0, 160),
+              apiModelSource: String(m?.apiModelSource || '').trim().slice(0, 120),
+              apiEndpointUrl: String(m?.apiEndpointUrl || '').trim().slice(0, 320),
+            }))
+            .filter((m: { sheetRowNumber: number; id: string }) => m.sheetRowNumber >= 2 && Boolean(m.id))
+        : undefined;
+      const trigger = req.body?.trigger === 'daily_auto' ? 'daily_auto' : 'manual';
+      const replaceAll = req.body?.replaceAll === true;
+      const ignoredIds = replaceAll && Array.isArray(req.body?.ignoredIds) ? req.body.ignoredIds : undefined;
+      const manualMappings =
+        replaceAll && req.body?.manualMappings && typeof req.body.manualMappings === 'object'
+          ? req.body.manualMappings
+          : undefined;
+      const report = await runFreeApiCheck({ models, trigger, replaceAll, ignoredIds, manualMappings });
+      res.json({ report });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Free-API check failed.';
+      res.status(500).json({ error: message });
+    }
+  });
+
+  app.post('/api/free-api-monitor/preferences', requireAuthenticatedUser, monitorPrefsLimiter, async (req, res) => {
+    try {
+      const { updateFreeApiPreferences } = await import('./server/freeApiMonitor.ts');
+      const rawModels = Array.isArray(req.body?.models) ? req.body.models.slice(0, 800) : undefined;
+      const models = rawModels
+        ? rawModels
+            .map((m: any) => ({
+              id: String(m?.id || '').trim().slice(0, 160),
+              name: String(m?.name || '').trim().slice(0, 160),
+              displayName: String(m?.displayName || '').trim().slice(0, 160),
+              companyName: String(m?.companyName || '').trim().slice(0, 100),
+              releaseDate: String(m?.releaseDate || '').trim().slice(0, 20),
+              sheetRowNumber: Number(m?.sheetRowNumber ?? 0),
+              storyline: String(m?.storyline || '').trim().slice(0, 400),
+              apiLink: String(m?.apiLink || '').trim().slice(0, 320),
+              apiModelId: String(m?.apiModelId || '').trim().slice(0, 160),
+              apiModelSource: String(m?.apiModelSource || '').trim().slice(0, 120),
+              apiEndpointUrl: String(m?.apiEndpointUrl || '').trim().slice(0, 320),
+            }))
+            .filter((m: { sheetRowNumber: number; id: string }) => m.sheetRowNumber >= 2 && Boolean(m.id))
+        : undefined;
+      const report = await updateFreeApiPreferences({
+        replaceAll: req.body?.replaceAll === true,
+        ignoredIds: Array.isArray(req.body?.ignoredIds) ? req.body.ignoredIds : undefined,
+        ignoreIds: Array.isArray(req.body?.ignoreIds) ? req.body.ignoreIds : undefined,
+        unignoreIds: Array.isArray(req.body?.unignoreIds) ? req.body.unignoreIds : undefined,
+        manualMappings:
+          req.body?.manualMappings && typeof req.body.manualMappings === 'object'
+            ? req.body.manualMappings
+            : undefined,
+        unmapIds: Array.isArray(req.body?.unmapIds) ? req.body.unmapIds : undefined,
+        models,
+      });
+      res.json({ report });
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Failed to update Free-API preferences.';
+      res.status(500).json({ error: message });
+    }
+  });
+
   app.post('/api/model-research/draft', requireAuthenticatedUser, aiEndpointLimiter, async (req, res) => {
     try {
       const { researchNewModelRowDraft } = await import('./server/modelRowResearcher.ts');
       const body = req.body || {};
-      const validMonitors = new Set(['aa', 'gdpx', 'vals', 'simpleBench', 'integrity']);
+      const validMonitors = new Set(['aa', 'gdpx', 'vals', 'simpleBench', 'integrity', 'freeApi']);
       const sourceMonitor = validMonitors.has(body.sourceMonitor) ? body.sourceMonitor : 'aa';
       const sourceId = String(body.sourceId || '').trim().slice(0, 160);
       const modelName = String(body.modelName || '').trim().slice(0, 160);

@@ -4,6 +4,7 @@ import { firebaseApp, firebaseAuth } from './googleAuthService';
 import type { ManualRowMapping } from '../types/integrityMonitor';
 
 export type MonitorKey = 'gdpx' | 'vals' | 'simplebench' | 'integrity' | 'aa';
+export type LocalMonitorKey = MonitorKey | 'freeapi';
 
 export interface MonitorPreferencesState {
   ignoredIds: string[];
@@ -197,7 +198,7 @@ const LOCAL_IGNORED_PREFIX = 'science_iq_ignored_ids_';
 const LOCAL_MAPPINGS_PREFIX = 'science_iq_manual_mappings_';
 
 export function loadLocalMonitorPreferences(
-  monitorKey: MonitorKey,
+  monitorKey: LocalMonitorKey,
   legacyLabel: string,
   currentUid?: string | null
 ): MonitorPreferencesState {
@@ -233,7 +234,7 @@ export function loadLocalMonitorPreferences(
 }
 
 export function saveLocalMonitorPreferences(
-  monitorKey: MonitorKey,
+  monitorKey: LocalMonitorKey,
   legacyLabel: string,
   prefs: MonitorPreferencesState,
   currentUid?: string | null

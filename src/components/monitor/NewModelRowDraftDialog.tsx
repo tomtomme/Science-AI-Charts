@@ -9,6 +9,7 @@ import {
 import { NewModelRowDraft } from '../../types/aaMonitor';
 import { useModalDialog } from '../../hooks/useModalDialog';
 import { Language } from '../../utils/i18n';
+import { syncStorylineFreeJaspTag } from '../../utils/storylineUtils';
 import { formatCreatorColC } from './monitorTypes';
 
 interface NewModelRowDraftDialogProps {
@@ -32,13 +33,13 @@ const BENCHMARK_FIELDS: Array<{
     labelEn: 'Non-Hallu (v1.1)',
   },
   { key: 'accuracy', labelDe: 'Faktenwissen (v1.1)', labelEn: 'Accuracy (v1.1)' },
-  { key: 'mmmuPro', labelDe: 'MMMU-Pro', labelEn: 'MMMU-Pro' },
+  { key: 'integrity', labelDe: 'Integrity (-300..100)', labelEn: 'Integrity (-300..100)' },
   { key: 'mlcr', labelDe: 'MLCR-AA', labelEn: 'MLCR-AA' },
   { key: 'excelAgent', labelDe: 'Excel-Analyst', labelEn: 'ExcelAgent' },
   { key: 'gdpx', labelDe: 'GDPx', labelEn: 'GDPx' },
   { key: 'vals', labelDe: 'Vals Index v2.2', labelEn: 'Vals Index v2.2' },
-  { key: 'simpleBench', labelDe: 'SimpleBench', labelEn: 'SimpleBench' },
-  { key: 'integrity', labelDe: 'Integrity-Bench', labelEn: 'Integrity-Bench' },
+  { key: 'simpleBench', labelDe: 'SimpleBench (alt)', labelEn: 'SimpleBench (old)' },
+  { key: 'mmmuPro', labelDe: 'MMMU-Pro (alt)', labelEn: 'MMMU-Pro (old)' },
 ];
 
 export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
@@ -312,6 +313,28 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
             <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
               <input
                 type="checkbox"
+                checked={form.hasFreeApi}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setForm((p) => ({
+                    ...p,
+                    hasFreeApi: checked,
+                    storyline: syncStorylineFreeJaspTag(p.storyline, checked),
+                  }));
+                }}
+                className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+              />
+              <span className="text-slate-800 dark:text-slate-200">
+                🆓{' '}
+                {lang === 'de'
+                  ? 'Free-Tier API (+free JASP API use)'
+                  : 'Free-Tier API (+free JASP API use)'}
+              </span>
+            </label>
+
+            <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
+              <input
+                type="checkbox"
                 checked={form.isOpenWeights}
                 onChange={(e) => setForm((p) => ({ ...p, isOpenWeights: e.target.checked }))}
                 className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
@@ -390,17 +413,22 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
           {/* Storyline, Links & Pricing */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="sm:col-span-2 space-y-1">
-              <span className="font-semibold text-slate-700 dark:text-slate-300">
-                {lang === 'de' ? 'Kurzkommentar' : 'Storyline'}
-              </span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-slate-700 dark:text-slate-300">
+                  {lang === 'de' ? 'Kurzkommentar' : 'Storyline'}
+                </span>
+                <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                  {form.storyline.length} {lang === 'de' ? 'Zeichen' : 'chars'}
+                </span>
+              </div>
               <input
                 type="text"
                 value={form.storyline}
                 onChange={(e) => setForm((p) => ({ ...p, storyline: e.target.value }))}
                 placeholder={
                   lang === 'de'
-                    ? 'Kurze Ein-Satz-Einordnung auf Englisch…'
-                    : 'Short 1-sentence highlight…'
+                    ? 'Knappe Einordnung (3–8 Wörter, Englisch)…'
+                    : 'Punchy micro-note (3–8 words)…'
                 }
                 className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
               />

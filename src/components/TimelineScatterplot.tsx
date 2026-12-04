@@ -696,12 +696,12 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
 
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Active benchmark component if category index is 1..8 (active) or 9..12 (retired)
+  // Active benchmark component if category index is 1..8 (active) or 9..13 (retired)
   const activeComponent = useMemo(() => {
     if (selectedCategoryIndex >= 1 && selectedCategoryIndex <= 8) {
       return BENCHMARK_COMPONENTS[selectedCategoryIndex - 1];
     }
-    if (selectedCategoryIndex >= 9 && selectedCategoryIndex <= 12) {
+    if (selectedCategoryIndex >= 9 && selectedCategoryIndex <= 13) {
       return RETIRED_TIMELINE_BENCHMARKS[selectedCategoryIndex - 9];
     }
     return null;
@@ -1109,7 +1109,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
   };
 
   const handleUnifiedStep = (step: number) => {
-    const nextVal = Math.max(0, Math.min(14, unifiedSliderValue + step));
+    const nextVal = Math.max(0, Math.min(15, unifiedSliderValue + step));
     handleUnifiedSliderChange(nextVal);
   };
 
@@ -1204,7 +1204,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
     if (unifiedSliderValue === 1) return { targetId: 'note-col-l' };
     if (unifiedSliderValue === 2) return { targetId: 'note-col-n' };
 
-    const catIdx = unifiedSliderValue - 2; // 1..8 active, 9..12 retired
+    const catIdx = unifiedSliderValue - 2; // 1..8 active, 9..13 retired
     if (catIdx <= 8) {
       const colTargets = [
         'note-col-d',
@@ -1220,7 +1220,13 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
         targetId: colTargets[catIdx - 1] || 'final-scores-section',
       };
     }
-    const retiredTargets = ['note-col-d', 'note-col-e', 'note-col-f', 'note-col-simplebench'];
+    const retiredTargets = [
+      'note-col-d',
+      'note-col-e',
+      'note-col-f',
+      'note-col-simplebench',
+      'note-col-mmmu',
+    ];
     return {
       targetId: retiredTargets[catIdx - 9] || 'note-col-simplebench',
     };
@@ -1391,7 +1397,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                 <input
                   type="range"
                   min={0}
-                  max={14}
+                  max={15}
                   step={1}
                   value={unifiedSliderValue}
                   onChange={(e) => handleUnifiedSliderChange(Number(e.target.value))}
@@ -1403,14 +1409,14 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                     e.stopPropagation();
                     handleUnifiedStep(1);
                   }}
-                  disabled={unifiedSliderValue >= 14}
+                  disabled={unifiedSliderValue >= 15}
                   className="w-5 h-5 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0"
                   title="+1"
                 >
                   <Plus className="w-3 h-3" />
                 </button>
 
-                {/* Feste Box für das Badge: New Score / Old Score / Worst Case oder Kategorie 1..8/9..12 (klickbar als Sprungmarke) */}
+                {/* Feste Box für das Badge: New Score / Old Score / Worst Case oder Kategorie 1..8/9..13 (klickbar als Sprungmarke) */}
                 <div className="w-[140px] sm:w-[170px] shrink-0 overflow-hidden flex items-center">
                   {unifiedSliderValue === 0 && (
                     <button

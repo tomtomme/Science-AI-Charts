@@ -60,7 +60,7 @@ export function getResolvedDimensionName(
     );
     return `#${catIdx + 1} ${label}`;
   }
-  if (dim.index >= 11 && dim.index <= 14) {
+  if (dim.index >= 11 && dim.index <= 15) {
     const retIdx = dim.index - 11;
     const comp = RETIRED_TIMELINE_BENCHMARKS[retIdx];
     const label = getBenchmarkCategoryLabel(
@@ -90,7 +90,7 @@ export function getResolvedDimensionShortLabel(
     const full = getResolvedDimensionName(dim, lang, row2);
     return full.length > 15 ? `${full.slice(0, 14)}…` : full;
   }
-  if (dim.index >= 11 && dim.index <= 14) {
+  if (dim.index >= 11 && dim.index <= 15) {
     const full = getResolvedDimensionName(dim, lang, row2);
     if (full.length <= 15) return full;
     const suffix = lang === 'de' ? ' (alt)' : ' (old)';

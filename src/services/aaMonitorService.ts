@@ -32,7 +32,7 @@ export function extractAaSheetSnapshots(
   const colIq = layout?.colActCodeReason ?? 3;
   const colNonHallu = layout?.colNonHallucination ?? 4;
   const colAcc = layout?.colScienceKnowledge ?? 5;
-  const colMmmu = layout?.colVisionPlot ?? 6;
+  const colMmmu = layout?.colMmmuProOld ?? 25;
   const colMlcr = layout?.colMedReasoning ?? 7;
   const colExcel = layout?.colExcelAgent ?? 8;
   const colAaModelName = layout?.colAaModelName ?? DEFAULT_AA_COL_AH_INDEX;
@@ -64,7 +64,7 @@ export function extractAaSheetSnapshots(
           iq: numOrNull(s.actCodeReason),
           nonHallucination: numOrNull(s.nonHallucination),
           accuracy: numOrNull(s.scienceKnowledge),
-          mmmuPro: numOrNull(s.visionPlot),
+          mmmuPro: numOrNull(s.visionPlotOld),
           mlcr: numOrNull(s.medReasoning),
           excelAgent: numOrNull(s.excelAgent),
         },

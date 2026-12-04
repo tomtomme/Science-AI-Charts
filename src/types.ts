@@ -19,23 +19,24 @@ export interface RawBenchmarkScores {
   actCodeReason: number | null; // Col D (10 Evals)
   nonHallucination: number | null; // Col E
   scienceKnowledge: number | null; // Col F (0 to 100 %)
-  visionPlot: number | null; // Col G (MMMU-Pro)
+  integrity: number | null; // Col G (Integrity / Anti-Arrogance, pre-rescaled 0 to 100 %)
   medReasoning: number | null; // Col H (MLCR-AA)
   excelAgent: number | null; // Col I (ExcelAgent)
-  trickQuestions: number | null; // Col J (SimpleBench)
+  trickQuestions: number | null; // Col J (GDPx / Exp & Eng)
   econLegal: number | null; // Col K (Vals.ai)
-  // Retired benchmark scores from Columns U-X (used historically for old score, available only in timeline)
-  iqOld?: number | null; // Col U (IQ_old AA-II v4.3)
-  nonHalluOld?: number | null; // Col V (Non-Hallu-Rate_old)
-  scienceKnowledgeOld?: number | null; // Col W (Science Knowledge_old Omniscience)
-  trickQuestionsOld?: number | null; // Col X (Trick Questions_old SimpleBench)
+  // Retired benchmark scores from Columns V-Z (used historically for old score, available in timeline & correlations)
+  iqOld?: number | null; // Col V (IQ_old AA-II v4.3)
+  nonHalluOld?: number | null; // Col W (Non-Hallu-Rate_old)
+  scienceKnowledgeOld?: number | null; // Col X (Science Knowledge_old Omniscience)
+  trickQuestionsOld?: number | null; // Col Y (Trick Questions_old SimpleBench)
+  visionPlotOld?: number | null; // Col Z (Plot Reading / MMMU-Pro)
 }
 
 export type ActiveBenchmarkKey =
   | 'actCodeReason'
   | 'nonHallucination'
   | 'scienceKnowledge'
-  | 'visionPlot'
+  | 'integrity'
   | 'medReasoning'
   | 'excelAgent'
   | 'trickQuestions'
@@ -110,7 +111,9 @@ export interface SheetColumnLayout {
   colActCodeReason: number; // default 3 (Col D: IQ)
   colNonHallucination: number; // default 4 (Col E)
   colScienceKnowledge: number; // default 5 (Col F)
-  colVisionPlot: number; // default 6 (Col G: MMMU-Pro)
+  colIntegrity: number; // default 6 (Col G: 0-100 display/formula column in new schema; Col AN in legacy schema)
+  colIntegrityRaw: number; // right-side raw Integrity-Bench column (-300..+100, e.g. Col AH / AN / AO) written by Checker & referenced by Col G formula
+  isIntegrityActiveInColG: boolean; // true once Col G holds 0-100 Integrity values (e.g. formula referencing colIntegrityRaw)
   colMedReasoning: number; // default 7 (Col H: MLCR-AA)
   colExcelAgent: number; // default 8 (Col I: ExcelAgent)
   colTrickQuestions: number; // default 9 (Col J: GDPx / Exp & Eng)
@@ -130,14 +133,14 @@ export interface SheetColumnLayout {
   colNonHalluOld: number;
   colScienceOld: number;
   colTrickOld: number;
+  colMmmuProOld: number; // default 25 (Col Z: Plot Reading / MMMU-Pro in new schema; Col G in legacy schema)
   colReleaseDate: number;
   colModelCreator: number;
   colCompany: number;
   colDomain: number;
   colFlag: number;
-  colAaModelName?: number; // default 33 (Col AH: exact Artificial Analysis model name)
-  colIntegrity: number; // default 39 (Col AN: Integrity-Bench)
-  colApiModelName?: number; // default 40 (Col AO: API model name / identifier)
+  colAaModelName?: number; // default 33/34 (exact Artificial Analysis model name)
+  colApiModelName?: number; // API model name / identifier
 }
 
 export interface CompanyInfo {
@@ -188,17 +191,18 @@ export interface Row33Metadata {
     actCodeReason: Row33Item; // Col D
     nonHallucination: Row33Item; // Col E
     scienceKnowledge: Row33Item; // Col F
-    visionPlot: Row33Item; // Col G
+    integrity: Row33Item; // Col G
     medReasoning: Row33Item; // Col H
     excelAgent: Row33Item; // Col I
     trickQuestions: Row33Item; // Col J
     econLegal: Row33Item; // Col K
   };
   retiredBenchmarks: {
-    iqOld: Row33Item; // Col U
-    nonHalluOld: Row33Item; // Col V
-    scienceKnowledgeOld: Row33Item; // Col W
-    trickQuestionsOld: Row33Item; // Col X
+    iqOld: Row33Item; // Col V
+    nonHalluOld: Row33Item; // Col W
+    scienceKnowledgeOld: Row33Item; // Col X
+    trickQuestionsOld: Row33Item; // Col Y
+    visionPlotOld: Row33Item; // Col Z
   };
   moreSourcesText?: string;
   moreSourcesUrls?: string[];

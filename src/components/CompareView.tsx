@@ -545,15 +545,15 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
             },
             {
               comp: {
-                ...BENCHMARK_COMPONENTS[3],
+                ...RETIRED_TIMELINE_BENCHMARKS[4],
                 formulaDesc:
                   lang === 'de'
                     ? '1,4085 × (Rohwert − 29) / 5'
                     : '1.4085 × (Score − 29) / 5',
                 weightPct: 20,
               },
-              rawLabel: categoryNames?.[3],
-              isPreTranslated: isPreTranslatedCategoryNames,
+              rawLabel: retiredCategoryNames?.[4],
+              isPreTranslated: isPreTranslatedRetiredCategoryNames,
               weightRatio: 1 / 5,
             },
             {
@@ -580,12 +580,7 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
                   : 1 / 7
                 : 1 / 8;
             const weightPct = weightRatio * 100;
-            const baseExpr =
-              comp.id === 'visionPlot'
-                ? lang === 'de'
-                  ? '1,4085 × (Rohwert − 29)'
-                  : '1.4085 × (Score − 29)'
-                : rawTerm;
+            const baseExpr = rawTerm;
             const roundedPct = Math.round(weightPct * 10) / 10;
             const pctStr = Number.isInteger(roundedPct)
               ? roundedPct.toFixed(0)
@@ -639,7 +634,7 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
 
       const label = getBenchmarkCategoryLabel(rawLabel, lang, comp, isPreTranslated);
       const row33 = getRow33Source(comp.id, row33Meta);
-      const isRescaled = comp.id === 'visionPlot' || comp.id === 'trickQuestionsOld';
+      const isRescaled = comp.id === 'visionPlotOld' || comp.id === 'trickQuestionsOld';
 
       return {
         comp,

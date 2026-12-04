@@ -34,6 +34,7 @@ export interface IntegritySheetModelSnapshot {
   sheetRowNumber: number;
   colAN: number | null;
   colANIsBold: boolean | null;
+  isRescaledSheet?: boolean;
 }
 
 export interface IntegrityDiffItem {
@@ -41,6 +42,8 @@ export interface IntegrityDiffItem {
   integrityName: string;
   rank: number;
   liveScore: number;
+  rawLiveScore?: number;
+  isRescaled?: boolean;
   scoreDecimals?: number;
   scoreError: number | null;
   accuracy: number | null;

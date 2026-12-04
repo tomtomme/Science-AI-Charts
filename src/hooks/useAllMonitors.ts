@@ -37,6 +37,11 @@ import {
 } from '../services/simpleBenchMonitorService';
 import { AA_METRIC_KEYS, AaCheckReport } from '../types/aaMonitor';
 import { aaMonitorApi, extractAaSheetSnapshots } from '../services/aaMonitorService';
+import { FreeApiCheckReport } from '../types/freeApiMonitor';
+import {
+  extractFreeApiSheetSnapshots,
+  freeApiMonitorApi,
+} from '../services/freeApiMonitorService';
 import { useBenchmarkMonitor } from './useBenchmarkMonitor';
 
 interface UseAllMonitorsParams {
@@ -226,7 +231,8 @@ export function useAllMonitors({
   const gdpxColIdx = loadedData.columnLayout?.colTrickQuestions ?? GDPX_COL_INDEX;
   const valsColIdx = loadedData.columnLayout?.colEconLegal ?? VALS_COL_INDEX;
   const simpleBenchColIdx = loadedData.columnLayout?.colTrickOld ?? DEFAULT_SIMPLEBENCH_COL_INDEX;
-  const integrityColIdx = loadedData.columnLayout?.colIntegrity ?? INTEGRITY_COL_INDEX;
+  const integrityColIdx = loadedData.columnLayout?.colIntegrityRaw ?? INTEGRITY_COL_INDEX;
+  const isIntegrityRescaled = false; // Checker always reads/writes raw -300..+100 in the right-side raw column (e.g. AH/AN); Col G converts via Sheet formula
 
   // --- Artificial Analysis (6-Column) Monitor ---
   const extractAa = useCallback(
@@ -346,9 +352,17 @@ export function useAllMonitors({
         loadedData.rawRows,
         loadedData.boldMask,
         integrityColIdx,
-        minHistoryRow
+        minHistoryRow,
+        isIntegrityRescaled
       ),
-    [loadedData.allModels, loadedData.rawRows, loadedData.boldMask, integrityColIdx, minHistoryRow]
+    [
+      loadedData.allModels,
+      loadedData.rawRows,
+      loadedData.boldMask,
+      integrityColIdx,
+      minHistoryRow,
+      isIntegrityRescaled,
+    ]
   );
   const doesIntegrityMatch = useCallback(
     (report: IntegrityCheckReport) => {
@@ -358,6 +372,9 @@ export function useAllMonitors({
         report.diffs.length === 0 ||
         typeof report.overwriteEstimateCount !== 'number'
       ) {
+        return false;
+      }
+      if (Boolean(report.diffs[0]?.isRescaled) !== isIntegrityRescaled) {
         return false;
       }
       const liveById = new Map(liveSnapshots.map((m) => [m.id, m]));
@@ -376,7 +393,7 @@ export function useAllMonitors({
       }
       return true;
     },
-    [extractIntegrity]
+    [extractIntegrity, isIntegrityRescaled]
   );
 
   const integrity = useBenchmarkMonitor({
@@ -483,6 +500,57 @@ export function useAllMonitors({
     dailyAutoCheckEnabled,
   });
 
+  // --- Free-API Endpoints Monitor (NVIDIA NIM Primary + OpenRouter Secondary) ---
+  const extractFreeApi = useCallback(
+    () =>
+      extractFreeApiSheetSnapshots(
+        loadedData.allModels,
+        loadedData.rawRows,
+        loadedData.columnLayout,
+        minHistoryRow
+      ),
+    [loadedData.allModels, loadedData.rawRows, loadedData.columnLayout, minHistoryRow]
+  );
+  const doesFreeApiMatch = useCallback(
+    (report: FreeApiCheckReport) => {
+      const liveSnapshots = extractFreeApi();
+      if (liveSnapshots.length === 0 || report.diffs.length === 0) return false;
+      const liveById = new Map(liveSnapshots.map((m) => [m.id, m]));
+      for (const diff of report.diffs) {
+        if (!diff.matchedModelId) continue;
+        const live = liveById.get(diff.matchedModelId);
+        if (
+          !live ||
+          (diff.sheetRowNumber !== null && live.sheetRowNumber !== diff.sheetRowNumber) ||
+          (diff.matchedDisplayName && live.displayName !== diff.matchedDisplayName) ||
+          (live.storyline ?? '') !== (diff.currentStoryline ?? '') ||
+          live.apiLink !== diff.currentApiLink ||
+          live.apiModelId !== diff.currentApiModelId ||
+          live.apiModelSource !== diff.currentApiSource ||
+          live.apiEndpointUrl !== diff.currentApiEndpointUrl
+        ) {
+          return false;
+        }
+      }
+      return true;
+    },
+    [extractFreeApi]
+  );
+
+  const freeApi = useBenchmarkMonitor({
+    label: 'Free API',
+    api: freeApiMonitorApi,
+    extractSnapshots: extractFreeApi,
+    doesReportMatchLiveSheet: doesFreeApiMatch,
+    authUser,
+    isSheetsConnected,
+    hasLoadedModels,
+    isModalOpen,
+    dailyAutoCheckEnabled,
+    useFirestore: false,
+    localMonitorKey: 'freeapi',
+  });
+
   const resetMonitorAuthState = useCallback(() => {
     setPricingReport(null);
     setPricingCheckError(null);
@@ -492,7 +560,8 @@ export function useAllMonitors({
     integrity.resetAuthState();
     vals.resetAuthState();
     simpleBench.resetAuthState();
-  }, [aa, gdpx, integrity, vals, simpleBench]);
+    freeApi.resetAuthState();
+  }, [aa, gdpx, integrity, vals, simpleBench, freeApi]);
 
   const handleSaveManualMappings = useCallback(
     async (mappings: {
@@ -501,6 +570,7 @@ export function useAllMonitors({
       integrity?: Record<string, ManualRowMapping>;
       vals?: Record<string, ManualRowMapping>;
       simpleBench?: Record<string, ManualRowMapping>;
+      freeApi?: Record<string, ManualRowMapping>;
     }) => {
       const tasks: Promise<unknown>[] = [];
       if (mappings.aa && Object.keys(mappings.aa).length > 0) {
@@ -518,9 +588,12 @@ export function useAllMonitors({
       if (mappings.simpleBench && Object.keys(mappings.simpleBench).length > 0) {
         tasks.push(simpleBench.saveManualMappings(mappings.simpleBench));
       }
+      if (mappings.freeApi && Object.keys(mappings.freeApi).length > 0) {
+        tasks.push(freeApi.saveManualMappings(mappings.freeApi));
+      }
       await Promise.allSettled(tasks);
     },
-    [aa, gdpx, integrity, vals, simpleBench]
+    [aa, gdpx, integrity, vals, simpleBench, freeApi]
   );
 
   const retryAllConnections = useCallback(async () => {
@@ -531,8 +604,9 @@ export function useAllMonitors({
       vals.checkStatus(),
       simpleBench.checkStatus(),
       integrity.checkStatus(),
+      freeApi.checkStatus(),
     ]);
-  }, [checkPricingMonitorStatus, aa, gdpx, vals, simpleBench, integrity]);
+  }, [checkPricingMonitorStatus, aa, gdpx, vals, simpleBench, integrity, freeApi]);
 
   const priceAlertCount =
     isPricingDiffValidForSheet && pricingReport
@@ -548,6 +622,8 @@ export function useAllMonitors({
     simpleBench.isDiffValidForSheet && simpleBench.report ? simpleBench.report.actionableCount : 0;
   const integrityAlertCount =
     integrity.isDiffValidForSheet && integrity.report ? integrity.report.actionableCount : 0;
+  const freeApiAlertCount =
+    freeApi.isDiffValidForSheet && freeApi.report ? freeApi.report.actionableCount : 0;
 
   const totalAlerts =
     priceAlertCount +
@@ -555,7 +631,8 @@ export function useAllMonitors({
     gdpxAlertCount +
     valsAlertCount +
     simpleBenchAlertCount +
-    integrityAlertCount;
+    integrityAlertCount +
+    freeApiAlertCount;
 
   const isAnyMonitorChecking =
     isCheckingPricing ||
@@ -563,7 +640,8 @@ export function useAllMonitors({
     gdpx.isChecking ||
     vals.isChecking ||
     simpleBench.isChecking ||
-    integrity.isChecking;
+    integrity.isChecking ||
+    freeApi.isChecking;
 
   const allSyncedOk = Boolean(
     isPricingDiffValidForSheet &&
@@ -578,6 +656,8 @@ export function useAllMonitors({
       simpleBench.report &&
       integrity.isDiffValidForSheet &&
       integrity.report &&
+      freeApi.isDiffValidForSheet &&
+      freeApi.report &&
       totalAlerts === 0
   );
 
@@ -587,7 +667,8 @@ export function useAllMonitors({
     gdpx.apiAvailable ||
     vals.apiAvailable ||
     simpleBench.apiAvailable ||
-    integrity.apiAvailable;
+    integrity.apiAvailable ||
+    freeApi.apiAvailable;
 
   const handlePersistAaMapping = useCallback(
     (id: string, mapping: ManualRowMapping) => aa.saveManualMappings({ [id]: mapping }),
@@ -608,6 +689,10 @@ export function useAllMonitors({
   const handlePersistIntegrityMapping = useCallback(
     (id: string, mapping: ManualRowMapping) => integrity.saveManualMappings({ [id]: mapping }),
     [integrity]
+  );
+  const handlePersistFreeApiMapping = useCallback(
+    (id: string, mapping: ManualRowMapping) => freeApi.saveManualMappings({ [id]: mapping }),
+    [freeApi]
   );
 
   return {
@@ -664,6 +749,15 @@ export function useAllMonitors({
     handleRestoreIntegrityModel: integrity.handleRestoreModel,
     handlePersistIntegrityMapping,
     handleRemoveIntegrityMapping: integrity.handleRemoveManualMapping,
+    freeApiReport: freeApi.report,
+    isFreeApiDiffValidForSheet: freeApi.isDiffValidForSheet,
+    isCheckingFreeApi: freeApi.isChecking,
+    freeApiCheckError: freeApi.checkError,
+    handleRunFreeApiCheck: freeApi.handleRunCheck,
+    handleIgnoreFreeApiModel: freeApi.handleIgnoreModel,
+    handleRestoreFreeApiModel: freeApi.handleRestoreModel,
+    handlePersistFreeApiMapping,
+    handleRemoveFreeApiMapping: freeApi.handleRemoveManualMapping,
     handleSaveManualMappings,
     totalAlerts,
     isAnyMonitorChecking,

@@ -1,4 +1,4 @@
-import { BENCHMARK_COMPONENTS } from '../data/benchmarks';
+import { BENCHMARK_COMPONENTS, RETIRED_TIMELINE_BENCHMARKS } from '../data/benchmarks';
 import {
   expandCompanyLookupCandidates,
   getCompanyMeta,
@@ -387,7 +387,7 @@ export function translateHeaderToDe(titleEn: string, subtitleEn: string): { titl
     s = s.replace(/Unlike many tests that measure coding skills and pure language the composite scores here focus on capabilities important for science/i, 'Im Gegensatz zu vielen Tests, die Programmierfähigkeiten und reine Sprachleistung messen, konzentrieren sich die Gesamt-Scores hier auf wissenschaftlich relevante Fähigkeiten');
     s = s.replace(/Unlike conventional tests that primarily measure text-based coding tasks or pure language skills/i, 'Im Gegensatz zu herkömmlichen Tests, die primär textbasierte Programmieraufgaben oder reine Sprachfähigkeiten messen');
     s = s.replace(/this composite scoring focusses on capabilities important for science/i, 'konzentriert sich dieser Gesamt-Score auf wissenschaftlich relevante Fähigkeiten');
-    s = s.replace(/like factual accuracy \(non-hallucination\), data analysis, plot-reading, and automated multi-step workflows like diagnostics?/i, 'wie faktische Genauigkeit (Non-Hallucination), Datenanalyse, Diagrammverständnis und automatisierte mehrstufige Workflows wie Diagnostik');
+    s = s.replace(/like factual accuracy \(non-hallucination\), data analysis, (?:integrity\s*\/\s*anti-arrogance|calibration\s*&\s*honesty|plot-reading), and automated multi-step workflows like diagnostics?/i, 'wie faktische Genauigkeit (Non-Hallucination), Datenanalyse, Integrität / Anti-Arroganz und automatisierte mehrstufige Workflows wie Diagnostik');
     s = s.replace(/To counter potential dependencies of test-suite developers on major AI companies/i, 'Um möglichen Abhängigkeiten von Testsuite-Entwicklern zu großen KI-Unternehmen entgegenzuwirken');
     s = s.replace(/To counter potential dependencies of test-suite developers on AI companies/i, 'Um möglichen Abhängigkeiten von Testsuite-Entwicklern zu KI-Unternehmen entgegenzuwirken');
     s = s.replace(/benchmarks from at least 3 different providers are included/i, 'werden Benchmarks von mindestens 3 verschiedenen Anbietern einbezogen');
@@ -530,7 +530,8 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
   let colActCodeReason: number | null = null;
   let colNonHallucination: number | null = null;
   let colScienceKnowledge: number | null = null;
-  let colVisionPlot: number | null = null;
+  let colIntegrityActive: number | null = null;
+  let colVisionPlotActive: number | null = null;
   let colMedReasoning: number | null = null;
   let colExcelAgent: number | null = null;
   let colTrickQuestions: number | null = null;
@@ -562,8 +563,17 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
         (hAll.includes('omniscience') && !hAll.includes('hallu')))
     ) {
       colScienceKnowledge = c;
-    } else if (colVisionPlot === null && (h1.includes('plot') || hAll.includes('mmmu'))) {
-      colVisionPlot = c;
+    } else if (
+      colIntegrityActive === null &&
+      (h1.includes('integrity') ||
+        h1.includes('anti-arrog') ||
+        h1.includes('anti arrog') ||
+        hAll.includes('integrity-bench') ||
+        hAll.includes('integrity_bench'))
+    ) {
+      colIntegrityActive = c;
+    } else if (colVisionPlotActive === null && (h1.includes('plot') || hAll.includes('mmmu'))) {
+      colVisionPlotActive = c;
     } else if (colMedReasoning === null && (h1.includes('diagnostics') || hAll.includes('mlcr'))) {
       colMedReasoning = c;
     } else if (colExcelAgent === null && (h1.includes('excel') || hAll.includes('analyst'))) {
@@ -585,7 +595,6 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
   const resolvedActCodeReason = colActCodeReason ?? benchBase + 1;
   const resolvedNonHallucination = colNonHallucination ?? benchBase + 2;
   const resolvedScienceKnowledge = colScienceKnowledge ?? benchBase + 3;
-  const resolvedVisionPlot = colVisionPlot ?? benchBase + 4;
   const resolvedMedReasoning = colMedReasoning ?? benchBase + 5;
   const resolvedExcelAgent = colExcelAgent ?? benchBase + 6;
   const resolvedTrickQuestions = colTrickQuestions ?? benchBase + 7;
@@ -598,6 +607,7 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
   let colNonHalluOld: number | null = null;
   let colScienceOld: number | null = null;
   let colTrickOld: number | null = null;
+  let colMmmuProRetired: number | null = null;
   let colReleaseDate: number | null = null;
   let colModelCreator: number | null = null;
 
@@ -668,6 +678,13 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
       continue;
     }
     if (
+      colMmmuProRetired === null &&
+      (h1.includes('plot') || h01.includes('plot reading') || hAll.includes('mmmu'))
+    ) {
+      colMmmuProRetired = c;
+      continue;
+    }
+    if (
       colReleaseDate === null &&
       (h1 === 'release' ||
         h1 === 'release date' ||
@@ -692,7 +709,8 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
   let colCompany = 34 + priceShift + modelColShift;
   let colDomain = 35 + priceShift + modelColShift;
   let colFlag = 36 + priceShift + modelColShift;
-  let colIntegrity: number | null = null;
+  let colIntegrityRawHeader: number | null = null;
+  let colIntegrityRawAny: number | null = null;
   let colAaModelName: number | null = null;
   let colApiModelName: number | null = null;
 
@@ -707,9 +725,10 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
     }
   }
 
-  // Detect Column AH (exact AA.ai model name, header "name" right after "economics" in History header row)
+  // Detect AA.ai model name column (header "name" right after "economics" in History header row)
   const candidateHeaderRows: string[][] = [row0, row1, row2];
   const histHeaderIdx = Math.max(0, structure.historyStartRow - 2);
+  const histHeaderRow = rows[histHeaderIdx] || [];
   for (let r = Math.max(0, histHeaderIdx - 2); r <= Math.min(rows.length - 1, histHeaderIdx + 1); r++) {
     if (rows[r]) candidateHeaderRows.push(rows[r]);
   }
@@ -730,29 +749,54 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
     if (colAaModelName !== null) break;
   }
 
+  const isIntegrityHeaderMatch = (text: string) =>
+    text.includes('integrity-bench') ||
+    text.includes('integrity_bench') ||
+    text.includes('anti-arrog') ||
+    text.includes('anti arrog') ||
+    /\bintegrity\b/.test(text);
+
   for (let c = 0; c < maxCols; c++) {
-    const headerText = `${norm(row0[c])} ${norm(row1[c])} ${norm(row2[c])} ${norm(sourcesRow[c])}`.toLowerCase();
-    if (
-      colIntegrity === null &&
-      (headerText.includes('integrity-bench') ||
-        headerText.includes('integrity_bench') ||
-        /\bintegrity\b/.test(headerText))
-    ) {
-      colIntegrity = c;
+    const coreHeaderText = `${norm(row1[c])} ${norm(row2[c])} ${norm(sourcesRow[c])} ${norm(histHeaderRow[c])}`.toLowerCase();
+    const fullHeaderText = `${norm(row0[c])} ${coreHeaderText}`.toLowerCase();
+    if (c >= postScanStart) {
+      if (colIntegrityRawHeader === null && isIntegrityHeaderMatch(coreHeaderText)) {
+        colIntegrityRawHeader = c;
+      }
+      if (colIntegrityRawAny === null && isIntegrityHeaderMatch(fullHeaderText)) {
+        colIntegrityRawAny = c;
+      }
     }
     if (
       colApiModelName === null &&
-      (headerText.includes('api model name') ||
-        headerText.includes('api_model_name') ||
-        headerText.includes('api model id') ||
-        headerText.includes('api-modellname') ||
-        headerText.includes('api-kennung'))
+      (fullHeaderText.includes('api model name') ||
+        fullHeaderText.includes('api_model_name') ||
+        fullHeaderText.includes('api model id') ||
+        fullHeaderText.includes('api-modellname') ||
+        fullHeaderText.includes('api-kennung'))
     ) {
       colApiModelName = c;
     }
   }
 
-  const resolvedIntegrity = colIntegrity ?? Math.max(39 + modelColShift, colFlag + 2);
+  const colIntegrityRaw = colIntegrityRawHeader ?? colIntegrityRawAny;
+
+  const isIntegrityActiveInColG =
+    colIntegrityActive !== null ||
+    (colVisionPlotActive === null && colMmmuProRetired !== null);
+
+  const resolvedTrickOld = colTrickOld ?? (resolvedDePrice + 4 + priceShift);
+  const resolvedMmmuProOld =
+    colMmmuProRetired ?? colVisionPlotActive ?? (resolvedTrickOld + 1);
+  const retiredExtraShift = colMmmuProRetired !== null ? 1 : 0;
+
+  const resolvedIntegrityRaw =
+    colIntegrityRaw ?? Math.max(39 + modelColShift + retiredExtraShift, colFlag + 2);
+
+  const resolvedIntegrity =
+    colIntegrityActive ??
+    colIntegrityRaw ??
+    (isIntegrityActiveInColG ? benchBase + 4 : resolvedIntegrityRaw);
 
   return {
     historyStartRow: structure.historyStartRow,
@@ -761,7 +805,9 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
     colActCodeReason: resolvedActCodeReason,
     colNonHallucination: resolvedNonHallucination,
     colScienceKnowledge: resolvedScienceKnowledge,
-    colVisionPlot: resolvedVisionPlot,
+    colIntegrity: resolvedIntegrity,
+    colIntegrityRaw: resolvedIntegrityRaw,
+    isIntegrityActiveInColG,
     colMedReasoning: resolvedMedReasoning,
     colExcelAgent: resolvedExcelAgent,
     colTrickQuestions: resolvedTrickQuestions,
@@ -780,15 +826,15 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
     colIqOld: colIqOld ?? (resolvedDePrice + 1 + priceShift),
     colNonHalluOld: colNonHalluOld ?? (resolvedDePrice + 2 + priceShift),
     colScienceOld: colScienceOld ?? (resolvedDePrice + 3 + priceShift),
-    colTrickOld: colTrickOld ?? (resolvedDePrice + 4 + priceShift),
-    colReleaseDate: colReleaseDate ?? (resolvedDePrice + 5 + priceShift),
-    colModelCreator: colModelCreator ?? (resolvedDePrice + 6 + priceShift),
+    colTrickOld: resolvedTrickOld,
+    colMmmuProOld: resolvedMmmuProOld,
+    colReleaseDate: colReleaseDate ?? (resolvedDePrice + 5 + priceShift + retiredExtraShift),
+    colModelCreator: colModelCreator ?? (resolvedDePrice + 6 + priceShift + retiredExtraShift),
     colCompany,
     colDomain,
     colFlag,
-    colAaModelName: colAaModelName ?? (33 + modelColShift),
-    colIntegrity: resolvedIntegrity,
-    colApiModelName: colApiModelName ?? Math.max(40 + modelColShift, resolvedIntegrity + 1),
+    colAaModelName: colAaModelName ?? (33 + modelColShift + retiredExtraShift),
+    colApiModelName: colApiModelName ?? Math.max(40 + modelColShift, colFlag + 2),
   };
 }
 
@@ -813,6 +859,7 @@ export function extractRow33Metadata(rows: string[][]): Row33Metadata {
     if (trimmed.includes('simplebench.com') || trimmed.includes('simple-bench')) return 'https://epoch.ai/benchmarks/simplebench?view=graph&tab=leaderboard';
     if (trimmed.includes('vals.ai')) return 'https://www.vals.ai';
     if (trimmed.includes('artificialanalysis.ai')) return 'https://artificialanalysis.ai';
+    if (trimmed.includes('integrity-bench') || /\bintegrity\b/i.test(trimmed)) return 'https://integrity-bench.com';
     if (trimmed.includes('mmmu')) return 'https://artificialanalysis.ai/evaluations/mmmu-pro';
     return defaultUrl;
   };
@@ -823,7 +870,7 @@ export function extractRow33Metadata(rows: string[][]): Row33Metadata {
   const colD = getCell(layout.colActCodeReason, 'AA-Int-Index in % v5');
   const colE = getCell(layout.colNonHallucination, 'Non-Hallu-Rate v1.1 in %');
   const colF = getCell(layout.colScienceKnowledge, 'Accuracy v1.1 in %');
-  const colG = getCell(layout.colVisionPlot, 'MMMU-Pro in %');
+  const colG = getCell(layout.colIntegrity, 'integrity-bench.com');
   const colH = getCell(layout.colMedReasoning, 'MLCR-AA in %');
   const colI = getCell(layout.colExcelAgent, 'ExcelAgent in %');
   const colJ = getCell(layout.colTrickQuestions, 'gdpx.semianalysis.com');
@@ -833,10 +880,11 @@ export function extractRow33Metadata(rows: string[][]): Row33Metadata {
   const colM = getCell(layout.colNewScore, 'if hallus are a small problem');
   const colN = getCell(layout.colWorstCaseScore, 'times non hallu-rate');
 
-  const colU = getCell(layout.colIqOld, 'AA-Int-Index in % v4.3');
-  const colV = getCell(layout.colNonHalluOld, 'Non-Hallu-Rate v1 in %');
-  const colW = getCell(layout.colScienceOld, 'Omniscience v1 in PTS');
-  const colX = getCell(layout.colTrickOld, 'simple-bench in %');
+  const colV = getCell(layout.colIqOld, 'AA-Int-Index in % v4.3');
+  const colW = getCell(layout.colNonHalluOld, 'Non-Hallu-Rate v1 in %');
+  const colX = getCell(layout.colScienceOld, 'Omniscience v1 in PTS');
+  const colY = getCell(layout.colTrickOld, 'simple-bench in %');
+  const colZ = getCell(layout.colMmmuProOld, 'AA-MMMU-Pro');
 
   return {
     scoreNewColM: {
@@ -864,9 +912,9 @@ export function extractRow33Metadata(rows: string[][]): Row33Metadata {
         text: colF,
         sourceUrl: resolveUrl(colF, 'https://artificialanalysis.ai/evaluations/omniscience'),
       },
-      visionPlot: {
+      integrity: {
         text: colG,
-        sourceUrl: resolveUrl(colG, 'https://artificialanalysis.ai/evaluations/mmmu-pro'),
+        sourceUrl: resolveUrl(colG, 'https://integrity-bench.com'),
       },
       medReasoning: {
         text: colH,
@@ -887,20 +935,24 @@ export function extractRow33Metadata(rows: string[][]): Row33Metadata {
     },
     retiredBenchmarks: {
       iqOld: {
-        text: colU,
-        sourceUrl: resolveUrl(colU, 'https://artificialanalysis.ai/methodology/intelligence-benchmarking'),
+        text: colV,
+        sourceUrl: resolveUrl(colV, 'https://artificialanalysis.ai/methodology/intelligence-benchmarking'),
       },
       nonHalluOld: {
-        text: colV,
-        sourceUrl: resolveUrl(colV, 'https://artificialanalysis.ai/evaluations/omniscience#aa-omniscience-hallucination-rate'),
+        text: colW,
+        sourceUrl: resolveUrl(colW, 'https://artificialanalysis.ai/evaluations/omniscience#aa-omniscience-hallucination-rate'),
       },
       scienceKnowledgeOld: {
-        text: colW,
-        sourceUrl: resolveUrl(colW, 'https://artificialanalysis.ai/evaluations/omniscience'),
+        text: colX,
+        sourceUrl: resolveUrl(colX, 'https://artificialanalysis.ai/evaluations/omniscience'),
       },
       trickQuestionsOld: {
-        text: colX,
-        sourceUrl: resolveUrl(colX, 'https://epoch.ai/benchmarks/simplebench?view=graph&tab=leaderboard'),
+        text: colY,
+        sourceUrl: resolveUrl(colY, 'https://epoch.ai/benchmarks/simplebench?view=graph&tab=leaderboard'),
+      },
+      visionPlotOld: {
+        text: colZ,
+        sourceUrl: resolveUrl(colZ, 'https://artificialanalysis.ai/evaluations/mmmu-pro'),
       },
     },
     moreSourcesText,
@@ -933,7 +985,7 @@ export function extractHeaderMetadataFromRows(
     layout.colActCodeReason,
     layout.colNonHallucination,
     layout.colScienceKnowledge,
-    layout.colVisionPlot,
+    layout.colIntegrity,
     layout.colMedReasoning,
     layout.colExcelAgent,
     layout.colTrickQuestions,
@@ -950,12 +1002,13 @@ export function extractHeaderMetadataFromRows(
     cleanHeader(layout.colWorstCaseScore, 'Worst Case'),
   ];
 
-  // Retired historical benchmarks
+  // Retired historical benchmarks (Cols V..Z)
   const retiredCategoryNames = [
     cleanHeader(layout.colIqOld, 'IQ old'),
     cleanHeader(layout.colNonHalluOld, 'Non-Hallu-Rate old'),
     cleanHeader(layout.colScienceOld, 'Science Knowledge old'),
     cleanHeader(layout.colTrickOld, 'Trick Questions old'),
+    cleanHeader(layout.colMmmuProOld, 'Plot Reading old'),
   ];
 
   const { titleDe, subtitleDe } = translateHeaderToDe(combinedTitle, cellC1);
@@ -1434,24 +1487,33 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
     const valD = parseNum(row[layout.colActCodeReason]);
     const valE = parseNum(row[layout.colNonHallucination]);
     const valF = parseNum(row[layout.colScienceKnowledge]);
-    const valG = parseNum(row[layout.colVisionPlot]);
+    const rawIntegrityCell = parseNum(row[layout.colIntegrity]);
+    // In the new Sheet schema (Col G), Integrity is already pre-rescaled to 0–100 via (raw + 300) / 4.
+    // In the legacy transition schema (Col AN), convert raw [-300..+100] on the fly so all charts stay on 0–100.
+    const valG =
+      rawIntegrityCell !== null
+        ? layout.isIntegrityActiveInColG
+          ? rawIntegrityCell
+          : Math.round(((rawIntegrityCell + 300) / 4) * 10) / 10
+        : null;
     const valH = parseNum(row[layout.colMedReasoning]);
     const valI = parseNum(row[layout.colExcelAgent]);
     const valJ = parseNum(row[layout.colTrickQuestions]);
     const valK = parseNum(row[layout.colEconLegal]);
 
-    // Parse Retired Benchmark Columns dynamically (IQ_old, Non-Hallu-Rate_old, Science Knowledge_old, Trick Questions_old)
+    // Parse Retired Benchmark Columns dynamically (IQ_old, Non-Hallu-Rate_old, Science Knowledge_old, Trick Questions_old, Plot Reading_old)
     const valU = parseNum(row[layout.colIqOld]);
     const valV = parseNum(row[layout.colNonHalluOld]);
     const valW = parseNum(row[layout.colScienceOld]);
     const valX = parseNum(row[layout.colTrickOld]);
+    const valZ = parseNum(row[layout.colMmmuProOld]);
 
     // Benchmark raw scores
     const rawScores: RawBenchmarkScores = {
       actCodeReason: valD,
       nonHallucination: valE,
       scienceKnowledge: valF,
-      visionPlot: valG,
+      integrity: valG,
       medReasoning: valH,
       excelAgent: valI,
       trickQuestions: valJ,
@@ -1460,31 +1522,38 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
       nonHalluOld: valV,
       scienceKnowledgeOld: valW,
       trickQuestionsOld: valX,
+      visionPlotOld: valZ,
     };
 
     // Transformed benchmark values (0-100 scale)
     const tD = valD !== null ? Math.max(0, Math.min(100, valD)) : null;
     const tE = valE !== null ? Math.max(0, Math.min(100, valE)) : null;
     const tF = valF !== null ? Math.max(0, Math.min(100, valF)) : null;
-    const tG = valG !== null ? Math.max(0, Math.min(100, 1.4085 * (valG - 29))) : null;
+    const tG = valG !== null ? Math.max(0, Math.min(100, valG)) : null;
     const tH = valH !== null ? Math.max(0, Math.min(100, valH)) : null;
     const tI = valI !== null ? Math.max(0, Math.min(100, valI)) : null;
     const tJ = valJ !== null ? Math.max(0, Math.min(100, valJ)) : null;
     const tK = valK !== null ? Math.max(0, Math.min(100, valK)) : null;
+
+    const tIqOld = valU !== null ? Math.max(0, Math.min(100, valU)) : tD;
+    const tNonHalluOld = valV !== null ? Math.max(0, Math.min(100, valV)) : tE;
+    const tScienceOld = valW !== null ? Math.max(0, Math.min(100, valW)) : tF;
+    const tMmmuOld = valZ !== null ? Math.max(0, Math.min(100, 1.4085 * (valZ - 29))) : null;
+    const tTrickOld = valX !== null ? Math.max(0, Math.min(100, 1.2 * (valX - 16.6666))) : null;
 
     const hasAll8 =
       tD !== null && tE !== null && tF !== null && tG !== null &&
       tH !== null && tI !== null && tJ !== null && tK !== null;
 
     const hasAll5Old =
-      tD !== null && tE !== null && tF !== null && tG !== null && tJ !== null;
+      tIqOld !== null && tNonHalluOld !== null && tScienceOld !== null && tMmmuOld !== null && tTrickOld !== null;
 
-    // Dynamically calculate OLD score from 5 benchmarks (averaging Col D, E, F, G, J)
+    // Dynamically calculate OLD score from the 5 historical benchmarks (IQ old, Non-Hallu old, Science old, MMMU-Pro, SimpleBench)
     const scoreOldCalculated = hasAll5Old
-      ? Math.round((tD! + tE! + tF! + tG! + tJ!) / 5)
+      ? Math.round((tIqOld! + tNonHalluOld! + tScienceOld! + tMmmuOld! + tTrickOld!) / 5)
       : null;
 
-    // Dynamically calculate NEW score from all 8 benchmarks (averaging all 8 benchmarks)
+    // Dynamically calculate NEW score from all 8 active benchmarks (Col D through K, with pre-rescaled Integrity in Col G)
     const scoreNewCalculated = hasAll8
       ? Math.round((tD! + tE! + tF! + tG! + tH! + tI! + tJ! + tK!) / 8)
       : null;
@@ -1669,15 +1738,35 @@ export function createModelBreakdown(
     return computeWeightedBreakdown(rawScores, targetScore, weights);
   }
   if (mode === 'old') {
-    const oldKeys = ['actCodeReason', 'nonHallucination', 'scienceKnowledge', 'visionPlot', 'trickQuestions'];
-    const oldComponents = BENCHMARK_COMPONENTS.filter((comp) => oldKeys.includes(comp.id));
+    // 5 historical benchmarks of OLD score: IQ old, Non-Hallu old, Science Knowledge old, Plot Reading (MMMU-Pro), SimpleBench
+    const oldOrder: Array<{
+      retiredId: string;
+      fallbackActiveKey?: keyof RawBenchmarkScores;
+    }> = [
+      { retiredId: 'iqOld', fallbackActiveKey: 'actCodeReason' },
+      { retiredId: 'nonHalluOld', fallbackActiveKey: 'nonHallucination' },
+      { retiredId: 'scienceKnowledgeOld', fallbackActiveKey: 'scienceKnowledge' },
+      { retiredId: 'visionPlotOld' },
+      { retiredId: 'trickQuestionsOld' },
+    ];
 
-    const rawContributions = oldComponents.map((comp) => {
-      const raw = rawScores[comp.key] ?? 0;
-      const transformed = comp.transform(raw);
-      const pts = transformed / 5;
-      return { comp, raw, transformed, pts };
-    });
+    const rawContributions = oldOrder
+      .map(({ retiredId, fallbackActiveKey }) => {
+        const comp = RETIRED_TIMELINE_BENCHMARKS.find((c) => c.id === retiredId);
+        if (!comp) return null;
+        const primary = rawScores[comp.key];
+        const fallback = fallbackActiveKey ? rawScores[fallbackActiveKey] : null;
+        const raw =
+          typeof primary === 'number' && Number.isFinite(primary)
+            ? primary
+            : typeof fallback === 'number' && Number.isFinite(fallback)
+              ? fallback
+              : 0;
+        const transformed = comp.transform(raw);
+        const pts = transformed / 5;
+        return { comp, raw, transformed, pts };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
 
     const sumTransformed = rawContributions.reduce((acc, c) => acc + c.pts, 0);
     const effectiveScore = targetScore > 0 ? targetScore : Math.round(sumTransformed);

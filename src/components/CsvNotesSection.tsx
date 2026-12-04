@@ -51,8 +51,18 @@ function getBenchmarkHeadingColor(heading?: string): string {
   // 3. Science Knowledge (Col F)
   if (clean.includes('science knowledge') || clean.includes('faktenwissen') || clean.includes('omniscience')) return '#3B82F6';
 
-  // 4. Plot Reading (Col G)
-  if (clean.includes('plot reading') || clean.includes('diagrammanalyse') || clean.includes('mmmu')) return '#F59E0B';
+  // 4. Integrity / Anti-Arrogance (Col G) & retired Plot Reading / MMMU-Pro (Col Z)
+  if (
+    clean.includes('integrity') ||
+    clean.includes('anti-arrog') ||
+    clean.includes('anti arrog') ||
+    clean.includes('integrität') ||
+    clean.includes('plot reading') ||
+    clean.includes('diagrammanalyse') ||
+    clean.includes('mmmu')
+  ) {
+    return '#F59E0B';
+  }
 
   // 5. Diagnostics (Col H)
   if (clean.includes('diagnostic') || clean.includes('diagnostik') || clean.includes('medical') || clean.includes('mlcr')) return '#F43F5E';
@@ -111,8 +121,17 @@ export function getParagraphAnchorId(heading?: string): string | undefined {
   // Cat 3: Science Knowledge (Col F)
   if (h.includes('spalte f') || h.includes('column f') || h.includes('science knowledge') || h.includes('omniscience') || h.includes('faktenwissen')) return 'note-col-f';
 
-  // Cat 4: Plot Reading (Col G)
-  if (h.includes('spalte g') || h.includes('column g') || h.includes('plot reading') || h.includes('mmmu') || h.includes('diagrammanalyse')) return 'note-col-g';
+  // Cat 4: Integrity / Anti-Arrogance (Col G)
+  if (
+    h.includes('spalte g') ||
+    h.includes('column g') ||
+    h.includes('integrity') ||
+    h.includes('anti-arrog') ||
+    h.includes('anti arrog') ||
+    h.includes('integrität')
+  ) {
+    return 'note-col-g';
+  }
 
   // Cat 5: Diagnostics (Col H)
   if (h.includes('spalte h') || h.includes('column h') || h.includes('diagnostic') || h.includes('diagnostik') || h.includes('medical') || h.includes('mlcr')) return 'note-col-h';
@@ -126,8 +145,11 @@ export function getParagraphAnchorId(heading?: string): string | undefined {
   // Cat 8: Real Econ & Legal Work (Col K)
   if (h.includes('spalte k') || h.includes('column k') || h.includes('real econ') || h.includes('econ & legal') || h.includes('vals') || h.includes('wirtschaft')) return 'note-col-k';
 
-  // SimpleBench (historical Benchmark #7 / Col X, located right under Real Econ & Legal Work)
+  // SimpleBench (historical Benchmark / Col Y, located right under Real Econ & Legal Work)
   if (h.includes('simplebench') || h.includes('trick questions') || h.includes('trickfragen') || h.includes('(3d)')) return 'note-col-simplebench';
+
+  // Plot Reading / MMMU-Pro (historical Benchmark / Col Z, located right under SimpleBench)
+  if (h.includes('plot reading') || h.includes('mmmu') || h.includes('diagrammanalyse')) return 'note-col-mmmu';
 
   // Major section: Final Scores explainer ("The Final Scores which are comprised of the different benchmarks")
   if (
@@ -207,7 +229,7 @@ export function parseSection1Text(rawText: string): CsvParagraph[] {
   }
 
   // 3. Explicit known benchmark keywords (EN + DE)
-  const benchmarkKeywordsRegex = /(?:^|\r?\n|[.!?):]\s*|\bquestions\s+|\bFragen\s+)(?:-+\s*)?(IQ|Non-Hallu(?:cination)?-Rate(?:\s+in\s+%)?|Faktentreue(?:\s*\([^)]+\))?|Science Knowledge|Faktenwissen(?:\s*\([^)]+\))?|Plot Reading|Diagrammanalyse(?:\s*\([^)]+\))?|Diagnostics?|Diagnostik|Excel[\s-]Analyst|Experimenting(?:\s*&\s*Engineering)?|Agentic(?:\s+Work)?|GDPx|Simple-?Bench(?:\.[a-z]+)?|\(3D\)\s*Trick Questions|Trickfragen|Real Econ\s*&\s*Legal\s*Work|Wirtschaft\s*&\s*Recht)\s*([:=])(?!\/\/)\s*/giu;
+  const benchmarkKeywordsRegex = /(?:^|\r?\n|[.!?):]\s*|\bquestions\s+|\bFragen\s+)(?:-+\s*)?(IQ|Non-Hallu(?:cination)?-Rate(?:\s+in\s+%)?|Faktentreue(?:\s*\([^)]+\))?|Science Knowledge|Faktenwissen(?:\s*\([^)]+\))?|Integrity(?:\s*\/\s*Anti[- ]Arrogance)?|Integrität(?:\s*\/\s*Anti[- ]Arroganz)?|Plot Reading(?:\s*\(MMMU-Pro\))?|Diagrammanalyse(?:\s*\([^)]+\))?|MMMU-Pro|Diagnostics?|Diagnostik|Excel[\s-]Analyst|Experimenting(?:\s*&\s*Engineering)?|Agentic(?:\s+Work)?|GDPx|Simple-?Bench(?:\.[a-z]+)?|\(3D\)\s*Trick Questions|Trickfragen|Real Econ\s*&\s*Legal\s*Work|Wirtschaft\s*&\s*Recht)\s*([:=])(?!\/\/)\s*/giu;
   while ((match = benchmarkKeywordsRegex.exec(rawText)) !== null) {
     const dashOffset = match[0].indexOf('-');
     const headingOffset = match[0].indexOf(match[1]);
