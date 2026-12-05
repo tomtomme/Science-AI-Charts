@@ -613,7 +613,11 @@ export const ArtificialAnalysisDiffSection: React.FC<ArtificialAnalysisDiffSecti
                                             : 'text-emerald-700 dark:text-emerald-300'
                                         }`}
                                       >
-                                        {formatExactScore(md.liveScore, lang, 1)}
+                                        {formatExactScore(
+                                          md.liveScore,
+                                          lang,
+                                          md.metric === 'mmmuPro' && md.liveScore === 0 ? 0 : 1
+                                        )}
                                       </span>
                                       {md.metric === 'mmmuPro' && md.liveScore === 0 && (
                                         <span className="inline-flex items-center gap-0.5 text-[10px] text-rose-700 dark:text-rose-300">
@@ -655,7 +659,13 @@ export const ArtificialAnalysisDiffSection: React.FC<ArtificialAnalysisDiffSecti
                                       <span className="text-slate-500 dark:text-slate-400 mr-1">
                                         {AA_METRIC_LABELS[key].short}
                                       </span>
-                                      <strong>{formatExactScore(val, lang, 1)}</strong>
+                                      <strong>
+                                        {formatExactScore(
+                                          val,
+                                          lang,
+                                          key === 'mmmuPro' && val === 0 ? 0 : 1
+                                        )}
+                                      </strong>
                                     </span>
                                   );
                                 })}

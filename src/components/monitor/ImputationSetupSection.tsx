@@ -1,0 +1,538 @@
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Columns,
+  Loader2,
+  ShieldCheck,
+  Sparkles,
+} from 'lucide-react';
+import { useModalDialog } from '../../hooks/useModalDialog';
+import { SheetColumnLayout } from '../../types';
+import { AaCheckReport } from '../../types/aaMonitor';
+import { GdpxCheckReport } from '../../types/gdpxMonitor';
+import { ValsCheckReport } from '../../types/valsMonitor';
+import { Language } from '../../utils/i18n';
+import { GoogleSheetsApiError, MAIN_SHEET_GID } from '../../services/googleSheetsService';
+import {
+  executeImputationColumnsSetup,
+  IMPUTATION_VARIABLE_SPECS,
+  ImputationSelectionMap,
+  ImputationVariableKey,
+  planImputationColumnsSetup,
+} from '../../services/imputationSetupService';
+
+interface ImputationSetupSectionProps {
+  lang: Language;
+  rawRows?: string[][];
+  boldMask?: boolean[][];
+  columnLayout?: SheetColumnLayout;
+  aaReport?: AaCheckReport | null;
+  gdpxReport?: GdpxCheckReport | null;
+  valsReport?: ValsCheckReport | null;
+  activeSpreadsheetId: string;
+  activeSheetId?: number;
+  activeSheetTitle?: string;
+  accessToken: string | null;
+  isSheetsConnected: boolean;
+  onRefreshFromSheets: (spreadsheetIdOverride?: string) => Promise<void>;
+  onSheetsAuthExpired?: () => void;
+  onWriteSuccess: (message: string) => void;
+  onWriteError: (message: string) => void;
+}
+
+const buildDefaultSelection = (): ImputationSelectionMap => {
+  const map = {} as ImputationSelectionMap;
+  for (const spec of IMPUTATION_VARIABLE_SPECS) {
+    map[spec.key] = {
+      enabled: true,
+      writeFormula: spec.defaultWriteFormula,
+    };
+  }
+  return map;
+};
+
+export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = React.memo(
+  ({
+    lang,
+    rawRows,
+    boldMask,
+    columnLayout,
+    aaReport,
+    gdpxReport,
+    valsReport,
+    activeSpreadsheetId,
+    activeSheetId,
+    activeSheetTitle,
+    accessToken,
+    isSheetsConnected,
+    onRefreshFromSheets,
+    onSheetsAuthExpired,
+    onWriteSuccess,
+    onWriteError,
+  }) => {
+    const [selection, setSelection] = useState<ImputationSelectionMap>(buildDefaultSelection);
+    const [repairCompositeScores, setRepairCompositeScores] = useState<boolean>(true);
+    const [showConfirmDialog, setShowConfirmDialog] = useState(false);
+    const [isExecuting, setIsExecuting] = useState(false);
+    const confirmDialogRef = useRef<HTMLDivElement>(null);
+
+    const reportsBundle = useMemo(
+      () => ({ aaReport, gdpxReport, valsReport }),
+      [aaReport, gdpxReport, valsReport]
+    );
+
+    const plan = useMemo(
+      () =>
+        planImputationColumnsSetup(rawRows, boldMask, columnLayout, selection, reportsBundle),
+      [rawRows, boldMask, columnLayout, selection, reportsBundle]
+    );
+
+    const existingReadyCount = useMemo(
+      () => plan.previews.filter((p) => p.hasImpCol && p.hasRawCol).length,
+      [plan.previews]
+    );
+    const allReady = existingReadyCount === IMPUTATION_VARIABLE_SPECS.length;
+
+    const [isExpanded, setIsExpanded] = useState<boolean>(() => !allReady);
+
+    const selectedPreviews = useMemo(
+      () => plan.previews.filter((p) => selection[p.spec.key]?.enabled),
+      [plan.previews, selection]
+    );
+
+    useModalDialog(showConfirmDialog, () => !isExecuting && setShowConfirmDialog(false), {
+      disableEscape: isExecuting,
+      containerRef: confirmDialogRef,
+    });
+
+    const toggleVar = (key: ImputationVariableKey) => {
+      setSelection((prev) => ({
+        ...prev,
+        [key]: { ...prev[key], enabled: !prev[key].enabled },
+      }));
+    };
+
+    const toggleFormulaMode = (key: ImputationVariableKey) => {
+      setSelection((prev) => ({
+        ...prev,
+        [key]: { ...prev[key], writeFormula: !prev[key].writeFormula },
+      }));
+    };
+
+    const handleConfirmExecute = async () => {
+      if (!accessToken || (selectedPreviews.length === 0 && !repairCompositeScores)) return;
+      setIsExecuting(true);
+      try {
+        const res = await executeImputationColumnsSetup({
+          spreadsheetId: activeSpreadsheetId,
+          sheetId: activeSheetId ?? MAIN_SHEET_GID,
+          sheetTitle: activeSheetTitle || 'Sheet1',
+          accessToken,
+          selection,
+          reports: reportsBundle,
+          repairCompositeScores,
+        });
+
+        setShowConfirmDialog(false);
+        const scoreSuffixDe =
+          res.repairedScoreFormulasCount > 0
+            ? `, ${res.repairedScoreFormulasCount} Score-Formeln (OLD: ${res.repairedScoreBreakdown.old}, NEW: ${res.repairedScoreBreakdown.new}, Worst Case: ${res.repairedScoreBreakdown.worstCase}) bereinigt`
+            : '';
+        const scoreSuffixEn =
+          res.repairedScoreFormulasCount > 0
+            ? `, ${res.repairedScoreFormulasCount} score formulas cleaned (OLD: ${res.repairedScoreBreakdown.old}, NEW: ${res.repairedScoreBreakdown.new}, Worst Case: ${res.repairedScoreBreakdown.worstCase})`
+            : '';
+        onWriteSuccess(
+          lang === 'de'
+            ? `Imputation-Setup fertig: ${res.insertedColumnsCount} neue Spalte(n), ${res.rawValuesWrittenCount} Raw-Messwerte, ${res.formulaCellsWrittenCount} Imp-Formelzellen (locale-unabhängig)${scoreSuffixDe}.`
+            : `Imputation setup complete: ${res.insertedColumnsCount} new column(s), ${res.rawValuesWrittenCount} raw measured values, ${res.formulaCellsWrittenCount} Imp formula cells (locale-safe)${scoreSuffixEn}.`
+        );
+        await onRefreshFromSheets(activeSpreadsheetId);
+      } catch (err) {
+        setShowConfirmDialog(false);
+        const isAuthExpired = err instanceof GoogleSheetsApiError && err.isAuthError;
+        if (isAuthExpired) {
+          onSheetsAuthExpired?.();
+          onWriteError(
+            lang === 'de'
+              ? 'Google-Sheets-Sitzung abgelaufen. Bitte oben rechts erneut mit Google anmelden.'
+              : 'Google Sheets session expired. Please sign in with Google again.'
+          );
+        } else {
+          onWriteError(
+            err instanceof Error
+              ? err.message
+              : lang === 'de'
+              ? 'Konnte Imputations- und Raw-Spalten nicht anlegen.'
+              : 'Failed to create Imputation & Raw columns.'
+          );
+        }
+      } finally {
+        setIsExecuting(false);
+      }
+    };
+
+    const qualityBadge = (tier: 'excellent' | 'good' | 'moderate') => {
+      if (tier === 'excellent') {
+        return 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300';
+      }
+      if (tier === 'good') {
+        return 'bg-blue-100 dark:bg-blue-950/70 text-blue-800 dark:text-blue-300';
+      }
+      return 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300';
+    };
+
+    return (
+      <div className="space-y-1.5">
+        {/* Compact Header Bar */}
+        <div
+          className={`px-2.5 py-1.5 rounded-lg border flex flex-wrap items-center justify-between gap-2 ${
+            allReady
+              ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/25'
+              : 'border-indigo-300 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/30'
+          }`}
+        >
+          <button
+            type="button"
+            onClick={() => setIsExpanded((v) => !v)}
+            className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer"
+          >
+            {isExpanded ? (
+              <ChevronDown className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+            ) : (
+              <ChevronRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+            )}
+            {allReady ? (
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            ) : (
+              <Columns className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+            )}
+            <h3 className="text-xs font-bold text-slate-900 dark:text-white whitespace-nowrap">
+              {lang === 'de'
+                ? 'Imputation & Raw-Spalten (Auto-Setup)'
+                : 'Imputation & Raw Columns (Auto-Setup)'}
+            </h3>
+            <span className="text-[11px] font-mono text-slate-600 dark:text-slate-400 truncate">
+              · {existingReadyCount}/{IMPUTATION_VARIABLE_SPECS.length}{' '}
+              {lang === 'de' ? 'eingerichtet' : 'ready'}
+            </span>
+          </button>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {plan.totalNewColumns > 0 && (
+              <span className="px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/60 text-indigo-800 dark:text-indigo-200 font-mono text-[11px] font-bold">
+                +{plan.totalNewColumns} {lang === 'de' ? 'Spalten' : 'Cols'}
+              </span>
+            )}
+            {isSheetsConnected && accessToken && (selectedPreviews.length > 0 || repairCompositeScores) && (
+              <button
+                type="button"
+                disabled={isExecuting}
+                onClick={() => setShowConfirmDialog(true)}
+                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white font-sans font-bold text-[11px] shadow-2xs transition-colors cursor-pointer"
+              >
+                {isExecuting ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <Sparkles className="w-3 h-3" />
+                )}
+                <span>
+                  {plan.totalNewColumns > 0
+                    ? lang === 'de'
+                      ? `${selectedPreviews.length} Variablen einrichten…`
+                      : `Setup ${selectedPreviews.length} Variables…`
+                    : lang === 'de'
+                    ? `Formeln & Scores reparieren…`
+                    : `Repair Formulas & Scores…`}
+                </span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Expanded Variable Table */}
+        {isExpanded && (
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-slate-900/70">
+            <div className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950/70 border-b border-slate-200 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-400 leading-snug">
+              {lang === 'de'
+                ? 'Legt je Variable 2 neue Spalten direkt rechts neben deiner bestehenden Spalte an: [Alt (unverändert)] · [Imp (Formel + bedingtes Fett)] · [Raw (nur bestätigte Messwerte)]. Der Checker schreibt ab sofort automatisch in die Raw-Spalten.'
+                : 'Inserts 2 columns directly right of each existing column: [Old (untouched)] · [Imp (formula + conditional bold)] · [Raw (confirmed measured values only)]. The Checker automatically routes future writes to Raw columns.'}
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-slate-50/80 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800 font-mono text-[10px] text-slate-600 dark:text-slate-400">
+                    <th className="py-1 px-2 w-7"></th>
+                    <th className="py-1 px-2">{lang === 'de' ? 'Spalte / Variable' : 'Col / Variable'}</th>
+                    <th className="py-1 px-2">{lang === 'de' ? 'Status' : 'Status'}</th>
+                    <th className="py-1 px-2">{lang === 'de' ? 'Raw-Messwerte' : 'Raw Measured'}</th>
+                    <th className="py-1 px-2">{lang === 'de' ? 'Imp-Spalte' : 'Imp Column'}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800/80">
+                  {plan.previews.map((item) => {
+                    const sel = selection[item.spec.key];
+                    const enabled = Boolean(sel?.enabled);
+                    const writeFormula = Boolean(sel?.writeFormula);
+                    return (
+                      <tr
+                        key={item.spec.key}
+                        className={
+                          enabled
+                            ? 'bg-white dark:bg-slate-900/60'
+                            : 'bg-slate-50/60 dark:bg-slate-950/40 opacity-55'
+                        }
+                      >
+                        <td className="py-1.5 px-2 align-middle">
+                          <input
+                            type="checkbox"
+                            checked={enabled}
+                            onChange={() => toggleVar(item.spec.key)}
+                            className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                          />
+                        </td>
+                        <td className="py-1.5 px-2 align-middle">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-mono text-[11px] font-bold px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+                              {item.primaryColLetter}
+                            </span>
+                            <span className="font-semibold text-slate-900 dark:text-white">
+                              {lang === 'de' ? item.spec.labelDe : item.spec.labelEn}
+                            </span>
+                          </div>
+                          <div className="mt-0.5 flex items-center gap-1.5 flex-wrap">
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold ${qualityBadge(
+                                item.spec.qualityTier
+                              )}`}
+                            >
+                              {lang === 'de'
+                                ? item.spec.loocvSummaryDe
+                                : item.spec.loocvSummaryEn}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="py-1.5 px-2 align-middle font-mono text-[11px] whitespace-nowrap">
+                          {item.hasImpCol && item.hasRawCol ? (
+                            <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
+                              ✓ {item.existingImpColLetter} / {item.existingRawColLetter}
+                            </span>
+                          ) : (
+                            <span className="text-indigo-700 dark:text-indigo-300 font-semibold">
+                              +{item.newColumnsToInsert}{' '}
+                              {lang === 'de' ? 'Spalten' : 'cols'}
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-1.5 px-2 align-middle font-mono text-[11px] tabular-nums whitespace-nowrap text-slate-700 dark:text-slate-300">
+                          <span className="font-bold">{item.boldMeasuredCount}</span>
+                          {item.liveMonitorExtraCount > 0 && (
+                            <span className="text-emerald-600 dark:text-emerald-400">
+                              {' '}
+                              +{item.liveMonitorExtraCount} live
+                            </span>
+                          )}
+                          <span className="text-slate-400"> / {item.totalHistoryModels}</span>
+                        </td>
+                        <td className="py-1.5 px-2 align-middle whitespace-nowrap">
+                          <button
+                            type="button"
+                            disabled={!enabled}
+                            onClick={() => toggleFormulaMode(item.spec.key)}
+                            className={`px-2 py-0.5 rounded text-[11px] font-semibold border transition-colors cursor-pointer disabled:cursor-not-allowed ${
+                              writeFormula
+                                ? 'border-indigo-300 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-200'
+                                : 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                            }`}
+                            title={
+                              lang === 'de'
+                                ? 'Umschalten zwischen Imputationsformel und reiner Raw-Spiegelung'
+                                : 'Toggle between Imputation formula and Raw-only mirror'
+                            }
+                          >
+                            {writeFormula
+                              ? lang === 'de'
+                                ? 'Imputationsformel'
+                                : 'Imputation Formula'
+                              : lang === 'de'
+                              ? 'Nur Raw-Spiegelung'
+                              : 'Raw Mirror Only'}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <label className="flex items-center gap-2 px-2.5 py-2 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 text-[11px] text-slate-700 dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={repairCompositeScores}
+                onChange={(e) => setRepairCompositeScores(e.target.checked)}
+                className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+              />
+              <span>
+                {lang === 'de'
+                  ? 'OLD-, NEW- & Worst-Case-Formeln automatisch bereinigen (schließt eingefügte Imp/Raw-Testspalten aus Bereichen wie D:W oder AJ:AP aus)'
+                  : 'Automatically clean OLD, NEW & Worst Case formulas (excludes inserted Imp/Raw test columns from expanded ranges like D:W or AJ:AP)'}
+              </span>
+            </label>
+          </div>
+        )}
+
+        {/* Mandatory Explicit Confirmation Modal before mutating Google Sheets */}
+        {showConfirmDialog && (
+          <div
+            className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-2 sm:p-4"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !isExecuting) setShowConfirmDialog(false);
+            }}
+          >
+            <div
+              ref={confirmDialogRef}
+              tabIndex={-1}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="imp-setup-confirm-title"
+              className="w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] outline-none"
+            >
+              <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-amber-50/80 dark:bg-amber-950/30 flex items-start gap-3 shrink-0">
+                <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                <div>
+                  <h3
+                    id="imp-setup-confirm-title"
+                    className="text-sm font-bold text-slate-900 dark:text-white"
+                  >
+                    {lang === 'de'
+                      ? `Imputation- & Raw-Spalten für ${selectedPreviews.length} Variable(n) in Google Sheets anlegen?`
+                      : `Create Imputation & Raw columns for ${selectedPreviews.length} variable(s) in Google Sheets?`}
+                  </h3>
+                  <p className="text-xs text-slate-700 dark:text-slate-300 mt-1">
+                    {lang === 'de'
+                      ? 'Deine bestehenden Spalten (inkl. deiner Schätzwerte) bleiben komplett unverändert links stehen. Google Sheets verschiebt alle bestehenden Formeln automatisch mit.'
+                      : 'Your existing columns (including manual estimates) remain completely untouched on the left. Google Sheets automatically shifts all existing formulas.'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex-1 min-h-0 p-4 overflow-y-auto space-y-2.5 text-xs">
+                <div className="grid grid-cols-3 gap-2 font-mono">
+                  <div className="p-2.5 rounded-lg border border-indigo-200 dark:border-indigo-900 bg-indigo-50/60 dark:bg-indigo-950/30">
+                    <div className="text-[10px] text-slate-600 dark:text-slate-400">
+                      {lang === 'de' ? 'Neue Spalten' : 'New Columns'}
+                    </div>
+                    <div className="text-base font-bold text-indigo-700 dark:text-indigo-300">
+                      +{plan.totalNewColumns}
+                    </div>
+                  </div>
+                  <div className="p-2.5 rounded-lg border border-emerald-200 dark:border-emerald-900 bg-emerald-50/60 dark:bg-emerald-950/30">
+                    <div className="text-[10px] text-slate-600 dark:text-slate-400">
+                      {lang === 'de' ? 'Raw-Messwerte' : 'Raw Measured'}
+                    </div>
+                    <div className="text-base font-bold text-emerald-700 dark:text-emerald-300">
+                      {plan.totalRawCellsToWrite}
+                    </div>
+                  </div>
+                  <div className="p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50">
+                    <div className="text-[10px] text-slate-600 dark:text-slate-400">
+                      {lang === 'de' ? 'Formelzellen' : 'Formula Cells'}
+                    </div>
+                    <div className="text-base font-bold text-slate-900 dark:text-white">
+                      {plan.totalFormulaCellsToWrite}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  {selectedPreviews.map((item) => {
+                    const writeFormula = selection[item.spec.key]?.writeFormula;
+                    return (
+                      <div
+                        key={item.spec.key}
+                        className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 flex items-center justify-between gap-2 flex-wrap"
+                      >
+                        <div>
+                          <span className="font-mono font-bold text-slate-700 dark:text-slate-200 mr-1.5">
+                            {item.primaryColLetter}
+                          </span>
+                          <span className="font-semibold text-slate-900 dark:text-white">
+                            {lang === 'de' ? item.spec.labelDe : item.spec.labelEn}
+                          </span>
+                          <span className="ml-2 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                            → [{item.spec.impHeader}] · [{item.spec.rawHeader}]
+                          </span>
+                        </div>
+                        <div className="font-mono text-[11px] text-slate-700 dark:text-slate-300">
+                          {item.boldMeasuredCount + item.liveMonitorExtraCount} Raw ·{' '}
+                          {writeFormula
+                            ? lang === 'de'
+                              ? 'Imputationsformel'
+                              : 'Imputation'
+                            : lang === 'de'
+                            ? 'Raw-Spiegelung'
+                            : 'Raw mirror'}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                  {lang === 'de'
+                    ? `Zeilenbereich: Z.${plan.minHistoryRow}–${plan.lastHistoryRow}. Alle Imp-Formeln werden locale-unabhängig (funktioniert direkt mit de_DE) geschrieben; bestehende Raw-Spalten bleiben unverändert.${
+                        repairCompositeScores
+                          ? ' Zusätzlich werden alle OLD-, NEW- und Worst-Case-Formeln automatisch um eingeschlossene Imp/Raw-Spalten bereinigt.'
+                          : ''
+                      }`
+                    : `Row range: R${plan.minHistoryRow}–${plan.lastHistoryRow}. All Imp formulas are written locale-safely (works natively in de_DE and en_US); existing Raw columns stay untouched.${
+                        repairCompositeScores
+                          ? ' In addition, OLD, NEW, and Worst Case formulas are automatically cleaned to exclude inserted Imp/Raw columns.'
+                          : ''
+                      }`}
+                </p>
+              </div>
+
+              <div className="px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 flex items-center justify-end gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  disabled={isExecuting}
+                  onClick={() => setShowConfirmDialog(false)}
+                  className="px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {lang === 'de' ? 'Abbrechen' : 'Cancel'}
+                </button>
+                <button
+                  type="button"
+                  disabled={isExecuting}
+                  onClick={() => void handleConfirmExecute()}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {isExecuting ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {isExecuting
+                      ? lang === 'de'
+                        ? 'Richte Spalten & Formeln ein…'
+                        : 'Setting up columns & formulas…'
+                      : lang === 'de'
+                      ? 'Bestätigen & in Google Sheets umsetzen'
+                      : 'Confirm & Apply in Google Sheets'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+);

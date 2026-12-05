@@ -112,14 +112,28 @@ export interface SheetColumnLayout {
   colNameLabel: number; // default 1 (Col B: Flag + Model + Free/Paid badges)
   colCreatorYear: number; // default 2 (Col C: Creator | Release)
   colActCodeReason: number; // default 3 (Col D: IQ)
+  colActCodeReasonImp?: number; // IQ Imp (formula test column)
+  colActCodeReasonRaw?: number; // IQ Raw (confirmed measured values written by Checker)
   colNonHallucination: number; // default 4 (Col E)
+  colNonHallucinationImp?: number; // Non-Hallu Imp
+  colNonHallucinationRaw?: number; // Non-Hallu Raw
   colScienceKnowledge: number; // default 5 (Col F)
+  colScienceKnowledgeImp?: number; // Scientific Knowledge Imp
+  colScienceKnowledgeRaw?: number; // Scientific Knowledge Raw
   colIntegrity: number; // default 6 (Col G: 0-100 display/formula column)
   colIntegrityRaw: number; // default 40 (Col AO: raw Integrity-Bench -300..+100 written by Checker & referenced by Col G formula)
-  colMedReasoning: number; // default 7 (Col H: MLCR-AA)
-  colExcelAgent: number; // default 8 (Col I: ExcelAgent)
+  colMedReasoning: number; // default 7 (Col H: MLCR-AA / Diagnostics)
+  colMedReasoningImp?: number; // Diagnostics Imp
+  colMedReasoningRaw?: number; // Diagnostics Raw
+  colExcelAgent: number; // default 8 (Col I: Data Analysis / ExcelAgent)
+  colExcelAgentImp?: number; // Data Analysis Imp
+  colExcelAgentRaw?: number; // Data Analysis Raw
   colTrickQuestions: number; // default 9 (Col J: GDPx / Exp & Eng)
+  colTrickQuestionsImp?: number; // GDPx Imp
+  colTrickQuestionsRaw?: number; // GDPx Raw
   colEconLegal: number; // default 10 (Col K: Vals.ai)
+  colEconLegalImp?: number; // Vals Imp
+  colEconLegalRaw?: number; // Vals Raw
   colOldScore: number; // default 11 (Col L)
   colNewScore: number; // default 12 (Col M)
   colWorstCaseScore: number; // default 13 (Col N)
@@ -135,9 +149,19 @@ export interface SheetColumnLayout {
   colNonHalluOld: number;
   colScienceOld: number;
   colTrickOld: number;
-  colMmmuProOld: number; // default 25 (Col Z: Plot Reading / MMMU-Pro for OLD score)
+  colTrickOldImp?: number; // Col Z: Trick Questions Imp (SimpleBench imputation formula column)
+  colTrickOldRaw: number; // Col AA: Trick Questions Raw / SimpleBench confirmed values written by Checker
+  colMmmuProOld: number; // Col AB: Plot Reading (old column with manual estimates)
+  colMmmuProOldImp?: number; // Col AC: Plot Reading Imp (MMMU-Pro imputation formula column)
+  colMmmuProOldRaw: number; // Col AD: Plot Reading Raw / MMMU-Pro confirmed values written by Checker
   colReleaseDate: number;
   colModelCreator: number;
+  colValsV2?: number; // Vals Index v2
+  colValsV21?: number; // Vals Index v2.1
+  colValsV22?: number; // Vals Index v2.2
+  colAaHealthcare?: number; // AA healthcare&medical
+  colAaEngineering?: number; // AA engineering
+  colAaEconomics?: number; // AA economics
   colCompany: number;
   colDomain: number;
   colFlag: number;

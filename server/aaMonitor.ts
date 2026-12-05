@@ -31,7 +31,7 @@ import {
 const AA_LEADERBOARD_URL = 'https://artificialanalysis.ai/leaderboards/models';
 const AA_SITEMAP_URL = 'https://artificialanalysis.ai/sitemap.xml';
 const CACHE_FILE_PATH = path.join(os.tmpdir(), 'science-iq-aa-monitor-cache-v1.json');
-const MODALITY_CACHE_PATH = path.join(os.tmpdir(), 'science-iq-aa-modality-cache-v1.json');
+const MODALITY_CACHE_PATH = path.join(os.tmpdir(), 'science-iq-aa-modality-cache-v2.json');
 const MODALITY_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 export interface AaModelModalityInfo {
@@ -118,9 +118,9 @@ export async function fetchAaModelModalityInfo(
       sentenceHasImage = /\b(image|vision|multimodal)\b/i.test(supportsSentence);
     }
 
-    // 3. Exact measured MMMU-Pro from the page's own summary list <li>MMMU-Pro (XX.X%)</li>
+    // 3. Exact measured MMMU-Pro from the page's own summary list <li>MMMU-Pro (XX.X%[, effort])</li>
     let pageMmmuPro: number | null = null;
-    const liMatch = html.match(/<li>MMMU-Pro\s*\(([0-9.]+)%\)<\/li>/i);
+    const liMatch = html.match(/<li>MMMU-Pro\s*\(([0-9.]+)%(?:,\s*[^<)]+)?\)<\/li>/i);
     if (liMatch) {
       const roundedPct = parseFloat(liMatch[1]);
       if (Number.isFinite(roundedPct) && roundedPct > 0) {
@@ -705,6 +705,18 @@ function evaluateMetricDiff(
     };
   }
 
+  // Text-only models already recorded as 0 (whether formatted as "0" or "0,0", bold or non-bold)
+  // are already synchronized — never propose overwriting 0 with 0,0.
+  if (metric === 'mmmuPro' && liveScore === 0 && Math.abs(currentScore) < 0.05) {
+    return {
+      metric,
+      liveScore,
+      currentScore,
+      currentIsBold,
+      status: 'unchanged',
+    };
+  }
+
   if (currentIsBold === false) {
     return {
       metric,
@@ -1235,21 +1247,51 @@ function resolveAuditSlugForSheetRow(
     if (slug) return { slug, aaLiveScore: aaScoreBySlug.get(slug) ?? null };
   }
 
-  // 2. Known explicit overrides (only when unambiguous; exclude June '24 Claude 3.5 Sonnet & Gemini 1.5 Flash vs 8B)
+  // 2. Known explicit overrides (only when unambiguous)
   const rawLow = `${input.name} ${input.displayName}`.toLowerCase();
   if (rawLow.includes('claude 3.5 sonnet') && rawLow.includes('june')) {
-    return { slug: null, aaLiveScore: null };
-  }
-  if (/\bgemini\s*1\.5\s*flash\b/i.test(rawLow) && !/8b/i.test(rawLow)) {
-    return { slug: null, aaLiveScore: null };
+    const s = 'claude-35-sonnet-june-24';
+    return sitemapSet.has(s) ? { slug: s, aaLiveScore: aaScoreBySlug.get(s) ?? null } : { slug: null, aaLiveScore: null };
   }
   if (/\bagnes\s*2\.5\s*pro\s*alpha\b/i.test(rawLow)) {
     return { slug: null, aaLiveScore: null };
   }
 
-  const candSlugs = [toAuditSlugCandidate(input.name), toAuditSlugCandidate(input.displayName)].filter(
-    Boolean
-  );
+  const candSlugs = [
+    ...new Set(
+      [
+        toAuditSlugCandidate(input.aaModelName || ''),
+        toAuditSlugCandidate(input.name),
+        toAuditSlugCandidate(input.displayName),
+      ].filter(Boolean)
+    ),
+  ];
+
+  // 2b. Check date-qualified sitemap slugs first (e.g. gpt-4o-2024-08-06, gemini-1-5-flash-sep-24)
+  // so archived dated snapshots never collapse onto a different undated AA model page.
+  const relDate = (input.releaseDate || '').trim();
+  const dateSuffixes: string[] = [];
+  const isoMatch = relDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (isoMatch) {
+    const [, yyyy, mm, dd] = isoMatch;
+    const yy = yyyy.slice(2);
+    const monthNames = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+    const mon = monthNames[Number(mm) - 1];
+    dateSuffixes.push(`${yyyy}-${mm}-${dd}`);
+    if (mon) dateSuffixes.push(`${mon}-${yy}`);
+    dateSuffixes.push(`${mm}-${yy}`, `${yy}${mm}`);
+  }
+  if (dateSuffixes.length > 0) {
+    for (const c of candSlugs) {
+      for (const suffix of dateSuffixes) {
+        const dated = `${c}-${suffix}`;
+        if (sitemapSet.has(dated)) {
+          return { slug: dated, aaLiveScore: aaScoreBySlug.get(dated) ?? null };
+        }
+      }
+    }
+  }
+
   for (const c of candSlugs) {
     const ov = KNOWN_AUDIT_SLUG_OVERRIDES[c];
     if (ov && sitemapSet.has(ov)) {
@@ -1300,9 +1342,20 @@ function resolveAuditSlugForSheetRow(
     };
   }
 
-  // 4. Direct sitemap slug lookup (exact or exact -preview / -instruct suffix)
+  // 4. Direct sitemap slug lookup (exact, -prev -> -preview, company-prefixed, or exact -preview suffix)
+  const companySlug = toAuditSlugCandidate(input.companyName || '');
   for (const c of candSlugs) {
     if (sitemapSet.has(c)) return { slug: c, aaLiveScore: aaScoreBySlug.get(c) ?? null };
+    if (c.endsWith('-prev')) {
+      const expanded = `${c}iew`;
+      if (sitemapSet.has(expanded)) {
+        return { slug: expanded, aaLiveScore: aaScoreBySlug.get(expanded) ?? null };
+      }
+    }
+    if (companySlug && sitemapSet.has(`${companySlug}-${c}`)) {
+      const prefixed = `${companySlug}-${c}`;
+      return { slug: prefixed, aaLiveScore: aaScoreBySlug.get(prefixed) ?? null };
+    }
     if (sitemapSet.has(`${c}-preview`)) {
       const s = `${c}-preview`;
       return { slug: s, aaLiveScore: aaScoreBySlug.get(s) ?? null };
@@ -1323,8 +1376,10 @@ function resolveAuditSlugForSheetRow(
 }
 
 export async function runMmmuVisionAudit(
-  inputs: MmmuVisionAuditInput[]
+  inputs: MmmuVisionAuditInput[],
+  options?: { skipImputation?: boolean }
 ): Promise<MmmuVisionAuditReport> {
+  const skipImputation = Boolean(options?.skipImputation);
   const [liveRes, sitemapSlugs] = await Promise.all([
     fetchLiveAaLeaderboard([]).catch(() => ({
       updatedAt: null,
@@ -1389,8 +1444,8 @@ export async function runMmmuVisionAudit(
           proposedMmmuPro: 0,
           proposedBold: false,
           hasImageInput: false,
-          noteDe: 'Laut AA nur Text-Input → 0,0',
-          noteEn: 'Text-only input on AA → 0.0',
+          noteDe: 'Laut AA nur Text-Input → 0',
+          noteEn: 'Text-only input on AA → 0',
           ...(isNovaPremier
             ? {
                 caveatDe:
@@ -1412,8 +1467,8 @@ export async function runMmmuVisionAudit(
           proposedMmmuPro: 0,
           proposedBold: false,
           hasImageInput: false,
-          noteDe: 'Leer & laut AA Text-only → 0,0',
-          noteEn: 'Blank & text-only on AA → 0.0',
+          noteDe: 'Leer & laut AA Text-only → 0',
+          noteEn: 'Blank & text-only on AA → 0',
         });
       }
       continue;
@@ -1444,8 +1499,9 @@ export async function runMmmuVisionAudit(
       continue;
     }
 
-    // Multimodal, blank in Sheet, and no measured AA score -> impute via Two-Tier + Family EB formula
-    if (cur === null) {
+    // Multimodal, blank in Sheet, and no measured AA score -> impute ONLY when targeting legacy single column
+    // (when writing to dedicated Raw column AB, blanks stay empty so the Sheet formula in AA imputes them).
+    if (!skipImputation && cur === null) {
       const imputed = computeImputedMmmuPro(input);
       if (imputed !== null) {
         items.push({

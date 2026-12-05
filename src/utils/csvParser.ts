@@ -526,15 +526,29 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
     resolvedModelName,
   ]);
 
-  // 2. Detect the 8 active benchmark columns in the left-side section (before Model Name & Version)
+  // 2. Detect the 8 active benchmark columns (+ optional Imp/Raw sidecar columns) before Model Name & Version
   let colActCodeReason: number | null = null;
+  let colActCodeReasonImp: number | null = null;
+  let colActCodeReasonRaw: number | null = null;
   let colNonHallucination: number | null = null;
+  let colNonHallucinationImp: number | null = null;
+  let colNonHallucinationRaw: number | null = null;
   let colScienceKnowledge: number | null = null;
+  let colScienceKnowledgeImp: number | null = null;
+  let colScienceKnowledgeRaw: number | null = null;
   let colIntegrityActive: number | null = null;
   let colMedReasoning: number | null = null;
+  let colMedReasoningImp: number | null = null;
+  let colMedReasoningRaw: number | null = null;
   let colExcelAgent: number | null = null;
+  let colExcelAgentImp: number | null = null;
+  let colExcelAgentRaw: number | null = null;
   let colTrickQuestions: number | null = null;
+  let colTrickQuestionsImp: number | null = null;
+  let colTrickQuestionsRaw: number | null = null;
   let colEconLegal: number | null = null;
+  let colEconLegalImp: number | null = null;
+  let colEconLegalRaw: number | null = null;
 
   const activeScanLimit = Math.max(resolvedModelName, resolvedWorstCaseScore + 1);
   for (let c = 0; c < activeScanLimit; c++) {
@@ -545,68 +559,139 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
     const hAll = getCombined(c);
     if (!h1 && !hAll) continue;
 
-    if (
-      colActCodeReason === null &&
-      (h1 === 'iq' || hAll.includes('aa-intel') || hAll.includes('aa-int-index'))
-    ) {
-      colActCodeReason = c;
-    } else if (
-      colNonHallucination === null &&
-      (h1.includes('non-hallu') || hAll.includes('non-hallu'))
-    ) {
-      colNonHallucination = c;
-    } else if (
-      colScienceKnowledge === null &&
-      (h1.includes('scientific knowledge') ||
-        hAll.includes('accuracy v1') ||
-        (hAll.includes('omniscience') && !hAll.includes('hallu')))
-    ) {
-      colScienceKnowledge = c;
-    } else if (
-      colIntegrityActive === null &&
+    const isRawCol = /\braw\b/i.test(h1);
+    const isImpCol = /\b(imp|imput(?:ed|ation)?)\b/i.test(h1);
+    const baseH1 = h1.replace(/\b(raw|imp|imput(?:ed|ation)?)\b/gi, '').replace(/\s+/g, ' ').trim();
+
+    const isIqMatch =
+      baseH1 === 'iq' ||
+      (!isRawCol && !isImpCol && (hAll.includes('aa-intel') || hAll.includes('aa-int-index')));
+    const isNonHalluMatch =
+      baseH1.includes('non-hallu') || (!isRawCol && !isImpCol && hAll.includes('non-hallu'));
+    const isScienceMatch =
+      baseH1.includes('scientific knowledge') ||
+      baseH1.includes('science knowledge') ||
+      (!isRawCol &&
+        !isImpCol &&
+        (hAll.includes('accuracy v1') || (hAll.includes('omniscience') && !hAll.includes('hallu'))));
+    const isIntegrityMatch =
+      !isRawCol &&
+      !isImpCol &&
       (h1.includes('integrity') ||
         h1.includes('anti-arrog') ||
         h1.includes('anti arrog') ||
         hAll.includes('integrity-bench') ||
-        hAll.includes('integrity_bench'))
-    ) {
-      colIntegrityActive = c;
-    } else if (colMedReasoning === null && (h1.includes('diagnostics') || hAll.includes('mlcr'))) {
-      colMedReasoning = c;
-    } else if (colExcelAgent === null && (h1.includes('excel') || hAll.includes('analyst'))) {
-      colExcelAgent = c;
-    } else if (
-      colTrickQuestions === null &&
-      (h1.includes('experiment') || h1.includes('gdpx') || hAll.includes('gdpx'))
-    ) {
-      colTrickQuestions = c;
-    } else if (
-      colEconLegal === null &&
-      (h1.includes('econ') || h1.includes('legal') || hAll.includes('vals'))
-    ) {
-      colEconLegal = c;
+        hAll.includes('integrity_bench'));
+    const isDiagMatch =
+      baseH1.includes('diagnostics') ||
+      baseH1.includes('mlcr') ||
+      (!isRawCol && !isImpCol && hAll.includes('mlcr'));
+    const isDataAnalysisMatch =
+      baseH1.includes('data analysis') ||
+      baseH1.includes('excel') ||
+      baseH1.includes('analyst') ||
+      (!isRawCol && !isImpCol && hAll.includes('analyst'));
+    const isGdpxMatch =
+      baseH1.includes('experiment') ||
+      baseH1.includes('gdpx') ||
+      (!isRawCol && !isImpCol && hAll.includes('gdpx'));
+    const isValsMatch =
+      baseH1.includes('econ') ||
+      baseH1.includes('legal') ||
+      baseH1 === 'vals' ||
+      baseH1.startsWith('vals ') ||
+      (!isRawCol && !isImpCol && hAll.includes('vals'));
+
+    if (isIqMatch) {
+      if (isRawCol) {
+        if (colActCodeReasonRaw === null) colActCodeReasonRaw = c;
+      } else if (isImpCol) {
+        if (colActCodeReasonImp === null) colActCodeReasonImp = c;
+      } else if (colActCodeReason === null) {
+        colActCodeReason = c;
+      }
+    } else if (isNonHalluMatch) {
+      if (isRawCol) {
+        if (colNonHallucinationRaw === null) colNonHallucinationRaw = c;
+      } else if (isImpCol) {
+        if (colNonHallucinationImp === null) colNonHallucinationImp = c;
+      } else if (colNonHallucination === null) {
+        colNonHallucination = c;
+      }
+    } else if (isScienceMatch) {
+      if (isRawCol) {
+        if (colScienceKnowledgeRaw === null) colScienceKnowledgeRaw = c;
+      } else if (isImpCol) {
+        if (colScienceKnowledgeImp === null) colScienceKnowledgeImp = c;
+      } else if (colScienceKnowledge === null) {
+        colScienceKnowledge = c;
+      }
+    } else if (isIntegrityMatch) {
+      if (colIntegrityActive === null) colIntegrityActive = c;
+    } else if (isDiagMatch) {
+      if (isRawCol) {
+        if (colMedReasoningRaw === null) colMedReasoningRaw = c;
+      } else if (isImpCol) {
+        if (colMedReasoningImp === null) colMedReasoningImp = c;
+      } else if (colMedReasoning === null) {
+        colMedReasoning = c;
+      }
+    } else if (isDataAnalysisMatch) {
+      if (isRawCol) {
+        if (colExcelAgentRaw === null) colExcelAgentRaw = c;
+      } else if (isImpCol) {
+        if (colExcelAgentImp === null) colExcelAgentImp = c;
+      } else if (colExcelAgent === null) {
+        colExcelAgent = c;
+      }
+    } else if (isGdpxMatch) {
+      if (isRawCol) {
+        if (colTrickQuestionsRaw === null) colTrickQuestionsRaw = c;
+      } else if (isImpCol) {
+        if (colTrickQuestionsImp === null) colTrickQuestionsImp = c;
+      } else if (colTrickQuestions === null) {
+        colTrickQuestions = c;
+      }
+    } else if (isValsMatch) {
+      if (isRawCol) {
+        if (colEconLegalRaw === null) colEconLegalRaw = c;
+      } else if (isImpCol) {
+        if (colEconLegalImp === null) colEconLegalImp = c;
+      } else if (colEconLegal === null) {
+        colEconLegal = c;
+      }
     }
   }
 
   const benchBase = resolvedCreatorYear;
-  const resolvedActCodeReason = colActCodeReason ?? benchBase + 1;
-  const resolvedNonHallucination = colNonHallucination ?? benchBase + 2;
-  const resolvedScienceKnowledge = colScienceKnowledge ?? benchBase + 3;
-  const resolvedMedReasoning = colMedReasoning ?? benchBase + 5;
-  const resolvedExcelAgent = colExcelAgent ?? benchBase + 6;
-  const resolvedTrickQuestions = colTrickQuestions ?? benchBase + 7;
-  const resolvedEconLegal = colEconLegal ?? benchBase + 8;
+  const resolvedActCodeReason = colActCodeReason ?? colActCodeReasonImp ?? colActCodeReasonRaw ?? benchBase + 1;
+  const resolvedNonHallucination = colNonHallucination ?? colNonHallucinationImp ?? colNonHallucinationRaw ?? benchBase + 2;
+  const resolvedScienceKnowledge = colScienceKnowledge ?? colScienceKnowledgeImp ?? colScienceKnowledgeRaw ?? benchBase + 3;
+  const resolvedMedReasoning = colMedReasoning ?? colMedReasoningImp ?? colMedReasoningRaw ?? benchBase + 5;
+  const resolvedExcelAgent = colExcelAgent ?? colExcelAgentImp ?? colExcelAgentRaw ?? benchBase + 6;
+  const resolvedTrickQuestions = colTrickQuestions ?? colTrickQuestionsImp ?? colTrickQuestionsRaw ?? benchBase + 7;
+  const resolvedEconLegal = colEconLegal ?? colEconLegalImp ?? colEconLegalRaw ?? benchBase + 8;
 
-  // 3. Detect post-Model-Name columns (pricing, retired benchmarks, release date, creator)
+  // 3. Detect post-Model-Name columns (pricing, retired benchmarks, release date, creator, auxiliary benchmarks)
   let colDePrice: number | null = null;
   let colUsPrice: number | null = null;
   let colIqOld: number | null = null;
   let colNonHalluOld: number | null = null;
   let colScienceOld: number | null = null;
   let colTrickOld: number | null = null;
+  let colTrickOldImp: number | null = null;
+  let colTrickOldRaw: number | null = null;
   let colMmmuProRetired: number | null = null;
+  let colMmmuProImp: number | null = null;
+  let colMmmuProRaw: number | null = null;
   let colReleaseDate: number | null = null;
   let colModelCreator: number | null = null;
+  let colValsV2: number | null = null;
+  let colValsV21: number | null = null;
+  let colValsV22: number | null = null;
+  let colAaHealthcare: number | null = null;
+  let colAaEngineering: number | null = null;
+  let colAaEconomics: number | null = null;
 
   let carriedRow0 = '';
   let carriedRow0Age = 0;
@@ -657,7 +742,7 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
 
     if (
       colIqOld === null &&
-      (h1 === 'iq' || (h01.includes('old score') && h01.includes('iq')) || hAll.includes('aa-int-index in % v4'))
+      (h1 === 'iq' || h1 === 'iq old' || (h01.includes('old score') && h01.includes('iq')) || hAll.includes('aa-int-index in % v4'))
     ) {
       colIqOld = c;
       continue;
@@ -670,11 +755,52 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
       colScienceOld = c;
       continue;
     }
-    if (colTrickOld === null && (h01.includes('trick questions') || hAll.includes('simple-bench in %') || hAll.includes('simplebench'))) {
+    const isRawBenchCol = /\braw\b/i.test(h1) || /\braw\b/i.test(h01);
+    const isImpBenchCol = !isRawBenchCol && (/\bimp(ut\w*)?\b/i.test(h1) || /\bimp(ut\w*)?\b/i.test(h01));
+    if (
+      isRawBenchCol &&
+      colTrickOldRaw === null &&
+      (h01.includes('trick questions') || hAll.includes('simple-bench in %') || hAll.includes('simplebench'))
+    ) {
+      colTrickOldRaw = c;
+      continue;
+    }
+    if (
+      isImpBenchCol &&
+      colTrickOldImp === null &&
+      (h01.includes('trick questions') || hAll.includes('simple-bench in %') || hAll.includes('simplebench'))
+    ) {
+      colTrickOldImp = c;
+      continue;
+    }
+    if (
+      !isRawBenchCol &&
+      !isImpBenchCol &&
+      colTrickOld === null &&
+      (h01.includes('trick questions') || hAll.includes('simple-bench in %') || hAll.includes('simplebench'))
+    ) {
       colTrickOld = c;
       continue;
     }
     if (
+      isRawBenchCol &&
+      colMmmuProRaw === null &&
+      (h1.includes('plot') || h01.includes('plot reading') || hAll.includes('mmmu'))
+    ) {
+      colMmmuProRaw = c;
+      continue;
+    }
+    if (
+      isImpBenchCol &&
+      colMmmuProImp === null &&
+      (h1.includes('plot') || h01.includes('plot reading') || hAll.includes('mmmu'))
+    ) {
+      colMmmuProImp = c;
+      continue;
+    }
+    if (
+      !isRawBenchCol &&
+      !isImpBenchCol &&
       colMmmuProRetired === null &&
       (h1.includes('plot') || h01.includes('plot reading') || hAll.includes('mmmu'))
     ) {
@@ -693,6 +819,30 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
     }
     if (colModelCreator === null && (h1 === 'model creator' || h01.includes('model creator'))) {
       colModelCreator = c;
+      continue;
+    }
+    if (colValsV2 === null && h1 === 'v2') {
+      colValsV2 = c;
+      continue;
+    }
+    if (colValsV21 === null && h1 === 'v2.1') {
+      colValsV21 = c;
+      continue;
+    }
+    if (colValsV22 === null && h1 === 'v2.2') {
+      colValsV22 = c;
+      continue;
+    }
+    if (colAaHealthcare === null && (h1.includes('healthcare') || h1.includes('medical'))) {
+      colAaHealthcare = c;
+      continue;
+    }
+    if (colAaEngineering === null && h1 === 'engineering') {
+      colAaEngineering = c;
+      continue;
+    }
+    if (colAaEconomics === null && h1 === 'economics') {
+      colAaEconomics = c;
       continue;
     }
   }
@@ -799,8 +949,32 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
 
   const colIntegrityRaw = colIntegrityRawHeader ?? colIntegrityRawAny;
 
-  const resolvedTrickOld = colTrickOld ?? (resolvedDePrice + 4 + priceShift);
-  const resolvedMmmuProOld = colMmmuProRetired ?? (resolvedTrickOld + 1);
+  const resolvedTrickOld = colTrickOld ?? colTrickOldImp ?? (resolvedDePrice + 4 + priceShift);
+  const resolvedTrickOldRaw = colTrickOldRaw ?? resolvedTrickOld;
+  if (
+    colTrickOldImp === null &&
+    colTrickOld !== null &&
+    colTrickOldRaw !== null &&
+    colTrickOldRaw === colTrickOld + 2
+  ) {
+    const midHeader = norm(row1[colTrickOld + 1]).toLowerCase();
+    if (!midHeader || /\bimp(ut\w*)?\b/i.test(midHeader)) {
+      colTrickOldImp = colTrickOld + 1;
+    }
+  }
+  const resolvedMmmuProOld = colMmmuProRetired ?? colMmmuProImp ?? (resolvedTrickOldRaw + 1);
+  const resolvedMmmuProOldRaw = colMmmuProRaw ?? resolvedMmmuProOld;
+  if (
+    colMmmuProImp === null &&
+    colMmmuProRetired !== null &&
+    colMmmuProRaw !== null &&
+    colMmmuProRaw === colMmmuProRetired + 2
+  ) {
+    const midHeader = norm(row1[colMmmuProRetired + 1]).toLowerCase();
+    if (!midHeader || /\bimp(ut\w*)?\b/i.test(midHeader)) {
+      colMmmuProImp = colMmmuProRetired + 1;
+    }
+  }
   const resolvedIntegrityRaw =
     colIntegrityRaw ?? Math.max(40 + modelColShift, colFlag + 2);
   const resolvedIntegrity = colIntegrityActive ?? (benchBase + 4);
@@ -812,14 +986,28 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
     colNameLabel: resolvedNameLabel,
     colCreatorYear: resolvedCreatorYear,
     colActCodeReason: resolvedActCodeReason,
+    ...(colActCodeReasonImp !== null ? { colActCodeReasonImp } : {}),
+    ...(colActCodeReasonRaw !== null ? { colActCodeReasonRaw } : {}),
     colNonHallucination: resolvedNonHallucination,
+    ...(colNonHallucinationImp !== null ? { colNonHallucinationImp } : {}),
+    ...(colNonHallucinationRaw !== null ? { colNonHallucinationRaw } : {}),
     colScienceKnowledge: resolvedScienceKnowledge,
+    ...(colScienceKnowledgeImp !== null ? { colScienceKnowledgeImp } : {}),
+    ...(colScienceKnowledgeRaw !== null ? { colScienceKnowledgeRaw } : {}),
     colIntegrity: resolvedIntegrity,
     colIntegrityRaw: resolvedIntegrityRaw,
     colMedReasoning: resolvedMedReasoning,
+    ...(colMedReasoningImp !== null ? { colMedReasoningImp } : {}),
+    ...(colMedReasoningRaw !== null ? { colMedReasoningRaw } : {}),
     colExcelAgent: resolvedExcelAgent,
+    ...(colExcelAgentImp !== null ? { colExcelAgentImp } : {}),
+    ...(colExcelAgentRaw !== null ? { colExcelAgentRaw } : {}),
     colTrickQuestions: resolvedTrickQuestions,
+    ...(colTrickQuestionsImp !== null ? { colTrickQuestionsImp } : {}),
+    ...(colTrickQuestionsRaw !== null ? { colTrickQuestionsRaw } : {}),
     colEconLegal: resolvedEconLegal,
+    ...(colEconLegalImp !== null ? { colEconLegalImp } : {}),
+    ...(colEconLegalRaw !== null ? { colEconLegalRaw } : {}),
     colOldScore: resolvedOldScore,
     colNewScore: resolvedNewScore,
     colWorstCaseScore: resolvedWorstCaseScore,
@@ -835,9 +1023,19 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
     colNonHalluOld: colNonHalluOld ?? (resolvedDePrice + 2 + priceShift),
     colScienceOld: colScienceOld ?? (resolvedDePrice + 3 + priceShift),
     colTrickOld: resolvedTrickOld,
+    ...(colTrickOldImp !== null ? { colTrickOldImp } : {}),
+    colTrickOldRaw: resolvedTrickOldRaw,
     colMmmuProOld: resolvedMmmuProOld,
-    colReleaseDate: colReleaseDate ?? (resolvedMmmuProOld + 1),
-    colModelCreator: colModelCreator ?? (resolvedMmmuProOld + 2),
+    ...(colMmmuProImp !== null ? { colMmmuProOldImp: colMmmuProImp } : {}),
+    colMmmuProOldRaw: resolvedMmmuProOldRaw,
+    colReleaseDate: colReleaseDate ?? (resolvedMmmuProOldRaw + 1),
+    colModelCreator: colModelCreator ?? (resolvedMmmuProOldRaw + 2),
+    ...(colValsV2 !== null ? { colValsV2 } : {}),
+    ...(colValsV21 !== null ? { colValsV21 } : {}),
+    ...(colValsV22 !== null ? { colValsV22 } : {}),
+    ...(colAaHealthcare !== null ? { colAaHealthcare } : {}),
+    ...(colAaEngineering !== null ? { colAaEngineering } : {}),
+    ...(colAaEconomics !== null ? { colAaEconomics } : {}),
     colCompany,
     colDomain,
     colFlag,
@@ -1548,7 +1746,11 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
     const valW = parseNum(row[layout.colScienceOld]);
     const valX = parseNum(row[layout.colTrickOld]);
     const valZ = parseNum(row[layout.colMmmuProOld]);
-    const isBlind = valZ === 0;
+    const valZRaw =
+      layout.colMmmuProOldRaw !== layout.colMmmuProOld
+        ? parseNum(row[layout.colMmmuProOldRaw])
+        : null;
+    const isBlind = valZ === 0 || valZRaw === 0;
 
     // Benchmark raw scores
     const rawScores: RawBenchmarkScores = {

@@ -65,6 +65,20 @@ export function columnIndexToA1(colIdx: number): string {
   return letters;
 }
 
+/**
+ * Converts A1 column letters into a 0-based column index ("A" -> 0, "Z" -> 25, "AA" -> 26).
+ */
+export function a1ColToIndex(letters: string): number {
+  const upper = letters.trim().toUpperCase();
+  let acc = 0;
+  for (let i = 0; i < upper.length; i++) {
+    const code = upper.charCodeAt(i);
+    if (code < 65 || code > 90) return -1;
+    acc = acc * 26 + (code - 64);
+  }
+  return acc - 1;
+}
+
 async function parseApiError(res: Response, context: string): Promise<GoogleSheetsApiError> {
   let msg = `${context} (HTTP ${res.status})`;
   try {
@@ -1503,4 +1517,338 @@ export async function appendLabColumnsToEcosystemSheet(
     writtenColumns,
   };
 }
+
+export interface ColumnInsertSpec {
+  /** 0-based column index where new column(s) will be inserted (right of insertAtCol0Based - 1). */
+  insertAtCol0Based: number;
+  count: number;
+}
+
+/**
+ * Atomically inserts multiple column blocks in a single Google Sheets batchUpdate call.
+ * Automatically sorts insertions right-to-left (descending startIndex) so indices never collide.
+ */
+export async function insertColumnsBatch(
+  spreadsheetId: string,
+  sheetId: number,
+  insertions: ColumnInsertSpec[],
+  accessToken: string
+): Promise<void> {
+  const valid = insertions
+    .filter((spec) => spec.count > 0 && spec.insertAtCol0Based >= 0)
+    .sort((a, b) => b.insertAtCol0Based - a.insertAtCol0Based);
+
+  if (valid.length === 0) return;
+
+  const batchUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+    spreadsheetId
+  )}:batchUpdate`;
+
+  const requests = valid.map((spec) => ({
+    insertDimension: {
+      range: {
+        sheetId,
+        dimension: 'COLUMNS',
+        startIndex: spec.insertAtCol0Based,
+        endIndex: spec.insertAtCol0Based + spec.count,
+      },
+      inheritFromBefore: true,
+    },
+  }));
+
+  const res = await sheetsFetch(batchUrl, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ requests }),
+  });
+
+  if (!res.ok) {
+    throw await parseApiError(res, 'Failed to insert new columns in Google Sheet');
+  }
+}
+
+export interface RangeMatrixUpdateSpec {
+  range: string; // Full A1 range, e.g. "'Tab'!E36:E285"
+  values: (string | number)[][];
+}
+
+/**
+ * Atomically updates multiple rectangular ranges (e.g. full columns of formulas or raw values)
+ * in a single values:batchUpdate call with USER_ENTERED parsing.
+ */
+export async function batchUpdateSheetRanges(
+  spreadsheetId: string,
+  ranges: RangeMatrixUpdateSpec[],
+  accessToken: string
+): Promise<{ totalUpdatedCells: number }> {
+  const valid = ranges.filter((r) => r.values.length > 0);
+  if (valid.length === 0) return { totalUpdatedCells: 0 };
+
+  const url = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+    spreadsheetId
+  )}/values:batchUpdate`;
+
+  const res = await sheetsFetch(url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      valueInputOption: 'USER_ENTERED',
+      data: valid.map((r) => ({
+        range: r.range,
+        majorDimension: 'ROWS',
+        values: r.values,
+      })),
+    }),
+  });
+
+  if (!res.ok) {
+    throw await parseApiError(res, 'Failed to write range updates to Google Sheet');
+  }
+
+  const data = await res.json();
+  return {
+    totalUpdatedCells: Number(data.totalUpdatedCells ?? 0),
+  };
+}
+
+export interface GridRangeCellBlock {
+  startRow0Based: number;
+  startCol0Based: number;
+  rows: Array<Array<string | number | null>>;
+}
+
+/**
+ * Atomically writes rectangular blocks of formulas, numbers, and strings via spreadsheets.batchUpdate
+ * (`updateCells` with `fields: 'userEnteredValue'`).
+ * Unlike `values:batchUpdate` (`USER_ENTERED`), `userEnteredValue.formulaValue` is 100% locale-independent:
+ * canonical English/US formula syntax (English function names, `,` separators, `.` decimals) is always
+ * parsed cleanly and displayed natively in the spreadsheet's locale (including `de_DE`).
+ */
+export async function batchUpdateCellsGrid(
+  spreadsheetId: string,
+  sheetId: number,
+  blocks: GridRangeCellBlock[],
+  accessToken: string
+): Promise<{ totalUpdatedCells: number }> {
+  const validBlocks = blocks.filter((b) => b.rows.length > 0 && b.rows[0].length > 0);
+  if (validBlocks.length === 0) return { totalUpdatedCells: 0 };
+
+  const batchUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+    spreadsheetId
+  )}:batchUpdate`;
+
+  let totalUpdatedCells = 0;
+  const requests = validBlocks.map((block) => {
+    const rowCount = block.rows.length;
+    const colCount = Math.max(...block.rows.map((r) => r.length));
+    const gridRows = block.rows.map((row) => ({
+      values: Array.from({ length: colCount }, (_, cIdx) => {
+        totalUpdatedCells += 1;
+        const val = cIdx < row.length ? row[cIdx] : null;
+        if (typeof val === 'number' && Number.isFinite(val)) {
+          return { userEnteredValue: { numberValue: val } };
+        }
+        if (typeof val === 'string') {
+          if (val.startsWith('=')) {
+            return { userEnteredValue: { formulaValue: val } };
+          }
+          if (val.length > 0) {
+            return { userEnteredValue: { stringValue: val } };
+          }
+        }
+        return {};
+      }),
+    }));
+
+    return {
+      updateCells: {
+        range: {
+          sheetId,
+          startRowIndex: block.startRow0Based,
+          endRowIndex: block.startRow0Based + rowCount,
+          startColumnIndex: block.startCol0Based,
+          endColumnIndex: block.startCol0Based + colCount,
+        },
+        rows: gridRows,
+        fields: 'userEnteredValue',
+      },
+    };
+  });
+
+  const res = await sheetsFetch(batchUrl, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ requests }),
+  });
+
+  if (!res.ok) {
+    throw await parseApiError(res, 'Failed to write locale-safe formula/value updates to Google Sheet');
+  }
+
+  return { totalUpdatedCells };
+}
+
+export interface ImputationColumnFormatSpec {
+  impCol0Based: number;
+  rawCol0Based: number;
+  startRow1Based: number;
+  endRow1Based: number;
+  numberFormatPattern: string;
+  headerRows1Based?: number[];
+  addBoldConditionalRule?: boolean;
+  skipRawFormatting?: boolean;
+}
+
+/**
+ * Applies clean number formatting, bold styling on Raw values & headers, non-bold default on
+ * Imputed columns, and a conditional formatting rule (=ISNUMBER(RawCol36) -> bold) on each Imp column.
+ */
+export async function applyImputationColumnFormatting(
+  spreadsheetId: string,
+  sheetId: number,
+  specs: ImputationColumnFormatSpec[],
+  accessToken: string
+): Promise<void> {
+  if (specs.length === 0) return;
+
+  const requests: Array<Record<string, unknown>> = [];
+
+  for (const spec of specs) {
+    const startRowIdx = Math.max(0, spec.startRow1Based - 1);
+    const endRowIdx = Math.max(startRowIdx + 1, spec.endRow1Based);
+    const rawColLetter = columnIndexToA1(spec.rawCol0Based);
+
+    // 1. Default non-bold + clean number format on Imp column data rows
+    requests.push({
+      repeatCell: {
+        range: {
+          sheetId,
+          startRowIndex: startRowIdx,
+          endRowIndex: endRowIdx,
+          startColumnIndex: spec.impCol0Based,
+          endColumnIndex: spec.impCol0Based + 1,
+        },
+        cell: {
+          userEnteredFormat: {
+            textFormat: { bold: false },
+            numberFormat: {
+              type: 'NUMBER',
+              pattern: spec.numberFormatPattern,
+            },
+          },
+        },
+        fields: 'userEnteredFormat.textFormat.bold,userEnteredFormat.numberFormat',
+      },
+    });
+
+    // 2. Bold + clean number format on Raw column data rows (only confirmed measured values live here)
+    if (!spec.skipRawFormatting) {
+      requests.push({
+        repeatCell: {
+          range: {
+            sheetId,
+            startRowIndex: startRowIdx,
+            endRowIndex: endRowIdx,
+            startColumnIndex: spec.rawCol0Based,
+            endColumnIndex: spec.rawCol0Based + 1,
+          },
+          cell: {
+            userEnteredFormat: {
+              textFormat: { bold: true },
+              numberFormat: {
+                type: 'NUMBER',
+                pattern: spec.numberFormatPattern,
+              },
+            },
+          },
+          fields: 'userEnteredFormat.textFormat.bold,userEnteredFormat.numberFormat',
+        },
+      });
+    }
+
+    // 3. Conditional formatting on Imp column: bold whenever Raw column has a measured number
+    if (spec.addBoldConditionalRule !== false) {
+      requests.push({
+        addConditionalFormatRule: {
+          rule: {
+            ranges: [
+              {
+                sheetId,
+                startRowIndex: startRowIdx,
+                endRowIndex: endRowIdx,
+                startColumnIndex: spec.impCol0Based,
+                endColumnIndex: spec.impCol0Based + 1,
+              },
+            ],
+            booleanRule: {
+              condition: {
+                type: 'CUSTOM_FORMULA',
+                values: [
+                  {
+                    userEnteredValue: `=ISNUMBER(${rawColLetter}${spec.startRow1Based})`,
+                  },
+                ],
+              },
+              format: {
+                textFormat: { bold: true },
+              },
+            },
+          },
+          index: 0,
+        },
+      });
+    }
+
+    // 4. Bold header rows (e.g. row 2 and history header row 35)
+    for (const hRow of spec.headerRows1Based ?? [2]) {
+      if (hRow < 1) continue;
+      for (const colIdx of [spec.impCol0Based, spec.rawCol0Based]) {
+        requests.push({
+          repeatCell: {
+            range: {
+              sheetId,
+              startRowIndex: hRow - 1,
+              endRowIndex: hRow,
+              startColumnIndex: colIdx,
+              endColumnIndex: colIdx + 1,
+            },
+            cell: {
+              userEnteredFormat: {
+                textFormat: { bold: true },
+              },
+            },
+            fields: 'userEnteredFormat.textFormat.bold',
+          },
+        });
+      }
+    }
+  }
+
+  const batchUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+    spreadsheetId
+  )}:batchUpdate`;
+
+  const res = await sheetsFetch(batchUrl, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ requests }),
+  });
+
+  if (!res.ok) {
+    throw await parseApiError(res, 'Failed to apply formatting & conditional rules in Google Sheet');
+  }
+}
+
 

@@ -228,9 +228,24 @@ export function useAllMonitors({
   ]);
 
   const hasLoadedModels = loadedData.allModels.length > 0;
-  const gdpxColIdx = loadedData.columnLayout?.colTrickQuestions ?? GDPX_COL_INDEX;
-  const valsColIdx = loadedData.columnLayout?.colEconLegal ?? VALS_COL_INDEX;
-  const simpleBenchColIdx = loadedData.columnLayout?.colTrickOld ?? DEFAULT_SIMPLEBENCH_COL_INDEX;
+  const gdpxColIdx =
+    loadedData.columnLayout?.colTrickQuestionsRaw ??
+    loadedData.columnLayout?.colTrickQuestions ??
+    GDPX_COL_INDEX;
+  const hasSeparateGdpxRaw =
+    loadedData.columnLayout?.colTrickQuestionsRaw !== undefined &&
+    loadedData.columnLayout.colTrickQuestionsRaw !== loadedData.columnLayout.colTrickQuestions;
+  const valsColIdx =
+    loadedData.columnLayout?.colEconLegalRaw ??
+    loadedData.columnLayout?.colEconLegal ??
+    VALS_COL_INDEX;
+  const hasSeparateValsRaw =
+    loadedData.columnLayout?.colEconLegalRaw !== undefined &&
+    loadedData.columnLayout.colEconLegalRaw !== loadedData.columnLayout.colEconLegal;
+  const simpleBenchColIdx =
+    loadedData.columnLayout?.colTrickOldRaw ??
+    loadedData.columnLayout?.colTrickOld ??
+    DEFAULT_SIMPLEBENCH_COL_INDEX;
   const integrityColIdx = loadedData.columnLayout?.colIntegrityRaw ?? INTEGRITY_COL_INDEX;
   const isIntegrityRescaled = false; // Checker always reads/writes raw -300..+100 in the right-side raw column (e.g. AH/AN); Col G converts via Sheet formula
 
@@ -297,11 +312,13 @@ export function useAllMonitors({
     () =>
       extractGdpxSheetSnapshots(
         loadedData.allModels,
+        loadedData.rawRows,
         loadedData.boldMask,
         gdpxColIdx,
-        minHistoryRow
+        minHistoryRow,
+        hasSeparateGdpxRaw
       ),
-    [loadedData.allModels, loadedData.boldMask, gdpxColIdx, minHistoryRow]
+    [loadedData.allModels, loadedData.rawRows, loadedData.boldMask, gdpxColIdx, minHistoryRow, hasSeparateGdpxRaw]
   );
   const doesGdpxMatch = useCallback(
     (report: GdpxCheckReport) => {
@@ -413,11 +430,13 @@ export function useAllMonitors({
     () =>
       extractValsSheetSnapshots(
         loadedData.allModels,
+        loadedData.rawRows,
         loadedData.boldMask,
         valsColIdx,
-        minHistoryRow
+        minHistoryRow,
+        hasSeparateValsRaw
       ),
-    [loadedData.allModels, loadedData.boldMask, valsColIdx, minHistoryRow]
+    [loadedData.allModels, loadedData.rawRows, loadedData.boldMask, valsColIdx, minHistoryRow, hasSeparateValsRaw]
   );
   const doesValsMatch = useCallback(
     (report: ValsCheckReport) => {
@@ -459,11 +478,12 @@ export function useAllMonitors({
     () =>
       extractSimpleBenchSheetSnapshots(
         loadedData.allModels,
+        loadedData.rawRows,
         loadedData.boldMask,
         simpleBenchColIdx,
         minHistoryRow
       ),
-    [loadedData.allModels, loadedData.boldMask, simpleBenchColIdx, minHistoryRow]
+    [loadedData.allModels, loadedData.rawRows, loadedData.boldMask, simpleBenchColIdx, minHistoryRow]
   );
   const doesSimpleBenchMatch = useCallback(
     (report: SimpleBenchCheckReport) => {

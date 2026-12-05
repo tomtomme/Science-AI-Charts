@@ -65,7 +65,7 @@ export const MmmuVisionAuditSection: React.FC<MmmuVisionAuditSectionProps> = Rea
   const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({});
   const [isWriting, setIsWriting] = useState(false);
 
-  const colMmmuIdx = columnLayout?.colMmmuProOld ?? 25;
+  const colMmmuIdx = columnLayout?.colMmmuProOldRaw ?? columnLayout?.colMmmuProOld ?? 27;
   const colMmmuLetter = columnIndexToA1(colMmmuIdx);
   const sheetTitle = activeSheetTitle || 'Sheet1';
 
@@ -136,7 +136,7 @@ export const MmmuVisionAuditSection: React.FC<MmmuVisionAuditSectionProps> = Rea
         row1Based: item.sheetRowNumber,
         col0Based: colMmmuIdx,
         bold: item.proposedBold,
-        numberFormatPattern: '0.0',
+        numberFormatPattern: item.proposedMmmuPro === 0 ? '0' : '0.0',
       }));
       await applyCellsBoldFormatting(
         activeSpreadsheetId,
@@ -437,7 +437,7 @@ export const MmmuVisionAuditSection: React.FC<MmmuVisionAuditSectionProps> = Rea
                               : 'text-emerald-700 dark:text-emerald-300'
                           }`}
                         >
-                          {formatExactScore(item.proposedMmmuPro, lang, 1)}
+                          {formatExactScore(item.proposedMmmuPro, lang, item.proposedMmmuPro === 0 ? 0 : 1)}
                         </span>
                       </td>
                     </tr>

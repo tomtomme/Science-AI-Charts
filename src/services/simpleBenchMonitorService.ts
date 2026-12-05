@@ -6,10 +6,21 @@ import {
 } from '../types/simpleBenchMonitor';
 import { createMonitorApiClient } from './monitorApiClient';
 
-export const DEFAULT_SIMPLEBENCH_COL_INDEX = 24; // Column Y (0-based index 24 when Col U US pricing is present)
+export const DEFAULT_SIMPLEBENCH_COL_INDEX = 25; // Column Z: Trick Questions Raw (SimpleBench confirmed values)
+
+export function parseSimpleBenchCellNumber(raw: string | undefined): number | null {
+  if (!raw) return null;
+  const clean = raw.trim().replace(/\s+/g, '').replace(',', '.').replace(/%$/, '');
+  if (!clean || clean === '-' || clean === '—' || !/^-?\d+(\.\d+)?$/.test(clean)) {
+    return null;
+  }
+  const num = Number(clean);
+  return Number.isFinite(num) ? num : null;
+}
 
 export function extractSimpleBenchSheetSnapshots(
   models: ModelRecord[],
+  rawRows?: string[][],
   boldMask?: boolean[][],
   colIndex: number = DEFAULT_SIMPLEBENCH_COL_INDEX,
   minHistoryRow: number = 36
@@ -18,8 +29,12 @@ export function extractSimpleBenchSheetSnapshots(
     .filter((m) => typeof m.sheetRowNumber === 'number' && m.sheetRowNumber >= minHistoryRow)
     .map((m) => {
       const rowNum = m.sheetRowNumber as number;
-      const rawVal = m.rawScores.trickQuestionsOld;
-      const colY = typeof rawVal === 'number' && Number.isFinite(rawVal) ? rawVal : null;
+      const colY = rawRows
+        ? parseSimpleBenchCellNumber(rawRows[rowNum - 1]?.[colIndex])
+        : typeof m.rawScores.trickQuestionsOld === 'number' &&
+          Number.isFinite(m.rawScores.trickQuestionsOld)
+        ? m.rawScores.trickQuestionsOld
+        : null;
       const maskCell = boldMask?.[rowNum - 1]?.[colIndex];
       return {
         id: m.id,

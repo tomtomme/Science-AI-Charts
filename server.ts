@@ -532,7 +532,8 @@ async function createAppServer() {
           res.status(400).json({ error: 'No sheet models provided for MMMU-Pro vision audit.' });
           return;
         }
-        const report = await runMmmuVisionAudit(models);
+        const isRawColumn = Boolean(req.body?.isRawColumn);
+        const report = await runMmmuVisionAudit(models, { skipImputation: isRawColumn });
         res.json({ report });
       } catch (err) {
         const message =
