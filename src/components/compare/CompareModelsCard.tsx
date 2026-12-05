@@ -200,6 +200,19 @@ export const CompareModelsCard: React.FC<CompareModelsCardProps> = ({
                     <Globe className="w-3 h-3" />
                   </a>
                 )}
+                {(model.isBlind || model.rawScores?.visionPlotOld === 0) && (
+                  <span
+                    className="inline-flex items-center px-1.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 shrink-0"
+                    title={
+                      lang === 'de'
+                        ? 'Kein Bild-Input (MMMU-Pro = 0) · Reines Textmodell'
+                        : 'No image input (MMMU-Pro = 0) · Text-only model'
+                    }
+                    aria-label={lang === 'de' ? 'Kein Bild-Input' : 'No image input'}
+                  >
+                    <EyeOff className="w-3 h-3" />
+                  </span>
+                )}
 
                 <div className="flex items-baseline gap-1 shrink-0 pl-0.5">
                   <span className={`font-mono tabular-nums text-sm font-extrabold ${theme.text}`}>

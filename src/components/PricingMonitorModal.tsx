@@ -95,6 +95,7 @@ import {
 import { NewModelRowDraftDialog } from './monitor/NewModelRowDraftDialog';
 import { SheetWriteConfirmDialog } from './monitor/SheetWriteConfirmDialog';
 import { MissingLabsSection } from './monitor/MissingLabsSection';
+import { MmmuVisionAuditSection } from './monitor/MmmuVisionAuditSection';
 import { FreeApiCheckReport, FreeApiDiffItem } from '../types/freeApiMonitor';
 import { resolveFreeApiSheetColumns } from '../services/freeApiMonitorService';
 import {
@@ -1624,6 +1625,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         const colIdx = aaColByMetric[mDiff.metric];
         const colLetter = columnIndexToA1(colIdx);
         const metricLabel = AA_METRIC_LABELS[mDiff.metric].short;
+        const isTextOnlyZero = mDiff.metric === 'mmmuPro' && mDiff.liveScore === 0;
         pushBenchmarkExistingChange({
           kind: 'aa',
           sourceId: item.aaId,
@@ -1642,7 +1644,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
           },
           itemMatchedModelId: item.matchedModelId,
           isManualAssignment: typeof aaManualOverrides[item.aaId] === 'number',
-          applyBold: true,
+          applyBold: !isTextOnlyZero,
         });
       }
     }
@@ -2601,6 +2603,30 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                 }
                 resolveTarget={(item) => resolveAaTarget(item)}
                 getPickerOptionsForRow={getAaPickerOptions}
+              />
+
+              {/* MMMU-Pro Vision / Image-Input Audit (Column Z) */}
+              <MmmuVisionAuditSection
+                lang={lang}
+                models={loadedData.allModels}
+                rawRows={loadedData.rawRows}
+                columnLayout={loadedData.columnLayout}
+                minHistoryRow={minHistoryRow}
+                activeSpreadsheetId={activeSpreadsheetId}
+                activeSheetId={loadedData.activeSheetId}
+                activeSheetTitle={loadedData.activeSheetTitle}
+                accessToken={accessToken}
+                isSheetsConnected={isSheetsConnected}
+                onRefreshFromSheets={onRefreshFromSheets}
+                onSheetsAuthExpired={onSheetsAuthExpired}
+                onWriteSuccess={(msg) => {
+                  setWriteError(null);
+                  setWriteSuccess(msg);
+                }}
+                onWriteError={(msg) => {
+                  setWriteSuccess(null);
+                  setWriteError(msg);
+                }}
               />
 
               {/* GDPx Section */}

@@ -25,6 +25,7 @@ export interface CorrelationPoint {
   flag: string;
   chatUrl?: string;
   isPaid: boolean;
+  isBlind?: boolean;
 }
 
 export interface CorrelationMetricResult {

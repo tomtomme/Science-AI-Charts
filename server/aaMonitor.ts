@@ -1,3 +1,4 @@
+import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type {
@@ -11,6 +12,10 @@ import type {
   AaMetricValues,
   AaMonitorStatusResponse,
   AaSheetModelSnapshot,
+  MmmuVisionAuditInput,
+  MmmuVisionAuditItem,
+  MmmuVisionAuditReport,
+  MmmuVisionAuditUnmatched,
 } from '../src/types/aaMonitor.ts';
 import { AA_METRIC_KEYS } from '../src/types/aaMonitor.ts';
 import type { ManualRowMapping } from '../src/types/integrityMonitor.ts';
@@ -24,7 +29,175 @@ import {
 } from './utils/monitorBase.ts';
 
 const AA_LEADERBOARD_URL = 'https://artificialanalysis.ai/leaderboards/models';
+const AA_SITEMAP_URL = 'https://artificialanalysis.ai/sitemap.xml';
 const CACHE_FILE_PATH = path.join(os.tmpdir(), 'science-iq-aa-monitor-cache-v1.json');
+const MODALITY_CACHE_PATH = path.join(os.tmpdir(), 'science-iq-aa-modality-cache-v1.json');
+const MODALITY_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+
+export interface AaModelModalityInfo {
+  slug: string;
+  hasImageInput: boolean | null;
+  pageMmmuPro: number | null;
+  supportsSentence: string | null;
+  fetchedAt: number;
+}
+
+let modalityCacheMem: Record<string, AaModelModalityInfo> | null = null;
+let modalityCacheDirty = false;
+let sitemapSlugsCache: { slugs: string[]; fetchedAt: number } | null = null;
+
+async function loadModalityCache(): Promise<Record<string, AaModelModalityInfo>> {
+  if (modalityCacheMem) return modalityCacheMem;
+  try {
+    const raw = await fs.readFile(MODALITY_CACHE_PATH, 'utf8');
+    const parsed = JSON.parse(raw);
+    modalityCacheMem = parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    modalityCacheMem = {};
+  }
+  return modalityCacheMem!;
+}
+
+async function flushModalityCache(): Promise<void> {
+  if (!modalityCacheDirty || !modalityCacheMem) return;
+  modalityCacheDirty = false;
+  try {
+    await fs.writeFile(MODALITY_CACHE_PATH, JSON.stringify(modalityCacheMem), 'utf8');
+  } catch {
+    // Non-fatal disk cache write failure
+  }
+}
+
+export async function fetchAaModelModalityInfo(
+  rawSlug: string,
+  forceRefresh = false
+): Promise<AaModelModalityInfo | null> {
+  const slug = String(rawSlug || '').trim().toLowerCase();
+  if (!slug || !/^[a-z0-9-]+$/.test(slug)) return null;
+
+  const cache = await loadModalityCache();
+  const cached = cache[slug];
+  if (
+    !forceRefresh &&
+    cached &&
+    Date.now() - cached.fetchedAt < MODALITY_CACHE_TTL_MS &&
+    cached.hasImageInput !== null
+  ) {
+    return cached;
+  }
+
+  try {
+    const url = `https://artificialanalysis.ai/models/${slug}`;
+    const html = await fetchTextWithTimeout(
+      url,
+      'Mozilla/5.0 (compatible; Science-AI-Charts-AAMonitor/1.0)',
+      'text/html,application/xhtml+xml,*/*',
+      12000
+    );
+
+    // 1. Primary signal: rendered Input modality table cell icon (lucide-image active vs opacity-25)
+    let iconHasImage: boolean | null = null;
+    const modIdx = html.search(/Input modalit/i);
+    if (modIdx !== -1) {
+      const slice = html.slice(modIdx, modIdx + 3500);
+      const imgMatch = slice.match(/.{0,180}lucide-image.{0,120}/);
+      if (imgMatch) {
+        iconHasImage = !/opacity-(?:20|25|30|40)|text-muted|line-through|text-gray-300|text-slate-300/i.test(
+          imgMatch[0]
+        );
+      }
+    }
+
+    // 2. Secondary signal: rendered prose sentence ("The model supports text and image input...")
+    const supportsMatches = [
+      ...html.matchAll(/(?:The model |models? )?supports[^.<]{0,120}input[^.<]{0,40}/gi),
+    ].map((m) => m[0].replace(/<[^>]+>/g, '').trim());
+    const supportsSentence = supportsMatches[0] || null;
+    let sentenceHasImage: boolean | null = null;
+    if (supportsSentence) {
+      sentenceHasImage = /\b(image|vision|multimodal)\b/i.test(supportsSentence);
+    }
+
+    // 3. Exact measured MMMU-Pro from the page's own summary list <li>MMMU-Pro (XX.X%)</li>
+    let pageMmmuPro: number | null = null;
+    const liMatch = html.match(/<li>MMMU-Pro\s*\(([0-9.]+)%\)<\/li>/i);
+    if (liMatch) {
+      const roundedPct = parseFloat(liMatch[1]);
+      if (Number.isFinite(roundedPct) && roundedPct > 0) {
+        const unescaped = html.replace(/\\"/g, '"');
+        const allVals = [...unescaped.matchAll(/"mmmuPro":([0-9.]+)/g)].map((m) =>
+          roundOneDecimal(parseFloat(m[1]), true)
+        );
+        const exact = allVals.find(
+          (v): v is number => v !== null && Math.abs(v - roundedPct) <= 0.6
+        );
+        pageMmmuPro = exact ?? roundOneDecimal(roundedPct, false);
+      }
+    }
+
+    const hasImageInput =
+      pageMmmuPro !== null && pageMmmuPro > 0
+        ? true
+        : iconHasImage !== null
+        ? iconHasImage
+        : sentenceHasImage;
+
+    const info: AaModelModalityInfo = {
+      slug,
+      hasImageInput,
+      pageMmmuPro,
+      supportsSentence,
+      fetchedAt: Date.now(),
+    };
+    cache[slug] = info;
+    modalityCacheDirty = true;
+    return info;
+  } catch {
+    return cached ?? null;
+  }
+}
+
+async function runConcurrencyPool<T, R>(
+  items: T[],
+  concurrency: number,
+  fn: (item: T) => Promise<R>
+): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let idx = 0;
+  const workers = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+    while (idx < items.length) {
+      const i = idx++;
+      results[i] = await fn(items[i]);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
+
+async function fetchAaSitemapSlugs(): Promise<string[]> {
+  if (sitemapSlugsCache && Date.now() - sitemapSlugsCache.fetchedAt < 6 * 60 * 60 * 1000) {
+    return sitemapSlugsCache.slugs;
+  }
+  try {
+    const xml = await fetchTextWithTimeout(
+      AA_SITEMAP_URL,
+      'Mozilla/5.0 (compatible; Science-AI-Charts-AAMonitor/1.0)',
+      'application/xml,text/xml,*/*',
+      15000
+    );
+    const slugs = [
+      ...new Set(
+        [...xml.matchAll(/https:\/\/artificialanalysis\.ai\/models\/([a-z0-9-]+)/g)].map(
+          (m) => m[1]
+        )
+      ),
+    ];
+    sitemapSlugsCache = { slugs, fetchedAt: Date.now() };
+    return slugs;
+  } catch {
+    return sitemapSlugsCache?.slugs ?? [];
+  }
+}
 
 interface RawAaLeaderboardModel {
   id?: string;
@@ -210,8 +383,39 @@ export async function fetchLiveAaLeaderboard(
 
   const models: AaLeaderboardModel[] = parsed.map((item, idx) => ({
     ...item,
+    hasImageInput: item.scores.mmmuPro !== null && item.scores.mmmuPro > 0 ? true : null,
     rank: idx + 1,
   }));
+
+  // Enrich unique release slugs whose mmmuPro is null with live image-input modality info (cached)
+  const slugsToCheck = [
+    ...new Set(
+      models
+        .filter((m) => !m.deprecated && m.scores.mmmuPro === null && m.releaseSlug)
+        .map((m) => m.releaseSlug)
+    ),
+  ];
+  if (slugsToCheck.length > 0) {
+    const modalityBySlug = new Map<string, AaModelModalityInfo>();
+    await runConcurrencyPool(slugsToCheck, 6, async (slug) => {
+      const info = await fetchAaModelModalityInfo(slug);
+      if (info) modalityBySlug.set(slug, info);
+    });
+    await flushModalityCache();
+
+    for (const m of models) {
+      if (m.hasImageInput === null && m.releaseSlug) {
+        const info = modalityBySlug.get(m.releaseSlug);
+        if (info) {
+          m.hasImageInput = info.hasImageInput;
+          if (m.scores.mmmuPro === null && info.pageMmmuPro !== null && info.pageMmmuPro > 0) {
+            m.scores.mmmuPro = info.pageMmmuPro;
+            m.hasImageInput = true;
+          }
+        }
+      }
+    }
+  }
 
   const newlyDiscoveredIds = models.filter((m) => m.isNewToSource).map((m) => m.id);
 
@@ -670,10 +874,21 @@ export function buildAaDiffs(
     const matchedSheet = resolvedMatches.get(aa.id);
     if (!matchedSheet) continue;
 
+    const effectiveLiveScores: AaMetricValues = {
+      ...aa.scores,
+      // For verified text-only (blind) models, MMMU-Pro is structurally 0 (no image input).
+      mmmuPro:
+        aa.scores.mmmuPro !== null
+          ? aa.scores.mmmuPro
+          : aa.hasImageInput === false
+          ? 0
+          : null,
+    };
+
     const metricDiffs = AA_METRIC_KEYS.map((metric) =>
       evaluateMetricDiff(
         metric,
-        aa.scores[metric],
+        effectiveLiveScores[metric],
         matchedSheet.scores[metric],
         matchedSheet.boldMask[metric]
       )
@@ -691,8 +906,9 @@ export function buildAaDiffs(
       suffix: aa.suffix,
       creator: aa.creator,
       isOpenWeights: aa.isOpenWeights,
+      hasImageInput: aa.hasImageInput ?? null,
       rank: aa.rank,
-      liveScores: aa.scores,
+      liveScores: effectiveLiveScores,
       status,
       matchSource: matchSourceByAaId.get(aa.id) || 'auto',
       matchedModelId: matchedSheet.id,
@@ -721,12 +937,21 @@ export function buildAaDiffs(
 
   for (const aa of candidateUnmatched) {
     const isIgnored = ignoredSet.has(aa.id) || ignoredSet.has(aa.releaseSlug);
+    const effectiveLiveScores: AaMetricValues = {
+      ...aa.scores,
+      mmmuPro:
+        aa.scores.mmmuPro !== null
+          ? aa.scores.mmmuPro
+          : aa.hasImageInput === false
+          ? 0
+          : null,
+    };
     const metricDiffs: AaMetricDiffItem[] = AA_METRIC_KEYS.map((metric) => ({
       metric,
-      liveScore: aa.scores[metric],
+      liveScore: effectiveLiveScores[metric],
       currentScore: null,
       currentIsBold: null,
-      status: aa.scores[metric] !== null ? 'missing' : 'unavailable',
+      status: effectiveLiveScores[metric] !== null ? 'missing' : 'unavailable',
     }));
 
     diffs.push({
@@ -737,14 +962,15 @@ export function buildAaDiffs(
       suffix: aa.suffix,
       creator: aa.creator,
       isOpenWeights: aa.isOpenWeights,
+      hasImageInput: aa.hasImageInput ?? null,
       rank: aa.rank,
-      liveScores: aa.scores,
+      liveScores: effectiveLiveScores,
       status: isIgnored ? 'ignored' : 'new_unmatched',
       matchedModelId: null,
       matchedDisplayName: null,
       sheetRowNumber: null,
       metricDiffs,
-      actionableMetricCount: countPopulatedMetrics(aa.scores),
+      actionableMetricCount: countPopulatedMetrics(effectiveLiveScores),
       reason: isIgnored
         ? 'Vom Benutzer ignoriert.'
         : 'Neues Modell auf Artificial Analysis — zuordnen oder komplette Zeile recherchieren.',
@@ -903,3 +1129,365 @@ export async function updateAaPreferences(options: {
 }): Promise<AaCheckReport | null> {
   return runtime.updatePreferences(options);
 }
+
+// Empirical Bayes two-tier MMMU-Pro imputation (LOOCV R²=0.882, n=107 pure AA scores)
+const MMMU_FAMILY_EB_OFFSETS: Record<string, number> = {
+  google: 3.3,
+  alibaba: 2.8,
+  meta: 1.9,
+  kimi: 0.8,
+  minimax: 0.5,
+  amazon: -0.7,
+  xiaomi: -1.0,
+  openai: -1.1,
+  'z ai': -1.2,
+  'z.ai': -1.2,
+  zhipu: -1.2,
+  deepseek: -1.6,
+  anthropic: -3.4,
+};
+
+function computeImputedMmmuPro(input: MmmuVisionAuditInput): number | null {
+  let base: number | null = null;
+  const d = typeof input.iq === 'number' && Number.isFinite(input.iq) ? input.iq : null;
+  const f = typeof input.science === 'number' && Number.isFinite(input.science) ? input.science : null;
+  const i =
+    typeof input.dataAnalysis === 'number' && Number.isFinite(input.dataAnalysis)
+      ? input.dataAnalysis
+      : null;
+  const v = typeof input.iqOld === 'number' && Number.isFinite(input.iqOld) ? input.iqOld : null;
+  const x =
+    typeof input.scienceOld === 'number' && Number.isFinite(input.scienceOld)
+      ? input.scienceOld
+      : null;
+
+  if (d !== null && d >= 12 && f !== null && i !== null) {
+    base = 55.51 + 4.39 * Math.log(d) + 0.131 * f + 0.114 * i;
+  } else if (d !== null && d >= 12 && f !== null) {
+    base = 54.3 + 6.09 * Math.log(d) + 0.134 * f;
+  } else if (v !== null && v > 0 && x !== null) {
+    base = 12.25 + 17.53 * Math.log(v) + 0.078 * x;
+  } else if (v !== null && v > 0) {
+    base = 10.46 + 19.38 * Math.log(v);
+  }
+  if (base === null || !Number.isFinite(base)) return null;
+
+  const famKey = (input.companyName || '').trim().toLowerCase();
+  const famOffset = MMMU_FAMILY_EB_OFFSETS[famKey] ?? 0;
+  const clamped = Math.min(95, Math.max(15, base + famOffset));
+  return Math.round(clamped * 10) / 10;
+}
+
+function toAuditSlugCandidate(raw: string): string {
+  return (raw || '')
+    .toLowerCase()
+    .replace(/✦new|✦|★|💲|🌐|\*/g, ' ')
+    .replace(/\bchatgpt[-\s]*/g, 'gpt ')
+    .replace(/\(([^)]*)\)/g, ' ')
+    .replace(/\b(\d+)\.0\b/g, '$1')
+    .replace(/\./g, '-')
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+const KNOWN_AUDIT_SLUG_OVERRIDES: Record<string, string> = {
+  'gemini-4-hydrogen': 'gemini-4-hydrogen',
+  'deepseek-v4-flash-0731': 'deepseek-v4-flash',
+  'deepseek-v4-pro-0813': 'deepseek-v4-pro',
+  'claude-opus-5': 'claude-opus-5',
+  'muse-spark-1': 'muse-spark',
+  'glm-5': 'glm-5',
+  'ernie-5': 'ernie-5-0-thinking-preview',
+  'gpt-5': 'gpt-5',
+  'grok-4': 'grok-4',
+  'grok-2': 'grok-2-1212',
+  'claude-3-5-sonnet': 'claude-35-sonnet',
+  'gpt-4-5': 'gpt-4-5-preview',
+  'gpt-4-5-prev': 'gpt-4-5-preview',
+  'deepseek-v2-chat': 'deepseek-v2',
+  'qwen3-235b-a22b-2507-instruct': 'qwen3-235b-a22b-instruct-2507',
+  'gemini-3-flash': 'gemini-3-flash-preview',
+  'gemini-3-pro': 'gemini-3-pro-preview',
+  'joyai-vl-preview': 'joyai-vl',
+};
+
+function resolveAuditSlugForSheetRow(
+  input: MmmuVisionAuditInput,
+  aaModels: AaLeaderboardModel[],
+  topVariants: AaLeaderboardModel[],
+  sitemapSet: Set<string>,
+  sitemapSlugs: string[]
+): { slug: string | null; aaLiveScore: number | null } {
+  const aaScoreBySlug = new Map<string, number>();
+  for (const m of aaModels) {
+    if (m.scores.mmmuPro !== null && m.scores.mmmuPro > 0 && m.releaseSlug) {
+      const prev = aaScoreBySlug.get(m.releaseSlug);
+      if (prev === undefined || m.scores.mmmuPro > prev) {
+        aaScoreBySlug.set(m.releaseSlug, m.scores.mmmuPro);
+      }
+    }
+  }
+
+  // 1. Column AH exact AA model name match
+  if (input.aaModelName?.trim()) {
+    const slug = findReleaseSlugByColAh(input.aaModelName, aaModels, topVariants);
+    if (slug) return { slug, aaLiveScore: aaScoreBySlug.get(slug) ?? null };
+  }
+
+  // 2. Known explicit overrides (only when unambiguous; exclude June '24 Claude 3.5 Sonnet & Gemini 1.5 Flash vs 8B)
+  const rawLow = `${input.name} ${input.displayName}`.toLowerCase();
+  if (rawLow.includes('claude 3.5 sonnet') && rawLow.includes('june')) {
+    return { slug: null, aaLiveScore: null };
+  }
+  if (/\bgemini\s*1\.5\s*flash\b/i.test(rawLow) && !/8b/i.test(rawLow)) {
+    return { slug: null, aaLiveScore: null };
+  }
+  if (/\bagnes\s*2\.5\s*pro\s*alpha\b/i.test(rawLow)) {
+    return { slug: null, aaLiveScore: null };
+  }
+
+  const candSlugs = [toAuditSlugCandidate(input.name), toAuditSlugCandidate(input.displayName)].filter(
+    Boolean
+  );
+  for (const c of candSlugs) {
+    const ov = KNOWN_AUDIT_SLUG_OVERRIDES[c];
+    if (ov && sitemapSet.has(ov)) {
+      return { slug: ov, aaLiveScore: aaScoreBySlug.get(ov) ?? null };
+    }
+  }
+
+  // 3. Direct match in live AA leaderboard topVariants
+  const sheetSnap: AaSheetModelSnapshot = {
+    id: input.id,
+    name: input.name,
+    displayName: input.displayName,
+    aaModelName: input.aaModelName,
+    companyName: input.companyName,
+    releaseDate: input.releaseDate,
+    sheetRowNumber: input.sheetRowNumber,
+    scores: {
+      iq: null,
+      nonHallucination: null,
+      accuracy: null,
+      mmmuPro: input.currentMmmuPro,
+      mlcr: null,
+      excelAgent: null,
+    },
+    boldMask: {
+      iq: null,
+      nonHallucination: null,
+      accuracy: null,
+      mmmuPro: null,
+      mlcr: null,
+      excelAgent: null,
+    },
+  };
+
+  let bestAa: AaLeaderboardModel | null = null;
+  let bestScore = 0;
+  for (const aa of topVariants) {
+    const sc = scoreAaCandidateForSheet(aa, sheetSnap);
+    if (sc >= 820 && sc > bestScore) {
+      bestScore = sc;
+      bestAa = aa;
+    }
+  }
+  if (bestAa) {
+    return {
+      slug: bestAa.releaseSlug,
+      aaLiveScore: aaScoreBySlug.get(bestAa.releaseSlug) ?? bestAa.scores.mmmuPro ?? null,
+    };
+  }
+
+  // 4. Direct sitemap slug lookup (exact or exact -preview / -instruct suffix)
+  for (const c of candSlugs) {
+    if (sitemapSet.has(c)) return { slug: c, aaLiveScore: aaScoreBySlug.get(c) ?? null };
+    if (sitemapSet.has(`${c}-preview`)) {
+      const s = `${c}-preview`;
+      return { slug: s, aaLiveScore: aaScoreBySlug.get(s) ?? null };
+    }
+    const strippedPrev = c.replace(/-prev(iew)?$/, '');
+    if (strippedPrev && sitemapSet.has(strippedPrev)) {
+      return { slug: strippedPrev, aaLiveScore: aaScoreBySlug.get(strippedPrev) ?? null };
+    }
+    // Check normalized exact base match against sitemap slugs
+    const normCand = c.replace(/-/g, '');
+    if (normCand.length >= 5) {
+      const exactNorm = sitemapSlugs.find((s) => s.replace(/-/g, '') === normCand);
+      if (exactNorm) return { slug: exactNorm, aaLiveScore: aaScoreBySlug.get(exactNorm) ?? null };
+    }
+  }
+
+  return { slug: null, aaLiveScore: null };
+}
+
+export async function runMmmuVisionAudit(
+  inputs: MmmuVisionAuditInput[]
+): Promise<MmmuVisionAuditReport> {
+  const [liveRes, sitemapSlugs] = await Promise.all([
+    fetchLiveAaLeaderboard([]).catch(() => ({
+      updatedAt: null,
+      models: [] as AaLeaderboardModel[],
+      totalUniqueReleases: 0,
+      newlyDiscoveredIds: [] as string[],
+    })),
+    fetchAaSitemapSlugs(),
+  ]);
+
+  const { topVariants } = selectHighestReasoningVariantPerRelease(liveRes.models);
+  const sitemapSet = new Set(sitemapSlugs);
+
+  const resolved = inputs.map((input) => ({
+    input,
+    ...resolveAuditSlugForSheetRow(input, liveRes.models, topVariants, sitemapSet, sitemapSlugs),
+  }));
+
+  const uniqueSlugs = [
+    ...new Set(resolved.map((r) => r.slug).filter((s): s is string => Boolean(s))),
+  ];
+  const modalityMap = new Map<string, AaModelModalityInfo>();
+  await runConcurrencyPool(uniqueSlugs, 8, async (slug) => {
+    const info = await fetchAaModelModalityInfo(slug);
+    if (info) modalityMap.set(slug, info);
+  });
+  await flushModalityCache();
+
+  const items: MmmuVisionAuditItem[] = [];
+  const unmatchedPositive: MmmuVisionAuditUnmatched[] = [];
+  let falseZeroCount = 0;
+
+  for (const { input, slug, aaLiveScore } of resolved) {
+    const cur = input.currentMmmuPro;
+    const info = slug ? modalityMap.get(slug) ?? null : null;
+    const measuredAa = aaLiveScore ?? info?.pageMmmuPro ?? null;
+    const hasImg =
+      measuredAa !== null && measuredAa > 0 ? true : info ? info.hasImageInput : null;
+
+    if (!slug || hasImg === null) {
+      if (cur !== null && cur > 0) {
+        unmatchedPositive.push({
+          sheetRowNumber: input.sheetRowNumber,
+          displayName: input.displayName,
+          currentMmmuPro: cur,
+        });
+      }
+      continue;
+    }
+
+    if (hasImg === false) {
+      if (cur !== null && cur > 0) {
+        const isNovaPremier = slug === 'nova-premier';
+        items.push({
+          id: `mmmu-audit:${input.sheetRowNumber}`,
+          sheetRowNumber: input.sheetRowNumber,
+          displayName: input.displayName,
+          companyName: input.companyName,
+          aaSlug: slug,
+          category: 'text_only_nonzero',
+          currentMmmuPro: cur,
+          proposedMmmuPro: 0,
+          proposedBold: false,
+          hasImageInput: false,
+          noteDe: 'Laut AA nur Text-Input → 0,0',
+          noteEn: 'Text-only input on AA → 0.0',
+          ...(isNovaPremier
+            ? {
+                caveatDe:
+                  'Hinweis: AA führt Nova Premier als Text-only, AWS bietet offiziell Vision-Input.',
+                caveatEn:
+                  'Note: AA lists Nova Premier as text-only, though AWS officially supports vision.',
+              }
+            : {}),
+        });
+      } else if (cur === null) {
+        items.push({
+          id: `mmmu-audit:${input.sheetRowNumber}`,
+          sheetRowNumber: input.sheetRowNumber,
+          displayName: input.displayName,
+          companyName: input.companyName,
+          aaSlug: slug,
+          category: 'text_only_blank',
+          currentMmmuPro: null,
+          proposedMmmuPro: 0,
+          proposedBold: false,
+          hasImageInput: false,
+          noteDe: 'Leer & laut AA Text-only → 0,0',
+          noteEn: 'Blank & text-only on AA → 0.0',
+        });
+      }
+      continue;
+    }
+
+    // hasImg === true (multimodal)
+    if (cur === 0) {
+      falseZeroCount += 1;
+    }
+
+    if (measuredAa !== null && measuredAa > 0) {
+      if (cur === null || Math.abs(cur - measuredAa) >= 2.0) {
+        items.push({
+          id: `mmmu-audit:${input.sheetRowNumber}`,
+          sheetRowNumber: input.sheetRowNumber,
+          displayName: input.displayName,
+          companyName: input.companyName,
+          aaSlug: slug,
+          category: 'measured_aa_mismatch',
+          currentMmmuPro: cur,
+          proposedMmmuPro: measuredAa,
+          proposedBold: true,
+          hasImageInput: true,
+          noteDe: `Gemessener AA-Score (${measuredAa.toFixed(1).replace('.', ',')})`,
+          noteEn: `Measured AA score (${measuredAa.toFixed(1)})`,
+        });
+      }
+      continue;
+    }
+
+    // Multimodal, blank in Sheet, and no measured AA score -> impute via Two-Tier + Family EB formula
+    if (cur === null) {
+      const imputed = computeImputedMmmuPro(input);
+      if (imputed !== null) {
+        items.push({
+          id: `mmmu-audit:${input.sheetRowNumber}`,
+          sheetRowNumber: input.sheetRowNumber,
+          displayName: input.displayName,
+          companyName: input.companyName,
+          aaSlug: slug,
+          category: 'multimodal_blank_impute',
+          currentMmmuPro: null,
+          proposedMmmuPro: imputed,
+          proposedBold: false,
+          hasImageInput: true,
+          noteDe: `Multimodal & leer → Imputation (${imputed.toFixed(1).replace('.', ',')})`,
+          noteEn: `Multimodal & blank → Imputed (${imputed.toFixed(1)})`,
+        });
+      }
+    }
+  }
+
+  const categoryOrder: Record<MmmuVisionAuditItem['category'], number> = {
+    measured_aa_mismatch: 0,
+    multimodal_blank_impute: 1,
+    text_only_nonzero: 2,
+    text_only_blank: 3,
+  };
+  items.sort((a, b) => {
+    const co = categoryOrder[a.category] - categoryOrder[b.category];
+    if (co !== 0) return co;
+    return a.sheetRowNumber - b.sheetRowNumber;
+  });
+
+  return {
+    checkedAt: new Date().toISOString(),
+    totalAudited: inputs.length,
+    textOnlyNonzeroCount: items.filter((i) => i.category === 'text_only_nonzero').length,
+    textOnlyBlankCount: items.filter((i) => i.category === 'text_only_blank').length,
+    multimodalImputeCount: items.filter((i) => i.category === 'multimodal_blank_impute').length,
+    measuredMismatchCount: items.filter((i) => i.category === 'measured_aa_mismatch').length,
+    falseZeroCount,
+    items,
+    unmatchedPositive,
+  };
+}
+

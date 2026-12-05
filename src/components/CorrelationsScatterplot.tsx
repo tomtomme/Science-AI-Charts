@@ -86,9 +86,9 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
 
   // Plot 1 & Plot 2 Mode Toggles: Left defaults to Correlation Heatmap, Right defaults to Scatterplot
   const [plot1Mode, setPlot1Mode] = useState<'scatter' | 'heatmap'>('heatmap');
-  const [plot1HeatmapMetric, setPlot1HeatmapMetric] = useState<'pearson' | 'spearman'>('pearson');
+  const [plot1HeatmapMetric, setPlot1HeatmapMetric] = useState<'pearson' | 'spearman'>('spearman');
   const [plot2Mode, setPlot2Mode] = useState<'scatter' | 'heatmap'>('scatter');
-  const [plot2HeatmapMetric, setPlot2HeatmapMetric] = useState<'pearson' | 'spearman'>('pearson');
+  const [plot2HeatmapMetric, setPlot2HeatmapMetric] = useState<'pearson' | 'spearman'>('spearman');
 
   // Model & Regression State: default to LOESS with Param 50%
   const [internalRegressionIndex, setInternalRegressionIndex] = useState<number>(DEFAULT_CORRELATION_REGRESSION_INDEX);
@@ -106,6 +106,18 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
 
   const activeRegression = CORRELATION_REGRESSION_OPTIONS[regressionIndex] || CORRELATION_REGRESSION_OPTIONS[0];
   const scope: 'all' | 'frontier' = activeRegression.id === 'frontier' ? 'frontier' : 'all';
+
+  // Switch heatmap metric automatically: Spearman ρ for non-linear models (default), Pearson r only for linear model
+  const isLinearRegression = activeRegression.id === 'linear';
+  const prevIsLinearRef = useRef<boolean>(isLinearRegression);
+  useEffect(() => {
+    if (prevIsLinearRef.current !== isLinearRegression) {
+      prevIsLinearRef.current = isLinearRegression;
+      const targetMetric = isLinearRegression ? 'pearson' : 'spearman';
+      setPlot1HeatmapMetric(targetMetric);
+      setPlot2HeatmapMetric(targetMetric);
+    }
+  }, [isLinearRegression]);
 
   const plot1PanelRef = useRef<HTMLDivElement | null>(null);
   const plot2PanelRef = useRef<HTMLDivElement | null>(null);
@@ -250,13 +262,13 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
         <button
           type="button"
           onClick={onToggleMode}
-          className={`flex items-center gap-1 px-2 py-0.5 rounded-md border transition-all cursor-pointer text-xs font-mono shadow-2xs ${
+          className={`flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-2 py-0.5 rounded-md border transition-all cursor-pointer text-[11px] sm:text-xs font-mono shadow-2xs whitespace-nowrap shrink-0 ${
             mode === 'heatmap'
               ? 'bg-blue-600 dark:bg-blue-500 border-blue-600 dark:border-blue-500 text-white font-bold hover:bg-blue-700'
               : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 hover:border-blue-400'
           }`}
         >
-          <Grid3X3 className={`w-3 h-3 ${mode === 'heatmap' ? 'text-white' : 'text-blue-600 dark:text-blue-400'}`} />
+          <Grid3X3 className={`w-3 h-3 shrink-0 ${mode === 'heatmap' ? 'text-white' : 'text-blue-600 dark:text-blue-400'}`} />
           <span>Heatmap</span>
         </button>
       </Tooltip>

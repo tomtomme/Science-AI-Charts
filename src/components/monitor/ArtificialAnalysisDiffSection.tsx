@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Cpu,
   ExternalLink,
+  EyeOff,
   Loader2,
   Pencil,
   RefreshCw,
@@ -395,6 +396,18 @@ export const ArtificialAnalysisDiffSection: React.FC<ArtificialAnalysisDiffSecti
                                   OW
                                 </span>
                               )}
+                              {item.hasImageInput === false && (
+                                <span
+                                  className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded text-[10px] font-mono font-semibold bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                                  title={
+                                    lang === 'de'
+                                      ? 'Kein Bild-Input laut AA (Text-only → MMMU-Pro = 0)'
+                                      : 'No image input on AA (text-only → MMMU-Pro = 0)'
+                                  }
+                                >
+                                  <EyeOff className="w-2.5 h-2.5" />
+                                </span>
+                              )}
                               {renderStatusBadge(item.status)}
                             </div>
                             {item.creator && (
@@ -593,14 +606,27 @@ export const ArtificialAnalysisDiffSection: React.FC<ArtificialAnalysisDiffSecti
                                           : '—'}
                                       </span>
                                       <ArrowRight className="w-2.5 h-2.5 text-slate-400" />
-                                      <span className="font-bold text-emerald-700 dark:text-emerald-300">
+                                      <span
+                                        className={`font-bold ${
+                                          md.metric === 'mmmuPro' && md.liveScore === 0
+                                            ? 'text-rose-700 dark:text-rose-300'
+                                            : 'text-emerald-700 dark:text-emerald-300'
+                                        }`}
+                                      >
                                         {formatExactScore(md.liveScore, lang, 1)}
                                       </span>
-                                      {md.status === 'overwrite_estimate' && (
-                                        <span className="text-[10px] text-amber-700 dark:text-amber-300">
-                                          {lang === 'de' ? 'Schätz.' : 'Est.'}
+                                      {md.metric === 'mmmuPro' && md.liveScore === 0 && (
+                                        <span className="inline-flex items-center gap-0.5 text-[10px] text-rose-700 dark:text-rose-300">
+                                          <EyeOff className="w-2.5 h-2.5" />
+                                          <span>{lang === 'de' ? 'Text-only' : 'Text-only'}</span>
                                         </span>
                                       )}
+                                      {md.status === 'overwrite_estimate' &&
+                                        !(md.metric === 'mmmuPro' && md.liveScore === 0) && (
+                                          <span className="text-[10px] text-amber-700 dark:text-amber-300">
+                                            {lang === 'de' ? 'Schätz.' : 'Est.'}
+                                          </span>
+                                        )}
                                       {diffInfo && md.status === 'changed' && (
                                         <span
                                           className={

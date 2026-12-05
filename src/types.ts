@@ -63,6 +63,7 @@ export interface ModelRecord {
   isPaid: boolean;
   isFreeApi: boolean;
   isNew: boolean;
+  isBlind?: boolean;
   creator: string;
   creatorClean: string;
   companyName: string;
@@ -299,6 +300,7 @@ export interface TimelineDataPoint {
   score: number;
   chatUrl?: string;
   isPaid?: boolean;
+  isBlind?: boolean;
   flag?: string;
 }
 

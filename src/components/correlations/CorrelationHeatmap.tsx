@@ -171,8 +171,8 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
   return (
     <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-visible flex flex-col">
       {/* Header matching SingleCorrelationPlot */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40 rounded-t-2xl">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-1 sm:gap-2 px-2 sm:px-3.5 py-2 border-b border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40 rounded-t-2xl">
+        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           {/* R / Rho Switch styled identically to X ⇄ Y switch */}
           <Tooltip
             content={
@@ -190,9 +190,9 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
             <button
               type="button"
               onClick={onToggleMetric}
-              className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 hover:border-blue-400 transition-all cursor-pointer text-xs font-mono shadow-2xs"
+              className="flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 hover:border-blue-400 transition-all cursor-pointer text-[11px] sm:text-xs font-mono shadow-2xs whitespace-nowrap shrink-0"
             >
-              <ArrowLeftRight className="w-3 h-3 text-blue-600 dark:text-blue-400" />
+              <ArrowLeftRight className="hidden sm:inline w-3 h-3 text-blue-600 dark:text-blue-400 shrink-0" />
               <span className={metric === 'pearson' ? 'font-bold text-blue-700 dark:text-blue-400' : 'text-slate-600 dark:text-slate-400'}>
                 r
               </span>
@@ -207,16 +207,16 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
         </div>
 
         {/* Diverging Color Scale Legend (-0.2 Red -> +0.4 White -> +1.0 Blue) */}
-        <div className="flex items-center gap-2 text-xs font-mono">
+        <div className="flex items-center gap-1 sm:gap-2 text-[11px] sm:text-xs font-mono shrink-0">
           <span className="text-xs font-bold text-slate-700 dark:text-slate-200 hidden sm:inline">
             {metric === 'pearson' ? 'Pearson r' : 'Spearman Rho'}
           </span>
-          <div className="flex items-center gap-1.5 bg-white dark:bg-slate-950 px-2 py-0.5 rounded-lg border border-slate-200 dark:border-slate-800">
-            <span className="text-xs font-bold text-red-700 dark:text-red-400">
+          <div className="flex items-center gap-1 sm:gap-1.5 bg-white dark:bg-slate-950 px-1 sm:px-2 py-0.5 rounded-lg border border-slate-200 dark:border-slate-800 whitespace-nowrap shrink-0">
+            <span className="text-[11px] sm:text-xs font-bold text-red-700 dark:text-red-400">
               {lang === 'de' ? '-0,2' : '-0.2'}
             </span>
             <div
-              className="w-20 sm:w-24 h-2.5 rounded-xs border border-slate-300/80 dark:border-slate-600 overflow-hidden flex"
+              className="w-12 min-[390px]:w-16 sm:w-24 h-2.5 rounded-xs border border-slate-300/80 dark:border-slate-600 overflow-hidden flex shrink-0"
               title={
                 lang === 'de'
                   ? 'Kontrastmaximierte 13-stufige Farbskala (-0,2 bis +1,0 in 0,1-Schritten)'
@@ -231,7 +231,7 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
                 />
               ))}
             </div>
-            <span className="text-xs font-bold text-slate-950 dark:text-white">+1</span>
+            <span className="text-[11px] sm:text-xs font-bold text-slate-950 dark:text-white">+1</span>
           </div>
         </div>
       </div>

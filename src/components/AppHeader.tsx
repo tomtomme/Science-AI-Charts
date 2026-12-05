@@ -45,8 +45,8 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
   const t = TRANSLATIONS[lang];
 
   return (
-    <header className="relative z-40 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 sm:px-6 py-2.5">
-      <div className="w-full max-w-[1720px] mx-auto flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+    <header className="relative z-40 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 sm:px-4 xl:px-6 py-2.5">
+      <div className="w-full max-w-[1720px] mx-auto flex flex-col min-[560px]:flex-row min-[560px]:items-center justify-between gap-2 min-[560px]:gap-2.5 md:gap-3">
         {/* Title directly from CSV: links to site & resets on click; subtitle popup on hover */}
         <div className="min-w-0 flex-1">
           <Tooltip
@@ -87,9 +87,9 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
                 aria-hidden="true"
                 width={28}
                 height={28}
-                className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg shrink-0 shadow-2xs transition-transform group-hover:scale-105"
+                className="w-7 h-7 md:w-8 md:h-8 shrink-0 transition-transform group-hover:scale-105"
               />
-              <h1 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-tight leading-snug line-clamp-2 text-balance transition-colors group-hover:text-blue-600 dark:group-hover:text-blue-400">
+              <h1 className="text-base min-[560px]:text-sm sm:text-base lg:text-lg font-bold text-slate-900 dark:text-white tracking-tight leading-snug line-clamp-2 text-balance transition-colors group-hover:text-blue-600 dark:group-hover:text-blue-400">
                 {lang === 'de'
                   ? headerMeta?.titleDe || t.title
                   : headerMeta?.combinedTitle || t.title}
@@ -99,13 +99,13 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
         </div>
 
         {/* Weighting, Glossary, Language & Theme Controls */}
-        <div className="flex flex-wrap items-center gap-2 text-xs font-mono shrink-0 self-start xl:self-center">
+        <div className="flex flex-wrap min-[560px]:flex-nowrap items-center gap-1.5 min-[560px]:gap-1 sm:gap-1.5 lg:gap-2 text-xs font-mono shrink-0 self-start min-[560px]:self-center">
           {/* Global Personalized Benchmark Weighting Toggle (above all tabs) */}
           <button
             type="button"
             onClick={onToggleWeighting}
             aria-expanded={showWeighting}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer border shrink-0 whitespace-nowrap ${
+            className={`inline-flex items-center gap-1 lg:gap-1.5 px-2 lg:px-2.5 py-1 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer border shrink-0 whitespace-nowrap ${
               showWeighting
                 ? 'bg-emerald-600 text-white border-emerald-500 shadow-2xs ring-2 ring-emerald-500/20'
                 : isCustomWeighted
@@ -179,7 +179,7 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
                 type="button"
                 onClick={() => onSelectLanguage('de')}
                 aria-pressed={lang === 'de'}
-                className={`px-2.5 sm:px-2 py-1 sm:py-0.5 rounded text-xs font-bold transition-colors cursor-pointer ${
+                className={`px-2.5 min-[560px]:px-2 py-1 min-[560px]:py-0.5 rounded text-xs font-bold transition-colors cursor-pointer ${
                   lang === 'de'
                     ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -197,7 +197,7 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
                 type="button"
                 onClick={() => onSelectLanguage('en')}
                 aria-pressed={lang === 'en'}
-                className={`px-2.5 sm:px-2 py-1 sm:py-0.5 rounded text-xs font-bold transition-colors cursor-pointer ${
+                className={`px-2.5 min-[560px]:px-2 py-1 min-[560px]:py-0.5 rounded text-xs font-bold transition-colors cursor-pointer ${
                   lang === 'en'
                     ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -231,7 +231,7 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
               <button
                 type="button"
                 onClick={() => onSelectTheme('light')}
-                className={`p-1.5 sm:px-1.5 sm:py-0.5 rounded text-xs font-bold transition-all cursor-pointer flex items-center justify-center ${
+                className={`p-1.5 min-[560px]:px-1.5 min-[560px]:py-0.5 rounded text-xs font-bold transition-all cursor-pointer flex items-center justify-center ${
                   themePref === 'light'
                     ? 'bg-white dark:bg-slate-700 text-amber-500 shadow-2xs'
                     : themePref === 'auto' && effectiveTheme === 'light'
@@ -257,7 +257,7 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
               <button
                 type="button"
                 onClick={() => onSelectTheme('dark')}
-                className={`p-1.5 sm:px-1.5 sm:py-0.5 rounded text-xs font-bold transition-all cursor-pointer flex items-center justify-center ${
+                className={`p-1.5 min-[560px]:px-1.5 min-[560px]:py-0.5 rounded text-xs font-bold transition-all cursor-pointer flex items-center justify-center ${
                   themePref === 'dark'
                     ? 'bg-white dark:bg-slate-700 text-blue-500 shadow-2xs'
                     : themePref === 'auto' && effectiveTheme === 'dark'
@@ -296,7 +296,7 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
               <button
                 type="button"
                 onClick={() => onSelectTheme('auto')}
-                className={`px-2 sm:px-1.5 py-1 sm:py-0.5 rounded text-xs font-bold font-mono transition-all cursor-pointer ${
+                className={`px-2 min-[560px]:px-1.5 py-1 min-[560px]:py-0.5 rounded text-xs font-bold font-mono transition-all cursor-pointer ${
                   themePref === 'auto'
                     ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -333,7 +333,7 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
                 type="button"
                 onClick={onRequestGeoLocation}
                 disabled={isLocating}
-                className={`p-1.5 sm:p-1 sm:py-0.5 rounded text-xs transition-all cursor-pointer flex items-center justify-center ${
+                className={`p-1.5 min-[560px]:p-1 min-[560px]:py-0.5 rounded text-xs transition-all cursor-pointer flex items-center justify-center ${
                   geoCoords
                     ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'

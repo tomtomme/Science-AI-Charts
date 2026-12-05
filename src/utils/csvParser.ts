@@ -1548,6 +1548,7 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
     const valW = parseNum(row[layout.colScienceOld]);
     const valX = parseNum(row[layout.colTrickOld]);
     const valZ = parseNum(row[layout.colMmmuProOld]);
+    const isBlind = valZ === 0;
 
     // Benchmark raw scores
     const rawScores: RawBenchmarkScores = {
@@ -1732,6 +1733,7 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
       isPaid,
       isFreeApi,
       isNew,
+      isBlind,
       creator: rawCreatorCell,
       creatorClean: cleanedCreator,
       companyName: company.name,

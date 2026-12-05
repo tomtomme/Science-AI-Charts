@@ -821,12 +821,9 @@ export default function App() {
         onSelectCategoryIndex={filters.setSelectedCategoryIndex}
         priceFilter={filters.priceFilter}
         onPriceFilterChange={filters.setPriceFilter}
-        showAverageLine={showAverageLine}
-        onToggleAverageLine={handleToggleAverageLine}
-        barAverageMetrics={barAverageMetrics}
         showAdvanced={filters.showAdvanced}
         onToggleAdvanced={handleToggleAdvancedFromTabBar}
-        activeAdvancedFiltersCount={filters.activeAdvancedFiltersCount}
+        activeAdvancedFiltersCount={filters.activeAdvancedFiltersCount + (showAverageLine ? 1 : 0)}
         timelineScoreMode={timelineScoreMode}
         onTimelineScoreModeChange={setTimelineScoreMode}
         timelineCategoryIndex={timelineCategoryIndex}
@@ -1020,6 +1017,9 @@ export default function App() {
                   showAdvanced={filters.showAdvanced}
                   explosionMode={filters.explosionMode}
                   onExplosionModeChange={filters.handleExplosionModeChange}
+                  showAverageLine={showAverageLine}
+                  onToggleAverageLine={handleToggleAverageLine}
+                  barAverageMetrics={barAverageMetrics}
                   selectedCompany={filters.selectedCompany}
                   onSelectCompany={filters.setSelectedCompany}
                 />

@@ -9,7 +9,11 @@ import type {
 } from '../src/types/aaMonitor.ts';
 import { getCompanyMeta } from '../src/data/companies.ts';
 import { DEFAULT_LAB_PLANS } from '../src/data/pricingPlansFallback.ts';
-import { fetchLiveAaLeaderboard, getAaMonitorStatus } from './aaMonitor.ts';
+import {
+  fetchAaModelModalityInfo,
+  fetchLiveAaLeaderboard,
+  getAaMonitorStatus,
+} from './aaMonitor.ts';
 import { getGdpxMonitorStatus } from './gdpxMonitor.ts';
 import { getValsMonitorStatus } from './valsMonitor.ts';
 import { getSimpleBenchMonitorStatus } from './simpleBenchMonitor.ts';
@@ -1256,6 +1260,22 @@ export async function researchNewModelRowDraft(
 
   const known = req.knownScores ?? {};
 
+  let aaHasImageInput: boolean | null = aaMatch?.hasImageInput ?? null;
+  if (aaHasImageInput === null && aaMatch?.releaseSlug && aaMatch.scores.mmmuPro == null) {
+    const modInfo = await fetchAaModelModalityInfo(aaMatch.releaseSlug).catch(() => null);
+    if (modInfo) aaHasImageInput = modInfo.hasImageInput;
+  }
+  const mmmuProVal =
+    aaMatch?.scores.mmmuPro ?? known.mmmuPro ?? (aaHasImageInput === false ? 0 : null);
+  const mmmuProIsOfficial =
+    aaMatch?.scores.mmmuPro != null || known.mmmuPro != null || aaHasImageInput === false;
+  const mmmuProSource =
+    aaMatch?.scores.mmmuPro != null
+      ? 'Artificial Analysis'
+      : aaHasImageInput === false
+      ? 'Artificial Analysis (Text-only)'
+      : undefined;
+
   const benchmarks: NewModelRowDraft['benchmarks'] = {
     iq: makeBenchCell(
       aaMatch?.scores.iq ?? known.iq,
@@ -1272,11 +1292,7 @@ export async function researchNewModelRowDraft(
       aaMatch?.scores.accuracy != null || known.accuracy != null,
       aaMatch?.scores.accuracy != null ? 'Artificial Analysis' : undefined
     ),
-    mmmuPro: makeBenchCell(
-      aaMatch?.scores.mmmuPro ?? known.mmmuPro,
-      aaMatch?.scores.mmmuPro != null || known.mmmuPro != null,
-      aaMatch?.scores.mmmuPro != null ? 'Artificial Analysis' : undefined
-    ),
+    mmmuPro: makeBenchCell(mmmuProVal, mmmuProIsOfficial, mmmuProSource),
     mlcr: makeBenchCell(
       aaMatch?.scores.mlcr ?? known.mlcr,
       aaMatch?.scores.mlcr != null || known.mlcr != null,

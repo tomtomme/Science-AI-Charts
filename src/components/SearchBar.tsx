@@ -20,6 +20,15 @@ interface SearchBarProps {
   showAdvanced?: boolean;
   explosionMode?: ExplosionMode;
   onExplosionModeChange?: (mode: ExplosionMode) => void;
+  showAverageLine?: boolean;
+  onToggleAverageLine?: () => void;
+  barAverageMetrics?: {
+    avg: number;
+    aboveCount: number;
+    belowCount: number;
+    totalCount: number;
+    isCategory: boolean;
+  } | null;
   selectedCompany?: string | null;
   onSelectCompany?: (company: string | null) => void;
 }
@@ -39,6 +48,9 @@ export const SearchBar: React.FC<SearchBarProps> = React.memo(({
   showAdvanced = false,
   explosionMode,
   onExplosionModeChange,
+  showAverageLine = false,
+  onToggleAverageLine,
+  barAverageMetrics = null,
   selectedCompany,
   onSelectCompany,
 }) => {
@@ -72,11 +84,11 @@ export const SearchBar: React.FC<SearchBarProps> = React.memo(({
   const companyBadgeColor = getBrandColorForEntity(selectedCompany) || '#2563eb';
 
   return (
-    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 sm:p-3 shadow-2xs flex flex-col gap-2.5 w-full min-w-0">
-      {/* ZEILE 1: Current/All Switcher + Max Bar Count (links) + Explosions-Schalter (rechts) */}
-      <div className="flex flex-wrap items-center justify-between gap-2 min-w-0 max-w-full">
+    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-2 sm:p-2.5 lg:p-3 shadow-2xs flex flex-col gap-2.5 w-full min-w-0">
+      {/* ZEILE 1: Current/All Switcher + Max Bar Count (links) + Explosions-Schalter & Ø Schnitt (rechts) */}
+      <div className="flex flex-wrap items-center justify-between gap-1.5 lg:gap-2 min-w-0 max-w-full">
         {/* Linke Kontroll-Gruppe: Current/All Switcher + Max Bar Count Slider */}
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto min-w-0 max-w-full">
+        <div className="flex flex-wrap items-center gap-1.5 lg:gap-2 w-full md:w-auto min-w-0 max-w-full">
           {/* Current vs All Chatbots */}
           <div className="flex items-center bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg p-0.5 max-w-full shrink-0">
             <Tooltip
@@ -96,7 +108,7 @@ export const SearchBar: React.FC<SearchBarProps> = React.memo(({
                 disabled={isSearchActive}
                 onClick={() => !isSearchActive && onModelScopeChange('current')}
                 aria-pressed={modelScope === 'current'}
-                className={`px-2.5 py-1 sm:py-0.5 rounded text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 ${
+                className={`px-2 lg:px-2.5 py-1 sm:py-0.5 rounded text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 ${
                   isSearchActive
                     ? 'opacity-45 cursor-not-allowed text-slate-500 dark:text-slate-500'
                     : modelScope === 'current'
@@ -117,7 +129,7 @@ export const SearchBar: React.FC<SearchBarProps> = React.memo(({
                 type="button"
                 onClick={() => onModelScopeChange('all')}
                 aria-pressed={modelScope === 'all'}
-                className={`px-2.5 py-1 sm:py-0.5 rounded text-xs font-mono font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`px-2 lg:px-2.5 py-1 sm:py-0.5 rounded text-xs font-mono font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   modelScope === 'all'
                     ? 'bg-indigo-600 text-white shadow-2xs'
                     : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
@@ -134,9 +146,12 @@ export const SearchBar: React.FC<SearchBarProps> = React.memo(({
             const displayVal = Math.min(topCount, maxAvailableModels);
             const sliderMax = Math.max(minVal, maxAvailableModels);
             return (
-              <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-2 py-1 flex-1 min-w-[175px] sm:flex-none sm:min-w-0 max-w-full">
+              <div className="flex items-center gap-1 lg:gap-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-1.5 lg:px-2 py-1 flex-1 min-w-[160px] md:flex-none md:min-w-0 max-w-full">
                 <span className="text-xs font-mono font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap shrink-0">
-                  {t.topSliderTop}:
+                  <span className="hidden lg:inline">{t.topSliderTop}:</span>
+                  <span className="lg:hidden">
+                    {lang === 'de' ? 'Max. Balken:' : 'Max Bars:'}
+                  </span>
                 </span>
                 <Tooltip content={t.stepMinusChatbots} align="center" width="w-24">
                   <button
@@ -144,7 +159,7 @@ export const SearchBar: React.FC<SearchBarProps> = React.memo(({
                     onClick={() => handleTopStep(-5)}
                     disabled={displayVal <= minVal || maxAvailableModels <= 0}
                     aria-label={t.stepMinusChatbots}
-                    className="w-7 h-7 sm:w-auto sm:h-auto sm:p-0.5 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0"
+                    className="w-6 h-6 sm:w-auto sm:h-auto sm:p-0.5 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0"
                   >
                     <Minus className="w-3 h-3" />
                   </button>
@@ -162,7 +177,7 @@ export const SearchBar: React.FC<SearchBarProps> = React.memo(({
                       ? 'Maximale Anzahl angezeigter Chatbots'
                       : 'Maximum number of displayed chatbots'
                   }
-                  className="flex-1 min-w-[48px] sm:flex-none sm:w-20 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-emerald-500 disabled:opacity-40"
+                  className="flex-1 min-w-[40px] md:flex-none md:w-14 lg:w-20 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-emerald-500 disabled:opacity-40"
                 />
                 <Tooltip content={t.stepPlusChatbots} align="center" width="w-24">
                   <button
@@ -170,7 +185,7 @@ export const SearchBar: React.FC<SearchBarProps> = React.memo(({
                     onClick={() => handleTopStep(5)}
                     disabled={displayVal >= maxAvailableModels || maxAvailableModels <= 0}
                     aria-label={t.stepPlusChatbots}
-                    className="w-7 h-7 sm:w-auto sm:h-auto sm:p-0.5 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0"
+                    className="w-6 h-6 sm:w-auto sm:h-auto sm:p-0.5 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0"
                   >
                     <Plus className="w-3 h-3" />
                   </button>
@@ -183,14 +198,14 @@ export const SearchBar: React.FC<SearchBarProps> = React.memo(({
           })()}
         </div>
 
-        {/* 2. Explosions-Schalter: an / teils / aus */}
-        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0 max-w-full">
+        {/* 2. Explosions-Schalter: an / teils / aus + Ø Schnitt */}
+        <div className="flex flex-wrap items-center justify-between md:justify-start gap-1.5 lg:gap-2 w-full md:w-auto min-w-0 max-w-full">
           {explosionMode && onExplosionModeChange && (
-            <div className="flex flex-wrap items-center justify-between sm:justify-start gap-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-2 py-1 w-full sm:w-auto min-w-0 max-w-full font-mono text-xs self-center">
+            <div className="flex items-center gap-1 lg:gap-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-1.5 lg:px-2 py-1 w-auto min-w-0 max-w-full font-mono text-xs self-center">
               <span className="text-xs font-mono font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap shrink-0">
                 {t.explosionToggle}
               </span>
-              <div className="flex flex-wrap items-center bg-slate-200/60 dark:bg-slate-800/60 rounded p-0.5 gap-0.5 min-w-0 max-w-full">
+              <div className="flex items-center bg-slate-200/60 dark:bg-slate-800/60 rounded p-0.5 gap-0.5 min-w-0 max-w-full">
                 {/* an */}
                 <Tooltip
                   title={<span className="text-emerald-400">{lang === 'de' ? 'Explosion: an' : 'Explosion: on'}</span>}
@@ -206,7 +221,7 @@ export const SearchBar: React.FC<SearchBarProps> = React.memo(({
                     type="button"
                     onClick={() => onExplosionModeChange('on')}
                     aria-pressed={explosionMode === 'on'}
-                    className={`px-2.5 sm:px-2 py-1 sm:py-0.5 rounded text-xs font-mono font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                    className={`px-1.5 lg:px-2 py-1 sm:py-0.5 rounded text-xs font-mono font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                       explosionMode === 'on'
                         ? 'bg-emerald-600 text-white shadow-2xs'
                         : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
@@ -231,7 +246,7 @@ export const SearchBar: React.FC<SearchBarProps> = React.memo(({
                     type="button"
                     onClick={() => onExplosionModeChange('hover')}
                     aria-pressed={explosionMode === 'hover'}
-                    className={`px-2.5 sm:px-2 py-1 sm:py-0.5 rounded text-xs font-mono font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                    className={`px-1.5 lg:px-2 py-1 sm:py-0.5 rounded text-xs font-mono font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                       explosionMode === 'hover'
                         ? 'bg-blue-600 text-white shadow-2xs'
                         : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
@@ -256,7 +271,7 @@ export const SearchBar: React.FC<SearchBarProps> = React.memo(({
                     type="button"
                     onClick={() => onExplosionModeChange('off')}
                     aria-pressed={explosionMode === 'off'}
-                    className={`px-2.5 sm:px-2 py-1 sm:py-0.5 rounded text-xs font-mono font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                    className={`px-1.5 lg:px-2 py-1 sm:py-0.5 rounded text-xs font-mono font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                       explosionMode === 'off'
                         ? 'bg-slate-600 text-white shadow-2xs'
                         : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
@@ -267,6 +282,45 @@ export const SearchBar: React.FC<SearchBarProps> = React.memo(({
                 </Tooltip>
               </div>
             </div>
+          )}
+
+          {/* Global Average Trendline Toggle (fixed width to prevent layout jumping when toggled) */}
+          {barAverageMetrics !== null && onToggleAverageLine && (
+            <Tooltip
+              align="right"
+              position="bottom"
+              width="w-64"
+              title={lang === 'de' ? 'Globaler Durchschnitt (Ø)' : 'Global Average Trendline'}
+              content={
+                lang === 'de'
+                  ? `Mittelwert über alle ${barAverageMetrics.totalCount} angezeigten Modelle: ${barAverageMetrics.avg.toFixed(1).replace('.', ',')}${barAverageMetrics.isCategory ? '%' : ' Pkt.'} (↑ ${barAverageMetrics.aboveCount} darüber · ↓ ${barAverageMetrics.belowCount} darunter).`
+                  : `Mean across all ${barAverageMetrics.totalCount} visible models: ${barAverageMetrics.avg.toFixed(1)}${barAverageMetrics.isCategory ? '%' : ' pts'} (↑ ${barAverageMetrics.aboveCount} above · ↓ ${barAverageMetrics.belowCount} below).`
+              }
+            >
+              <button
+                type="button"
+                onClick={onToggleAverageLine}
+                aria-pressed={showAverageLine}
+                className={`w-[96px] lg:w-[104px] shrink-0 inline-flex items-center justify-center gap-1 lg:gap-1.5 px-1.5 lg:px-2 py-1.5 sm:py-1 rounded-lg border text-xs font-mono font-bold transition-colors cursor-pointer tabular-nums whitespace-nowrap ${
+                  showAverageLine
+                    ? 'bg-amber-500 text-white border-amber-600 shadow-2xs hover:bg-amber-600'
+                    : 'bg-slate-50 dark:bg-slate-950 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800 hover:border-amber-400 hover:text-amber-600 dark:hover:text-amber-400'
+                }`}
+              >
+                <span
+                  className={`w-2.5 lg:w-3 h-0 border-t-2 border-dashed shrink-0 ${
+                    showAverageLine ? 'border-white' : 'border-amber-500'
+                  }`}
+                />
+                <span className="truncate">
+                  {showAverageLine
+                    ? `Ø ${lang === 'de' ? barAverageMetrics.avg.toFixed(1).replace('.', ',') : barAverageMetrics.avg.toFixed(1)}${barAverageMetrics.isCategory ? '%' : ''}`
+                    : lang === 'de'
+                    ? 'Ø Schnitt'
+                    : 'Ø Avg'}
+                </span>
+              </button>
+            </Tooltip>
           )}
         </div>
       </div>

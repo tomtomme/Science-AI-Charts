@@ -39,17 +39,20 @@ export const Tooltip: React.FC<TooltipProps> = memo(({
   const [isOpen, setIsOpen] = useState(false);
   const triggerRef = useRef<HTMLDivElement>(null);
   const popupRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const openTimerRef = useRef<number | null>(null);
   const closeTimerRef = useRef<number | null>(null);
   const pointerOnTriggerRef = useRef(false);
   const pointerOnPopupRef = useRef(false);
   const focusWithinRef = useRef(false);
+  const lastPointerTypeRef = useRef<string>('mouse');
 
   const [coords, setCoords] = useState<{
     top: number;
     left: number;
     actualPosition: 'top' | 'bottom';
     arrowLeft: number;
+    maxHeight: number;
   } | null>(null);
 
   const updatePosition = useCallback(() => {
@@ -57,23 +60,32 @@ export const Tooltip: React.FC<TooltipProps> = memo(({
     const rect = triggerRef.current.getBoundingClientRect();
     const viewportW = window.innerWidth;
     const viewportH = window.innerHeight;
-    const spaceBelow = viewportH - rect.bottom - 12;
-    const spaceAbove = rect.top - 12;
+    const gap = 10;
+    const margin = 12;
+    const spaceBelow = Math.max(0, viewportH - rect.bottom - gap - margin);
+    const spaceAbove = Math.max(0, rect.top - gap - margin);
 
-    const measuredHeight = Math.min(popupRef.current?.offsetHeight || 200, viewportH - 24);
+    const naturalHeight = contentRef.current
+      ? contentRef.current.scrollHeight + 2
+      : popupRef.current?.offsetHeight || 200;
 
     let actualPosition: 'top' | 'bottom' = position;
-    if (position === 'bottom' && spaceBelow < measuredHeight + 8 && spaceAbove > spaceBelow) {
+    if (position === 'bottom' && spaceBelow < naturalHeight && spaceAbove > spaceBelow) {
       actualPosition = 'top';
-    } else if (position === 'top' && spaceAbove < measuredHeight + 8 && spaceBelow > spaceAbove) {
+    } else if (position === 'top' && spaceAbove < naturalHeight && spaceBelow > spaceAbove) {
       actualPosition = 'bottom';
     }
 
+    // Strictly cap height to available space on the chosen side so the popup NEVER covers the trigger
+    const availableSpace = actualPosition === 'bottom' ? spaceBelow : spaceAbove;
+    const maxHeight = Math.max(88, Math.floor(availableSpace));
+    const effectiveHeight = Math.min(naturalHeight, maxHeight);
+
     let top = 0;
     if (actualPosition === 'bottom') {
-      top = Math.min(rect.bottom + 12, Math.max(12, viewportH - measuredHeight - 12));
+      top = rect.bottom + gap;
     } else {
-      top = Math.max(12, rect.top - 12 - measuredHeight);
+      top = Math.max(margin, rect.top - gap - effectiveHeight);
     }
 
     const measuredWidth = Math.min(
@@ -91,8 +103,8 @@ export const Tooltip: React.FC<TooltipProps> = memo(({
     }
 
     // Clamp popup horizontally inside viewport with 12px margin
-    const maxPopupLeft = Math.max(12, viewportW - measuredWidth - 12);
-    popupLeft = Math.max(12, Math.min(maxPopupLeft, popupLeft));
+    const maxPopupLeft = Math.max(margin, viewportW - measuredWidth - margin);
+    popupLeft = Math.max(margin, Math.min(maxPopupLeft, popupLeft));
 
     // Point arrow accurately toward the trigger center even when popup is clamped
     const triggerCenterX = rect.left + rect.width / 2;
@@ -107,7 +119,8 @@ export const Tooltip: React.FC<TooltipProps> = memo(({
         prev.top === nextTop &&
         prev.left === nextLeft &&
         prev.actualPosition === actualPosition &&
-        prev.arrowLeft === nextArrowLeft
+        prev.arrowLeft === nextArrowLeft &&
+        prev.maxHeight === maxHeight
       ) {
         return prev;
       }
@@ -116,6 +129,7 @@ export const Tooltip: React.FC<TooltipProps> = memo(({
         left: nextLeft,
         actualPosition,
         arrowLeft: nextArrowLeft,
+        maxHeight,
       };
     });
   }, [position, align, width]);
@@ -198,7 +212,7 @@ export const Tooltip: React.FC<TooltipProps> = memo(({
         clientY >= pRect!.top - pad &&
         clientY <= pRect!.bottom + pad;
       if (inPopup) return true;
-      // Also allow the 12px hover bridge band directly between trigger and popup
+      // Also allow the 10px hover bridge band directly between trigger and popup
       if (tRect && pRect) {
         const minX = Math.min(tRect.left, pRect.left) - pad;
         const maxX = Math.max(tRect.right, pRect.right) + pad;
@@ -251,8 +265,9 @@ export const Tooltip: React.FC<TooltipProps> = memo(({
     }
   };
 
-  const handleMouseEnter = () => {
-    if (disabled) return;
+  const handlePointerEnter = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (disabled || e.pointerType !== 'mouse') return;
+    lastPointerTypeRef.current = 'mouse';
     pointerOnTriggerRef.current = true;
     if (closeTimerRef.current !== null) {
       clearTimeout(closeTimerRef.current);
@@ -267,7 +282,8 @@ export const Tooltip: React.FC<TooltipProps> = memo(({
     }
   };
 
-  const handleMouseLeave = () => {
+  const handlePointerLeave = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'mouse') return;
     pointerOnTriggerRef.current = false;
     // Clicking/dragging a mouse control inside the trigger (e.g. ScoreSlider range or +/- buttons)
     // must never pin the tooltip open after the mouse leaves.
@@ -282,17 +298,25 @@ export const Tooltip: React.FC<TooltipProps> = memo(({
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    lastPointerTypeRef.current = e.pointerType;
     if (disabled) return;
     if (e.pointerType === 'mouse') {
       focusWithinRef.current = false;
       return;
     }
-    if (e.pointerType !== 'touch') return;
+    if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
     const target = e.target as HTMLElement | null;
     const isInteractive = Boolean(
       target?.closest('button, a, input, select, textarea, [role="button"]')
     );
-    if (isInteractive) return;
+    if (isInteractive) {
+      // Never pop open the tooltip when operating slider/buttons on touch devices
+      if (openTimerRef.current !== null) {
+        clearTimeout(openTimerRef.current);
+        openTimerRef.current = null;
+      }
+      return;
+    }
     clearTimers();
     if (isOpen) {
       closeImmediately();
@@ -304,8 +328,8 @@ export const Tooltip: React.FC<TooltipProps> = memo(({
 
   const handleFocus = (e: React.FocusEvent) => {
     if (disabled) return;
-    // Only pin open on genuine keyboard focus (:focus-visible), never on mouse clicks/drags.
-    if (!isKeyboardFocusVisible(e.target)) {
+    // Never pin open from touch taps or mouse clicks; only genuine keyboard navigation (:focus-visible).
+    if (lastPointerTypeRef.current === 'touch' || !isKeyboardFocusVisible(e.target)) {
       return;
     }
     focusWithinRef.current = true;
@@ -331,7 +355,8 @@ export const Tooltip: React.FC<TooltipProps> = memo(({
     scheduleClose();
   };
 
-  const handleTooltipMouseEnter = () => {
+  const handleTooltipPointerEnter = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'mouse') return;
     pointerOnPopupRef.current = true;
     if (closeTimerRef.current !== null) {
       clearTimeout(closeTimerRef.current);
@@ -339,7 +364,8 @@ export const Tooltip: React.FC<TooltipProps> = memo(({
     }
   };
 
-  const handleTooltipMouseLeave = () => {
+  const handleTooltipPointerLeave = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'mouse') return;
     pointerOnPopupRef.current = false;
     scheduleClose();
   };
@@ -351,13 +377,13 @@ export const Tooltip: React.FC<TooltipProps> = memo(({
       ref={triggerRef}
       className={`relative inline-flex items-center ${className}`}
       onPointerDown={handlePointerDown}
-      onMouseEnter={handleMouseEnter}
-      onMouseMove={() => {
-        if (!pointerOnTriggerRef.current) {
-          handleMouseEnter();
+      onPointerEnter={handlePointerEnter}
+      onPointerMove={(e) => {
+        if (e.pointerType === 'mouse' && !pointerOnTriggerRef.current) {
+          handlePointerEnter(e);
         }
       }}
-      onMouseLeave={handleMouseLeave}
+      onPointerLeave={handlePointerLeave}
       onFocus={handleFocus}
       onBlur={handleBlur}
     >
@@ -368,8 +394,8 @@ export const Tooltip: React.FC<TooltipProps> = memo(({
           <div
             ref={popupRef}
             role="tooltip"
-            onMouseEnter={handleTooltipMouseEnter}
-            onMouseLeave={handleTooltipMouseLeave}
+            onPointerEnter={handleTooltipPointerEnter}
+            onPointerLeave={handleTooltipPointerLeave}
             onFocus={handleFocus}
             onBlur={handleBlur}
             style={{
@@ -380,11 +406,11 @@ export const Tooltip: React.FC<TooltipProps> = memo(({
             }}
             className={`fixed ${width} max-w-[92vw] rounded-xl bg-slate-900/[0.97] dark:bg-slate-950/[0.97] text-slate-100 border border-slate-700/80 shadow-2xl text-left text-xs whitespace-normal break-words pointer-events-auto transition-opacity duration-100 ${popupClassName}`}
           >
-            {/* Hover bridge strictly matching the 12px gap between trigger and popover */}
+            {/* Hover bridge strictly matching the 10px gap between trigger and popover */}
             {actualPosition === 'bottom' ? (
-              <div className="absolute -top-3 left-0 right-0 h-3 bg-transparent pointer-events-auto" />
+              <div className="absolute -top-2.5 left-0 right-0 h-2.5 bg-transparent pointer-events-auto" />
             ) : (
-              <div className="absolute -bottom-3 left-0 right-0 h-3 bg-transparent pointer-events-auto" />
+              <div className="absolute -bottom-2.5 left-0 right-0 h-2.5 bg-transparent pointer-events-auto" />
             )}
 
             {/* Pointer indicator arrow dynamically anchored to trigger center */}
@@ -400,7 +426,11 @@ export const Tooltip: React.FC<TooltipProps> = memo(({
               />
             )}
 
-            <div className="p-3 max-h-[calc(100vh-28px)] overflow-y-auto scrollbar-thin">
+            <div
+              ref={contentRef}
+              style={{ maxHeight: `${coords.maxHeight}px` }}
+              className="p-3 overflow-y-auto scrollbar-thin"
+            >
               {/* Optional Title Bar with Badge */}
               {(title || badge) && (
                 <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-1.5 pb-1 border-b border-slate-800">

@@ -3,6 +3,8 @@ import {
   AaCheckReport,
   AaMonitorStatusResponse,
   AaSheetModelSnapshot,
+  MmmuVisionAuditInput,
+  MmmuVisionAuditReport,
   ModelResearchRequest,
   NewModelRowDraft,
 } from '../types/aaMonitor';
@@ -100,5 +102,56 @@ export async function requestNewModelRowDraft(
   return data.draft;
 }
 
+export async function requestMmmuVisionAudit(
+  allModels: ModelRecord[],
+  rawRows?: string[][],
+  layout?: SheetColumnLayout,
+  minHistoryRow = 36
+): Promise<MmmuVisionAuditReport> {
+  const colAaModelName = layout?.colAaModelName ?? DEFAULT_AA_COL_AH_INDEX;
+  const numOrNull = (v: number | null | undefined): number | null =>
+    typeof v === 'number' && Number.isFinite(v) ? v : null;
+
+  const models: MmmuVisionAuditInput[] = allModels
+    .filter((m) => typeof m.sheetRowNumber === 'number' && m.sheetRowNumber >= minHistoryRow)
+    .map((m) => {
+      const rowNum = m.sheetRowNumber as number;
+      const rawAh = String(rawRows?.[rowNum - 1]?.[colAaModelName] ?? '').trim();
+      return {
+        id: m.id,
+        sheetRowNumber: rowNum,
+        name: m.name,
+        displayName: m.displayName,
+        ...(rawAh ? { aaModelName: rawAh } : {}),
+        companyName: m.companyName,
+        releaseDate: m.releaseDate,
+        currentMmmuPro: numOrNull(m.rawScores.visionPlotOld),
+        iq: numOrNull(m.rawScores.actCodeReason),
+        science: numOrNull(m.rawScores.scienceKnowledge),
+        dataAnalysis: numOrNull(m.rawScores.excelAgent),
+        iqOld: numOrNull(m.rawScores.iqOld),
+        scienceOld: numOrNull(m.rawScores.scienceKnowledgeOld),
+      };
+    });
+
+  const headers = await buildAuthJsonHeaders();
+  const res = await fetchWithTimeout(
+    '/api/aa-monitor/mmmu-vision-audit',
+    {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ models }),
+    },
+    120_000
+  );
+  const data = await parseMonitorJsonResponse<{
+    report?: MmmuVisionAuditReport;
+    error?: string;
+  }>(res);
+  if (!data.report) {
+    throw new Error(data.error || `MMMU-Pro vision audit failed (HTTP ${res.status})`);
+  }
+  return data.report;
+}
 
 export { isStaticPreviewError };

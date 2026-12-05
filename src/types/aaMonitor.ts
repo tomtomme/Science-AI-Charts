@@ -50,6 +50,7 @@ export interface AaLeaderboardModel {
   price1mInputTokens: number | null;
   price1mOutputTokens: number | null;
   scores: AaMetricValues;
+  hasImageInput?: boolean | null;
   rank: number;
   isNewToSource: boolean;
 }
@@ -97,6 +98,7 @@ export interface AaDiffItem {
   suffix: string;
   creator: string;
   isOpenWeights: boolean;
+  hasImageInput?: boolean | null;
   rank: number;
   liveScores: AaMetricValues;
   status: AaDiffStatus;
@@ -222,3 +224,59 @@ export interface BatchApiModelIdResult {
   existingApiEndpointUrl?: string;
 }
 
+export type MmmuVisionAuditCategory =
+  | 'text_only_nonzero'
+  | 'text_only_blank'
+  | 'multimodal_blank_impute'
+  | 'measured_aa_mismatch';
+
+export interface MmmuVisionAuditInput {
+  id: string;
+  sheetRowNumber: number;
+  name: string;
+  displayName: string;
+  aaModelName?: string;
+  companyName: string;
+  releaseDate: string;
+  currentMmmuPro: number | null;
+  iq?: number | null;
+  science?: number | null;
+  dataAnalysis?: number | null;
+  iqOld?: number | null;
+  scienceOld?: number | null;
+}
+
+export interface MmmuVisionAuditItem {
+  id: string;
+  sheetRowNumber: number;
+  displayName: string;
+  companyName: string;
+  aaSlug: string | null;
+  category: MmmuVisionAuditCategory;
+  currentMmmuPro: number | null;
+  proposedMmmuPro: number;
+  proposedBold: boolean;
+  hasImageInput: boolean | null;
+  noteDe: string;
+  noteEn: string;
+  caveatDe?: string;
+  caveatEn?: string;
+}
+
+export interface MmmuVisionAuditUnmatched {
+  sheetRowNumber: number;
+  displayName: string;
+  currentMmmuPro: number | null;
+}
+
+export interface MmmuVisionAuditReport {
+  checkedAt: string;
+  totalAudited: number;
+  textOnlyNonzeroCount: number;
+  textOnlyBlankCount: number;
+  multimodalImputeCount: number;
+  measuredMismatchCount: number;
+  falseZeroCount: number;
+  items: MmmuVisionAuditItem[];
+  unmatchedPositive: MmmuVisionAuditUnmatched[];
+}

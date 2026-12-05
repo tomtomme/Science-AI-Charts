@@ -520,6 +520,28 @@ async function createAppServer() {
     }
   });
 
+  app.post(
+    '/api/aa-monitor/mmmu-vision-audit',
+    requireAuthenticatedUser,
+    monitorCheckLimiter,
+    async (req, res) => {
+      try {
+        const { runMmmuVisionAudit } = await import('./server/aaMonitor.ts');
+        const models = Array.isArray(req.body?.models) ? req.body.models : [];
+        if (models.length === 0) {
+          res.status(400).json({ error: 'No sheet models provided for MMMU-Pro vision audit.' });
+          return;
+        }
+        const report = await runMmmuVisionAudit(models);
+        res.json({ report });
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'MMMU-Pro vision audit failed.';
+        res.status(500).json({ error: message });
+      }
+    }
+  );
+
   app.get('/api/free-api-monitor/status', async (_req, res) => {
     try {
       const { getFreeApiMonitorStatus } = await import('./server/freeApiMonitor.ts');

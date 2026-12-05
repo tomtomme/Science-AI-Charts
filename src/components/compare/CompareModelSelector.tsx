@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { ChevronDown, Search, Check, X } from 'lucide-react';
+import { ChevronDown, Search, Check, X, EyeOff } from 'lucide-react';
 import { ModelRecord, ScoreMode } from '../../types';
 import { Language } from '../../utils/i18n';
 import { matchesSearchQuery } from '../../utils/searchUtils';
@@ -127,6 +127,18 @@ export const CompareModelSelector: React.FC<CompareModelSelectorProps> = ({
                 <span className="font-bold text-xs text-slate-900 dark:text-white truncate">
                   {selectedModel.displayName}
                 </span>
+                {(selectedModel.isBlind || selectedModel.rawScores?.visionPlotOld === 0) && (
+                  <span
+                    className="inline-flex items-center text-slate-500 dark:text-slate-400 shrink-0"
+                    title={
+                      lang === 'de'
+                        ? 'Kein Bild-Input (MMMU-Pro = 0)'
+                        : 'No image input (MMMU-Pro = 0)'
+                    }
+                  >
+                    <EyeOff className="w-3 h-3" />
+                  </span>
+                )}
                 {selectedModel.isNew && (
                   <span className="text-xs font-mono font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 shrink-0">
                     NEW
@@ -268,6 +280,18 @@ export const CompareModelSelector: React.FC<CompareModelSelectorProps> = ({
                           <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
                             {m.displayName}
                           </span>
+                          {(m.isBlind || m.rawScores?.visionPlotOld === 0) && (
+                            <span
+                              className="inline-flex items-center text-slate-500 dark:text-slate-400 shrink-0"
+                              title={
+                                lang === 'de'
+                                  ? 'Kein Bild-Input (MMMU-Pro = 0)'
+                                  : 'No image input (MMMU-Pro = 0)'
+                              }
+                            >
+                              <EyeOff className="w-3 h-3" />
+                            </span>
+                          )}
                           {m.isNew && (
                             <span className="text-xs font-mono font-bold text-amber-700 dark:text-amber-400 shrink-0">
                               NEW

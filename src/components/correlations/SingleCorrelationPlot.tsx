@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useRef, useCallback, useDeferredValue, useEffect, memo } from 'react';
-import { ExternalLink, ArrowLeftRight, Sparkles, ChevronDown } from 'lucide-react';
+import { ExternalLink, ArrowLeftRight, Sparkles, ChevronDown, EyeOff } from 'lucide-react';
 import { ModelRecord, TimelineDataPoint } from '../../types';
 import { calculateRegression } from '../../utils/mathRegression';
 import { Tooltip } from '../Tooltip';
@@ -303,6 +303,7 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
         flag: m.flag,
         chatUrl: m.chatLink || m.modelUrl,
         isPaid: m.isPaid,
+        isBlind: Boolean(m.isBlind || m.rawScores?.visionPlotOld === 0),
       });
     }
     return list.sort((a, b) => a.x - b.x);
@@ -534,8 +535,8 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
   return (
     <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-visible flex flex-col">
       {/* Plot Header: Swap Button, Mode Toggle, Pearson & Spearmans Rho Badges */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40 rounded-t-2xl">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-1 sm:gap-2 px-2 sm:px-3.5 py-2 border-b border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40 rounded-t-2xl">
+        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           <Tooltip
             content={lang === 'de' ? 'Achsen vertauschen (X ⇄ Y)' : 'Swap axes (X ⇄ Y)'}
             align="left"
@@ -544,17 +545,18 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
             <button
               type="button"
               onClick={onSwapAxes}
-              className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 hover:border-blue-400 transition-all cursor-pointer text-xs font-mono shadow-2xs"
+              className="flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 hover:border-blue-400 transition-all cursor-pointer text-[11px] sm:text-xs font-mono shadow-2xs whitespace-nowrap shrink-0"
             >
-              <ArrowLeftRight className="w-3 h-3 text-blue-600 dark:text-blue-400" />
-              <span>{'X ⇄ Y'}</span>
+              <ArrowLeftRight className="hidden sm:inline w-3 h-3 text-blue-600 dark:text-blue-400 shrink-0" />
+              <span className="sm:hidden">{'X⇄Y'}</span>
+              <span className="hidden sm:inline">{'X ⇄ Y'}</span>
             </button>
           </Tooltip>
           {headerToggle}
         </div>
 
         {/* Side-by-Side Pearson r & Spearmans Rho Badges */}
-        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        <div className="flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs shrink-0">
           {/* Pearson r Badge */}
           <Tooltip
             title="Pearson r"
@@ -568,14 +570,14 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
             }
           >
             <div
-              className={`flex items-baseline gap-1 px-2 py-0.5 rounded-lg border font-mono transition-all ${
+              className={`flex items-baseline gap-0.5 sm:gap-1 px-1.5 sm:px-2 py-0.5 rounded-lg border font-mono transition-all whitespace-nowrap ${
                 isLinearModel
                   ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-400 dark:border-blue-700 ring-2 ring-blue-500/20'
                   : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800'
               }`}
             >
-              <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase">r:</span>
-              <span className="text-xs font-extrabold tabular-nums" style={{ color: pearsonResult.color }}>
+              <span className="text-[11px] sm:text-xs font-bold text-slate-700 dark:text-slate-300 uppercase">r:</span>
+              <span className="text-[11px] sm:text-xs font-extrabold tabular-nums" style={{ color: pearsonResult.color }}>
                 {formatCorrelationDecimal(pearsonResult.value, 1, lang)}
               </span>
               <span className="text-xs text-slate-600 dark:text-slate-300 hidden xl:inline">
@@ -597,14 +599,14 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
             }
           >
             <div
-              className={`flex items-baseline gap-1 px-2 py-0.5 rounded-lg border font-mono transition-all ${
+              className={`flex items-baseline gap-0.5 sm:gap-1 px-1.5 sm:px-2 py-0.5 rounded-lg border font-mono transition-all whitespace-nowrap ${
                 !isLinearModel
                   ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-400 dark:border-rose-700 ring-2 ring-rose-500/20'
                   : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800'
               }`}
             >
-              <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase">Rho:</span>
-              <span className="text-xs font-extrabold tabular-nums" style={{ color: spearmanResult.color }}>
+              <span className="text-[11px] sm:text-xs font-bold text-slate-700 dark:text-slate-300 uppercase">Rho:</span>
+              <span className="text-[11px] sm:text-xs font-extrabold tabular-nums" style={{ color: spearmanResult.color }}>
                 {formatCorrelationDecimal(spearmanResult.value, 1, lang)}
               </span>
               <span className="text-xs text-slate-600 dark:text-slate-300 hidden xl:inline">
@@ -832,6 +834,18 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
                 </span>
                 {hoveredPoint.dot.point.flag && (
                   <span className="text-xs shrink-0">{hoveredPoint.dot.point.flag}</span>
+                )}
+                {hoveredPoint.dot.point.isBlind && (
+                  <span
+                    className="inline-flex items-center px-1 py-0.5 bg-slate-800 text-slate-300 border border-slate-600/80 rounded shrink-0"
+                    title={
+                      lang === 'de'
+                        ? 'Kein Bild-Input (MMMU-Pro = 0)'
+                        : 'No image input (MMMU-Pro = 0)'
+                    }
+                  >
+                    <EyeOff className="w-2.5 h-2.5" />
+                  </span>
                 )}
                 {hoveredPoint.dot.isFrontier && (
                   <span className="text-xs font-mono px-1 py-0.2 bg-amber-500/20 text-amber-300 border border-amber-500/40 rounded flex items-center gap-0.5 shrink-0">

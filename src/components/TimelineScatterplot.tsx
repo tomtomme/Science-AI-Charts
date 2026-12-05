@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useRef, useEffect, useCallback, useDeferredValue, memo } from 'react';
-import { ExternalLink, TrendingUp, Calendar, Building2, Plus, Minus, Sparkles, Layers } from 'lucide-react';
+import { ExternalLink, TrendingUp, Calendar, Building2, Plus, Minus, Sparkles, Layers, EyeOff } from 'lucide-react';
 import { ModelRecord, RegressionType, ScoreMode, TimelineDataPoint, Row33Metadata } from '../types';
 import { BENCHMARK_COMPONENTS, RETIRED_TIMELINE_BENCHMARKS, getBenchmarkCategoryLabel, getCompositeScoreLabel } from '../data/benchmarks';
 import { calculateMultiLevelRegression, calculateRegression, extractFrontierPoints, isMultiLevelSupported } from '../utils/mathRegression';
@@ -494,7 +494,7 @@ const TimelineChartCanvas = memo<TimelineChartCanvasProps>(function TimelineChar
   return (
     <div
       ref={plotBoxRef}
-      className="p-2 sm:p-4 overflow-visible relative"
+      className="p-2 sm:p-4 overflow-visible relative w-full min-w-0"
       onClick={() => {
         if (hoveredDot) {
           clearCloseTimeout();
@@ -506,17 +506,18 @@ const TimelineChartCanvas = memo<TimelineChartCanvasProps>(function TimelineChar
         {svgProps.lang === 'de' ? '← Diagramm wischen →' : '← Swipe chart →'}
       </div>
 
-      <div className="w-full overflow-x-auto custom-scrollbar pb-1 sm:pb-0">
-        <svg
-          role="img"
-          aria-label={
-            svgProps.lang === 'de'
-              ? `Verlaufsdiagramm der KI-Modell-Leistung über Zeit (${svgProps.renderedDots.length} Modelle)`
-              : `AI model performance history timeline chart (${svgProps.renderedDots.length} models)`
-          }
-          viewBox={`0 0 ${svgProps.svgWidth} ${svgProps.svgHeight}`}
-          className="w-full min-w-[640px] sm:min-w-0 h-auto max-h-[640px] overflow-visible"
-        >
+      <div className="w-full overflow-x-auto overflow-y-hidden custom-scrollbar pb-1.5 sm:pb-0 overscroll-x-contain">
+        <div className="w-[780px] sm:w-full">
+          <svg
+            role="img"
+            aria-label={
+              svgProps.lang === 'de'
+                ? `Verlaufsdiagramm der KI-Modell-Leistung über Zeit (${svgProps.renderedDots.length} Modelle)`
+                : `AI model performance history timeline chart (${svgProps.renderedDots.length} models)`
+            }
+            viewBox={`0 0 ${svgProps.svgWidth} ${svgProps.svgHeight}`}
+            className="block w-full h-auto sm:max-h-[640px] overflow-visible"
+          >
           <TimelineSvgBase
             {...svgProps}
             onDotMouseEnter={handleDotMouseEnter}
@@ -558,7 +559,8 @@ const TimelineChartCanvas = memo<TimelineChartCanvasProps>(function TimelineChar
               />
             </g>
           )}
-        </svg>
+          </svg>
+        </div>
       </div>
 
       {/* Hover / Tap Tooltip Popup (no backdrop-blur, no clipping on small screens) */}
@@ -579,6 +581,18 @@ const TimelineChartCanvas = memo<TimelineChartCanvasProps>(function TimelineChar
               <h4 className="font-bold text-sm text-white flex items-center gap-1.5 leading-tight flex-wrap">
                 <span>{activeDot.point.displayName}</span>
                 {activeDot.point.flag && <span>{activeDot.point.flag}</span>}
+                {activeDot.point.isBlind && (
+                  <span
+                    className="inline-flex items-center gap-0.5 text-[11px] font-mono px-1 py-0.2 bg-slate-800 text-slate-300 border border-slate-600/80 rounded shrink-0"
+                    title={
+                      svgProps.lang === 'de'
+                        ? 'Kein Bild-Input (MMMU-Pro = 0)'
+                        : 'No image input (MMMU-Pro = 0)'
+                    }
+                  >
+                    <EyeOff className="w-2.5 h-2.5" />
+                  </span>
+                )}
                 {activeDot.isFrontier && (
                   <span className="text-xs font-mono px-1.5 py-0.2 bg-amber-500/20 text-amber-300 border border-amber-500/40 rounded flex items-center gap-0.5">
                     <Sparkles className="w-2.5 h-2.5 text-amber-300" />
@@ -751,6 +765,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
         score,
         chatUrl: m.chatLink || m.modelUrl,
         isPaid: m.isPaid,
+        isBlind: Boolean(m.isBlind || m.rawScores?.visionPlotOld === 0),
         flag: m.flag,
       });
     }
@@ -1776,8 +1791,8 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
         className="relative bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-visible select-none flex flex-col"
       >
         {/* Diagram Header Bar: Criterion info on the left, Scope + Multi-level + Correlation badges on the right */}
-        <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 sm:px-4 bg-slate-50/70 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-800 rounded-t-2xl">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 px-2.5 py-2 sm:px-4 bg-slate-50/70 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-800 rounded-t-2xl">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <span className="text-xs font-mono font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
               <Calendar className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
               <span>
@@ -1801,74 +1816,9 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
             )}
           </div>
 
-          {/* Right Group: Multi-level Switch, Multi-level R², Pearson r & Spearman Rho */}
-          <div className="flex flex-wrap items-center gap-2 text-xs sm:ml-auto">
-            {hideHeaderControls && (
-              <>
-                {/* Multi-Level Model Switch */}
-                <Tooltip
-                  title={lang === 'de' ? 'Mehrebenen-Modell' : 'Multi-level model'}
-                  badge={
-                    !isMultiLevelFeasible
-                      ? lang === 'de'
-                        ? 'Nicht verfügbar'
-                        : 'Unavailable'
-                      : isMultiLevelActive
-                      ? lang === 'de'
-                        ? 'Aktiv'
-                        : 'Active'
-                      : lang === 'de'
-                      ? 'Aus'
-                      : 'Off'
-                  }
-                  position="bottom"
-                  align="center"
-                  width="w-72"
-                  content={
-                    isMultiLevelFeasible
-                      ? lang === 'de'
-                        ? 'Schätzt pro KI-Labor eine eigene Trendkurve (teilweise gepoolte Schätzung für Regression/LOESS bzw. Labor-Hüllkurve für Pioniere).'
-                        : 'Fits separate per-lab trajectory curves (partial pooling for regression/LOESS, per-lab frontier envelopes for Pioneers).'
-                      : lang === 'de'
-                      ? 'Mehrebenen-Ansicht ist für dieses Modell nicht verfügbar.'
-                      : 'Multi-level view is not available for this model.'
-                  }
-                >
-                  <button
-                    type="button"
-                    disabled={!isMultiLevelFeasible}
-                    aria-pressed={isMultiLevelActive}
-                    onClick={() => isMultiLevelFeasible && setMultiLevelEnabled((prev) => !prev)}
-                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-mono font-bold transition-all shrink-0 ${
-                      !isMultiLevelFeasible
-                        ? 'opacity-40 cursor-not-allowed bg-slate-100 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700/80 text-slate-400 dark:text-slate-500'
-                        : isMultiLevelActive
-                        ? 'bg-indigo-600 text-white border-indigo-500 shadow-2xs ring-2 ring-indigo-500/20 cursor-pointer'
-                        : 'bg-slate-100 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer'
-                    }`}
-                  >
-                    <Layers className="w-3.5 h-3.5 shrink-0" />
-                    <span>
-                      {lang === 'de' ? 'Mehrebenen' : 'Multi-level'}
-                      {isMultiLevelActive
-                        ? ` · R² ${(multiLevelResult.overallR2 * 100).toFixed(0)}%`
-                        : ''}
-                    </span>
-                    <span
-                      className={`w-2 h-2 rounded-full shrink-0 ${
-                        !isMultiLevelFeasible
-                          ? 'bg-slate-400'
-                          : isMultiLevelActive
-                          ? 'bg-emerald-300'
-                          : 'bg-slate-300 dark:bg-slate-600'
-                      }`}
-                    />
-                  </button>
-                </Tooltip>
-              </>
-            )}
-
-            {!isMultiLevelActive && (
+          {/* Right Group: Correlation / R² badges on the left, Multi-level Switch pinned rightmost */}
+          <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2 text-xs ml-auto">
+            {!isMultiLevelActive ? (
               <>
                 {/* Pearson r Badge */}
                 <Tooltip
@@ -1928,6 +1878,85 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                   </div>
                 </Tooltip>
               </>
+            ) : (
+              hideHeaderControls && (
+                <Tooltip
+                  title={lang === 'de' ? 'Mehrebenen-Bestimmtheitsmaß R²' : 'Multi-level R²'}
+                  badge={lang === 'de' ? 'Erklärte Varianz' : 'Explained variance'}
+                  align="center"
+                  width="w-64"
+                  content={
+                    lang === 'de'
+                      ? 'Anteil der Gesamtvarianz, der durch die laborspezifischen Trendkurven erklärt wird.'
+                      : 'Share of total variance explained by the per-lab trajectory curves.'
+                  }
+                >
+                  <div className="flex items-baseline gap-1 px-2 py-0.5 rounded-lg border font-mono bg-indigo-50 dark:bg-indigo-950/40 border-indigo-400 dark:border-indigo-700 ring-2 ring-indigo-500/20">
+                    <span className="text-xs font-bold text-slate-700 dark:text-slate-300">R²:</span>
+                    <span className="text-xs font-extrabold tabular-nums text-indigo-700 dark:text-indigo-300">
+                      {(multiLevelResult.overallR2 * 100).toFixed(0)}%
+                    </span>
+                  </div>
+                </Tooltip>
+              )
+            )}
+
+            {hideHeaderControls && (
+              /* Multi-Level Model Switch (always pinned rightmost so it never jumps on toggle) */
+              <Tooltip
+                title={lang === 'de' ? 'Mehrebenen-Modell' : 'Multi-level model'}
+                badge={
+                  !isMultiLevelFeasible
+                    ? lang === 'de'
+                      ? 'Nicht verfügbar'
+                      : 'Unavailable'
+                    : isMultiLevelActive
+                    ? lang === 'de'
+                      ? 'Aktiv'
+                      : 'Active'
+                    : lang === 'de'
+                    ? 'Aus'
+                    : 'Off'
+                }
+                position="bottom"
+                align="right"
+                width="w-72"
+                content={
+                  isMultiLevelFeasible
+                    ? lang === 'de'
+                      ? 'Schätzt pro KI-Labor eine eigene Trendkurve (teilweise gepoolte Schätzung für Regression/LOESS bzw. Labor-Hüllkurve für Pioniere).'
+                      : 'Fits separate per-lab trajectory curves (partial pooling for regression/LOESS, per-lab frontier envelopes for Pioneers).'
+                    : lang === 'de'
+                    ? 'Mehrebenen-Ansicht ist für dieses Modell nicht verfügbar.'
+                    : 'Multi-level view is not available for this model.'
+                }
+              >
+                <button
+                  type="button"
+                  disabled={!isMultiLevelFeasible}
+                  aria-pressed={isMultiLevelActive}
+                  onClick={() => isMultiLevelFeasible && setMultiLevelEnabled((prev) => !prev)}
+                  className={`flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg border text-xs font-mono font-bold transition-all shrink-0 whitespace-nowrap ${
+                    !isMultiLevelFeasible
+                      ? 'opacity-40 cursor-not-allowed bg-slate-100 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700/80 text-slate-400 dark:text-slate-500'
+                      : isMultiLevelActive
+                      ? 'bg-indigo-600 text-white border-indigo-500 shadow-2xs ring-2 ring-indigo-500/20 cursor-pointer'
+                      : 'bg-slate-100 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer'
+                  }`}
+                >
+                  <Layers className="w-3.5 h-3.5 shrink-0" />
+                  <span>{lang === 'de' ? 'Mehrebenen' : 'Multi-level'}</span>
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      !isMultiLevelFeasible
+                        ? 'bg-slate-400'
+                        : isMultiLevelActive
+                        ? 'bg-emerald-300'
+                        : 'bg-slate-300 dark:bg-slate-600'
+                    }`}
+                  />
+                </button>
+              </Tooltip>
             )}
           </div>
         </div>
@@ -1935,9 +1964,12 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
         {/* Multi-Level Lab Company Selector Pills (active when Multi-level is ON) */}
         {isMultiLevelActive && (
           <div className="px-3 sm:px-4 py-2 bg-slate-50/40 dark:bg-slate-950/30 border-b border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center gap-1.5">
-            <span className="text-xs font-mono font-semibold text-slate-700 dark:text-slate-300 mr-0.5 flex items-center gap-1 shrink-0">
+            <span
+              className="text-slate-700 dark:text-slate-300 flex items-center shrink-0"
+              title={lang === 'de' ? 'Ebenen (Familien)' : 'Levels (Families)'}
+              aria-label={lang === 'de' ? 'Ebenen (Familien)' : 'Levels (Families)'}
+            >
               <Layers className="w-3.5 h-3.5 text-indigo-500" />
-              <span>{lang === 'de' ? 'Ebenen (Familien):' : 'Levels (Families):'}</span>
             </span>
 
             {/* 'All' / Reset Pills */}

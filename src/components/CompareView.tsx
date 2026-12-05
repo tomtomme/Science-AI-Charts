@@ -787,17 +787,17 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
       {/* Quick Presets + 2/8 Model Mode Toolbar */}
       <section
         aria-label={lang === 'de' ? 'Schnellauswahl und Vergleichsoptionen' : 'Quick presets and comparison options'}
-        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 shadow-xs flex flex-wrap items-center justify-between gap-2"
+        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-2.5 sm:px-3 py-2 shadow-xs flex flex-wrap items-center justify-between gap-1.5 xl:gap-2"
       >
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-xs font-mono uppercase tracking-wider text-slate-700 dark:text-slate-300 font-semibold mr-1">
+        <div className="flex flex-wrap items-center gap-1 xl:gap-1.5">
+          <span className="text-xs font-mono uppercase tracking-wider text-slate-700 dark:text-slate-300 font-semibold mr-0.5 xl:mr-1">
             {lang === 'de' ? 'Vorlagen:' : 'Presets:'}
           </span>
 
           <button
             type="button"
             onClick={() => handleApplyPreset('newest')}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1 xl:gap-1.5 px-2 xl:px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
               activePreset === 'newest'
                 ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
                 : 'bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -818,7 +818,7 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
             type="button"
             onClick={() => handleApplyPreset('same_price')}
             disabled={priceGroups.length === 0}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-40 ${
+            className={`inline-flex items-center gap-1 xl:gap-1.5 px-2 xl:px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-40 ${
               activePreset === 'same_price'
                 ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
                 : 'bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -837,7 +837,7 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
             type="button"
             onClick={() => handleApplyPreset('same_family')}
             disabled={familyGroups.length === 0}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-40 ${
+            className={`inline-flex items-center gap-1 xl:gap-1.5 px-2 xl:px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-40 ${
               activePreset === 'same_family'
                 ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
                 : 'bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -856,7 +856,7 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
             type="button"
             onClick={() => handleApplyPreset('same_size')}
             disabled={sizeGroups.length === 0}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-40 ${
+            className={`inline-flex items-center gap-1 xl:gap-1.5 px-2 xl:px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-40 ${
               activePreset === 'same_size'
                 ? 'bg-violet-600 text-white border-violet-600 shadow-2xs'
                 : 'bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -882,7 +882,7 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 w-full sm:w-auto shrink-0">
+        <div className="flex flex-wrap items-center justify-between sm:justify-end gap-1.5 xl:gap-2 w-full sm:w-auto shrink-0">
           <button
             type="button"
             onClick={handleSwapOrRotate}
@@ -895,7 +895,7 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
                 ? 'Chatbots A und B tauschen'
                 : 'Swap Chatbots A and B'
             }
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-mono font-semibold transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 px-2 xl:px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-mono font-semibold transition-colors cursor-pointer"
           >
             {effectiveCount > 2 ? (
               <>
@@ -916,7 +916,7 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
 
           {/* Model Count Slider (2 to 8 models) */}
           <div
-            className="inline-flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1"
+            className="inline-flex items-center gap-1 xl:gap-1.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-1.5 xl:px-2 py-1"
             title={
               lang === 'de'
                 ? 'Anzahl gleichzeitig verglichener Modelle (2 bis 8)'
@@ -927,7 +927,7 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
               type="button"
               onClick={() => handleModelCountChange(effectiveCount - 1)}
               disabled={effectiveCount <= 2}
-              className="w-7 h-7 sm:w-5 sm:h-5 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0"
+              className="w-6 h-6 sm:w-5 sm:h-5 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0"
               aria-label={lang === 'de' ? 'Ein Modell weniger' : 'One fewer model'}
             >
               <Minus className="w-3 h-3" />
@@ -940,18 +940,18 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
               value={effectiveCount}
               onChange={(e) => handleModelCountChange(Number(e.target.value))}
               aria-label={lang === 'de' ? 'Anzahl verglichener Modelle' : 'Number of compared models'}
-              className="w-20 sm:w-24 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-blue-600 shrink-0"
+              className="w-16 xl:w-24 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-blue-600 shrink-0"
             />
             <button
               type="button"
               onClick={() => handleModelCountChange(effectiveCount + 1)}
               disabled={effectiveCount >= maxCompareCount}
-              className="w-7 h-7 sm:w-5 sm:h-5 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0"
+              className="w-6 h-6 sm:w-5 sm:h-5 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0"
               aria-label={lang === 'de' ? 'Ein Modell mehr' : 'One more model'}
             >
               <Plus className="w-3 h-3" />
             </button>
-            <span className="text-xs font-mono font-bold tabular-nums text-slate-800 dark:text-slate-100 pl-0.5 min-w-[70px] text-center">
+            <span className="text-xs font-mono font-bold tabular-nums text-slate-800 dark:text-slate-100 pl-0.5 min-w-[64px] xl:min-w-[70px] text-center">
               {effectiveCount} {lang === 'de' ? 'Modelle' : 'Models'}
             </span>
           </div>
@@ -968,8 +968,8 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
         className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-xs overflow-visible"
       >
         {/* Header Bar */}
-        <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-950/70 border-b border-slate-200 dark:border-slate-800 rounded-t-xl flex flex-wrap items-start justify-between gap-x-4 gap-y-2 text-xs font-mono text-slate-800 dark:text-slate-300">
-          <div className="flex flex-wrap items-center gap-3 min-h-[28px]">
+        <div className="px-2.5 sm:px-4 py-2 bg-slate-50 dark:bg-slate-950/70 border-b border-slate-200 dark:border-slate-800 rounded-t-xl flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 text-xs font-mono text-slate-800 dark:text-slate-300">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-h-[28px]">
             {/* Chart Type Switcher: Fixed Top-Left (Balken vs Spinnennetz) */}
             <div
               className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700/80 bg-slate-100 dark:bg-slate-800/90 p-0.5 font-mono shrink-0"

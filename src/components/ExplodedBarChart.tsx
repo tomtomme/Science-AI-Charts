@@ -17,7 +17,7 @@ import { Language, TRANSLATIONS } from '../utils/i18n';
 import { matchesSearchQuery } from '../utils/searchUtils';
 import { createModelBreakdown } from '../utils/csvParser';
 import { translateStoryline, useStorylineTranslations } from '../utils/storylineHelper';
-import { Calendar, ExternalLink, Globe, Plug } from 'lucide-react';
+import { Calendar, ExternalLink, EyeOff, Globe, Plug } from 'lucide-react';
 import { Tooltip } from './Tooltip';
 import { roundCurrencyString, roundCurrencyTokensInText } from '../utils/priceFormat';
 import { getSubscriptionBookingUrl } from '../data/subscriptionLinks';
@@ -381,7 +381,17 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
   const barWidth = 26;
   const barGap = 12;
   const totalBarSlot = barWidth + barGap; // 38px
-  const marginLeft = 138; // Generous left margin so 15px rotated text for bar 0 never clips off the left edge
+  // Dynamically size left margin to fit the first rotated (-52°) model names & Y-axis ticks without wasting mobile width
+  const marginLeft = useMemo(() => {
+    const minAxisMargin = activeComp ? 50 : 46;
+    const needed = models.slice(0, 4).reduce((maxNeeded, m, idx) => {
+      const labelText = `${m.displayName}${m.isNew ? (lang === 'de' ? ' ✦ NEU' : ' ✦ NEW') : ''}`;
+      const estWidth = labelText.length * 8.0 + 10;
+      const leftOverhang = estWidth * 0.62 - (idx * totalBarSlot + barWidth / 2);
+      return Math.max(maxNeeded, leftOverhang + 12);
+    }, minAxisMargin);
+    return Math.round(Math.max(minAxisMargin, Math.min(148, needed)));
+  }, [models, lang, activeComp, totalBarSlot, barWidth]);
   const marginRight = 36; // Right margin so the last bar and label are never clipped
   const calculatedWidth = marginLeft + models.length * totalBarSlot + marginRight;
   const chartWidth = Math.max(380, calculatedWidth);
@@ -910,13 +920,17 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
       const charAdvance = isLongPrice ? priceFontSize * 0.56 : priceFontSize * 0.6;
       const textWidth = displayPrice.length * charAdvance;
 
-      // Always keep both price/note and free-API globe horizontally centered directly above their bar,
-      // stacking them vertically when both are present so they never collide side-by-side.
+      const isBlind = Boolean(model.isBlind || model.rawScores?.visionPlotOld === 0);
+
+      // Always keep price/note, free-API globe, and text-only (blind) icon horizontally centered
+      // directly above their bar, stacking vertically when multiple are present so they never collide.
       const priceX = barCenterX;
       const globeX = barCenterX;
+      const blindX = barCenterX;
 
       let priceY = basePriceY;
       let globeY = basePriceY;
+      let blindY = basePriceY;
 
       const placeBox = (startY: number, leftX: number, rightX: number, minY: number, step: number): number => {
         let y = startY;
@@ -952,7 +966,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
       const hasPriceOrNote = priceInfo.type !== 'none';
       if (hasPriceOrNote) {
         const halfW = priceInfo.type === 'price' ? Math.max(8, textWidth / 2) : 8.5;
-        const minPriceY = model.isFreeApi ? 32 : 15;
+        const minPriceY = 15 + (model.isFreeApi ? 17 : 0) + (isBlind ? 16 : 0);
         priceY = placeBox(basePriceY, priceX - halfW, priceX + halfW, minPriceY, 15);
       }
 
@@ -962,7 +976,20 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
         const globeStartY = hasPriceOrNote
           ? (isBelowBar ? priceY + stackGap : priceY - stackGap)
           : basePriceY;
-        globeY = placeBox(globeStartY, globeX - globeHalfW, globeX + globeHalfW, 15, 16);
+        const minGlobeY = isBlind ? 31 : 15;
+        globeY = placeBox(globeStartY, globeX - globeHalfW, globeX + globeHalfW, minGlobeY, 16);
+      }
+
+      if (isBlind) {
+        const blindHalfW = 8;
+        const blindStartY = model.isFreeApi
+          ? (isBelowBar ? globeY + 16 : globeY - 16)
+          : hasPriceOrNote
+            ? (isBelowBar
+                ? priceY + (priceInfo.type === 'note' ? 18 : 16)
+                : priceY - (priceInfo.type === 'note' ? 18 : 16))
+            : basePriceY;
+        blindY = placeBox(blindStartY, blindX - blindHalfW, blindX + blindHalfW, 13, 15);
       }
 
       return {
@@ -986,11 +1013,14 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
         basePriceY,
         priceY,
         globeY,
+        blindY,
+        isBlind,
         priceFontSize,
         isLongPrice,
         textWidth,
         priceX,
         globeX,
+        blindX,
       };
     });
   }, [
@@ -1311,16 +1341,20 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
             basePriceY,
             priceY,
             globeY,
+            blindY,
+            isBlind,
             priceFontSize,
             isLongPrice,
             textWidth,
             priceX,
             globeX,
+            blindX,
           }) => {
             const localBarX = 0;
             const localBarCenterX = barWidth / 2;
             const localPriceX = priceX - barX;
             const localGlobeX = globeX - barX;
+            const localBlindX = blindX - barX;
 
             // Unexploded country color fill: USA stars, China sickle, Europe blue-yellow
             const countryFill = getCountryBarFill(model);
@@ -2112,6 +2146,40 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                   );
                 })()}
 
+                {/* Blind / text-only model icon (MMMU-Pro = 0): crossed-out eye centered above bar */}
+                {isBlind && (() => {
+                  const blindTitle = lang === 'de' ? 'Kein Bild-Input' : 'No image input';
+                  const blindBody =
+                    lang === 'de'
+                      ? 'Reines Textmodell\n(MMMU-Pro = 0)'
+                      : 'Text-only model\n(MMMU-Pro = 0)';
+                  return (
+                    <g
+                      className="cursor-help group/blind"
+                      onMouseEnter={(e) => {
+                        showPriceTooltip(blindTitle, blindBody, e.clientX, e.clientY);
+                      }}
+                      onMouseMove={(e) => movePriceTooltip(e.clientX, e.clientY)}
+                      onMouseLeave={hidePriceTooltip}
+                    >
+                      <circle
+                        cx={localBlindX}
+                        cy={blindY - 5}
+                        r={10}
+                        fill="transparent"
+                      />
+                      <EyeOff
+                        x={localBlindX - 6.5}
+                        y={blindY - 11.5}
+                        width={13}
+                        height={13}
+                        strokeWidth={2.2}
+                        className="text-slate-500 dark:text-slate-400 group-hover/blind:text-slate-800 dark:group-hover/blind:text-slate-200 transition-colors"
+                      />
+                    </g>
+                  );
+                })()}
+
                 {/* Rotated Model Name below Baseline: OHNE Flagge, klickbar falls modelUrl vorhanden */}
                 <g transform={`translate(${localBarCenterX}, ${baselineY + 14})`}>
                   {(() => {
@@ -2317,6 +2385,24 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                   </span>
                   );
                 })()}
+
+                {(displayedModel.isBlind || displayedModel.rawScores?.visionPlotOld === 0) && (
+                  <Tooltip
+                    content={
+                      lang === 'de'
+                        ? 'Kein Bild-Input (MMMU-Pro = 0) – Reines Textmodell'
+                        : 'No image input (MMMU-Pro = 0) – Text-only model'
+                    }
+                    position="top"
+                  >
+                    <span
+                      className="inline-flex items-center text-slate-500 dark:text-slate-400 shrink-0 cursor-help"
+                      aria-label={lang === 'de' ? 'Kein Bild-Input' : 'No image input'}
+                    >
+                      <EyeOff className="w-3.5 h-3.5" />
+                    </span>
+                  </Tooltip>
+                )}
 
                 {displayedModel.releaseDate && (
                   <span className="shrink-0 leading-5">
