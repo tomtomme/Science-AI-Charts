@@ -45,12 +45,12 @@ function applySheetTranslation(
           ? translated.categoryNamesDe
           : data.headerMeta.categoryNamesDe,
       compositeScoreNamesDe:
-        Array.isArray(translated.compositeScoreNamesDe) && translated.compositeScoreNamesDe.length === 3
+        Array.isArray(translated.compositeScoreNamesDe) && translated.compositeScoreNamesDe.length === 2
           ? translated.compositeScoreNamesDe
           : data.headerMeta.compositeScoreNamesDe,
       retiredCategoryNamesDe:
         Array.isArray(translated.retiredCategoryNamesDe) &&
-        translated.retiredCategoryNamesDe.length >= (data.headerMeta.retiredCategoryNames?.length ?? 5)
+        translated.retiredCategoryNamesDe.length >= (data.headerMeta.retiredCategoryNames?.length ?? 2)
           ? translated.retiredCategoryNamesDe
           : data.headerMeta.retiredCategoryNamesDe,
       translatedAt: tr.translatedAt ?? data.headerMeta.translatedAt,
@@ -77,7 +77,6 @@ export function useSheetSyncAndAuth(onSignedOut?: () => void) {
         models: newModels,
         allModels,
         newModels,
-        oldModels: buildScoreDatasetFromAll(allModels, 'old'),
         worstCaseModels: buildScoreDatasetFromAll(allModels, 'worstCase'),
         sheetFileDate: extractSheetDateFromRows(fallbackRows),
         sheetHeaderDate: null,
@@ -140,7 +139,7 @@ export function useSheetSyncAndAuth(onSignedOut?: () => void) {
           if (result.error) {
             warnings.push(result.error);
           }
-          if (result.newModels.length > 0 || result.oldModels.length > 0) {
+          if (result.newModels.length > 0 || result.allModels.length > 0) {
             setLoadedData(applySheetTranslation(result, getBundledSheetTranslation()));
             if (result.isLive) {
               fetchWeeklySheetTranslations(result.headerMeta, result.notesMeta)

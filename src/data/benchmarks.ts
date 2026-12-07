@@ -15,8 +15,8 @@ export const BENCHMARK_COMPONENTS: BenchmarkComponent[] = [
   {
     id: 'actCodeReason',
     key: 'actCodeReason',
-    nameDe: 'IQ',
-    nameEn: 'IQ',
+    nameDe: 'IQ-Score',
+    nameEn: 'IQ Score',
     sourceName: 'AA-II v5.x',
     sourceUrl: 'https://artificialanalysis.ai/methodology/intelligence-benchmarking',
     color: '#8B5CF6', // Purple
@@ -32,7 +32,7 @@ export const BENCHMARK_COMPONENTS: BenchmarkComponent[] = [
     id: 'nonHallucination',
     key: 'nonHallucination',
     nameDe: 'Faktentreue',
-    nameEn: 'Non-Hallu-Rate',
+    nameEn: 'Non-Hallucination-Rate',
     sourceName: 'Non-Hallu-Rate',
     sourceUrl: 'https://artificialanalysis.ai/evaluations/omniscience#aa-omniscience-hallucination-rate',
     color: '#10B981', // Emerald
@@ -48,7 +48,7 @@ export const BENCHMARK_COMPONENTS: BenchmarkComponent[] = [
     id: 'scienceKnowledge',
     key: 'scienceKnowledge',
     nameDe: 'Faktenwissen',
-    nameEn: 'Science Knowledge',
+    nameEn: 'Scientific Knowledge',
     sourceName: 'AA-Omniscience',
     sourceUrl: 'https://artificialanalysis.ai/evaluations/omniscience',
     color: '#3B82F6', // Blue
@@ -63,8 +63,8 @@ export const BENCHMARK_COMPONENTS: BenchmarkComponent[] = [
   {
     id: 'integrity',
     key: 'integrity',
-    nameDe: 'Integrität / Anti-Arroganz',
-    nameEn: 'Integrity / Anti-Arrogance',
+    nameDe: 'Integrität & Ehrlichkeit',
+    nameEn: 'Integrity & Honesty',
     sourceName: 'Integrity-Bench',
     sourceUrl: 'https://integrity-bench.com',
     color: '#F59E0B', // Amber
@@ -95,8 +95,8 @@ export const BENCHMARK_COMPONENTS: BenchmarkComponent[] = [
   {
     id: 'excelAgent',
     key: 'excelAgent',
-    nameDe: 'Excel-Analyst',
-    nameEn: 'Excel Analyst',
+    nameDe: 'Datenanalyse',
+    nameEn: 'Data Analysis',
     sourceName: 'ExcelAgent',
     sourceUrl: 'https://artificialanalysis.ai/evaluations/aa-analyst-agent',
     color: '#06B6D4', // Cyan
@@ -128,7 +128,7 @@ export const BENCHMARK_COMPONENTS: BenchmarkComponent[] = [
     id: 'econLegal',
     key: 'econLegal',
     nameDe: 'Wirtschaft & Recht',
-    nameEn: 'Real Econ & Legal Work',
+    nameEn: 'Economic & Legal Work',
     sourceName: 'Vals v2.2',
     sourceUrl: 'https://www.vals.ai',
     color: '#EA580C', // Orange
@@ -143,63 +143,10 @@ export const BENCHMARK_COMPONENTS: BenchmarkComponent[] = [
 ];
 
 /**
- * Historical/retired benchmark components from Columns V through Z.
- * Used for the OLD score and available in Timeline, Compare (OLD), and Correlations.
- * Col V: IQ_old (AA-II v4.3)
- * Col W: Non-Hallu-Rate_old (Non-Hallucination Rate v1)
- * Col X: Science Knowledge_old (Omniscience v1)
- * Col Y: Trick Questions_old (SimpleBench)
- * Col Z: Plot Reading_old (MMMU-Pro)
+ * Additional historical benchmark components (SimpleBench & Plot Reading / MMMU-Pro)
+ * preserved for Timeline, Compare, and Correlations.
  */
 export const RETIRED_TIMELINE_BENCHMARKS: BenchmarkComponent[] = [
-  {
-    id: 'iqOld',
-    key: 'iqOld',
-    nameDe: 'IQ',
-    nameEn: 'IQ',
-    sourceName: 'AA-II v4.3',
-    sourceUrl: 'https://artificialanalysis.ai/methodology/intelligence-benchmarking',
-    color: '#8B5CF6',
-    darkColor: '#7C3AED',
-    lightBg: 'bg-purple-500/10 text-purple-400 border-purple-500/30',
-    descriptionDe: 'Historischer IQ-Score (AA-II v4.3). Aktiv im OLD-Score, Zeitreihen- und Korrelations-Tab.',
-    descriptionEn: 'Historical IQ score (AA-II v4.3). Active in OLD score, Timeline & Correlations.',
-    formulaDesc: 'Score',
-    weightPct: 0,
-    transform: (val: number) => Math.max(0, Math.min(100, val)),
-  },
-  {
-    id: 'nonHalluOld',
-    key: 'nonHalluOld',
-    nameDe: 'Faktentreue',
-    nameEn: 'Non-Hallu-Rate',
-    sourceName: 'Non-Hallu-Rate v1',
-    sourceUrl: 'https://artificialanalysis.ai/evaluations/omniscience#aa-omniscience-hallucination-rate',
-    color: '#10B981',
-    darkColor: '#059669',
-    lightBg: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30',
-    descriptionDe: 'Historische Nicht-Halluzinations-Rate v1. Aktiv im OLD-Score, Zeitreihen- und Korrelations-Tab.',
-    descriptionEn: 'Historical Non-Hallucination Rate v1. Active in OLD score, Timeline & Correlations.',
-    formulaDesc: 'Score',
-    weightPct: 0,
-    transform: (val: number) => Math.max(0, Math.min(100, val)),
-  },
-  {
-    id: 'scienceKnowledgeOld',
-    key: 'scienceKnowledgeOld',
-    nameDe: 'Faktenwissen',
-    nameEn: 'Science Knowledge',
-    sourceName: 'Omniscience v1',
-    sourceUrl: 'https://artificialanalysis.ai/evaluations/omniscience',
-    color: '#3B82F6',
-    darkColor: '#2563EB',
-    lightBg: 'bg-blue-500/10 text-blue-400 border-blue-500/30',
-    descriptionDe: 'Historisches Faktenwissen (AA-Omniscience v1). Aktiv im OLD-Score, Zeitreihen- und Korrelations-Tab.',
-    descriptionEn: 'Historical Science Knowledge (AA-Omniscience v1). Active in OLD score, Timeline & Correlations.',
-    formulaDesc: 'Score',
-    weightPct: 0,
-    transform: (val: number) => Math.max(0, Math.min(100, val)),
-  },
   {
     id: 'trickQuestionsOld',
     key: 'trickQuestionsOld',
@@ -210,8 +157,8 @@ export const RETIRED_TIMELINE_BENCHMARKS: BenchmarkComponent[] = [
     color: '#6366F1',
     darkColor: '#4F46E5',
     lightBg: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/30',
-    descriptionDe: 'SimpleBench Fangfragen (umskaliert: 1,2 × (Score − 16,67)). Aktiv im OLD-Score, Zeitreihen- und Korrelations-Tab.',
-    descriptionEn: 'SimpleBench trick questions (rescaled: 1.2 × (Score − 16.67)). Active in OLD score, Timeline & Correlations.',
+    descriptionDe: 'SimpleBench Fangfragen (umskaliert: 1,2 × (Score − 16,67)). Verfügbar im Zeitreihen-, Vergleichs- und Korrelations-Tab.',
+    descriptionEn: 'SimpleBench trick questions (rescaled: 1.2 × (Score − 16.67)). Available in Timeline, Compare & Correlations.',
     formulaDesc: '1.2 × (Score − 16.67)',
     weightPct: 0,
     transform: (val: number) => Math.max(0, Math.min(100, 1.2 * (val - 16.6666))),
@@ -226,8 +173,8 @@ export const RETIRED_TIMELINE_BENCHMARKS: BenchmarkComponent[] = [
     color: '#F59E0B',
     darkColor: '#D97706',
     lightBg: 'bg-amber-500/10 text-amber-400 border-amber-500/30',
-    descriptionDe: 'Historischer MMMU-Pro Bild-/Plot-Score in % (umskaliert: 1,4085 × (Score − 29)). Ehemaliges Kriterium #4, weiterhin aktiv im OLD-Score, Zeitreihen- und Korrelations-Tab.',
-    descriptionEn: 'Historical MMMU-Pro visual plot & chart reading score in % (rescaled: 1.4085 × (Score − 29)). Formerly Criterion #4, preserved for OLD score, Timeline & Correlations.',
+    descriptionDe: 'Historischer MMMU-Pro Bild-/Plot-Score in % (umskaliert: 1,4085 × (Score − 29)). Ehemaliges Kriterium #4, verfügbar im Zeitreihen-, Vergleichs- und Korrelations-Tab.',
+    descriptionEn: 'Historical MMMU-Pro visual plot & chart reading score in % (rescaled: 1.4085 × (Score − 29)). Formerly Criterion #4, preserved for Timeline, Compare & Correlations.',
     formulaDesc: '1.4085 × (Score − 29)',
     weightPct: 0,
     transform: (val: number) => Math.max(0, Math.min(100, 1.4085 * (val - 29))),
@@ -247,7 +194,7 @@ export function getBenchmarkCategoryLabel(
   if (!rawCsvOrKey && !compFallback) return '';
   const raw = (rawCsvOrKey || compFallback?.key || '').trim();
   const lower = raw.toLowerCase();
-  const isInternalOldKey = /^(iqold|nonhalluold|scienceknowledgeold|trickquestionsold|visionplotold)$/i.test(raw);
+  const isInternalOldKey = /^(trickquestionsold|visionplotold)$/i.test(raw);
 
   if (lang === 'en') {
     // English: return raw CSV Row-2 string verbatim whenever present
@@ -287,21 +234,21 @@ export function getBenchmarkCategoryLabel(
   }
 
   if (compFallback && (compFallback.id.endsWith('Old') || compFallback.key.endsWith('Old'))) {
-    if (lower.includes('trick questions')) return 'Trickfragen (alt)';
-    if (lower.includes('plot') || lower.includes('mmmu')) return 'Diagrammanalyse (alt)';
-    return `${compFallback.nameDe} (alt)`;
+    if (lower.includes('trick questions')) return lower.includes('old') ? 'Trickfragen (alt)' : 'Trickfragen';
+    if (lower.includes('plot') || lower.includes('mmmu')) return lower.includes('old') ? 'Diagrammanalyse (alt)' : 'Diagrammanalyse';
+    return lower.includes('old') ? `${compFallback.nameDe} (alt)` : compFallback.nameDe;
   }
 
   // German: translate standard score labels into German
-  if (lower.includes('iq') || lower.includes('aa-ii')) return 'IQ';
+  if (lower.includes('iq') || lower.includes('aa-ii')) return 'IQ-Score';
   if (lower.includes('non-hallu') || lower.includes('faktentreue')) return 'Faktentreue';
-  if (lower.includes('science knowledge') || lower.includes('faktenwissen') || lower.includes('omniscience')) return 'Faktenwissen';
-  if (lower.includes('integrity') || lower.includes('anti-arrog') || lower.includes('anti arrog') || lower.includes('integrität')) return 'Integrität / Anti-Arroganz';
+  if (lower.includes('science knowledge') || lower.includes('scientific knowledge') || lower.includes('faktenwissen') || lower.includes('omniscience')) return 'Faktenwissen';
+  if (lower.includes('integrity') || lower.includes('honesty') || lower.includes('anti-arrog') || lower.includes('anti arrog') || lower.includes('integrität')) return 'Integrität & Ehrlichkeit';
   if (lower.includes('plot reading') || lower.includes('plot') || lower.includes('diagramm') || lower.includes('vision') || lower.includes('mmmu')) return 'Diagrammanalyse';
   if (lower.includes('diagnostic') || lower.includes('diagnostik') || lower.includes('medical') || lower.includes('mlcr')) return 'Diagnostik';
-  if (lower.includes('excel')) return 'Excel-Analyst';
+  if (lower.includes('data analysis') || lower.includes('datenanalyse') || lower.includes('excel')) return 'Datenanalyse';
   if (lower.includes('experimenting') || lower.includes('engineering') || lower.includes('agentic') || lower.includes('gdpx')) return 'Experimenting & Engineering';
-  if (lower.includes('trick') || lower.includes('simplebench') || lower.includes('(3d)')) return 'SimpleBench';
+  if (lower.includes('trick') || lower.includes('simplebench') || lower.includes('(3d)')) return 'Trickfragen';
   if (lower.includes('econ') || lower.includes('legal') || lower.includes('wirtschaft') || lower.includes('recht') || lower.includes('vals')) return 'Wirtschaft & Recht';
 
   if (compFallback) {
@@ -311,11 +258,11 @@ export function getBenchmarkCategoryLabel(
 }
 
 /**
- * Resolves a composite score label (slider indices 0=New, 1=Old, 2=WorstCase)
- * synced from Google Sheet Row 2 (Cols M2, L2, N2).
+ * Resolves a composite score label (slider indices 0=Final/New, 1=WorstCase)
+ * synced from Google Sheet Row 2 (Final Score, Worst Case Score).
  */
 export function getCompositeScoreLabel(
-  _index: 0 | 1 | 2,
+  _index: 0 | 1,
   rawCsvName: string | undefined,
   lang: 'de' | 'en',
   fallbackLabel: string,
@@ -333,8 +280,8 @@ export function getCompositeScoreLabel(
   }
 
   const lower = raw.toLowerCase();
-  if (lower === 'new') return 'Neuer Score';
-  if (lower === 'old') return 'Alter Score';
-  if (lower.includes('worst')) return 'Worst-Case';
+  if (lower === 'new' || lower === 'new score') return 'Final Score';
+  if (lower === 'final' || lower === 'final score') return 'Final Score';
+  if (lower.includes('worst')) return 'Worst-Case-Score';
   return raw;
 }

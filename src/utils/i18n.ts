@@ -12,7 +12,7 @@ export const TRANSLATIONS = {
   de: {
     // Titel & Untertitel (Zelle A1 sowie C1 der CSV)
     title: 'KI für die Wissenschaft',
-    subtitle: 'Unlike many tests that foremost measure coding skills of AI / chatbots here we focus on faktische Genauigkeit, integrity, sincerity (non-hallucination), data analysis, diagnostics, and experimenting. To counter potential dependencies of AI test-suite developers on AI companies, parcours from different providers are included.',
+    subtitle: 'Im Gegensatz zu vielen Tests, die primär Programmier- und reine Sprachfähigkeiten von KI / Chatbots messen, konzentrieren sich die Gesamt-Scores hier auf wissenschaftliche Fähigkeiten wie faktische Genauigkeit (Non-Hallucination), Datenanalyse, Diagrammverständnis und automatisierte mehrstufige Workflows wie Diagnostik. Um möglichen Abhängigkeiten von Benchmark-Entwicklern von KI-Unternehmen entgegenzuwirken, werden Benchmarks verschiedener Anbieter einbezogen. Die finalen Gesamt-Scores (Neu, Worst Case) sind Durchschnitte, wobei einige Teilwerte an die Ratewahrscheinlichkeit angepasst wurden. Weitere Details unten.',
 
     // Schieberegler: Chatbot-Anzahl
     topSliderLabel: 'Max. Balkenanzahl:',
@@ -38,12 +38,10 @@ export const TRANSLATIONS = {
     sortedByDateLabel: 'Sortiert nach Veröffentlichungsdatum',
 
     // Score-Modi
-    scoreModeNew: 'Neuer Score',
-    scoreModeOld: 'Alter Score',
-    scoreModeWorstCase: 'Worst Case',
-    scoreModeNewDesc: 'Neuer Score: 8 Benchmarks',
-    scoreModeOldDesc: 'Alter Score: 5 Benchmarks (Langzeitvergleich)',
-    scoreModeWorstCaseDesc: 'Worst-Case: 7-Benchmark-Durchschnitt multipliziert mit der Nicht-Halluzinations-Rate',
+    scoreModeNew: 'Final Score',
+    scoreModeWorstCase: 'Worst-Case-Score',
+    scoreModeNewDesc: 'Final Score: 8 Benchmarks',
+    scoreModeWorstCaseDesc: 'Worst-Case-Score: 7-Benchmark-Durchschnitt multipliziert mit der Nicht-Halluzinations-Rate',
     scoreModeHintTitle: 'Bedeutung der Scores',
     scoreModeHintText: 'Mehr Infos zur Bedeutung & Berechnung der Scores finden Sie im Text unter dem Diagramm.',
     scoreModeHintClick: 'Klicken für mehr Infos',
@@ -133,7 +131,7 @@ export const TRANSLATIONS = {
   en: {
     // Title & Subtitle (Cell A1 and C1 of CSV)
     title: 'AI For Science',
-    subtitle: 'Unlike many tests that foremost measure coding skills of AI / chatbots here we focus on factual accuracy, integrity, sincerity (non-hallucination), data analysis, diagnostics, and experimenting. To counter potential dependencies of AI test-suite developers on AI companies, parcours from different providers are included.',
+    subtitle: 'Unlike many tests that measure coding skills of AI / chatbots and their pure language capabilities the composite scores here focus on science capabilities like factual accuracy (non-hallucination), data analysis, plot-reading, and automated multi-step workflows like diagnostics. To counter potential dependencies of AI test-suite developers on AI companies, tests / benchmarks from different providers are included. The final composite scores (new, worst case) are averages, with some sub-scores adjusted for guessing probability. More details below.',
 
     // Chatbot Count Slider
     topSliderLabel: 'Max Bar Count:',
@@ -159,12 +157,10 @@ export const TRANSLATIONS = {
     sortedByDateLabel: 'Sorted by Release Date',
 
     // Score Modes
-    scoreModeNew: 'New Score',
-    scoreModeOld: 'Old Score',
-    scoreModeWorstCase: 'Worst Case',
-    scoreModeNewDesc: 'New Score: 8 benchmarks',
-    scoreModeOldDesc: 'Old Score: 5 benchmarks (long-term tracking)',
-    scoreModeWorstCaseDesc: 'Worst Case: 7-benchmark average multiplied by Non-Hallucination Rate',
+    scoreModeNew: 'Final Score',
+    scoreModeWorstCase: 'Worst Case Score',
+    scoreModeNewDesc: 'Final Score: 8 benchmarks',
+    scoreModeWorstCaseDesc: 'Worst Case Score: 7-benchmark average multiplied by Non-Hallucination Rate',
     scoreModeHintTitle: 'Meaning of the Scores',
     scoreModeHintText: 'More info on the meaning & calculation of the scores can be found in the text below the chart.',
     scoreModeHintClick: 'Click for more info',

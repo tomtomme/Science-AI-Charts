@@ -778,12 +778,12 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
 
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Active benchmark component if category index is 1..8 (active) or 9..13 (retired)
+  // Active benchmark component if category index is 1..8 (active) or 9..10 (retired: SimpleBench, Plot Reading)
   const activeComponent = useMemo(() => {
     if (selectedCategoryIndex >= 1 && selectedCategoryIndex <= 8) {
       return BENCHMARK_COMPONENTS[selectedCategoryIndex - 1];
     }
-    if (selectedCategoryIndex >= 9 && selectedCategoryIndex <= 13) {
+    if (selectedCategoryIndex >= 9 && selectedCategoryIndex < 9 + RETIRED_TIMELINE_BENCHMARKS.length) {
       return RETIRED_TIMELINE_BENCHMARKS[selectedCategoryIndex - 9];
     }
     return null;
@@ -796,9 +796,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
       let score: number | null = null;
       if (selectedCategoryIndex === 0) {
         // Final Score based on scoreMode
-        if (scoreMode === 'old') {
-          score = m.scoreOld;
-        } else if (scoreMode === 'worstCase') {
+        if (scoreMode === 'worstCase') {
           score = m.scoreWorstCase;
         } else {
           score = m.scoreNew ?? m.scoreNewReported;
@@ -1178,15 +1176,15 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
   // Unified Score Slider Value:
   // 0 = New Score (scoreMode='new', category=0)
   // 1 = Worst Case (scoreMode='worstCase', category=0)
-  // 2 = Old Score (scoreMode='old', category=0)
-  // 3..10 = Categories 1..8
+  // 2..9 = Categories 1..8
+  // 10..11 = Retired Benchmarks (SimpleBench, Plot Reading)
+  const maxUnifiedSliderVal = 9 + RETIRED_TIMELINE_BENCHMARKS.length;
   const unifiedSliderValue = useMemo(() => {
     if (selectedCategoryIndex === 0) {
       if (scoreMode === 'worstCase') return 1;
-      if (scoreMode === 'old') return 2;
       return 0;
     }
-    return selectedCategoryIndex + 2;
+    return selectedCategoryIndex + 1;
   }, [selectedCategoryIndex, scoreMode]);
 
   const handleUnifiedSliderChange = (newVal: number) => {
@@ -1196,17 +1194,14 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
     } else if (newVal === 1) {
       onScoreModeChange('worstCase');
       onCategoryIndexChange(0);
-    } else if (newVal === 2) {
-      onScoreModeChange('old');
-      onCategoryIndexChange(0);
     } else {
-      const catIdx = newVal - 2;
+      const catIdx = newVal - 1;
       onCategoryIndexChange(catIdx);
     }
   };
 
   const handleUnifiedStep = (step: number) => {
-    const nextVal = Math.max(0, Math.min(15, unifiedSliderValue + step));
+    const nextVal = Math.max(0, Math.min(maxUnifiedSliderVal, unifiedSliderValue + step));
     handleUnifiedSliderChange(nextVal);
   };
 
@@ -1267,16 +1262,9 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
     t.scoreModeNew,
     isPreTranslatedCompositeScoreNames
   );
-  const oldScoreLabel = getCompositeScoreLabel(
+  const worstCaseLabel = getCompositeScoreLabel(
     1,
     compositeScoreNames?.[1],
-    lang,
-    t.scoreModeOld,
-    isPreTranslatedCompositeScoreNames
-  );
-  const worstCaseLabel = getCompositeScoreLabel(
-    2,
-    compositeScoreNames?.[2],
     lang,
     t.scoreModeWorstCase,
     isPreTranslatedCompositeScoreNames
@@ -1285,7 +1273,6 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
   // Bilingual Y-Axis label matching the score slider labels without superfluous points suffix
   const yAxisLabel = useMemo(() => {
     if (selectedCategoryIndex === 0) {
-      if (scoreMode === 'old') return oldScoreLabel;
       if (scoreMode === 'worstCase') return worstCaseLabel;
       return newScoreLabel;
     }
@@ -1293,15 +1280,14 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
       return activeCategoryName;
     }
     return t.score;
-  }, [selectedCategoryIndex, scoreMode, t.score, newScoreLabel, oldScoreLabel, worstCaseLabel, activeCategoryName]);
+  }, [selectedCategoryIndex, scoreMode, t.score, newScoreLabel, worstCaseLabel, activeCategoryName]);
 
-  // Scroll targets for all 3 composite scores + all 8 benchmark categories + retired benchmarks
+  // Scroll targets for composite scores + all 8 benchmark categories + retired benchmarks
   const scoreScrollTargets = useMemo(() => {
     if (unifiedSliderValue === 0) return { targetId: 'note-col-m' };
     if (unifiedSliderValue === 1) return { targetId: 'note-col-n' };
-    if (unifiedSliderValue === 2) return { targetId: 'note-col-l' };
 
-    const catIdx = unifiedSliderValue - 2; // 1..8 active, 9..13 retired
+    const catIdx = unifiedSliderValue - 1; // 1..8 active, 9..10 retired
     if (catIdx <= 8) {
       const colTargets = [
         'note-col-d',
@@ -1318,9 +1304,6 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
       };
     }
     const retiredTargets = [
-      'note-col-d',
-      'note-col-e',
-      'note-col-f',
       'note-col-simplebench',
       'note-col-mmmu',
     ];
@@ -1396,25 +1379,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
             : 'Worst-case penalty score: 7-benchmark average multiplied by non-hallucination rate. Heavily penalizes fabricating models.',
       };
     }
-    if (unifiedSliderValue === 2) {
-      const item = row33Meta?.scoreOldColL;
-      return {
-        title: oldScoreLabel,
-        badge: renderSyncedBadge(
-          item?.text || (lang === 'de' ? '5 Benchmarks' : '5 Benchmarks'),
-          item?.sourceUrl || '#note-col-l'
-        ),
-        desc: (() => {
-          const oldCount = allModels.filter((m) => m.scoreOld !== null).length;
-          return lang === 'de'
-            ? `Historischer Gesamt-Score basierend auf den ursprünglichen 5 Benchmarks. Ermöglicht den Langzeitvergleich über ${oldCount} Modelle.`
-            : `Historical final score based on the original 5 benchmarks. Enables long-term tracking across ${oldCount} models.`;
-        })(),
-      };
-    }
     if (activeComponent) {
-      const isRetired = unifiedSliderValue > 10;
-      const numPrefix = !isRetired ? `#${unifiedSliderValue - 2} ` : '';
       const name = activeCategoryName || (lang === 'de' ? activeComponent.nameDe : activeComponent.nameEn);
 
       let syncedItem: { text: string; sourceUrl?: string } | undefined;
@@ -1431,13 +1396,13 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
       const badgeUrl = syncedItem?.sourceUrl || activeComponent.sourceUrl;
 
       return {
-        title: `${numPrefix}${name}`,
+        title: name,
         badge: renderSyncedBadge(badgeText, badgeUrl),
         desc: lang === 'de' ? activeComponent.descriptionDe : activeComponent.descriptionEn,
       };
     }
     return null;
-  }, [unifiedSliderValue, activeComponent, activeCategoryName, lang, newScoreLabel, oldScoreLabel, worstCaseLabel, row33Meta, allModels]);
+  }, [unifiedSliderValue, activeComponent, activeCategoryName, lang, newScoreLabel, worstCaseLabel, row33Meta]);
 
   return (
     <div className="w-full space-y-3.5">
@@ -1475,10 +1440,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                 </div>
               }
             >
-              <div className="relative flex items-center gap-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-2 py-1 shrink-0 cursor-pointer">
-                <span className="text-xs font-mono font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap shrink-0">
-                  Score:
-                </span>
+              <div className="relative flex items-center gap-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-1.5 py-1 shrink-0 cursor-pointer">
                 <button
                   type="button"
                   onClick={(e) => {
@@ -1486,34 +1448,13 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                     handleUnifiedStep(-1);
                   }}
                   disabled={unifiedSliderValue <= 0}
-                  className="w-5 h-5 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0"
+                  className="w-6 h-6 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 disabled:opacity-30 cursor-pointer shrink-0 transition-colors"
                   title="-1"
                 >
                   <Minus className="w-3 h-3" />
                 </button>
-                <input
-                  type="range"
-                  min={0}
-                  max={15}
-                  step={1}
-                  value={unifiedSliderValue}
-                  onChange={(e) => handleUnifiedSliderChange(Number(e.target.value))}
-                  className="w-18 sm:w-24 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-blue-600 shrink-0"
-                />
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleUnifiedStep(1);
-                  }}
-                  disabled={unifiedSliderValue >= 15}
-                  className="w-5 h-5 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0"
-                  title="+1"
-                >
-                  <Plus className="w-3 h-3" />
-                </button>
 
-                {/* Feste Box für das Badge: New Score / Old Score / Worst Case oder Kategorie 1..8/9..13 (klickbar als Sprungmarke) */}
+                {/* Feste Box für das Badge: New Score / Worst Case oder Kategorie 1..8/9..10 (klickbar als Sprungmarke) */}
                 <div className="w-[140px] sm:w-[170px] shrink-0 overflow-hidden flex items-center">
                   {unifiedSliderValue === 0 && (
                     <button
@@ -1522,9 +1463,8 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                         e.stopPropagation();
                         handleScroll('note-col-m');
                       }}
-                      className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-emerald-600 text-white shadow-2xs flex items-center gap-1.5 truncate w-full cursor-pointer hover:bg-emerald-500 transition-colors"
+                      className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-emerald-600 text-white shadow-2xs flex items-center justify-center truncate w-full cursor-pointer hover:bg-emerald-500 transition-colors"
                     >
-                      <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0" />
                       <span className="truncate">{newScoreLabel}</span>
                     </button>
                   )}
@@ -1535,73 +1475,61 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                         e.stopPropagation();
                         handleScroll('note-col-n');
                       }}
-                      className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-rose-600 text-white shadow-2xs flex items-center gap-1.5 truncate w-full cursor-pointer hover:bg-rose-500 transition-colors"
+                      className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-rose-600 text-white shadow-2xs flex items-center justify-center truncate w-full cursor-pointer hover:bg-rose-500 transition-colors"
                     >
-                      <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0" />
                       <span className="truncate">{worstCaseLabel}</span>
                     </button>
                   )}
-                  {unifiedSliderValue === 2 && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleScroll('note-col-l');
-                      }}
-                      className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-amber-600 text-white shadow-2xs flex items-center gap-1.5 truncate w-full cursor-pointer hover:bg-amber-500 transition-colors"
-                    >
-                      <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0" />
-                      <span className="truncate">{oldScoreLabel}</span>
-                    </button>
-                  )}
-                  {unifiedSliderValue >= 3 && activeComponent && (
+                  {unifiedSliderValue >= 2 && activeComponent && (
                     <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
                         handleScroll(scoreScrollTargets.targetId);
                       }}
-                      className="text-xs font-mono font-bold px-1.5 py-0.5 rounded text-white shadow-2xs flex items-center gap-1 truncate w-full cursor-pointer hover:opacity-90 transition-opacity"
+                      className="text-xs font-mono font-bold px-2 py-0.5 rounded text-white shadow-2xs flex items-center justify-center truncate w-full cursor-pointer hover:opacity-90 transition-opacity"
                       style={{ backgroundColor: activeComponent.color }}
                     >
-                      <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0" />
                       <span className="truncate">
-                        {unifiedSliderValue <= 10 ? `#${unifiedSliderValue - 2} ` : ''}
                         {activeCategoryName || (lang === 'de' ? activeComponent.nameDe : activeComponent.nameEn)}
                       </span>
                     </button>
                   )}
                 </div>
+
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleUnifiedStep(1);
+                  }}
+                  disabled={unifiedSliderValue >= maxUnifiedSliderVal}
+                  className="w-6 h-6 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 disabled:opacity-30 cursor-pointer shrink-0 transition-colors"
+                  title="+1"
+                >
+                  <Plus className="w-3 h-3" />
+                </button>
               </div>
             </Tooltip>
           ) : (
-            <div className="relative flex items-center gap-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-2 py-1 shrink-0">
-              <span className="text-xs font-mono font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap shrink-0">
-                Score:
-              </span>
+            <div className="relative flex items-center gap-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-1.5 py-1 shrink-0">
               <button
                 type="button"
                 onClick={() => handleUnifiedStep(-1)}
                 disabled={unifiedSliderValue <= 0}
-                className="w-5 h-5 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0"
+                className="w-6 h-6 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 disabled:opacity-30 cursor-pointer shrink-0 transition-colors"
                 title="-1"
               >
                 <Minus className="w-3 h-3" />
               </button>
-              <input
-                type="range"
-                min={0}
-                max={14}
-                step={1}
-                value={unifiedSliderValue}
-                onChange={(e) => handleUnifiedSliderChange(Number(e.target.value))}
-                className="w-18 sm:w-24 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-blue-600 shrink-0"
-              />
+              <span className="text-xs font-mono font-bold px-2 py-0.5 text-slate-700 dark:text-slate-200 truncate max-w-[140px]">
+                {yAxisLabel}
+              </span>
               <button
                 type="button"
                 onClick={() => handleUnifiedStep(1)}
-                disabled={unifiedSliderValue >= 14}
-                className="w-5 h-5 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0"
+                disabled={unifiedSliderValue >= maxUnifiedSliderVal}
+                className="w-6 h-6 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 disabled:opacity-30 cursor-pointer shrink-0 transition-colors"
                 title="+1"
               >
                 <Plus className="w-3 h-3" />
@@ -1874,8 +1802,6 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
               <span>
                 {activeCategoryName
                   ? activeCategoryName
-                  : scoreMode === 'old'
-                  ? oldScoreLabel
                   : scoreMode === 'worstCase'
                   ? worstCaseLabel
                   : newScoreLabel}

@@ -36,21 +36,12 @@ export function getResolvedDimensionName(
       1,
       row2.compositeScoreNames?.[1],
       lang,
-      t.scoreModeOld,
-      row2.isPreTranslatedCompositeScoreNames
-    );
-  }
-  if (dim.index === 2) {
-    return getCompositeScoreLabel(
-      2,
-      row2.compositeScoreNames?.[2],
-      lang,
       t.scoreModeWorstCase,
       row2.isPreTranslatedCompositeScoreNames
     );
   }
-  if (dim.index >= 3 && dim.index <= 10) {
-    const catIdx = dim.index - 3;
+  if (dim.index >= 2 && dim.index <= 9) {
+    const catIdx = dim.index - 2;
     const comp = BENCHMARK_COMPONENTS[catIdx];
     const label = getBenchmarkCategoryLabel(
       row2.categoryNames?.[catIdx],
@@ -60,8 +51,8 @@ export function getResolvedDimensionName(
     );
     return `#${catIdx + 1} ${label}`;
   }
-  if (dim.index >= 11 && dim.index <= 15) {
-    const retIdx = dim.index - 11;
+  if (dim.index >= 10 && dim.index < 10 + RETIRED_TIMELINE_BENCHMARKS.length) {
+    const retIdx = dim.index - 10;
     const comp = RETIRED_TIMELINE_BENCHMARKS[retIdx];
     const label = getBenchmarkCategoryLabel(
       row2.retiredCategoryNames?.[retIdx],
@@ -83,14 +74,14 @@ export function getResolvedDimensionShortLabel(
   lang: 'de' | 'en',
   row2: Row2LabelContext
 ): string {
-  if (dim.index <= 2) {
+  if (dim.index <= 1) {
     return getResolvedDimensionName(dim, lang, row2);
   }
-  if (dim.index >= 3 && dim.index <= 10) {
+  if (dim.index >= 2 && dim.index <= 9) {
     const full = getResolvedDimensionName(dim, lang, row2);
     return full.length > 15 ? `${full.slice(0, 14)}…` : full;
   }
-  if (dim.index >= 11 && dim.index <= 15) {
+  if (dim.index >= 10 && dim.index < 10 + RETIRED_TIMELINE_BENCHMARKS.length) {
     const full = getResolvedDimensionName(dim, lang, row2);
     if (full.length <= 15) return full;
     const suffix = lang === 'de' ? ' (alt)' : ' (old)';

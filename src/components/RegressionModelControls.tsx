@@ -104,7 +104,7 @@ export const RegressionModelControls: React.FC<RegressionModelControlsProps> = (
           </div>
         }
       >
-        <div className="flex items-center gap-1 xl:gap-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-1.5 xl:px-2 py-1 min-h-[34px] w-full sm:w-auto min-w-0 max-w-full cursor-pointer">
+        <div className="flex items-center gap-1 xl:gap-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-1.5 py-1 min-h-[34px] w-full sm:w-auto min-w-0 max-w-full cursor-pointer">
           <span className="text-xs font-mono font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap shrink-0 flex items-center gap-1">
             <TrendingUp className={`w-3.5 h-3.5 ${iconColorClass}`} />
             <span className="hidden min-[440px]:inline sm:hidden xl:inline">
@@ -118,20 +118,24 @@ export const RegressionModelControls: React.FC<RegressionModelControlsProps> = (
               onRegressionIndexChange((prev) => Math.max(0, prev - 1));
             }}
             disabled={regressionIndex <= 0}
-            className="w-6 h-6 sm:w-5 sm:h-5 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0"
+            aria-label={lang === 'de' ? 'Vorheriges Regressionsmodell' : 'Previous regression model'}
+            className="w-7 h-7 sm:w-6 sm:h-6 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 disabled:opacity-30 cursor-pointer shrink-0 transition-colors"
             title="-1"
           >
-            <Minus className="w-3 h-3" />
+            <Minus className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
           </button>
-          <input
-            type="range"
-            min={0}
-            max={options.length - 1}
-            step={1}
-            value={regressionIndex}
-            onChange={(e) => onRegressionIndexChange(Number(e.target.value))}
-            className={`flex-1 min-w-[40px] sm:flex-none sm:w-10 md:w-12 xl:w-20 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer ${sliderAccentClass}`}
-          />
+
+          <div className="min-w-0 flex-1 sm:flex-none sm:w-[100px] md:w-[112px] xl:w-[132px] flex items-center">
+            <span
+              className="text-xs font-mono font-bold px-2 py-0.5 rounded text-white shadow-2xs flex items-center justify-center truncate w-full hover:opacity-95 transition-opacity"
+              style={{ backgroundColor: activeRegression.color }}
+            >
+              <span className="truncate">
+                {lang === 'de' ? activeRegression.shortDe : activeRegression.shortEn}
+              </span>
+            </span>
+          </div>
+
           <button
             type="button"
             onClick={(e) => {
@@ -139,23 +143,12 @@ export const RegressionModelControls: React.FC<RegressionModelControlsProps> = (
               onRegressionIndexChange((prev) => Math.min(options.length - 1, prev + 1));
             }}
             disabled={regressionIndex >= options.length - 1}
-            className="w-6 h-6 sm:w-5 sm:h-5 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0"
+            aria-label={lang === 'de' ? 'Nächstes Regressionsmodell' : 'Next regression model'}
+            className="w-7 h-7 sm:w-6 sm:h-6 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 disabled:opacity-30 cursor-pointer shrink-0 transition-colors"
             title="+1"
           >
-            <Plus className="w-3 h-3" />
+            <Plus className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
           </button>
-
-          <div className="min-w-0 flex-1 max-w-[110px] sm:flex-none sm:w-[86px] md:w-[96px] xl:w-[125px] sm:max-w-none flex items-center">
-            <span
-              className="text-xs font-mono font-bold px-1.5 xl:px-2 py-0.5 rounded text-white shadow-2xs flex items-center gap-1 xl:gap-1.5 truncate w-full hover:opacity-95 transition-opacity"
-              style={{ backgroundColor: activeRegression.color }}
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0" />
-              <span className="truncate">
-                {lang === 'de' ? activeRegression.shortDe : activeRegression.shortEn}
-              </span>
-            </span>
-          </div>
         </div>
       </Tooltip>
 

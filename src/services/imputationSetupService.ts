@@ -114,9 +114,9 @@ export const IMPUTATION_VARIABLE_SPECS: ImputationVariableSpec[] = [
     sourceLabelRaw: 'Integrity-Bench.com (Raw -300..+100)',
     numberFormatPattern: '0.0',
     decimals: 1,
-    loocvSummaryDe: 'n=49 · LOOCV R²=0,64 · MAE 6,8 (Era-Split ≥2025-04-15 + Labor-EB k=2)',
-    loocvSummaryEn: 'n=49 · LOOCV R²=0.64 · MAE 6.8 (Era split ≥2025-04-15 + Lab EB k=2)',
-    qualityTier: 'moderate',
+    loocvSummaryDe: 'n=49 · LOOCV R²=0,84 · MAE 5,1 (Era + rel. Frontier-IQ + Blind + Labor-EB k=2)',
+    loocvSummaryEn: 'n=49 · LOOCV R²=0.84 · MAE 5.1 (Era + rel. Frontier-IQ + Blind + Lab EB k=2)',
+    qualityTier: 'good',
     defaultWriteFormula: true,
     getPrimaryCol: (l) => l.colIntegrity,
     getImpCol: (l) => l.colIntegrityImp,
@@ -314,7 +314,8 @@ function findHistoryRowBounds(
         parseSheetNumericValue(row[layout.colActCodeReason]) !== null ||
         parseSheetNumericValue(row[layout.colNonHallucination]) !== null ||
         parseSheetNumericValue(row[layout.colNewScore]) !== null ||
-        parseSheetNumericValue(row[layout.colOldScore]) !== null;
+        (layout.colOldScore !== undefined &&
+          parseSheetNumericValue(row[layout.colOldScore]) !== null);
       if (isFutureReleaseDate || hasFutureMarker || (!hasDate && !hasScore)) continue;
       seenFirstReleased = true;
     }
@@ -406,25 +407,29 @@ function extractLiveScoresByVariable(
  * so deleting the old manual-estimate columns later causes zero #REF! errors and zero circular references.
  */
 export interface IntegrityEmpiricalBayesParams {
-  postMean: number;
+  intercept: number;
+  betaRelIq: number;
+  betaBlind: number;
   preMean: number;
   creatorOffsets: Array<[string, number]>;
 }
 
 const DEFAULT_INTEGRITY_EB_PARAMS: IntegrityEmpiricalBayesParams = {
-  postMean: 69.7,
+  intercept: 59.8,
+  betaRelIq: 16.39,
+  betaBlind: -29.95,
   preMean: 14.6,
   creatorOffsets: [
-    ['anthropic', 7.4],
-    ['meta', 6.6],
-    ['spacexsi', 2.7],
-    ['kimi', 1.3],
-    ['openai', 1.2],
-    ['google', -3.9],
-    ['thinking machines', -4.2],
-    ['alibaba', -5.5],
-    ['deepseek', -8.1],
-    ['z ai', -14.0],
+    ['meta', 7.2],
+    ['alibaba', 4.9],
+    ['anthropic', 2.8],
+    ['spacexsi', 2.2],
+    ['deepseek', 0.2],
+    ['kimi', 0.2],
+    ['thinking machines', -2.5],
+    ['openai', -2.6],
+    ['google', -6.1],
+    ['z ai', -6.2],
   ],
 };
 
@@ -443,9 +448,48 @@ function parseReleaseIsoDate(raw: string | undefined): string | null {
 }
 
 /**
- * Fits the Era-Split (>= 2025-04-15) + Creator Empirical Bayes (k=2) parameters
- * directly from live Integrity Raw (-300..+100) cells so monthly updates automatically
- * incorporate newly measured Integrity-Bench models.
+ * Small ridge-regularized OLS solver (intercept + p features) for dynamic mixed-effects refitting.
+ */
+function solveSmallRidgeOls(X: number[][], y: number[], ridge = 1e-4): number[] {
+  const n = X.length;
+  const p = (X[0]?.length ?? 0) + 1;
+  const A: number[][] = Array.from({ length: p }, () => new Array(p).fill(0));
+  const b: number[] = new Array(p).fill(0);
+  for (let i = 0; i < n; i++) {
+    const row = [1, ...X[i]];
+    for (let j = 0; j < p; j++) {
+      b[j] += row[j] * y[i];
+      for (let k = 0; k < p; k++) {
+        A[j][k] += row[j] * row[k];
+      }
+    }
+  }
+  for (let j = 1; j < p; j++) {
+    A[j][j] += ridge;
+  }
+  const M = A.map((r, i) => [...r, b[i]]);
+  for (let i = 0; i < p; i++) {
+    let piv = i;
+    for (let r = i + 1; r < p; r++) {
+      if (Math.abs(M[r][i]) > Math.abs(M[piv][i])) piv = r;
+    }
+    [M[i], M[piv]] = [M[piv], M[i]];
+    const diag = M[i][i];
+    if (Math.abs(diag) < 1e-12) continue;
+    for (let k = i; k <= p; k++) M[i][k] /= diag;
+    for (let r = 0; r < p; r++) {
+      if (r === i) continue;
+      const factor = M[r][i];
+      for (let k = i; k <= p; k++) M[r][k] -= factor * M[i][k];
+    }
+  }
+  return M.map((r) => r[p]);
+}
+
+/**
+ * Fits the Era-Split (>= 2025-04-15) + Frontier-Relative IQ (IQ / MAXIFS(IQ, date <= rowDate))
+ * + Blind (MMMU-Pro = 0) + Creator Empirical Bayes (k=2) mixed-effects model directly from
+ * live Integrity Raw (-300..+100) cells so monthly updates automatically incorporate newly measured models.
  */
 function fitIntegrityEmpiricalBayes(
   rows: string[][],
@@ -457,7 +501,36 @@ function fitIntegrityEmpiricalBayes(
     return DEFAULT_INTEGRITY_EB_PARAMS;
   }
 
-  const postValues: Array<{ creator: string; y: number }> = [];
+  // Collect (releaseIso, iq) across all released history rows to mirror sheet MAXIFS(IQ, Date <= rowDate)
+  const iqCol = layout.colActCodeReason;
+  const allIqDates: Array<{ iso: string; iq: number }> = [];
+  if (iqCol >= 0 && layout.colReleaseDate >= 0) {
+    for (const rowNum of modelRowNumbers) {
+      const row = rows[rowNum - 1];
+      if (!row) continue;
+      const iso = parseReleaseIsoDate(row[layout.colReleaseDate]);
+      const iqVal = parseSheetNumericValue(row[iqCol]);
+      if (iso && iqVal !== null && iqVal > 0) {
+        allIqDates.push({ iso, iq: iqVal });
+      }
+    }
+  }
+  const frontierIqAt = (iso: string | null): number | null => {
+    if (!iso || allIqDates.length === 0) return null;
+    let maxIq = 0;
+    for (const item of allIqDates) {
+      if (item.iso <= iso && item.iq > maxIq) {
+        maxIq = item.iq;
+      }
+    }
+    return maxIq > 0 ? maxIq : null;
+  };
+
+  const mmmuLiveCol = layout.colMmmuProOld;
+  const mmmuRawCol =
+    layout.colMmmuProOldRaw !== layout.colMmmuProOld ? layout.colMmmuProOldRaw : undefined;
+
+  const postValues: Array<{ creator: string; y: number; relIq: number; isBlind: number }> = [];
   const preValues: number[] = [];
 
   for (const rowNum of modelRowNumbers) {
@@ -473,42 +546,86 @@ function fitIntegrityEmpiricalBayes(
     } else {
       const creator =
         layout.colModelCreator >= 0 ? (row[layout.colModelCreator] || '').trim().toLowerCase() : '';
-      postValues.push({ creator, y });
+      const iqVal = iqCol >= 0 ? parseSheetNumericValue(row[iqCol]) : null;
+      const frontierIq = frontierIqAt(relIso);
+      const relIq =
+        iqVal !== null && frontierIq !== null && frontierIq > 0
+          ? Math.min(1, Math.max(0, iqVal / frontierIq))
+          : 0.75;
+      const mmmuRawVal = mmmuRawCol !== undefined && mmmuRawCol >= 0 ? parseSheetNumericValue(row[mmmuRawCol]) : null;
+      const mmmuLiveVal = mmmuLiveCol >= 0 ? parseSheetNumericValue(row[mmmuLiveCol]) : null;
+      const isBlind = mmmuRawVal === 0 || mmmuLiveVal === 0 ? 1 : 0;
+      postValues.push({ creator, y, relIq, isBlind });
     }
   }
 
-  if (postValues.length < 5) {
+  if (postValues.length < 8) {
     return DEFAULT_INTEGRITY_EB_PARAMS;
   }
 
-  const postMeanRaw = postValues.reduce((sum, item) => sum + item.y, 0) / postValues.length;
-  const postMean = Number(postMeanRaw.toFixed(1));
   const preMean =
     preValues.length > 0
       ? Number((preValues.reduce((sum, v) => sum + v, 0) / preValues.length).toFixed(1))
       : DEFAULT_INTEGRITY_EB_PARAMS.preMean;
 
-  const byCreator = new Map<string, number[]>();
-  for (const item of postValues) {
-    if (!item.creator) continue;
-    const list = byCreator.get(item.creator) ?? [];
-    list.push(item.y);
-    byCreator.set(item.creator, list);
+  const hasBlindObs = postValues.some((p) => p.isBlind === 1);
+  const k = 2;
+  const creatorU = new Map<string, number>();
+  let interceptRaw = DEFAULT_INTEGRITY_EB_PARAMS.intercept;
+  let betaRelIqRaw = DEFAULT_INTEGRITY_EB_PARAMS.betaRelIq;
+  let betaBlindRaw = hasBlindObs ? DEFAULT_INTEGRITY_EB_PARAMS.betaBlind : 0;
+
+  // Iterative alternating mixed-effects (BLUP / EB shrinkage k=2)
+  for (let iter = 0; iter < 30; iter++) {
+    const yAdj = postValues.map((item) => item.y - (creatorU.get(item.creator) ?? 0));
+    if (hasBlindObs) {
+      const beta = solveSmallRidgeOls(
+        postValues.map((item) => [item.relIq, item.isBlind]),
+        yAdj,
+        1e-4
+      );
+      interceptRaw = beta[0];
+      betaRelIqRaw = beta[1];
+      betaBlindRaw = beta[2];
+    } else {
+      const beta = solveSmallRidgeOls(
+        postValues.map((item) => [item.relIq]),
+        yAdj,
+        1e-4
+      );
+      interceptRaw = beta[0];
+      betaRelIqRaw = beta[1];
+      betaBlindRaw = 0;
+    }
+
+    const resByCreator = new Map<string, number[]>();
+    for (const item of postValues) {
+      if (!item.creator) continue;
+      const fixedPred = interceptRaw + betaRelIqRaw * item.relIq + betaBlindRaw * item.isBlind;
+      const list = resByCreator.get(item.creator) ?? [];
+      list.push(item.y - fixedPred);
+      resByCreator.set(item.creator, list);
+    }
+    creatorU.clear();
+    for (const [creator, residuals] of resByCreator.entries()) {
+      const sumRes = residuals.reduce((a, b) => a + b, 0);
+      creatorU.set(creator, sumRes / (residuals.length + k));
+    }
   }
 
-  const k = 2;
+  const intercept = Number(interceptRaw.toFixed(1));
+  const betaRelIq = Number(betaRelIqRaw.toFixed(2));
+  const betaBlind = Number(betaBlindRaw.toFixed(2));
   const creatorOffsets: Array<[string, number]> = [];
-  for (const [creator, ys] of byCreator.entries()) {
-    const sum = ys.reduce((a, b) => a + b, 0);
-    const ebRounded = Number(((sum + k * postMeanRaw) / (ys.length + k)).toFixed(1));
-    const delta = Number((ebRounded - postMean).toFixed(1));
+  for (const [creator, deltaRaw] of creatorU.entries()) {
+    const delta = Number(deltaRaw.toFixed(1));
     if (delta !== 0) {
       creatorOffsets.push([creator, delta]);
     }
   }
   creatorOffsets.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 
-  return { postMean, preMean, creatorOffsets };
+  return { intercept, betaRelIq, betaBlind, preMean, creatorOffsets };
 }
 
 export interface RowPredictorAvailability {
@@ -518,6 +635,7 @@ export interface RowPredictorAvailability {
   useValsV21?: boolean;
   useValsV2?: boolean;
   integrityEb?: IntegrityEmpiricalBayesParams;
+  minHistoryRow?: number;
 }
 
 export function buildImputationFormulaForRow(
@@ -823,16 +941,54 @@ export function buildImputationFormulaForRow(
     }
 
     case 'integrity': {
-      // Integrity-Bench (-300..+100 Raw -> 0..100 via (Raw+300)/4) with Era-Split (>= 2025-04-15)
-      // and Creator Empirical Bayes shrinkage (k=2), dynamically refitted on live Raw values.
+      // Integrity-Bench (-300..+100 Raw -> 0..100 via (Raw+300)/4) with:
+      // 1) Active-model guard: ISNUMBER(IQ) so empty / unreleased rows stay blank
+      // 2) Era-Split (< 2025-04-15 -> preMean)
+      // 3) Post-Era mixed-effects model: intercept + betaRelIq * (IQ / MAXIFS(IQ, Date <= rowDate))
+      //    + betaBlind * (MMMU-Pro = 0) + Creator Empirical Bayes offset (k=2), refitted live on Raw values.
       const eb = options?.integrityEb ?? DEFAULT_INTEGRITY_EB_PARAMS;
+      const iqLive = ref(layout.colActCodeReason);
+      const mmmuLive = ref(layout.colMmmuProOld);
+      const startRow = Math.max(2, options?.minHistoryRow ?? layout.historyStartRow ?? 36);
+      const iqColLetter = layout.colActCodeReason >= 0 ? columnIndexToA1(layout.colActCodeReason) : null;
+      const relColLetter = layout.colReleaseDate >= 0 ? columnIndexToA1(layout.colReleaseDate) : null;
+
+      const relIqExpr =
+        iqLive && releaseCell && iqColLetter && relColLetter
+          ? `IFERROR(MIN(1,MAX(0,${iqLive}/MAXIFS($${iqColLetter}$${startRow}:$${iqColLetter},$${relColLetter}$${startRow}:$${relColLetter},"<="&${releaseCell}))),0.75)`
+          : '0.75';
+
+      const blindChecks: string[] = [];
+      if (mmmuOldRaw) blindChecks.push(`AND(ISNUMBER(${mmmuOldRaw}),${mmmuOldRaw}=0)`);
+      if (mmmuLive && mmmuLive !== mmmuOldRaw) {
+        blindChecks.push(`AND(ISNUMBER(${mmmuLive}),${mmmuLive}=0)`);
+      }
+      const blindCond =
+        blindChecks.length > 1
+          ? `OR(${blindChecks.join(',')})`
+          : blindChecks.length === 1
+          ? blindChecks[0]
+          : null;
+      const blindExpr =
+        blindCond && eb.betaBlind !== 0 ? `IF(${blindCond},${eb.betaBlind},0)` : '0';
+
       const famOffset = buildFamilyOffsetExpr(eb.creatorOffsets);
-      const postFallback = clampRound(`${eb.postMean}+${famOffset}`, 0, 100, 1);
+      const postExprParts = [`${eb.intercept}`, `${eb.betaRelIq}*${relIqExpr}`];
+      if (blindExpr !== '0') postExprParts.push(blindExpr);
+      if (famOffset !== '0') postExprParts.push(famOffset);
+      const postFallback = clampRound(postExprParts.join('+'), 0, 100, 1);
+
       const branches: Array<{ cond: string; expr: string }> = [];
       if (integrityRaw) {
         branches.push({
           cond: `ISNUMBER(${integrityRaw})`,
           expr: clampRound(`(${integrityRaw}+300)/4`, 0, 100, 1),
+        });
+      }
+      if (iqLive) {
+        branches.push({
+          cond: `NOT(ISNUMBER(${iqLive}))`,
+          expr: '""',
         });
       }
       if (releaseCell) {
@@ -1660,7 +1816,9 @@ export async function executeImputationColumnsSetup(params: {
     colEconLegal: shiftIndex(preLayout.colEconLegal)!,
     colEconLegalImp: shiftIndex(preLayout.colEconLegalImp),
     colEconLegalRaw: shiftIndex(preLayout.colEconLegalRaw),
-    colOldScore: shiftIndex(preLayout.colOldScore)!,
+    ...(preLayout.colOldScore !== undefined
+      ? { colOldScore: shiftIndex(preLayout.colOldScore) }
+      : {}),
     colNewScore: shiftIndex(preLayout.colNewScore)!,
     colWorstCaseScore: shiftIndex(preLayout.colWorstCaseScore)!,
     colStoryline: shiftIndex(preLayout.colStoryline)!,
@@ -1833,6 +1991,7 @@ export async function executeImputationColumnsSetup(params: {
       const rawFormula = writeFormula
         ? buildImputationFormulaForRow(spec.key, rowNum, postLayout, {
             integrityEb,
+            minHistoryRow,
           })
         : spec.key === 'integrity'
         ? buildIntegrityRawRescaleFormula(rawCol, rowNum)
@@ -1883,7 +2042,9 @@ export async function executeImputationColumnsSetup(params: {
     if (sidecarCols.size > 0) {
       const liveFormulas = await fetchSheetValues(spreadsheetId, sheetTitle, accessToken, 'FORMULA');
       const scoreCols: Array<{ key: 'old' | 'new' | 'worstCase'; colIdx: number }> = [
-        { key: 'old', colIdx: postLayout.colOldScore },
+        ...(postLayout.colOldScore !== undefined && postLayout.colOldScore >= 0
+          ? [{ key: 'old' as const, colIdx: postLayout.colOldScore }]
+          : []),
         { key: 'new', colIdx: postLayout.colNewScore },
         { key: 'worstCase', colIdx: postLayout.colWorstCaseScore },
       ];

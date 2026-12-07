@@ -24,10 +24,7 @@ export interface RawBenchmarkScores {
   excelAgent: number | null; // Col I (ExcelAgent)
   trickQuestions: number | null; // Col J (GDPx / Exp & Eng)
   econLegal: number | null; // Col K (Vals.ai)
-  // Retired benchmark scores from Columns V-Z (used historically for old score, available in timeline & correlations)
-  iqOld?: number | null; // Col V (IQ_old AA-II v4.3)
-  nonHalluOld?: number | null; // Col W (Non-Hallu-Rate_old)
-  scienceKnowledgeOld?: number | null; // Col X (Science Knowledge_old Omniscience)
+  // Additional benchmark scores kept for Timeline, Compare & Correlations
   trickQuestionsOld?: number | null; // Col Y (Trick Questions_old SimpleBench)
   visionPlotOld?: number | null; // Col Z (Plot Reading / MMMU-Pro)
 }
@@ -80,10 +77,6 @@ export interface ModelRecord {
   
   // Final scores
   score: number;
-  scoreOld: number | null;
-  scoreOldReported?: number | null;
-  scoreOldCalculated?: number | null;
-  hasAll5OldBenchmarks?: boolean;
   scoreNew: number | null;
   scoreNewCalculated: number;
   scoreNewReported: number | null;
@@ -138,9 +131,9 @@ export interface SheetColumnLayout {
   colEconLegal: number; // default 10 (Col K: Vals.ai)
   colEconLegalImp?: number; // Vals Imp
   colEconLegalRaw?: number; // Vals Raw
-  colOldScore: number; // default 11 (Col L)
-  colNewScore: number; // default 12 (Col M)
-  colWorstCaseScore: number; // default 13 (Col N)
+  colOldScore?: number; // optional legacy column (deleted from Google Sheet)
+  colNewScore: number; // default 11/12 (NEW)
+  colWorstCaseScore: number; // default 12/13 (Worst Case)
   colStoryline: number; // default 14 (Col O)
   colChatLink: number; // default 15 (Col P)
   colApiLink: number; // default 16 (Col Q)
@@ -181,7 +174,7 @@ export interface CompanyInfo {
 export type ViewFilter = 'all' | 'free' | 'paid' | 'top10' | 'top25';
 export type SortOption = 'newScore' | 'nonHallu' | 'vision' | 'science' | 'worstCase' | 'rank';
 export type SortField = 'score' | 'date';
-export type ScoreMode = 'new' | 'old' | 'worstCase';
+export type ScoreMode = 'new' | 'worstCase';
 export type ModelEra = 'past' | 'present' | 'future';
 export type ModelScope = ModelEra[];
 export type PriceFilter = 'free_api' | 'free_chat' | 'paid' | 'all' | 'free';
@@ -215,7 +208,6 @@ export interface Row33Item {
 
 export interface Row33Metadata {
   scoreNewColM: Row33Item;
-  scoreOldColL: Row33Item;
   scoreWorstCaseColN: Row33Item;
   benchmarks: {
     actCodeReason: Row33Item; // Col D
@@ -228,11 +220,8 @@ export interface Row33Metadata {
     econLegal: Row33Item; // Col K
   };
   retiredBenchmarks: {
-    iqOld: Row33Item; // Col V
-    nonHalluOld: Row33Item; // Col W
-    scienceKnowledgeOld: Row33Item; // Col X
-    trickQuestionsOld: Row33Item; // Col Y
-    visionPlotOld: Row33Item; // Col Z
+    trickQuestionsOld: Row33Item; // Col Y (SimpleBench)
+    visionPlotOld: Row33Item; // Col Z (Plot Reading / MMMU-Pro)
   };
   moreSourcesText?: string;
   moreSourcesUrls?: string[];

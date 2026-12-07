@@ -3,7 +3,7 @@ import { BENCHMARK_COMPONENTS, RETIRED_TIMELINE_BENCHMARKS } from '../data/bench
 
 export interface CorrelationDimension {
   id: string;
-  index: number; // 0..15
+  index: number; // 0..11
   nameDe: string;
   nameEn: string;
   shortDe: string;
@@ -37,7 +37,7 @@ export interface CorrelationMetricResult {
   color: string;
 }
 
-// 16 selectable dimensions: 3 composite scores + 8 active categories + 5 retired categories (Cols V-Z)
+// 12 selectable dimensions: 2 composite scores + 8 active categories + 2 additional categories (SimpleBench, Plot Reading)
 export const CORRELATION_DIMENSIONS: CorrelationDimension[] = [
   {
     id: 'new_score',
@@ -52,20 +52,8 @@ export const CORRELATION_DIMENSIONS: CorrelationDimension[] = [
     getValue: (m) => (typeof m.scoreNewReported === 'number' ? m.scoreNewReported : typeof m.scoreNew === 'number' ? m.scoreNew : null),
   },
   {
-    id: 'old_score',
-    index: 1,
-    nameDe: 'Alter Gesamt-Score (5 Benchmarks)',
-    nameEn: 'Old Overall Score (5 Benchmarks)',
-    shortDe: 'Score (Alt)',
-    shortEn: 'Score (Old)',
-    color: '#d97706', // Amber
-    bgColor: '#fffbeb',
-    targetId: 'note-col-l',
-    getValue: (m) => (typeof m.scoreOld === 'number' ? m.scoreOld : null),
-  },
-  {
     id: 'worst_case',
-    index: 2,
+    index: 1,
     nameDe: 'Worst-Case Score (Konservativ)',
     nameEn: 'Worst-Case Score (Conservative)',
     shortDe: 'Worst Case',
@@ -88,7 +76,7 @@ export const CORRELATION_DIMENSIONS: CorrelationDimension[] = [
     ];
     return {
       id: comp.id,
-      index: i + 3,
+      index: i + 2,
       nameDe: `#${i + 1} ${comp.nameDe}`,
       nameEn: `#${i + 1} ${comp.nameEn}`,
       shortDe: `#${i + 1} ${comp.nameDe.split(' ')[0]}`,
@@ -105,15 +93,12 @@ export const CORRELATION_DIMENSIONS: CorrelationDimension[] = [
   }),
   ...RETIRED_TIMELINE_BENCHMARKS.map((comp: BenchmarkComponent, i: number) => {
     const retiredTargets = [
-      'note-col-d',
-      'note-col-e',
-      'note-col-f',
       'note-col-simplebench',
       'note-col-mmmu',
     ];
     return {
       id: comp.id,
-      index: i + 11,
+      index: i + 10,
       nameDe: `${comp.nameDe} (alt)`,
       nameEn: `${comp.nameEn} (old)`,
       shortDe: `${comp.nameDe.split(' ')[0]} (alt)`,

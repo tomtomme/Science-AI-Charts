@@ -5,7 +5,7 @@
 
 import React, { Suspense, lazy, useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { ScoreMode, ModelScope, ModelEra } from './types';
-import { BENCHMARK_COMPONENTS } from './data/benchmarks';
+import { BENCHMARK_COMPONENTS, RETIRED_TIMELINE_BENCHMARKS } from './data/benchmarks';
 import { mergePricingPlansWithDefaults } from './data/pricingPlansFallback';
 import {
   DEFAULT_TIMELINE_REGRESSION_INDEX,
@@ -123,7 +123,7 @@ function readInitialUrlParams(): InitialUrlParams {
     }
 
     const rawScore = (params.get('score') || '').trim();
-    if (rawScore === 'new' || rawScore === 'old' || rawScore === 'worstCase') {
+    if (rawScore === 'new' || rawScore === 'worstCase') {
       defaults.scoreMode = rawScore;
     }
 
@@ -197,6 +197,7 @@ export default function App() {
   const [benchmarkView, setBenchmarkView] = useState<BenchmarkViewId>(
     INITIAL_URL_PARAMS.benchmarkView
   );
+  const [compareChartMode, setCompareChartMode] = useState<'bars' | 'radar'>('radar');
   // Tracks whether the user manually changed the Past/Present/Future era selection.
   // Until manually changed, History & Analysis default to Past+Present while Ranking & Compare default to Present.
   const [hasUserCustomizedScope, setHasUserCustomizedScope] = useState<boolean>(false);
@@ -272,7 +273,7 @@ export default function App() {
   }, []);
 
   // Timeline view state
-  const [timelineScoreMode, setTimelineScoreMode] = useState<ScoreMode>('old');
+  const [timelineScoreMode, setTimelineScoreMode] = useState<ScoreMode>('new');
   const [timelineCategoryIndex, setTimelineCategoryIndex] = useState<number>(0);
   const [timelineScope, setTimelineScope] = useState<'all' | 'frontier'>('all');
   const [timelineRegressionIndex, setTimelineRegressionIndex] = useState<number>(
@@ -468,29 +469,13 @@ export default function App() {
     return [...released, ...scoredFutureModels];
   }, [filters.fullTimelineModels, scoredFutureModels, compareEffectiveScope]);
 
-  // If Timeline is set to historical OLD score while only Present (Top 30) is selected
-  // and fewer than 3 models carry legacy OLD scores, seamlessly display NEW score so the
-  // chart is never blank. Explicitly choosing OLD in the slider auto-enables Past.
-  const effectiveTimelineScoreMode: ScoreMode = useMemo(() => {
-    if (timelineScoreMode !== 'old' || timelineCategoryIndex !== 0) {
-      return timelineScoreMode;
-    }
-    const oldPointCount = globalScopedReleasedModels.filter(
-      (m) => !m.isFuture && m.scoreOld !== null && Boolean(m.hasConcreteReleaseDate)
-    ).length;
-    return oldPointCount >= 3 ? 'old' : 'new';
-  }, [timelineScoreMode, timelineCategoryIndex, globalScopedReleasedModels]);
-
   const compareRankedModels = useMemo(
     () =>
-      filters.scoreMode === 'old'
-        ? syncAuth.loadedData.oldModels
-        : filters.scoreMode === 'worstCase'
+      filters.scoreMode === 'worstCase'
         ? syncAuth.loadedData.worstCaseModels
         : filters.weightedDataset.newModels,
     [
       filters.scoreMode,
-      syncAuth.loadedData.oldModels,
       syncAuth.loadedData.worstCaseModels,
       filters.weightedDataset.newModels,
     ]
@@ -522,17 +507,9 @@ export default function App() {
     [hasUserCustomizedScope, filters.modelScope, activeTabDefaultScope, setModelScope]
   );
 
-  const handleTimelineScoreModeChange = useCallback(
-    (mode: ScoreMode) => {
-      setTimelineScoreMode(mode);
-      if (mode === 'old' && !activeScope.includes('past')) {
-        const ERA_ORDER: ModelEra[] = ['past', 'present', 'future'];
-        setModelScope(ERA_ORDER.filter((e) => e === 'past' || activeScope.includes(e)));
-        setHasUserCustomizedScope(true);
-      }
-    },
-    [activeScope, setModelScope]
-  );
+  const handleTimelineScoreModeChange = useCallback((mode: ScoreMode) => {
+    setTimelineScoreMode(mode);
+  }, []);
 
   const handleSelectLabFromMatrix = useCallback(
     (creatorName: string) => {
@@ -753,7 +730,7 @@ export default function App() {
       resetBenchmarkFilters();
       setHasUserCustomizedScope(false);
       setShowAverageLine(false);
-      setTimelineScoreMode('old');
+      setTimelineScoreMode('new');
       setTimelineCategoryIndex(0);
       setActiveTab('benchmark');
       setBenchmarkView('barchart');
@@ -789,7 +766,7 @@ export default function App() {
         syncAuth.loadedData.headerMeta?.compositeScoreNames
       : syncAuth.loadedData.headerMeta?.compositeScoreNames;
   const isPreTranslatedCompositeScoreNames = Boolean(
-    lang === 'de' && syncAuth.loadedData.headerMeta?.compositeScoreNamesDe?.length === 3
+    lang === 'de' && syncAuth.loadedData.headerMeta?.compositeScoreNamesDe?.length === 2
   );
   const resolvedRetiredCategoryNames =
     lang === 'de'
@@ -800,14 +777,18 @@ export default function App() {
     lang === 'de' &&
       syncAuth.loadedData.headerMeta?.retiredCategoryNamesDe?.length &&
       syncAuth.loadedData.headerMeta.retiredCategoryNamesDe.length >=
-        (syncAuth.loadedData.headerMeta.retiredCategoryNames?.length ?? 5)
+        (syncAuth.loadedData.headerMeta.retiredCategoryNames?.length ?? 2)
   );
 
   const barAverageMetrics = useMemo(() => {
     const models = filters.displayedModels.filter((m) => !m.isFuture);
     const activeComp =
-      filters.selectedCategoryIndex > 0
+      filters.selectedCategoryIndex >= 1 &&
+      filters.selectedCategoryIndex <= BENCHMARK_COMPONENTS.length
         ? BENCHMARK_COMPONENTS[filters.selectedCategoryIndex - 1]
+        : filters.selectedCategoryIndex >= 9 &&
+          filters.selectedCategoryIndex < 9 + RETIRED_TIMELINE_BENCHMARKS.length
+        ? RETIRED_TIMELINE_BENCHMARKS[filters.selectedCategoryIndex - 9]
         : null;
     const isAllWeightsZero =
       filters.scoreMode === 'new' &&
@@ -820,9 +801,6 @@ export default function App() {
       }
       if (filters.scoreMode === 'worstCase') {
         return model.scoreWorstCase ?? model.score;
-      }
-      if (filters.scoreMode === 'old') {
-        return model.scoreOld ?? model.score;
       }
       return model.scoreNew ?? model.scoreNewReported ?? model.score;
     });
@@ -913,7 +891,7 @@ export default function App() {
         showAdvanced={filters.showAdvanced}
         onToggleAdvanced={handleToggleAdvancedFromTabBar}
         activeAdvancedFiltersCount={filters.activeAdvancedFiltersCount + (showAverageLine ? 1 : 0)}
-        timelineScoreMode={effectiveTimelineScoreMode}
+        timelineScoreMode={timelineScoreMode}
         onTimelineScoreModeChange={handleTimelineScoreModeChange}
         timelineCategoryIndex={timelineCategoryIndex}
         onTimelineCategoryIndexChange={setTimelineCategoryIndex}
@@ -929,7 +907,8 @@ export default function App() {
         onCorrelationsPolyDegreeChange={setCorrelationsPolyDegree}
         correlationsLoessSpan={correlationsLoessSpan}
         onCorrelationsLoessSpanChange={setCorrelationsLoessSpan}
-        oldScoreModelCount={syncAuth.loadedData.oldModels.length}
+        compareChartMode={compareChartMode}
+        onCompareChartModeChange={setCompareChartMode}
         labActiveGroup={labActiveGroup}
         onLabActiveGroupChange={handleLabActiveGroupChangeFromTabBar}
         labCounts={labCounts}
@@ -980,7 +959,7 @@ export default function App() {
                   <TimelineScatterplot
                     models={globalScopedReleasedModels}
                     allModels={globalScopedReleasedModels}
-                    scoreMode={effectiveTimelineScoreMode}
+                    scoreMode={timelineScoreMode}
                     onScoreModeChange={handleTimelineScoreModeChange}
                     selectedCategoryIndex={timelineCategoryIndex}
                     onCategoryIndexChange={setTimelineCategoryIndex}
@@ -1130,6 +1109,7 @@ export default function App() {
                     row33Meta={syncAuth.loadedData.headerMeta?.row33}
                     benchmarkWeights={filters.deferredBenchmarkWeights}
                     isCustomWeighted={filters.weightedDataset.isWeighted}
+                    benchmarkChartMode={compareChartMode}
                     onScrollToParagraph={scrollToParagraph}
                     onSelectCompany={handleCompareSelectCompany}
                   />
@@ -1185,8 +1165,9 @@ export default function App() {
                     pricingPlans={mergedPricingPlans}
                     categoryNames={resolvedCategoryNames}
                     isPreTranslatedCategoryNames={isPreTranslatedCategoryNames}
+                    retiredCategoryNames={resolvedRetiredCategoryNames}
+                    isPreTranslatedRetiredCategoryNames={isPreTranslatedRetiredCategoryNames}
                     row33Meta={syncAuth.loadedData.headerMeta?.row33}
-                    oldScoreModelCount={syncAuth.loadedData.oldModels.length}
                     onScrollToParagraph={scrollToParagraph}
                   />
                 </div>

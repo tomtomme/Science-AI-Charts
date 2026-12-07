@@ -219,7 +219,7 @@ function compactAlphaNum(raw: string): string {
 }
 
 function hasAnyBenchmarkScore(model: ModelRecord): boolean {
-  if (model.scoreNew !== null || model.scoreOld !== null || model.scoreWorstCase !== null) {
+  if (model.scoreNew !== null || model.scoreWorstCase !== null) {
     return true;
   }
   return Object.values(model.rawScores || {}).some(

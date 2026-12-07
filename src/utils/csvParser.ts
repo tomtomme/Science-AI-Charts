@@ -1,4 +1,4 @@
-import { BENCHMARK_COMPONENTS, RETIRED_TIMELINE_BENCHMARKS } from '../data/benchmarks';
+import { BENCHMARK_COMPONENTS } from '../data/benchmarks';
 import {
   expandCompanyLookupCandidates,
   getCompanyMeta,
@@ -488,11 +488,14 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
       ((h1.includes('creator') && h1.includes('release')) || h1.includes('creator |'))
     ) {
       colCreatorYear = c;
-    } else if (colOldScore === null && h1 === 'old') {
+    } else if (colOldScore === null && (h1 === 'old' || h1 === 'old score')) {
       colOldScore = c;
-    } else if (colNewScore === null && h1 === 'new') {
+    } else if (
+      colNewScore === null &&
+      (h1 === 'new' || h1 === 'new score' || h1 === 'final score' || h1 === 'final')
+    ) {
       colNewScore = c;
-    } else if (colWorstCaseScore === null && /^worst\s*case$/.test(h1)) {
+    } else if (colWorstCaseScore === null && /^worst\s*case(\s*score)?$/.test(h1)) {
       colWorstCaseScore = c;
     } else if (colStoryline === null && h1 === 'storyline') {
       colStoryline = c;
@@ -507,7 +510,6 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
 
   const resolvedNameLabel = colNameLabel ?? 1;
   const resolvedCreatorYear = colCreatorYear ?? 2;
-  const resolvedOldScore = colOldScore ?? 11;
   const resolvedNewScore = colNewScore ?? 12;
   const resolvedWorstCaseScore = colWorstCaseScore ?? 13;
   const resolvedStoryline = colStoryline ?? 14;
@@ -519,7 +521,7 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
   const reservedAnchorCols = new Set<number>([
     resolvedNameLabel,
     resolvedCreatorYear,
-    resolvedOldScore,
+    ...(colOldScore !== null ? [colOldScore] : []),
     resolvedNewScore,
     resolvedWorstCaseScore,
     resolvedStoryline,
@@ -569,6 +571,7 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
 
     const isIqMatch =
       baseH1 === 'iq' ||
+      baseH1 === 'iq score' ||
       (!isRawCol && !isImpCol && (hAll.includes('aa-intel') || hAll.includes('aa-int-index')));
     const isNonHalluMatch =
       baseH1.includes('non-hallu') || (!isRawCol && !isImpCol && hAll.includes('non-hallu'));
@@ -1005,7 +1008,7 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
     colEconLegal: resolvedEconLegal,
     ...(colEconLegalImp !== null ? { colEconLegalImp } : {}),
     ...(colEconLegalRaw !== null ? { colEconLegalRaw } : {}),
-    colOldScore: resolvedOldScore,
+    ...(colOldScore !== null ? { colOldScore } : {}),
     colNewScore: resolvedNewScore,
     colWorstCaseScore: resolvedWorstCaseScore,
     colStoryline: resolvedStoryline,
@@ -1078,23 +1081,15 @@ export function extractRow33Metadata(rows: string[][]): Row33Metadata {
   const colJ = getCell(layout.colTrickQuestions, 'gdpx.semianalysis.com');
   const colK = getCell(layout.colEconLegal, 'Vals Econ Index 2.2 in %');
 
-  const colL = getCell(layout.colOldScore, 'historic persp.');
   const colM = getCell(layout.colNewScore, 'if hallus are a small problem');
   const colN = getCell(layout.colWorstCaseScore, 'times non hallu-rate');
 
-  const colV = getCell(layout.colIqOld, 'AA-Int-Index in % v4.3');
-  const colW = getCell(layout.colNonHalluOld, 'Non-Hallu-Rate v1 in %');
-  const colX = getCell(layout.colScienceOld, 'Omniscience v1 in PTS');
   const colY = getCell(layout.colTrickOld, 'simple-bench in %');
   const colZ = getCell(layout.colMmmuProOld, 'AA-MMMU-Pro');
 
   return {
     scoreNewColM: {
       text: colM,
-      sourceUrl: '#final-scores-section',
-    },
-    scoreOldColL: {
-      text: colL,
       sourceUrl: '#final-scores-section',
     },
     scoreWorstCaseColN: {
@@ -1136,18 +1131,6 @@ export function extractRow33Metadata(rows: string[][]): Row33Metadata {
       },
     },
     retiredBenchmarks: {
-      iqOld: {
-        text: colV,
-        sourceUrl: resolveUrl(colV, 'https://artificialanalysis.ai/methodology/intelligence-benchmarking'),
-      },
-      nonHalluOld: {
-        text: colW,
-        sourceUrl: resolveUrl(colW, 'https://artificialanalysis.ai/evaluations/omniscience#aa-omniscience-hallucination-rate'),
-      },
-      scienceKnowledgeOld: {
-        text: colX,
-        sourceUrl: resolveUrl(colX, 'https://artificialanalysis.ai/evaluations/omniscience'),
-      },
       trickQuestionsOld: {
         text: colY,
         sourceUrl: resolveUrl(colY, 'https://epoch.ai/benchmarks/simplebench?view=graph&tab=leaderboard'),
@@ -1197,18 +1180,14 @@ export function extractHeaderMetadataFromRows(
     .map((colIdx) => (row1[colIdx] || '').replace(/\s+/g, ' ').trim())
     .filter(Boolean);
 
-  // Slider indices 0, 1, 2 map to NEW, OLD, Worst Case
+  // Slider indices 0, 1 map to Final Score (NEW), Worst Case Score
   const compositeScoreNames = [
-    cleanHeader(layout.colNewScore, 'NEW'),
-    cleanHeader(layout.colOldScore, 'OLD'),
-    cleanHeader(layout.colWorstCaseScore, 'Worst Case'),
+    cleanHeader(layout.colNewScore, 'Final Score'),
+    cleanHeader(layout.colWorstCaseScore, 'Worst Case Score'),
   ];
 
-  // Retired historical benchmarks (Cols V..Z)
+  // Additional historical benchmarks kept for Timeline, Compare & Correlations (SimpleBench, Plot Reading)
   const retiredCategoryNames = [
-    cleanHeader(layout.colIqOld, 'IQ old'),
-    cleanHeader(layout.colNonHalluOld, 'Non-Hallu-Rate old'),
-    cleanHeader(layout.colScienceOld, 'Science Knowledge old'),
     cleanHeader(layout.colTrickOld, 'Trick Questions old'),
     cleanHeader(layout.colMmmuProOld, 'Plot Reading old'),
   ];
@@ -1315,7 +1294,7 @@ export function extractCsvNotesMetadataFromRows(rows: string[][]): CsvNotesMetad
 
   // If section 2 content is empty at detected colStoryline, scan adjacent columns in notesRow
   if (notesRow && section2Content.length < 50) {
-    const minSearch = Math.max(layout.colOldScore, 8);
+    const minSearch = Math.max(layout.colOldScore ?? layout.colNewScore, 8);
     const maxSearch = Math.min(notesRow.length, Math.max(layout.colModelName + 2, 24));
     for (let c = minSearch; c < maxSearch; c++) {
       if (notesRow[c] && notesRow[c].length > 150) {
@@ -1768,10 +1747,7 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
     const valJ = parseNum(row[layout.colTrickQuestions]);
     const valK = parseNum(row[layout.colEconLegal]);
 
-    // Parse Retired Benchmark Columns dynamically (IQ_old, Non-Hallu-Rate_old, Science Knowledge_old, Trick Questions_old, Plot Reading_old)
-    const valU = parseNum(row[layout.colIqOld]);
-    const valV = parseNum(row[layout.colNonHalluOld]);
-    const valW = parseNum(row[layout.colScienceOld]);
+    // Parse additional historical benchmark columns kept in the app (SimpleBench & Plot Reading / MMMU-Pro)
     const valX = parseNum(row[layout.colTrickOld]);
     const valZ = parseNum(row[layout.colMmmuProOld]);
     const valZRaw =
@@ -1790,9 +1766,6 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
       excelAgent: valI,
       trickQuestions: valJ,
       econLegal: valK,
-      iqOld: valU,
-      nonHalluOld: valV,
-      scienceKnowledgeOld: valW,
       trickQuestionsOld: valX,
       visionPlotOld: valZ,
     };
@@ -1807,23 +1780,9 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
     const tJ = valJ !== null ? Math.max(0, Math.min(100, valJ)) : null;
     const tK = valK !== null ? Math.max(0, Math.min(100, valK)) : null;
 
-    const tIqOld = valU !== null ? Math.max(0, Math.min(100, valU)) : tD;
-    const tNonHalluOld = valV !== null ? Math.max(0, Math.min(100, valV)) : tE;
-    const tScienceOld = valW !== null ? Math.max(0, Math.min(100, valW)) : tF;
-    const tMmmuOld = valZ !== null ? Math.max(0, Math.min(100, 1.4085 * (valZ - 29))) : null;
-    const tTrickOld = valX !== null ? Math.max(0, Math.min(100, 1.2 * (valX - 16.6666))) : null;
-
     const hasAll8 =
       tD !== null && tE !== null && tF !== null && tG !== null &&
       tH !== null && tI !== null && tJ !== null && tK !== null;
-
-    const hasAll5Old =
-      tIqOld !== null && tNonHalluOld !== null && tScienceOld !== null && tMmmuOld !== null && tTrickOld !== null;
-
-    // Dynamically calculate OLD score from the 5 historical benchmarks (IQ old, Non-Hallu old, Science old, MMMU-Pro, SimpleBench)
-    const scoreOldCalculated = hasAll5Old
-      ? Math.round((tIqOld! + tNonHalluOld! + tScienceOld! + tMmmuOld! + tTrickOld!) / 5)
-      : null;
 
     // Dynamically calculate NEW score from all 8 active benchmarks (Col D through K, with pre-rescaled Integrity in Col G)
     const scoreNewCalculated = hasAll8
@@ -1835,18 +1794,16 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
       ? Math.round((((tD! + tF! + tG! + tH! + tI! + tJ! + tK!) / 7) * tE!) / 100)
       : null;
 
-    const scoreOldReported = parseNum(row[layout.colOldScore]);
     const scoreNewReported = parseNum(row[layout.colNewScore]);
     const scoreWorstCaseReported = parseNum(row[layout.colWorstCaseScore]);
 
     // When score cells in the CSV are emptied (e.g. updating AA-Intelligence-Index to v5),
     // empty cells must strictly remain empty / null rather than falling back to synthetic calculations:
-    const finalScoreOld = scoreOldReported;
     const finalScoreNew = scoreNewReported;
     const finalScoreWorstCase = scoreWorstCaseReported;
 
-    const activeScore = finalScoreNew ?? finalScoreOld ?? finalScoreWorstCase ?? 0;
-    const activeMode: ScoreMode = finalScoreNew !== null ? 'new' : finalScoreOld !== null ? 'old' : 'worstCase';
+    const activeScore = finalScoreNew ?? finalScoreWorstCase ?? 0;
+    const activeMode: ScoreMode = finalScoreNew !== null ? 'new' : 'worstCase';
 
     const breakdown = createModelBreakdown(rawScores, activeScore, activeMode);
 
@@ -1900,7 +1857,6 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
       valJ !== null ||
       valK !== null ||
       finalScoreNew !== null ||
-      finalScoreOld !== null ||
       finalScoreWorstCase !== null;
 
     const hasExplicitFutureMarker =
@@ -2030,12 +1986,8 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
       releaseText: cleanedCreator,
       rawScores,
       hasAll8Benchmarks: hasAll8,
-      hasAll5OldBenchmarks: hasAll5Old,
       breakdown,
       score: activeScore,
-      scoreOld: finalScoreOld,
-      scoreOldReported,
-      scoreOldCalculated,
       scoreNew: finalScoreNew,
       scoreNewCalculated: scoreNewCalculated ?? activeScore,
       scoreNewReported,
@@ -2072,7 +2024,6 @@ export function parseAllModels(csvText: string): ModelRecord[] {
  * Calculates the 8-component segment breakdown strictly tailored to the selected score mode:
  * - 'new': strictly proportional to all 8 benchmarks (Col D through K, 12.5% each), normalized to targetScore.
  * - 'worstCase': strictly proportional to all 8 benchmarks scaled down to match the conservative Worst Case score.
- * - 'old': strictly proportional to the 5 benchmarks of the old score (Col D, E, F, G, J), normalized to targetScore.
  */
 export function createModelBreakdown(
   rawScores: RawBenchmarkScores,
@@ -2082,54 +2033,6 @@ export function createModelBreakdown(
 ): ComponentBreakdown[] {
   if (mode === 'new' && weights && isCustomWeighted(weights)) {
     return computeWeightedBreakdown(rawScores, targetScore, weights);
-  }
-  if (mode === 'old') {
-    // 5 historical benchmarks of OLD score: IQ old, Non-Hallu old, Science Knowledge old, Plot Reading (MMMU-Pro), SimpleBench
-    const oldOrder: Array<{
-      retiredId: string;
-      fallbackActiveKey?: keyof RawBenchmarkScores;
-    }> = [
-      { retiredId: 'iqOld', fallbackActiveKey: 'actCodeReason' },
-      { retiredId: 'nonHalluOld', fallbackActiveKey: 'nonHallucination' },
-      { retiredId: 'scienceKnowledgeOld', fallbackActiveKey: 'scienceKnowledge' },
-      { retiredId: 'visionPlotOld' },
-      { retiredId: 'trickQuestionsOld' },
-    ];
-
-    const rawContributions = oldOrder
-      .map(({ retiredId, fallbackActiveKey }) => {
-        const comp = RETIRED_TIMELINE_BENCHMARKS.find((c) => c.id === retiredId);
-        if (!comp) return null;
-        const primary = rawScores[comp.key];
-        const fallback = fallbackActiveKey ? rawScores[fallbackActiveKey] : null;
-        const raw =
-          typeof primary === 'number' && Number.isFinite(primary)
-            ? primary
-            : typeof fallback === 'number' && Number.isFinite(fallback)
-              ? fallback
-              : 0;
-        const transformed = comp.transform(raw);
-        const pts = transformed / 5;
-        return { comp, raw, transformed, pts };
-      })
-      .filter((x): x is NonNullable<typeof x> => x !== null);
-
-    const sumTransformed = rawContributions.reduce((acc, c) => acc + c.pts, 0);
-    const effectiveScore = targetScore > 0 ? targetScore : Math.round(sumTransformed);
-    const normFactor = sumTransformed > 0 && effectiveScore > 0 ? effectiveScore / sumTransformed : 1;
-
-    return rawContributions.map(({ comp, raw, transformed, pts }) => {
-      const normalizedContribution = parseFloat((pts * normFactor).toFixed(2));
-      return {
-        id: comp.id,
-        name: comp.nameDe,
-        color: comp.color,
-        rawValue: raw,
-        transformedValue: transformed,
-        pointsContribution: normalizedContribution,
-        percentageOfTotal: effectiveScore > 0 ? parseFloat(((normalizedContribution / effectiveScore) * 100).toFixed(1)) : 0,
-      };
-    });
   }
 
   // mode === 'new' or 'worstCase'
@@ -2161,25 +2064,12 @@ export function createModelBreakdown(
 
 /**
  * Parses models filtered and ranked by specific score mode:
- * - 'new': strictly models with Col M ("NEW Score"), recalculating segment breakdown to match target score
- * - 'old': strictly models with Col L ("OLD Score"), recalculating segment breakdown to match target score
- * - 'worstCase': strictly models with Col N ("Worst Case Score"), recalculating segment breakdown to match target score
+ * - 'new': strictly models with NEW Score, recalculating segment breakdown to match target score
+ * - 'worstCase': strictly models with Worst Case Score, recalculating segment breakdown to match target score
  */
 export function buildScoreDatasetFromAll(all: ModelRecord[], mode: ScoreMode = 'new'): ModelRecord[] {
   let filtered: ModelRecord[] = [];
-  if (mode === 'old') {
-    filtered = all
-      .filter((m) => m.scoreOld !== null && m.scoreOld > 0)
-      .map((m) => {
-        const score = m.scoreOld as number;
-        return {
-          ...m,
-          score,
-          scoreNewCalculated: score,
-          breakdown: createModelBreakdown(m.rawScores, score, 'old'),
-        };
-      });
-  } else if (mode === 'worstCase') {
+  if (mode === 'worstCase') {
     filtered = all
       .filter((m) => m.scoreWorstCase !== null && m.scoreWorstCase > 0)
       .map((m) => {

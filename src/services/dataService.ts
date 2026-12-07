@@ -42,7 +42,6 @@ export interface LoadedDatasets {
   models: ModelRecord[];
   allModels: ModelRecord[];
   newModels: ModelRecord[];
-  oldModels: ModelRecord[];
   worstCaseModels: ModelRecord[];
   sheetFileDate: string | null;
   sheetHeaderDate: string | null;
@@ -167,7 +166,6 @@ export async function loadModelsData(options: LoadModelsOptions = {}): Promise<L
 
       const allModels = parseAllModelsFromRows(rows);
       const newModels = buildScoreDatasetFromAll(allModels, 'new');
-      const oldModels = buildScoreDatasetFromAll(allModels, 'old');
       const worstCaseModels = buildScoreDatasetFromAll(allModels, 'worstCase');
       const sheetFileDate = extractSheetDateFromRows(rows);
       const headerMeta = extractHeaderMetadataFromRows(rows, cellO1Links);
@@ -175,7 +173,7 @@ export async function loadModelsData(options: LoadModelsOptions = {}): Promise<L
       const structure = findSheetStructuralRows(rows);
       const columnLayout = detectSheetColumns(rows);
 
-      if (newModels.length === 0 && oldModels.length === 0 && worstCaseModels.length === 0 && allModels.length === 0) {
+      if (newModels.length === 0 && worstCaseModels.length === 0 && allModels.length === 0) {
         throw new Error(`No model records found in sheet "${tab.title}".`);
       }
 
@@ -183,7 +181,6 @@ export async function loadModelsData(options: LoadModelsOptions = {}): Promise<L
         models: newModels,
         allModels,
         newModels,
-        oldModels,
         worstCaseModels,
         sheetFileDate,
         sheetHeaderDate: null,
@@ -243,7 +240,6 @@ export async function loadModelsData(options: LoadModelsOptions = {}): Promise<L
     const parsedRows = parseCsvRows(csvText);
     const allModels = parseAllModelsFromRows(parsedRows);
     const newModels = buildScoreDatasetFromAll(allModels, 'new');
-    const oldModels = buildScoreDatasetFromAll(allModels, 'old');
     const worstCaseModels = buildScoreDatasetFromAll(allModels, 'worstCase');
     const sheetFileDate = extractSheetDateFromRows(parsedRows);
     const headerMeta = extractHeaderMetadataFromRows(parsedRows, liveO1Links);
@@ -251,7 +247,7 @@ export async function loadModelsData(options: LoadModelsOptions = {}): Promise<L
     const columnLayout = detectSheetColumns(parsedRows);
     const structure = findSheetStructuralRows(parsedRows);
 
-    if (newModels.length === 0 && oldModels.length === 0 && worstCaseModels.length === 0 && allModels.length === 0) {
+    if (newModels.length === 0 && worstCaseModels.length === 0 && allModels.length === 0) {
       throw new Error('Keine Datensätze gefunden');
     }
 
@@ -259,7 +255,6 @@ export async function loadModelsData(options: LoadModelsOptions = {}): Promise<L
       models: newModels,
       allModels,
       newModels,
-      oldModels,
       worstCaseModels,
       sheetFileDate,
       sheetHeaderDate: headerDate,
@@ -281,7 +276,6 @@ export async function loadModelsData(options: LoadModelsOptions = {}): Promise<L
     const fallbackRows = parseCsvRows(FALLBACK_CSV_CONTENT);
     const fallbackAll = parseAllModelsFromRows(fallbackRows);
     const fallbackNew = buildScoreDatasetFromAll(fallbackAll, 'new');
-    const fallbackOld = buildScoreDatasetFromAll(fallbackAll, 'old');
     const fallbackWorstCase = buildScoreDatasetFromAll(fallbackAll, 'worstCase');
     const sheetFileDate = extractSheetDateFromRows(fallbackRows);
     const headerMeta = extractHeaderMetadataFromRows(fallbackRows);
@@ -293,7 +287,6 @@ export async function loadModelsData(options: LoadModelsOptions = {}): Promise<L
       models: fallbackNew,
       allModels: fallbackAll,
       newModels: fallbackNew,
-      oldModels: fallbackOld,
       worstCaseModels: fallbackWorstCase,
       sheetFileDate,
       sheetHeaderDate: null,

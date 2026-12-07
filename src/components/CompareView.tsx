@@ -12,8 +12,6 @@ import {
   RotateCw,
   Minus,
   Plus,
-  BarChart3,
-  Radar,
 } from 'lucide-react';
 import {
   ActiveBenchmarkKey,
@@ -27,7 +25,6 @@ import {
 import { getNormalizedWeights } from '../utils/weighting';
 import {
   BENCHMARK_COMPONENTS,
-  RETIRED_TIMELINE_BENCHMARKS,
   getBenchmarkCategoryLabel,
   getCompositeScoreLabel,
 } from '../data/benchmarks';
@@ -72,6 +69,7 @@ export interface CompareViewProps {
   row33Meta?: Row33Metadata;
   benchmarkWeights?: BenchmarkWeights;
   isCustomWeighted?: boolean;
+  benchmarkChartMode?: 'bars' | 'radar';
   onScrollToParagraph?: (targetId: string) => void;
   onSelectCompany?: (company: string) => void;
 }
@@ -92,6 +90,7 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
   row33Meta,
   benchmarkWeights,
   isCustomWeighted = false,
+  benchmarkChartMode = 'radar',
   onScrollToParagraph,
   onSelectCompany,
 }) => {
@@ -118,7 +117,7 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
       const na = a.scoreNew ?? a.scoreNewReported ?? (a.hasAll8Benchmarks ? a.scoreNewCalculated : -9999);
       const nb = b.scoreNew ?? b.scoreNewReported ?? (b.hasAll8Benchmarks ? b.scoreNewCalculated : -9999);
       if (nb !== na) return nb - na;
-      return (b.scoreOld ?? -9999) - (a.scoreOld ?? -9999);
+      return (b.scoreWorstCase ?? -9999) - (a.scoreWorstCase ?? -9999);
     });
   }, [allModels, scope, scoreMode]);
 
@@ -167,7 +166,6 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
   const [sizeClassIndex, setSizeClassIndex] = useState<number>(0);
 
   const [expandedCategoryId, setExpandedCategoryId] = useState<string | null>(null);
-  const [benchmarkChartMode, setBenchmarkChartMode] = useState<'bars' | 'radar'>('radar');
   const [hoveredSlot, setHoveredSlot] = useState<CompareSlot | null>(null);
   const [pinnedSlot, setPinnedSlot] = useState<CompareSlot | null>(null);
   const [hiddenSlots, setHiddenSlots] = useState<Set<CompareSlot>>(() => new Set());
@@ -493,7 +491,7 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
     });
   };
 
-  // Row-2 synced composite score labels: index 0=NEW (M2), 1=OLD (L2), 2=WorstCase (N2)
+  // Row-2 synced composite score labels: index 0=NEW, 1=WorstCase
   const labelScoreNew = getCompositeScoreLabel(
     0,
     compositeScoreNames?.[0],
@@ -501,27 +499,16 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
     t.scoreModeNew,
     isPreTranslatedCompositeScoreNames
   );
-  const labelScoreOld = getCompositeScoreLabel(
+  const labelScoreWorst = getCompositeScoreLabel(
     1,
     compositeScoreNames?.[1],
-    lang,
-    t.scoreModeOld,
-    isPreTranslatedCompositeScoreNames
-  );
-  const labelScoreWorst = getCompositeScoreLabel(
-    2,
-    compositeScoreNames?.[2],
     lang,
     t.scoreModeWorstCase,
     isPreTranslatedCompositeScoreNames
   );
 
   const activeScoreLabel =
-    scoreMode === 'old'
-      ? labelScoreOld
-      : scoreMode === 'worstCase'
-      ? labelScoreWorst
-      : labelScoreNew;
+    scoreMode === 'worstCase' ? labelScoreWorst : labelScoreNew;
 
   const normalizedWeights = useMemo(
     () => (benchmarkWeights ? getNormalizedWeights(benchmarkWeights) : null),
@@ -531,92 +518,44 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
   // Compute detailed benchmark comparisons
   const categoryComparisons: CategoryComparisonRow[] = useMemo(() => {
     const rawTerm = lang === 'de' ? 'Rohwert' : 'Score';
-    const specs =
-      scoreMode === 'old'
-        ? [
-            {
-              comp: { ...RETIRED_TIMELINE_BENCHMARKS[0], formulaDesc: `${rawTerm} / 5`, weightPct: 20 },
-              rawLabel: retiredCategoryNames?.[0],
-              isPreTranslated: isPreTranslatedRetiredCategoryNames,
-              weightRatio: 1 / 5,
-            },
-            {
-              comp: { ...RETIRED_TIMELINE_BENCHMARKS[1], formulaDesc: `${rawTerm} / 5`, weightPct: 20 },
-              rawLabel: retiredCategoryNames?.[1],
-              isPreTranslated: isPreTranslatedRetiredCategoryNames,
-              weightRatio: 1 / 5,
-            },
-            {
-              comp: { ...RETIRED_TIMELINE_BENCHMARKS[2], formulaDesc: `${rawTerm} / 5`, weightPct: 20 },
-              rawLabel: retiredCategoryNames?.[2],
-              isPreTranslated: isPreTranslatedRetiredCategoryNames,
-              weightRatio: 1 / 5,
-            },
-            {
-              comp: {
-                ...RETIRED_TIMELINE_BENCHMARKS[4],
-                formulaDesc:
-                  lang === 'de'
-                    ? '1,4085 × (Rohwert − 29) / 5'
-                    : '1.4085 × (Score − 29) / 5',
-                weightPct: 20,
-              },
-              rawLabel: retiredCategoryNames?.[4],
-              isPreTranslated: isPreTranslatedRetiredCategoryNames,
-              weightRatio: 1 / 5,
-            },
-            {
-              comp: {
-                ...RETIRED_TIMELINE_BENCHMARKS[3],
-                formulaDesc:
-                  lang === 'de'
-                    ? '1,2 × (Rohwert − 16,67) / 5'
-                    : '1.2 × (Score − 16.67) / 5',
-                weightPct: 20,
-              },
-              rawLabel: retiredCategoryNames?.[3],
-              isPreTranslated: isPreTranslatedRetiredCategoryNames,
-              weightRatio: 1 / 5,
-            },
-          ]
-        : BENCHMARK_COMPONENTS.map((comp, idx) => {
-            const weightRatio =
-              scoreMode === 'new' && isCustomWeighted && normalizedWeights
-                ? normalizedWeights[comp.key as ActiveBenchmarkKey] ?? 1 / 8
-                : scoreMode === 'worstCase'
-                ? comp.id === 'nonHallucination'
-                  ? 0
-                  : 1 / 7
-                : 1 / 8;
-            const weightPct = weightRatio * 100;
-            const baseExpr = rawTerm;
-            const roundedPct = Math.round(weightPct * 10) / 10;
-            const pctStr = Number.isInteger(roundedPct)
-              ? roundedPct.toFixed(0)
-              : roundedPct.toFixed(1);
-            const localizedPct =
-              lang === 'de' ? `${pctStr.replace('.', ',')} %` : `${pctStr}%`;
-            const effectiveFormulaDesc =
-              scoreMode === 'new' && isCustomWeighted
-                ? `${baseExpr} × ${localizedPct}`
-                : scoreMode === 'worstCase'
-                ? comp.id === 'nonHallucination'
-                  ? lang === 'de'
-                    ? 'Multiplikator × (Ø 7 Benchmarks)'
-                    : 'Multiplier × (Avg 7 Benchmarks)'
-                  : `${baseExpr} / 7`
-                : `${baseExpr} / 8`;
-            return {
-              comp: {
-                ...comp,
-                formulaDesc: effectiveFormulaDesc,
-                weightPct,
-              },
-              rawLabel: categoryNames?.[idx],
-              isPreTranslated: isPreTranslatedCategoryNames,
-              weightRatio,
-            };
-          });
+    const specs = BENCHMARK_COMPONENTS.map((comp, idx) => {
+      const weightRatio =
+        scoreMode === 'new' && isCustomWeighted && normalizedWeights
+          ? normalizedWeights[comp.key as ActiveBenchmarkKey] ?? 1 / 8
+          : scoreMode === 'worstCase'
+          ? comp.id === 'nonHallucination'
+            ? 0
+            : 1 / 7
+          : 1 / 8;
+      const weightPct = weightRatio * 100;
+      const baseExpr = rawTerm;
+      const roundedPct = Math.round(weightPct * 10) / 10;
+      const pctStr = Number.isInteger(roundedPct)
+        ? roundedPct.toFixed(0)
+        : roundedPct.toFixed(1);
+      const localizedPct =
+        lang === 'de' ? `${pctStr.replace('.', ',')} %` : `${pctStr}%`;
+      const effectiveFormulaDesc =
+        scoreMode === 'new' && isCustomWeighted
+          ? `${baseExpr} × ${localizedPct}`
+          : scoreMode === 'worstCase'
+          ? comp.id === 'nonHallucination'
+            ? lang === 'de'
+              ? 'Multiplikator × (Ø 7 Benchmarks)'
+              : 'Multiplier × (Avg 7 Benchmarks)'
+            : `${baseExpr} / 7`
+          : `${baseExpr} / 8`;
+      return {
+        comp: {
+          ...comp,
+          formulaDesc: effectiveFormulaDesc,
+          weightPct,
+        },
+        rawLabel: categoryNames?.[idx],
+        isPreTranslated: isPreTranslatedCategoryNames,
+        weightRatio,
+      };
+    });
 
     return specs.map(({ comp, rawLabel, isPreTranslated, weightRatio }) => {
       const entries = activeSlots.map(({ slot, model }) => {
@@ -923,9 +862,9 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
             )}
           </button>
 
-          {/* Model Count Slider (2 to 8 models) */}
+          {/* Model Count Stepper (2 to 8 models) */}
           <div
-            className="inline-flex items-center gap-1 xl:gap-1.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-1.5 xl:px-2 py-1"
+            className="inline-flex items-center gap-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-1 py-1"
             title={
               lang === 'de'
                 ? 'Anzahl gleichzeitig verglichener Modelle (2 bis 8)'
@@ -936,33 +875,23 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
               type="button"
               onClick={() => handleModelCountChange(effectiveCount - 1)}
               disabled={effectiveCount <= 2}
-              className="w-6 h-6 sm:w-5 sm:h-5 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0"
+              className="w-7 h-7 sm:w-6 sm:h-6 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 disabled:opacity-30 cursor-pointer shrink-0 transition-colors"
               aria-label={lang === 'de' ? 'Ein Modell weniger' : 'One fewer model'}
             >
-              <Minus className="w-3 h-3" />
+              <Minus className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
             </button>
-            <input
-              type="range"
-              min={2}
-              max={maxCompareCount}
-              step={1}
-              value={effectiveCount}
-              onChange={(e) => handleModelCountChange(Number(e.target.value))}
-              aria-label={lang === 'de' ? 'Anzahl verglichener Modelle' : 'Number of compared models'}
-              className="w-16 xl:w-24 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-blue-600 shrink-0"
-            />
+            <span className="text-xs font-mono font-bold tabular-nums text-slate-800 dark:text-slate-100 px-1.5 min-w-[68px] text-center">
+              {effectiveCount} {lang === 'de' ? 'Modelle' : 'Models'}
+            </span>
             <button
               type="button"
               onClick={() => handleModelCountChange(effectiveCount + 1)}
               disabled={effectiveCount >= maxCompareCount}
-              className="w-6 h-6 sm:w-5 sm:h-5 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0"
+              className="w-7 h-7 sm:w-6 sm:h-6 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 disabled:opacity-30 cursor-pointer shrink-0 transition-colors"
               aria-label={lang === 'de' ? 'Ein Modell mehr' : 'One more model'}
             >
-              <Plus className="w-3 h-3" />
+              <Plus className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
             </button>
-            <span className="text-xs font-mono font-bold tabular-nums text-slate-800 dark:text-slate-100 pl-0.5 min-w-[64px] xl:min-w-[70px] text-center">
-              {effectiveCount} {lang === 'de' ? 'Modelle' : 'Models'}
-            </span>
           </div>
         </div>
       </section>
@@ -976,56 +905,6 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
         }
         className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-xs overflow-visible"
       >
-        {/* Header Bar */}
-        <div className="px-2.5 sm:px-4 py-2 bg-slate-50 dark:bg-slate-950/70 border-b border-slate-200 dark:border-slate-800 rounded-t-xl flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 text-xs font-mono text-slate-800 dark:text-slate-300">
-          <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-h-[28px]">
-            {/* Chart Type Switcher: Fixed Top-Left (Balken vs Spinnennetz) */}
-            <div
-              className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700/80 bg-slate-100 dark:bg-slate-800/90 p-0.5 font-mono shrink-0"
-              role="group"
-              aria-label={
-                lang === 'de'
-                  ? `Darstellungsform der ${categoryComparisons.length} Benchmarks`
-                  : 'Benchmark chart view'
-              }
-            >
-              <button
-                type="button"
-                onClick={() => setBenchmarkChartMode('bars')}
-                aria-pressed={benchmarkChartMode === 'bars'}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-bold transition-all cursor-pointer ${
-                  benchmarkChartMode === 'bars'
-                    ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-2xs'
-                    : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
-                }`}
-              >
-                <BarChart3 className="w-3.5 h-3.5" />
-                <span>{lang === 'de' ? 'Balken' : 'Bars'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setBenchmarkChartMode('radar')}
-                aria-pressed={benchmarkChartMode === 'radar'}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-bold transition-all cursor-pointer ${
-                  benchmarkChartMode === 'radar'
-                    ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-2xs'
-                    : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
-                }`}
-              >
-                <Radar className="w-3.5 h-3.5" />
-                <span>{lang === 'de' ? 'Spinnennetz' : 'Radar'}</span>
-              </button>
-            </div>
-
-            <span className="uppercase tracking-wider font-semibold text-black dark:text-slate-100">
-              {lang === 'de'
-                ? `Alle ${categoryComparisons.length} Benchmarks im Direktvergleich`
-                : `All ${categoryComparisons.length} Benchmarks Side-by-Side`}
-              {scoreMode === 'old' ? ` (${labelScoreOld})` : ''}
-            </span>
-          </div>
-        </div>
-
         {/* Benchmark Bars (Left + Sidebar Card) or Radar Chart */}
         {benchmarkChartMode === 'radar' ? (
           <CompareRadarChart
@@ -1040,7 +919,6 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
             summaryStats={summaryStats}
             scoreMode={scoreMode}
             activeScoreLabel={activeScoreLabel}
-            scoreModeOldLabel={labelScoreOld}
             rankMap={rankMap}
             lang={lang}
             expandedCategoryId={expandedCategoryId}
@@ -1350,7 +1228,6 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
                   openChatbotLabel={t.openChatbotApp}
                   summaryStats={summaryStats}
                   scoreMode={scoreMode}
-                  scoreModeOldLabel={labelScoreOld}
                   rankMap={rankMap}
                   lang={lang}
                   hiddenSlots={hiddenSlots}

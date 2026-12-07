@@ -12,9 +12,6 @@ export const BENCHMARK_ANCHOR_MAP: Record<string, string> = {
   excelAgent: 'note-col-i',
   trickQuestions: 'note-col-j',
   econLegal: 'note-col-k',
-  iqOld: 'note-col-d',
-  nonHalluOld: 'note-col-e',
-  scienceKnowledgeOld: 'note-col-f',
   trickQuestionsOld: 'note-col-simplebench',
   visionPlotOld: 'note-col-mmmu',
 };
@@ -380,7 +377,6 @@ export interface CompareSummaryStats {
 }
 
 export function getScoreForMode(model: ModelRecord, mode: ScoreMode): number | null {
-  if (mode === 'old') return model.scoreOld ?? model.scoreOldReported ?? null;
   if (mode === 'worstCase') return model.scoreWorstCase ?? model.scoreWorstCaseReported ?? null;
   return model.scoreNew ?? model.scoreNewReported ?? (model.hasAll8Benchmarks ? model.scoreNewCalculated : null);
 }
@@ -466,9 +462,6 @@ export function getRow33Source(
   }
   if (row33Meta.retiredBenchmarks) {
     const retiredMap: Record<string, keyof NonNullable<Row33Metadata['retiredBenchmarks']>> = {
-      iqOld: 'iqOld',
-      nonHalluOld: 'nonHalluOld',
-      scienceKnowledgeOld: 'scienceKnowledgeOld',
       trickQuestionsOld: 'trickQuestionsOld',
       visionPlotOld: 'visionPlotOld',
     };

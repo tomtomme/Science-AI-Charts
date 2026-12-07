@@ -76,13 +76,13 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
     ]
   );
 
-  // Plot 1 Dimension selection (Default: X = #1 Coding & Math, Y = #2 Non-Hallucination)
-  const [plot1XDimIndex, setPlot1XDimIndex] = useState<number>(3);
-  const [plot1YDimIndex, setPlot1YDimIndex] = useState<number>(4);
+  // Plot 1 Dimension selection (Default: X = #1 IQ, Y = #2 Non-Hallucination)
+  const [plot1XDimIndex, setPlot1XDimIndex] = useState<number>(2);
+  const [plot1YDimIndex, setPlot1YDimIndex] = useState<number>(3);
 
-  // Plot 2 Dimension selection (Default: X = #7 Trick Questions, Y = #2 Non-Hallucination)
-  const [plot2XDimIndex, setPlot2XDimIndex] = useState<number>(9);
-  const [plot2YDimIndex, setPlot2YDimIndex] = useState<number>(4);
+  // Plot 2 Dimension selection (Default: X = #7 Experimenting & Engineering, Y = #2 Non-Hallucination)
+  const [plot2XDimIndex, setPlot2XDimIndex] = useState<number>(8);
+  const [plot2YDimIndex, setPlot2YDimIndex] = useState<number>(3);
 
   // Plot 1 & Plot 2 Mode Toggles: Left defaults to Correlation Heatmap, Right defaults to Scatterplot
   const [plot1Mode, setPlot1Mode] = useState<'scatter' | 'heatmap'>('heatmap');
@@ -160,7 +160,7 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
   const frontierPointIds = useMemo(() => {
     const eligible = allModels
       .filter((m) => {
-        const sc = m.scoreOld ?? m.scoreNewReported;
+        const sc = m.scoreNewReported ?? m.scoreNew;
         return typeof sc === 'number' && sc > 0;
       })
       .map((m) => ({
@@ -170,7 +170,7 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
         company: m.creatorClean || m.companyName || 'LLM Lab',
         releaseDate: m.releaseDate,
         timestamp: parseIsoDateToUtcMs(m.releaseDate),
-        score: (m.scoreOld ?? m.scoreNewReported) as number,
+        score: (m.scoreNewReported ?? m.scoreNew) as number,
         flag: m.flag,
         isPaid: m.isPaid,
       }))

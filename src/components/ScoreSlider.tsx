@@ -27,7 +27,6 @@ interface ScoreSliderProps {
   lang: Language;
   allowRetiredScores?: boolean;
   row33Meta?: Row33Metadata;
-  oldScoreModelCount?: number;
 }
 
 export const ScoreSlider: React.FC<ScoreSliderProps> = ({
@@ -46,24 +45,20 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
   lang,
   allowRetiredScores = false,
   row33Meta,
-  oldScoreModelCount,
 }) => {
   const t = TRANSLATIONS[lang];
-  const maxVal = allowRetiredScores ? 15 : 10;
+  const maxVal = allowRetiredScores ? 9 + RETIRED_TIMELINE_BENCHMARKS.length : 9;
 
   // Unified Slider Value:
   // 0 = New Score (scoreMode='new', category=0)
   // 1 = Worst Case (scoreMode='worstCase', category=0)
-  // 2 = Old Score (scoreMode='old', category=0)
-  // 3..10 = Categories 1..8
-  // 11..15 = Retired Categories 9..13 (Columns V..Z)
+  // 2..9 = Categories 1..8
+  // 10..11 = Additional Historical Categories 9..10 (SimpleBench, Plot Reading)
   const unifiedSliderValue = useMemo(() => {
     if (selectedCategoryIndex === 0) {
-      if (scoreMode === 'worstCase') return 1;
-      if (scoreMode === 'old') return 2;
-      return 0;
+      return scoreMode === 'worstCase' ? 1 : 0;
     }
-    return selectedCategoryIndex + 2;
+    return selectedCategoryIndex + 1;
   }, [selectedCategoryIndex, scoreMode]);
 
   const handleUnifiedSliderChange = (newVal: number) => {
@@ -75,12 +70,8 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
       onScoreModeChange('worstCase');
       onSelectCategoryIndex(0);
       onHoverCategory?.(null);
-    } else if (newVal === 2) {
-      onScoreModeChange('old');
-      onSelectCategoryIndex(0);
-      onHoverCategory?.(null);
     } else {
-      const catIdx = newVal - 2;
+      const catIdx = newVal - 1;
       onSelectCategoryIndex(catIdx);
       if (catIdx <= 8) {
         onHoverCategory?.(BENCHMARK_COMPONENTS[catIdx - 1]);
@@ -99,7 +90,11 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
     if (selectedCategoryIndex >= 1 && selectedCategoryIndex <= 8) {
       return BENCHMARK_COMPONENTS[selectedCategoryIndex - 1];
     }
-    if (allowRetiredScores && selectedCategoryIndex >= 9 && selectedCategoryIndex <= 13) {
+    if (
+      allowRetiredScores &&
+      selectedCategoryIndex >= 9 &&
+      selectedCategoryIndex < 9 + RETIRED_TIMELINE_BENCHMARKS.length
+    ) {
       return RETIRED_TIMELINE_BENCHMARKS[selectedCategoryIndex - 9];
     }
     return null;
@@ -128,28 +123,20 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
     t.scoreModeNew,
     isPreTranslatedCompositeScoreNames
   );
-  const oldScoreLabel = getCompositeScoreLabel(
+  const worstCaseLabel = getCompositeScoreLabel(
     1,
     compositeScoreNames?.[1],
-    lang,
-    t.scoreModeOld,
-    isPreTranslatedCompositeScoreNames
-  );
-  const worstCaseLabel = getCompositeScoreLabel(
-    2,
-    compositeScoreNames?.[2],
     lang,
     t.scoreModeWorstCase,
     isPreTranslatedCompositeScoreNames
   );
 
-  // Scroll targets for all 3 composite scores + all 8 benchmark categories + retired benchmarks
+  // Scroll targets for composite scores + 8 benchmark categories + additional historical benchmarks
   const scoreScrollTargets = useMemo(() => {
     if (unifiedSliderValue === 0) return { targetId: 'note-col-m' };
     if (unifiedSliderValue === 1) return { targetId: 'note-col-n' };
-    if (unifiedSliderValue === 2) return { targetId: 'note-col-l' };
 
-    const catIdx = unifiedSliderValue - 2; // 1..8 for active, 9..12 for retired
+    const catIdx = unifiedSliderValue - 1; // 1..8 for active, 9..10 for retired
     if (catIdx <= 8) {
       const colTargets = [
         'note-col-d',
@@ -165,11 +152,7 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
         targetId: colTargets[catIdx - 1] || 'final-scores-section',
       };
     }
-    // Retired benchmarks: point to related note sections or top of notes
     const retiredTargets = [
-      'note-col-d',
-      'note-col-e',
-      'note-col-f',
       'note-col-simplebench',
       'note-col-mmmu',
     ];
@@ -272,27 +255,7 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
             : 'Worst-case penalty score: 7-benchmark average multiplied by non-hallucination rate. Heavily penalizes fabricating models.',
       };
     }
-    if (unifiedSliderValue === 2) {
-      const item = row33Meta?.scoreOldColL;
-      return {
-        title: oldScoreLabel,
-        badge: renderSyncedBadge(
-          item?.text || (lang === 'de' ? '5 Benchmarks' : '5 Benchmarks'),
-          item?.sourceUrl || '#note-col-l'
-        ),
-        desc:
-          lang === 'de'
-            ? oldScoreModelCount
-              ? `Historischer Gesamt-Score basierend auf den ursprünglichen 5 Benchmarks. Ermöglicht den Langzeitvergleich über ${oldScoreModelCount} Modelle.`
-              : 'Historischer Gesamt-Score basierend auf den ursprünglichen 5 Benchmarks für den Langzeitvergleich.'
-            : oldScoreModelCount
-            ? `Historical final score based on the original 5 benchmarks. Enables long-term tracking across ${oldScoreModelCount} models.`
-            : 'Historical final score based on the original 5 benchmarks for long-term tracking.',
-      };
-    }
     if (activeCategoryComp) {
-      const isRetired = unifiedSliderValue > 10;
-      const numPrefix = !isRetired ? `#${unifiedSliderValue - 2} ` : '';
       const name = activeCategoryName || (lang === 'de' ? activeCategoryComp.nameDe : activeCategoryComp.nameEn);
 
       let syncedItem: { text: string; sourceUrl?: string } | undefined;
@@ -309,19 +272,16 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
       const badgeUrl = syncedItem?.sourceUrl || activeCategoryComp.sourceUrl;
 
       return {
-        title: `${numPrefix}${name}`,
+        title: name,
         badge: renderSyncedBadge(badgeText, badgeUrl),
         desc: lang === 'de' ? activeCategoryComp.descriptionDe : activeCategoryComp.descriptionEn,
       };
     }
     return null;
-  }, [unifiedSliderValue, activeCategoryComp, activeCategoryName, lang, newScoreLabel, oldScoreLabel, worstCaseLabel, row33Meta, oldScoreModelCount]);
+  }, [unifiedSliderValue, activeCategoryComp, activeCategoryName, lang, newScoreLabel, worstCaseLabel, row33Meta]);
 
   const sliderControl = (
-    <div className="relative flex items-center gap-1 min-[560px]:gap-0.5 md:gap-1 lg:gap-0.5 xl:gap-1.5 bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg p-0.5 w-full min-[560px]:w-auto min-w-0 max-w-full font-mono text-xs min-[560px]:text-[11px] md:text-xs lg:text-[11px] xl:text-xs cursor-pointer">
-      <span className="min-[560px]:hidden md:inline lg:hidden xl:inline text-xs font-mono font-bold text-slate-700 dark:text-slate-300 pl-1 xl:pl-1.5 whitespace-nowrap shrink-0">
-        Score:
-      </span>
+    <div className="relative flex items-center gap-1 min-[560px]:gap-0.5 md:gap-1 lg:gap-0.5 xl:gap-1 bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg p-0.5 w-full min-[560px]:w-auto min-w-0 max-w-full font-mono text-xs min-[560px]:text-[11px] md:text-xs lg:text-[11px] xl:text-xs cursor-pointer">
       <button
         type="button"
         onClick={(e) => {
@@ -330,35 +290,13 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
         }}
         disabled={unifiedSliderValue <= 0}
         aria-label={lang === 'de' ? 'Vorheriges Score-Kriterium' : 'Previous score criterion'}
-        className="w-8 h-8 min-[560px]:w-5 min-[560px]:h-5 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0 transition-colors"
+        className="w-7 h-7 min-[560px]:w-6 min-[560px]:h-6 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 disabled:opacity-30 cursor-pointer shrink-0 transition-colors"
       >
-        <Minus className="w-3 h-3" />
-      </button>
-      <input
-        type="range"
-        min={0}
-        max={maxVal}
-        step={1}
-        value={unifiedSliderValue}
-        onChange={(e) => handleUnifiedSliderChange(Number(e.target.value))}
-        aria-label={lang === 'de' ? 'Score-Kriterien-Schieberegler' : 'Score criteria slider'}
-        className="flex-1 min-w-[44px] min-[560px]:flex-none min-[560px]:w-10 sm:w-12 md:w-16 lg:w-11 xl:w-24 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-blue-600"
-      />
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          handleUnifiedStep(1);
-        }}
-        disabled={unifiedSliderValue >= maxVal}
-        aria-label={lang === 'de' ? 'Nächstes Score-Kriterium' : 'Next score criterion'}
-        className="w-8 h-8 min-[560px]:w-5 min-[560px]:h-5 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0 transition-colors"
-      >
-        <Plus className="w-3 h-3" />
+        <Minus className="w-3.5 h-3.5 min-[560px]:w-3 min-[560px]:h-3" />
       </button>
 
-      {/* Badge button showing active criterion/score mode */}
-      <div className="min-w-0 flex-1 max-w-[165px] min-[560px]:flex-none min-[560px]:w-[104px] sm:w-[116px] md:w-[144px] lg:w-[104px] xl:w-[165px] min-[560px]:max-w-none overflow-hidden flex items-center pr-0.5">
+      {/* Badge button showing active criterion/score mode flanked directly by - and + */}
+      <div className="min-w-0 flex-1 min-[560px]:flex-none min-[560px]:w-[118px] sm:w-[132px] md:w-[152px] lg:w-[132px] xl:w-[172px] overflow-hidden flex items-center">
         {unifiedSliderValue === 0 && (
           <button
             type="button"
@@ -366,9 +304,8 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
               e.stopPropagation();
               handleScroll('note-col-m');
             }}
-            className="text-xs font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-600 text-white shadow-2xs flex items-center gap-1.5 truncate w-full cursor-pointer hover:bg-emerald-500 transition-colors"
+            className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-emerald-600 text-white shadow-2xs flex items-center justify-center truncate w-full cursor-pointer hover:bg-emerald-500 transition-colors"
           >
-            <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0" />
             <span className="truncate">{newScoreLabel}</span>
           </button>
         )}
@@ -379,43 +316,40 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
               e.stopPropagation();
               handleScroll('note-col-n');
             }}
-            className="text-xs font-mono font-bold px-1.5 py-0.5 rounded bg-rose-600 text-white shadow-2xs flex items-center gap-1.5 truncate w-full cursor-pointer hover:bg-rose-500 transition-colors"
+            className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-rose-600 text-white shadow-2xs flex items-center justify-center truncate w-full cursor-pointer hover:bg-rose-500 transition-colors"
           >
-            <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0" />
             <span className="truncate">{worstCaseLabel}</span>
           </button>
         )}
-        {unifiedSliderValue === 2 && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              handleScroll('note-col-l');
-            }}
-            className="text-xs font-mono font-bold px-1.5 py-0.5 rounded bg-amber-600 text-white shadow-2xs flex items-center gap-1.5 truncate w-full cursor-pointer hover:bg-amber-500 transition-colors"
-          >
-            <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0" />
-            <span className="truncate">{oldScoreLabel}</span>
-          </button>
-        )}
-        {unifiedSliderValue >= 3 && activeCategoryComp && (
+        {unifiedSliderValue >= 2 && activeCategoryComp && (
           <button
             type="button"
             onClick={(e) => {
               e.stopPropagation();
               handleScroll(scoreScrollTargets.targetId);
             }}
-            className="text-xs font-mono font-bold px-1.5 py-0.5 rounded text-white shadow-2xs flex items-center gap-1 truncate w-full cursor-pointer hover:opacity-90 transition-opacity"
+            className="text-xs font-mono font-bold px-2 py-0.5 rounded text-white shadow-2xs flex items-center justify-center truncate w-full cursor-pointer hover:opacity-90 transition-opacity"
             style={{ backgroundColor: activeCategoryComp.color }}
           >
-            <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0" />
             <span className="truncate">
-              {unifiedSliderValue <= 10 ? `#${unifiedSliderValue - 2} ` : ''}
               {activeCategoryName || (lang === 'de' ? activeCategoryComp.nameDe : activeCategoryComp.nameEn)}
             </span>
           </button>
         )}
       </div>
+
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          handleUnifiedStep(1);
+        }}
+        disabled={unifiedSliderValue >= maxVal}
+        aria-label={lang === 'de' ? 'Nächstes Score-Kriterium' : 'Next score criterion'}
+        className="w-7 h-7 min-[560px]:w-6 min-[560px]:h-6 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 disabled:opacity-30 cursor-pointer shrink-0 transition-colors"
+      >
+        <Plus className="w-3.5 h-3.5 min-[560px]:w-3 min-[560px]:h-3" />
+      </button>
     </div>
   );
 

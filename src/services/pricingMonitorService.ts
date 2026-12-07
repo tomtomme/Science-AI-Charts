@@ -33,7 +33,6 @@ function isReleasedModel(m: ModelRecord): boolean {
   return (
     m.hasConcreteReleaseDate ||
     m.scoreNew !== null ||
-    m.scoreOld !== null ||
     m.scoreWorstCase !== null
   );
 }

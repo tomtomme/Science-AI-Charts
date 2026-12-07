@@ -48,7 +48,6 @@ export interface CompareRadarChartProps {
   summaryStats: CompareSummaryStats;
   scoreMode: ScoreMode;
   activeScoreLabel?: string;
-  scoreModeOldLabel: string;
   rankMap: Map<string, number>;
   lang: Language;
   expandedCategoryId: string | null;
@@ -76,7 +75,6 @@ export const CompareRadarChart: React.FC<CompareRadarChartProps> = React.memo(({
   summaryStats,
   scoreMode,
   activeScoreLabel,
-  scoreModeOldLabel,
   rankMap,
   lang,
   expandedCategoryId,
@@ -822,7 +820,6 @@ export const CompareRadarChart: React.FC<CompareRadarChartProps> = React.memo(({
             openChatbotLabel={openChatbotLabel}
             summaryStats={summaryStats}
             scoreMode={scoreMode}
-            scoreModeOldLabel={scoreModeOldLabel}
             rankMap={rankMap}
             lang={lang}
             hiddenSlots={hiddenSlots}

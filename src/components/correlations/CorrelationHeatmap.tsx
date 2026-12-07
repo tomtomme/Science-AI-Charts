@@ -117,7 +117,7 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
     return allModels;
   }, [allModels, scope, frontierPointIds]);
 
-  const heatmapDims = useMemo(() => CORRELATION_DIMENSIONS.slice(3), []);
+  const heatmapDims = useMemo(() => CORRELATION_DIMENSIONS.slice(2), []);
   const retiredDimCount = Math.max(1, heatmapDims.length - 8);
   const gridTemplateColumns = `132px repeat(8, minmax(0, 1fr)) 4px repeat(${retiredDimCount}, minmax(0, 1fr))`;
 

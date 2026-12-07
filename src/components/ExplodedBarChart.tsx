@@ -54,8 +54,9 @@ interface ExplodedBarChartProps {
   pricingPlans?: LabPlanInfo[];
   categoryNames?: string[];
   isPreTranslatedCategoryNames?: boolean;
+  retiredCategoryNames?: string[];
+  isPreTranslatedRetiredCategoryNames?: boolean;
   row33Meta?: Row33Metadata;
-  oldScoreModelCount?: number;
   onScrollToParagraph?: (targetId: string) => void;
   onSelectCompany?: (company: string) => void;
 }
@@ -77,9 +78,6 @@ export const BENCHMARK_ANCHOR_MAP: Record<string, string> = {
   experimenting: 'note-col-j',
   gdpx: 'note-col-j',
   econLegal: 'note-col-k',
-  iqOld: 'note-col-d',
-  nonHalluOld: 'note-col-e',
-  scienceKnowledgeOld: 'note-col-f',
   visionPlotOld: 'note-col-mmmu',
   trickQuestionsOld: 'note-col-simplebench',
 };
@@ -132,7 +130,8 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
   pricingPlans = DEFAULT_LAB_PLANS,
   categoryNames,
   isPreTranslatedCategoryNames = false,
-  oldScoreModelCount,
+  retiredCategoryNames,
+  isPreTranslatedRetiredCategoryNames = false,
   onScrollToParagraph,
   onSelectCompany,
 }) => {
@@ -157,8 +156,13 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
   const currentExplosionMode: ExplosionMode =
     explosionMode ?? (fullExplosionEnabled ? 'on' : 'hover');
 
-  // Active benchmark component if a single category is selected (1 to 8)
-  const activeComp = activeCategoryIndex > 0 ? BENCHMARK_COMPONENTS[activeCategoryIndex - 1] : null;
+  // Active benchmark component if a single category is selected (1..8 active or 9..10 retired: SimpleBench, MMMU-Pro)
+  const activeComp =
+    activeCategoryIndex >= 1 && activeCategoryIndex <= BENCHMARK_COMPONENTS.length
+      ? BENCHMARK_COMPONENTS[activeCategoryIndex - 1]
+      : activeCategoryIndex >= 9 && activeCategoryIndex < 9 + RETIRED_TIMELINE_BENCHMARKS.length
+      ? RETIRED_TIMELINE_BENCHMARKS[activeCategoryIndex - 9]
+      : null;
   const isScienceKnowledge = false; // Spalte F ist nun ein Prozent-Score von 0 bis 100, läuft normal auf Standard-Y-Achse
   // When explosion is 'off', revert details area back to full score info unless a category is explicitly selected on the slider
   const displayedCategoryComp = currentExplosionMode === 'off'
@@ -318,21 +322,6 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
   // Score details for default banner state & Row 2 fallback (synchronized with ScoreSlider popup descriptions)
   const currentScoreInfo = useMemo(() => {
     const isDe = lang === 'de';
-    if (scoreMode === 'old') {
-      return {
-        name: isDe ? 'Alter Score' : 'OLD Score',
-        color: '#D97706', // Amber
-        badgeLabel: isDe ? '5 Benchmarks' : '5 Benchmarks',
-        description: isDe
-          ? oldScoreModelCount
-            ? `Historischer Gesamt-Score basierend auf den ursprünglichen 5 Benchmarks. Ermöglicht den Langzeitvergleich über ${oldScoreModelCount} Modelle.`
-            : 'Historischer Gesamt-Score basierend auf den ursprünglichen 5 Benchmarks für den Langzeitvergleich.'
-          : oldScoreModelCount
-          ? `Historical final score based on the original 5 benchmarks. Enables long-term tracking across ${oldScoreModelCount} models.`
-          : 'Historical final score based on the original 5 benchmarks for long-term tracking.',
-        targetId: 'note-col-l',
-      };
-    }
     if (scoreMode === 'worstCase') {
       return {
         name: 'Worst-Case',
@@ -365,13 +354,23 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
         : 'Averages 8 independent benchmarks spanning reasoning, non-hallucination, scientific knowledge, anti-arrogance, and real-world work (diagnostics, Excel, engineering, finance & legal) — built to measure reliable scientific and professional utility.',
       targetId: 'note-col-m',
     };
-  }, [scoreMode, lang, isCustomWeighted, oldScoreModelCount]);
+  }, [scoreMode, lang, isCustomWeighted]);
 
-  // Dynamic Y-axis scale based on single category (0-100%) or overall score
-  const maxScoreInPlot = activeComp
-    ? 100
-    : Math.max(40, ...models.map((m) => m.score ?? m.scoreNewReported ?? 0));
-  const maxAxisScore = activeComp ? 100 : Math.ceil((maxScoreInPlot + 5) / 10) * 10;
+  // Fixed 0–100 Y-axis scale across composite scores & benchmarks; for Integrity, default lower bound is 50 unless displayed models drop below 50
+  const maxAxisScore = 100;
+  const minAxisScore = useMemo(() => {
+    if (activeComp?.id !== 'integrity') return 0;
+    const vals = models
+      .map((m) => m.rawScores[activeComp.key])
+      .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+    if (vals.length === 0) return 50;
+    const minVal = Math.min(...vals);
+    if (minVal >= 50) return 50;
+    if (minVal >= 30) return Math.floor(minVal / 10) * 10;
+    if (minVal >= 20) return 20;
+    return 0;
+  }, [activeComp, models]);
+  const axisSpan = Math.max(1, maxAxisScore - minAxisScore);
   const topPadding = activeComp ? 46 : 62; // Compact headroom for hovered favicon, price & free-API globe without excess whitespace
   const bottomPadding = 200; // Generous space below baseline for rotated model names with badges without clipping
   const availablePlotHeight = 253; // Preserves consistent vertical bar scale across modes
@@ -392,17 +391,18 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
     }, minAxisMargin);
     return Math.round(Math.max(minAxisMargin, Math.min(148, needed)));
   }, [models, lang, activeComp, totalBarSlot, barWidth]);
-  const marginRight = 36; // Right margin so the last bar and label are never clipped
+  // Give Integrity extra right room so the dashed 75% line extends past the bars for cleaner right-aligned labels
+  const marginRight = activeComp?.id === 'integrity' ? 148 : 36;
   const calculatedWidth = marginLeft + models.length * totalBarSlot + marginRight;
   const chartWidth = Math.max(380, calculatedWidth);
 
-  // Height formula strictly proportional to score
+  // Height formula strictly proportional to axis span
   const scaleY = (val: number) => {
-    return (Math.max(0, val) / maxAxisScore) * availablePlotHeight;
+    return (Math.max(0, val) / axisSpan) * availablePlotHeight;
   };
 
   const getYPosForVal = (val: number): number => {
-    return baselineY - scaleY(val);
+    return baselineY - scaleY(Math.max(0, val - minAxisScore));
   };
 
   // Determine if a model matches the search/family filters (multi-select & boolean search supported)
@@ -454,7 +454,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
     }
     if (m && currentExplosionMode !== 'off') {
       setPersistentModel(m);
-      const benchmarkDivisor = scoreMode === 'old' ? 5 : 8;
+      const benchmarkDivisor = 8;
       if (activeComp) {
         const raw = m.rawScores[activeComp.key] ?? 0;
         const breakdown = m.breakdown.find((b) => b.id === activeComp.id);
@@ -512,15 +512,16 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
   const displayedModel = currentExplosionMode === 'off' ? hoveredModel : (hoveredModel || persistentModel);
   const displayedSegment = currentExplosionMode === 'off' ? null : (hoveredSegment || persistentSegment);
 
-  // Grid tick lines:
-  // - If single category (1 to 8): 0, 20, 40, 60, 80, 100
-  // - If overall score: 0, 10, 20, ..., up to maxAxisScore (supporting 80, 90, 100)
-  const yTicks = activeComp
-    ? [0, 20, 40, 60, 80, 100]
-    : Array.from(
-        { length: Math.floor(maxAxisScore / 10) + 1 },
-        (_, idx) => idx * 10
-      );
+  // Grid tick lines matching active axis bounds (step 10 when Integrity starts >= 30, step 20 otherwise)
+  const yTicks = useMemo(() => {
+    const step = minAxisScore >= 30 ? 10 : 20;
+    const ticks: number[] = [];
+    for (let v = minAxisScore; v <= maxAxisScore; v += step) {
+      ticks.push(v);
+    }
+    if (ticks[ticks.length - 1] !== maxAxisScore) ticks.push(maxAxisScore);
+    return ticks;
+  }, [minAxisScore, maxAxisScore]);
 
   // Regional pattern fill for unexploded bars:
   // Dynamically colors each bar strictly matching the flag of the LLM creator (from CSV lookup table / model metadata):
@@ -831,14 +832,12 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
       const catBreakdown = activeComp ? model.breakdown.find((b) => b.id === activeComp.id) : null;
       const catPoints =
         catBreakdown?.pointsContribution ??
-        (activeComp ? activeComp.transform(catRaw) / (scoreMode === 'old' ? 5 : 8) : 0);
+        (activeComp ? activeComp.transform(catRaw) / 8 : 0);
 
       const score =
         activeCategoryIndex === 0
           ? (scoreMode === 'worstCase'
               ? (model.scoreWorstCase ?? model.score)
-              : scoreMode === 'old'
-              ? (model.scoreOld ?? model.score)
               : (model.scoreNew ?? model.scoreNewReported ?? model.score))
           : (model.score ?? model.scoreNewReported ?? model.scoreNewCalculated);
 
@@ -858,17 +857,17 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
       let barCenterY: number;
 
       if (isFutureModel && !hasFutureEstimatedScore) {
-        totalBarHeight = scaleY(36);
+        totalBarHeight = (36 / 100) * availablePlotHeight;
         barTopY = baselineY - totalBarHeight;
         barBottomY = baselineY;
         barCenterY = baselineY - totalBarHeight / 2;
       } else if (activeComp) {
-        totalBarHeight = scaleY(catRaw);
+        totalBarHeight = scaleY(Math.max(0, catRaw - minAxisScore));
         barTopY = baselineY - totalBarHeight;
         barBottomY = baselineY;
         barCenterY = baselineY - totalBarHeight / 2;
       } else {
-        totalBarHeight = scaleY(score);
+        totalBarHeight = scaleY(Math.max(0, score - minAxisScore));
         barTopY = baselineY - totalBarHeight;
         barBottomY = baselineY;
         barCenterY = baselineY - totalBarHeight / 2;
@@ -1063,6 +1062,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
     totalBarSlot,
     barWidth,
     baselineY,
+    minAxisScore,
   ]);
 
   const stableBarLayouts = useMemo(
@@ -1335,24 +1335,25 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
           {/* Horizontal Gridlines */}
           {yTicks.map((tick) => {
             const yPos = getYPosForVal(tick);
-            const isZero = tick === 0;
+            const isBaseline = tick === minAxisScore;
+            const gridEndX = Math.max(marginLeft + 40, chartWidth - marginRight + 22);
             return (
               <g key={`tick-${tick}`}>
                 <line
                   x1={marginLeft - 8}
                   y1={yPos}
-                  x2={chartWidth - 14}
+                  x2={gridEndX}
                   y2={yPos}
-                  stroke={isZero ? '#334155' : '#CBD5E1'}
-                  className={isZero ? 'dark:stroke-slate-400' : 'dark:stroke-slate-800'}
-                  strokeWidth={isZero ? 1.5 : 1}
-                  strokeDasharray={isScienceKnowledge && !isZero ? '2,2' : undefined}
+                  stroke={isBaseline ? '#334155' : '#CBD5E1'}
+                  className={isBaseline ? 'dark:stroke-slate-400' : 'dark:stroke-slate-800'}
+                  strokeWidth={isBaseline ? 1.5 : 1}
+                  strokeDasharray={isScienceKnowledge && !isBaseline ? '2,2' : undefined}
                 />
                 <text
                   x={marginLeft - 12}
                   y={yPos + 5}
                   textAnchor="end"
-                  fill={isZero ? '#0F172A' : '#334155'}
+                  fill={isBaseline ? '#0F172A' : '#334155'}
                   fontSize="15"
                   fontFamily="var(--font-mono)"
                   className="dark:fill-slate-300 tabular-nums font-semibold"
@@ -2449,6 +2450,129 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
             );
           })}
 
+          {/* Permanent 75% Baseline Reference Line for Integrity / Anti-Arrogance (Raw 0 = 75%) */}
+          {activeComp?.id === 'integrity' && (() => {
+            const y75 = getYPosForVal(75);
+            const lineStartX = marginLeft - 8;
+            const lineEndX = Math.max(lineStartX + 40, chartWidth - 10);
+            const rightEdgeX = lineEndX - 2;
+            const avgCollisionLeft =
+              showAverageLine &&
+              averageMetrics !== null &&
+              Math.abs(getYPosForVal(averageMetrics.avg) - y75) < 38;
+            const badge75X = avgCollisionLeft ? marginLeft + 104 : marginLeft + 8;
+
+            const aboveText =
+              lang === 'de'
+                ? 'korrekte Selbsteinschätzung / Selbstkenntnis'
+                : 'accurate self-assessment / self-awareness';
+            const belowText =
+              lang === 'de'
+                ? 'überheblich oder schüchtern'
+                : 'overconfident or timid';
+            const aboveCenterY = Math.max(12, y75 - 12);
+            const belowCenterY = y75 + 14;
+            const estMaxLabelW = Math.round(Math.max(aboveText.length, belowText.length) * 6.5 + 32);
+
+            return (
+              <g className="opacity-65 hover:opacity-100 transition-opacity duration-200 select-none">
+                <defs>
+                  <filter id="integrity-ref-shadow" x="-30%" y="-80%" width="160%" height="260%">
+                    <feDropShadow dx="0" dy="1" stdDeviation="1.2" floodColor="#0F172A" floodOpacity="0.45" />
+                  </filter>
+                </defs>
+
+                {/* Invisible slim hit areas along the dashed line and over the right-aligned labels */}
+                <rect
+                  x={lineStartX}
+                  y={y75 - 6}
+                  width={Math.max(40, lineEndX - lineStartX)}
+                  height={12}
+                  fill="transparent"
+                />
+                <rect
+                  x={Math.max(lineStartX, rightEdgeX - estMaxLabelW)}
+                  y={aboveCenterY - 10}
+                  width={estMaxLabelW + 6}
+                  height={belowCenterY - aboveCenterY + 20}
+                  fill="transparent"
+                />
+
+                {/* Pure dashed baseline extending past the bars to the right (no objectBoundingBox filter on 0-height line) */}
+                <line
+                  x1={lineStartX}
+                  y1={y75 + 1}
+                  x2={lineEndX}
+                  y2={y75 + 1}
+                  stroke="#FFFFFF"
+                  strokeOpacity="0.7"
+                  strokeWidth="3"
+                  strokeDasharray="7,5"
+                  strokeLinecap="round"
+                  className="dark:stroke-slate-950"
+                />
+                <line
+                  x1={lineStartX}
+                  y1={y75}
+                  x2={lineEndX}
+                  y2={y75}
+                  stroke="#0F172A"
+                  className="dark:stroke-slate-100"
+                  strokeWidth="2"
+                  strokeDasharray="7,5"
+                  strokeLinecap="round"
+                />
+
+                {/* Borderless shadowed 75% baseline marker on the left side */}
+                <text
+                  x={badge75X}
+                  y={y75 - 5}
+                  textAnchor="start"
+                  fill="#0F172A"
+                  className="dark:fill-slate-100 tabular-nums"
+                  fontSize="11.5"
+                  fontFamily="var(--font-mono)"
+                  fontWeight="700"
+                  filter="url(#integrity-ref-shadow)"
+                >
+                  75%
+                </text>
+
+                {/* Above 75%: Right-aligned accurate self-assessment with upward arrows on both sides */}
+                <text
+                  x={rightEdgeX}
+                  y={aboveCenterY + 4}
+                  textAnchor="end"
+                  className="fill-emerald-900 dark:fill-emerald-200"
+                  fontSize="12"
+                  fontFamily="var(--font-sans)"
+                  fontWeight="700"
+                  filter="url(#integrity-ref-shadow)"
+                >
+                  <tspan fontWeight="800">↑</tspan>
+                  {` ${aboveText} `}
+                  <tspan fontWeight="800">↑</tspan>
+                </text>
+
+                {/* Below 75%: Right-aligned overconfident or timid with downward arrows on both sides */}
+                <text
+                  x={rightEdgeX}
+                  y={belowCenterY + 4}
+                  textAnchor="end"
+                  className="fill-rose-900 dark:fill-rose-200"
+                  fontSize="12"
+                  fontFamily="var(--font-sans)"
+                  fontWeight="700"
+                  filter="url(#integrity-ref-shadow)"
+                >
+                  <tspan fontWeight="800">↓</tspan>
+                  {` ${belowText} `}
+                  <tspan fontWeight="800">↓</tspan>
+                </text>
+              </g>
+            );
+          })()}
+
           {/* Global Average Trendline Overlay */}
           {showAverageLine && averageMetrics !== null && (() => {
             const avgY = getYPosForVal(averageMetrics.avg);
@@ -2640,9 +2764,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                 {activeCategoryIndex === 0 && (() => {
                   const rawScore =
                     displayedModel.score ??
-                    (scoreMode === 'old'
-                      ? (displayedModel.scoreOld ?? displayedModel.scoreOldCalculated)
-                      : (displayedModel.scoreNewReported ?? displayedModel.scoreNewCalculated));
+                    (displayedModel.scoreNewReported ?? displayedModel.scoreNewCalculated);
                   if (rawScore === null || rawScore === undefined || (displayedModel.isFuture && rawScore <= 0)) return null;
                   const formattedScore =
                     typeof rawScore === 'number'
@@ -2868,11 +2990,20 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
               {/* Row 1: Category Name, Date Sort */}
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-slate-700 dark:text-slate-300 min-h-[20px] text-xs leading-5 font-sans">
                 <Tooltip
-                  content={
-                    lang === 'de'
-                      ? `${getBenchmarkCategoryLabel(categoryNames && activeCategoryIndex > 0 ? categoryNames[activeCategoryIndex - 1] : undefined, 'de', displayedCategoryComp, isPreTranslatedCategoryNames)}: Zur Erläuterung in „Anleitung & Methodik“ springen`
-                      : `${getBenchmarkCategoryLabel(categoryNames && activeCategoryIndex > 0 ? categoryNames[activeCategoryIndex - 1] : undefined, 'en', displayedCategoryComp, false)}: Jump to explanation in "How to read this"`
-                  }
+                  content={(() => {
+                    const isRetiredCat = activeCategoryIndex >= 9;
+                    const rawCatHeader = isRetiredCat
+                      ? retiredCategoryNames?.[activeCategoryIndex - 9]
+                      : categoryNames && activeCategoryIndex > 0
+                      ? categoryNames[activeCategoryIndex - 1]
+                      : undefined;
+                    const isPreTranslated = isRetiredCat
+                      ? isPreTranslatedRetiredCategoryNames
+                      : isPreTranslatedCategoryNames;
+                    return lang === 'de'
+                      ? `${getBenchmarkCategoryLabel(rawCatHeader, 'de', displayedCategoryComp, isPreTranslated)}: Zur Erläuterung in „Anleitung & Methodik“ springen`
+                      : `${getBenchmarkCategoryLabel(rawCatHeader, 'en', displayedCategoryComp, false)}: Jump to explanation in "How to read this"`;
+                  })()}
                   align="left"
                   position="top"
                   width="w-72 max-w-sm"
@@ -2890,10 +3021,16 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                     />
                     <span className="font-bold text-slate-900 dark:text-white">
                       {getBenchmarkCategoryLabel(
-                        categoryNames && activeCategoryIndex > 0 ? categoryNames[activeCategoryIndex - 1] : undefined,
+                        activeCategoryIndex >= 9
+                          ? retiredCategoryNames?.[activeCategoryIndex - 9]
+                          : categoryNames && activeCategoryIndex > 0
+                          ? categoryNames[activeCategoryIndex - 1]
+                          : undefined,
                         lang,
                         displayedCategoryComp,
-                        isPreTranslatedCategoryNames
+                        activeCategoryIndex >= 9
+                          ? isPreTranslatedRetiredCategoryNames
+                          : isPreTranslatedCategoryNames
                       )}
                     </span>
                   </button>

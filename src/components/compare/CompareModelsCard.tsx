@@ -24,7 +24,6 @@ export interface CompareModelsCardProps {
   openChatbotLabel: string;
   summaryStats: CompareSummaryStats;
   scoreMode: ScoreMode;
-  scoreModeOldLabel: string;
   rankMap: Map<string, number>;
   lang: Language;
   hiddenSlots: Set<CompareSlot>;
@@ -50,7 +49,6 @@ export const CompareModelsCard: React.FC<CompareModelsCardProps> = ({
   openChatbotLabel,
   summaryStats,
   scoreMode,
-  scoreModeOldLabel,
   rankMap,
   lang,
   hiddenSlots,
@@ -398,13 +396,7 @@ export const CompareModelsCard: React.FC<CompareModelsCardProps> = ({
       <div className="px-3 py-2 border-t border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 rounded-b-xl space-y-1.5">
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums font-bold">
           <span className="uppercase tracking-wider text-slate-600 dark:text-slate-400 font-semibold">
-            {scoreMode === 'old'
-              ? lang === 'de'
-                ? `Siege (${scoreModeOldLabel})`
-                : `Wins (${scoreModeOldLabel})`
-              : lang === 'de'
-              ? 'Kategorie-Siege'
-              : 'Category Wins'}
+            {lang === 'de' ? 'Kategorie-Siege' : 'Category Wins'}
           </span>
           <div className="flex flex-wrap items-baseline gap-x-1.5">
             {sortedPrimaryScores.map(({ slot }, i) => (

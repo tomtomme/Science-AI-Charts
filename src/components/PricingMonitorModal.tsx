@@ -386,9 +386,9 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
     const colReleaseIdx = layout?.colReleaseDate ?? 26;
     const todayIso = new Date().toISOString().slice(0, 10);
     const scoreCheckCols = [
-      layout?.colOldScore ?? 11,
-      layout?.colNewScore ?? 12,
-      layout?.colWorstCaseScore ?? 13,
+      ...(layout?.colOldScore !== undefined && layout.colOldScore >= 0 ? [layout.colOldScore] : []),
+      layout?.colNewScore ?? 11,
+      layout?.colWorstCaseScore ?? 12,
       aaColByMetric.iq,
       aaColByMetric.nonHallucination,
       aaColByMetric.accuracy,
@@ -2177,7 +2177,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       const colReleaseLetter = columnIndexToA1(colReleaseIdx);
       const colCreatorLetter = columnIndexToA1(colCreatorIdx);
 
-      const colOldScoreIdx = layout?.colOldScore ?? 11;
+      const colOldScoreIdx = layout?.colOldScore ?? -1;
 
       // Inspect existing Sheet formulas in adjacent released rows so we clone the user's own
       // formulas (Col A logo, Col B label, Col M/N composite scores, etc.) verbatim via PASTE_FORMULA
@@ -2453,7 +2453,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         );
       }
 
-      const colOldScoreIdx = layout?.colOldScore ?? 11;
+      const colOldScoreIdx = layout?.colOldScore ?? -1;
 
       // Clone existing Sheet formulas (Col A Logo, Col B Label, Col M/N composite scores, etc.) verbatim.
       // Intentionally skip Col L (Old Score), because new models lack the legacy sub-benchmarks it references.

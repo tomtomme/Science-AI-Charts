@@ -99,7 +99,9 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
         const impCol = spec.getImpCol(columnLayout);
         if (typeof impCol === 'number' && impCol >= 0) checkCols.add(impCol);
       }
-      if (columnLayout.colOldScore >= 0) checkCols.add(columnLayout.colOldScore);
+      if (columnLayout.colOldScore !== undefined && columnLayout.colOldScore >= 0) {
+        checkCols.add(columnLayout.colOldScore);
+      }
       if (columnLayout.colNewScore >= 0) checkCols.add(columnLayout.colNewScore);
       if (columnLayout.colWorstCaseScore >= 0) checkCols.add(columnLayout.colWorstCaseScore);
 

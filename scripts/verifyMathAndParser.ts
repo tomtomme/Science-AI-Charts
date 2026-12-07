@@ -59,7 +59,7 @@ runTest('CSV single-pass buildScoreDatasetFromAll matches parseModelDatasetFromR
   const all = parseAllModelsFromRows(rows);
   assert.ok(all.length > 50, `Expected >50 parsed models, got ${all.length}`);
 
-  for (const mode of ['new', 'old', 'worstCase'] as const) {
+  for (const mode of ['new', 'worstCase'] as const) {
     const singlePass = buildScoreDatasetFromAll(all, mode);
     const legacy = parseModelDatasetFromRows(rows, mode);
     assert.equal(singlePass.length, legacy.length, `Length mismatch for mode=${mode}`);
@@ -250,7 +250,7 @@ runTest('rescaleIntegrityScore maps [-300, +100] linearly onto [0, 100] with 1-d
 });
 
 // 8. Finalized CSV layout auto-detection (Integrity 0-100 in Col G, MMMU-Pro in Col Z, Raw Integrity in Col AO)
-runTest('Fallback CSV auto-detects Col G Integrity + Col AO Raw Integrity + Col Z MMMU-Pro and exposes 16 correlation dimensions', () => {
+runTest('Fallback CSV auto-detects Col G Integrity + Col AO Raw Integrity + Col Z MMMU-Pro and exposes 12 correlation dimensions', () => {
   const rows = parseCsvRows(FALLBACK_CSV_CONTENT);
   const layout = detectSheetColumns(rows);
   const headerMeta = extractHeaderMetadataFromRows(rows);
@@ -262,9 +262,9 @@ runTest('Fallback CSV auto-detects Col G Integrity + Col AO Raw Integrity + Col 
   assert.equal(layout.colApiModelName, 41);
   assert.equal(layout.colApiEndpointUrl, 43);
   assert.equal(headerMeta.categoryNames?.length, 8);
-  assert.equal(headerMeta.retiredCategoryNames?.length, 5);
-  assert.equal(RETIRED_TIMELINE_BENCHMARKS.length, 5);
-  assert.equal(CORRELATION_DIMENSIONS.length, 16);
+  assert.equal(headerMeta.retiredCategoryNames?.length, 2);
+  assert.equal(RETIRED_TIMELINE_BENCHMARKS.length, 2);
+  assert.equal(CORRELATION_DIMENSIONS.length, 12);
 
   const withIntegrity = all.find((m) => typeof m.rawScores.integrity === 'number');
   assert.ok(withIntegrity, 'Expected at least one model with 0-100 Integrity score in Col G');
@@ -374,8 +374,8 @@ runTest('Post-swap CSV auto-detects Col G Integrity (0-100) + Col Z MMMU-Pro and
 
   const headerMeta = extractHeaderMetadataFromRows(rows);
   assert.ok(headerMeta.categoryNames?.[3]?.toLowerCase().includes('integrity'));
-  assert.equal(headerMeta.retiredCategoryNames?.length, 5);
-  assert.ok(headerMeta.retiredCategoryNames?.[4]?.toLowerCase().includes('plot reading'));
+  assert.equal(headerMeta.retiredCategoryNames?.length, 2);
+  assert.ok(headerMeta.retiredCategoryNames?.[1]?.toLowerCase().includes('plot reading'));
 
   const models = parseAllModelsFromRows(rows);
   assert.equal(models.length, 1);
@@ -391,8 +391,6 @@ runTest('Post-swap CSV auto-detects Col G Integrity (0-100) + Col Z MMMU-Pro and
   assert.equal(m.scoreNewCalculated, 67);
   // Worst-Case = round(((80 + 70 + 83.4 + 60 + 50 + 40 + 60) / 7) * 0.90) = round(57.008) = 57
   assert.equal(m.scoreWorstCaseCalculated, 57);
-  // OLD = round((75 + 85 + 65 + 71.8335 + 39.996) / 5) = round(67.3659) = 67
-  assert.equal(m.scoreOldCalculated, 67);
   // Weighted NEW score keeps 1-decimal precision (66.7)
   assert.equal(computeWeightedNewScore(m.rawScores, DEFAULT_BENCHMARK_WEIGHTS), 66.7);
 });

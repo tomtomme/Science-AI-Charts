@@ -12,11 +12,21 @@ import {
   SortField,
 } from '../types';
 import { LoadedDatasets } from '../services/dataService';
-import { BENCHMARK_COMPONENTS } from '../data/benchmarks';
+import { BENCHMARK_COMPONENTS, RETIRED_TIMELINE_BENCHMARKS } from '../data/benchmarks';
 import { matchesSearchQuery } from '../utils/searchUtils';
 import { DEFAULT_BENCHMARK_WEIGHTS, applyBenchmarkWeightsToModels, isCustomWeighted } from '../utils/weighting';
 
 const ERA_ORDER: ModelEra[] = ['past', 'present', 'future'];
+
+function getCategoryComponentByIndex(index: number): BenchmarkComponent | null {
+  if (index >= 1 && index <= BENCHMARK_COMPONENTS.length) {
+    return BENCHMARK_COMPONENTS[index - 1];
+  }
+  if (index >= 9 && index < 9 + RETIRED_TIMELINE_BENCHMARKS.length) {
+    return RETIRED_TIMELINE_BENCHMARKS[index - 9];
+  }
+  return null;
+}
 
 export function useBenchmarkFilters(
   loadedData: LoadedDatasets,
@@ -102,12 +112,13 @@ export function useBenchmarkFilters(
     if (selectedCategoryIndex === 0) {
       return scoreMode === 'new'
         ? weightedDataset.newModels
-        : scoreMode === 'old'
-        ? loadedData.oldModels
         : loadedData.worstCaseModels;
     }
-    const comp = BENCHMARK_COMPONENTS[selectedCategoryIndex - 1];
-    return weightedDataset.allModels.filter((m) => !m.isFuture && m.rawScores[comp.key] !== null);
+    const comp = getCategoryComponentByIndex(selectedCategoryIndex);
+    if (!comp) return weightedDataset.newModels;
+    return weightedDataset.allModels.filter(
+      (m) => !m.isFuture && m.rawScores[comp.key] !== null && m.rawScores[comp.key] !== undefined
+    );
   }, [scoreMode, selectedCategoryIndex, loadedData, weightedDataset]);
 
   const futureModelsPool = useMemo(() => {
@@ -199,7 +210,7 @@ export function useBenchmarkFilters(
       list = list.filter(matchesFilter);
     }
 
-    const activeComp = selectedCategoryIndex > 0 ? BENCHMARK_COMPONENTS[selectedCategoryIndex - 1] : null;
+    const activeComp = getCategoryComponentByIndex(selectedCategoryIndex);
     const sorted = [...list];
 
     if (sortBy === 'date') {

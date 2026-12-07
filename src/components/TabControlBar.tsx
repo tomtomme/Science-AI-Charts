@@ -1,11 +1,13 @@
 import React from 'react';
 import {
   BarChart2,
+  BarChart3,
   BookOpen,
   Building2,
   Columns2,
   ExternalLink,
   GitCompare,
+  Radar,
   SlidersHorizontal,
   TrendingUp,
 } from 'lucide-react';
@@ -23,6 +25,7 @@ import type { LabGroup } from './LabMatrixView';
 import { ScoreSlider } from './ScoreSlider';
 import { Tooltip } from './Tooltip';
 import { Language, TRANSLATIONS } from '../utils/i18n';
+import { getCompositeScoreLabel } from '../data/benchmarks';
 import { RegressionModelControls } from './RegressionModelControls';
 
 interface TabControlBarProps {
@@ -69,8 +72,9 @@ interface TabControlBarProps {
   correlationsLoessSpan: number;
   onCorrelationsLoessSpanChange: (span: number) => void;
 
-  // Compare / ScoreSlider metadata
-  oldScoreModelCount?: number;
+  // Compare controls
+  compareChartMode: 'bars' | 'radar';
+  onCompareChartModeChange: (mode: 'bars' | 'radar') => void;
 
   // Labs controls
   labActiveGroup: LabGroup;
@@ -125,7 +129,8 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
   onCorrelationsPolyDegreeChange,
   correlationsLoessSpan,
   onCorrelationsLoessSpanChange,
-  oldScoreModelCount,
+  compareChartMode,
+  onCompareChartModeChange,
   labActiveGroup,
   onLabActiveGroupChange,
   labCounts,
@@ -147,7 +152,7 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
       ? headerMeta?.compositeScoreNamesDe || headerMeta?.compositeScoreNames
       : headerMeta?.compositeScoreNames;
   const isPreTranslatedCompositeScoreNames = Boolean(
-    lang === 'de' && headerMeta?.compositeScoreNamesDe?.length === 3
+    lang === 'de' && headerMeta?.compositeScoreNamesDe?.length === 2
   );
   const retiredCategoryNames =
     lang === 'de'
@@ -156,7 +161,7 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
   const isPreTranslatedRetiredCategoryNames = Boolean(
     lang === 'de' &&
       headerMeta?.retiredCategoryNamesDe?.length &&
-      headerMeta.retiredCategoryNamesDe.length >= (headerMeta.retiredCategoryNames?.length ?? 5)
+      headerMeta.retiredCategoryNamesDe.length >= (headerMeta.retiredCategoryNames?.length ?? 2)
   );
 
   return (
@@ -294,7 +299,7 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                 onHoverCategory={onHoverCategory}
                 onScrollToParagraph={onScrollToParagraph}
                 lang={lang}
-                oldScoreModelCount={oldScoreModelCount}
+                allowRetiredScores={true}
               />
 
               {/* Price Filter Switcher: Free(API|Chat)Paid|All */}
@@ -540,7 +545,6 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                 onScrollToParagraph={onScrollToParagraph}
                 lang={lang}
                 allowRetiredScores={true}
-                oldScoreModelCount={oldScoreModelCount}
               />
 
               <RegressionModelControls
@@ -580,30 +584,69 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
           {activeTab === 'benchmark' && benchmarkView === 'compare' && (
             <div className="flex flex-wrap items-center gap-1.5 lg:gap-1 xl:gap-2 w-full lg:w-auto min-w-0 max-w-full">
               <div
-                className="grid grid-cols-3 sm:flex sm:items-center w-full sm:w-auto bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg p-0.5 min-w-0 max-w-full"
+                className="grid grid-cols-2 sm:flex sm:items-center w-full sm:w-auto bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg p-0.5 font-mono shrink-0"
+                role="group"
+                aria-label={lang === 'de' ? 'Darstellungsform im Vergleich' : 'Comparison chart view'}
+              >
+                <button
+                  type="button"
+                  onClick={() => onCompareChartModeChange('bars')}
+                  aria-pressed={compareChartMode === 'bars'}
+                  className={`inline-flex items-center justify-center gap-1.5 px-2 xl:px-2.5 py-1.5 sm:py-1 rounded text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                    compareChartMode === 'bars'
+                      ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-2xs'
+                      : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+                  }`}
+                >
+                  <BarChart3 className="w-3.5 h-3.5 shrink-0" />
+                  <span>{lang === 'de' ? 'Balken' : 'Bars'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onCompareChartModeChange('radar')}
+                  aria-pressed={compareChartMode === 'radar'}
+                  className={`inline-flex items-center justify-center gap-1.5 px-2 xl:px-2.5 py-1.5 sm:py-1 rounded text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                    compareChartMode === 'radar'
+                      ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-2xs'
+                      : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+                  }`}
+                >
+                  <Radar className="w-3.5 h-3.5 shrink-0" />
+                  <span>{lang === 'de' ? 'Spinnennetz' : 'Radar'}</span>
+                </button>
+              </div>
+
+              <div
+                className="grid grid-cols-2 sm:flex sm:items-center w-full sm:w-auto bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg p-0.5 min-w-0 max-w-full"
                 role="group"
                 aria-label={
                   lang === 'de' ? 'Score-Modus für Vergleich' : 'Comparison score mode'
                 }
               >
-                {(['new', 'worstCase', 'old'] as ScoreMode[]).map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    onClick={() => onScoreModeChange(mode)}
-                    className={`px-1.5 sm:px-2 lg:px-1.5 xl:px-2.5 py-1.5 sm:py-1 rounded text-xs font-mono font-bold transition-all cursor-pointer whitespace-nowrap truncate text-center ${
-                      scoreMode === mode
-                        ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-2xs'
-                        : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
-                    }`}
-                  >
-                    {mode === 'new'
-                      ? t.scoreModeNew
-                      : mode === 'old'
-                      ? t.scoreModeOld
-                      : t.scoreModeWorstCase}
-                  </button>
-                ))}
+                {(['new', 'worstCase'] as ScoreMode[]).map((mode) => {
+                  const idx = mode === 'new' ? 0 : 1;
+                  const label = getCompositeScoreLabel(
+                    idx,
+                    compositeScoreNames?.[idx],
+                    lang,
+                    mode === 'new' ? t.scoreModeNew : t.scoreModeWorstCase,
+                    isPreTranslatedCompositeScoreNames
+                  );
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => onScoreModeChange(mode)}
+                      className={`px-1.5 sm:px-2 lg:px-1.5 xl:px-2.5 py-1.5 sm:py-1 rounded text-xs font-mono font-bold transition-all cursor-pointer whitespace-nowrap truncate text-center ${
+                        scoreMode === mode
+                          ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-2xs'
+                          : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
