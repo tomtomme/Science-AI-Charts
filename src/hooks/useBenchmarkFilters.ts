@@ -1,9 +1,10 @@
-import { useState, useEffect, useMemo, useCallback, useDeferredValue } from 'react';
+import { useState, useMemo, useCallback, useDeferredValue } from 'react';
 import {
   ActiveBenchmarkKey,
   BenchmarkComponent,
   BenchmarkWeights,
   ExplosionMode,
+  ModelEra,
   ModelRecord,
   ModelScope,
   PriceFilter,
@@ -15,17 +16,16 @@ import { BENCHMARK_COMPONENTS } from '../data/benchmarks';
 import { matchesSearchQuery } from '../utils/searchUtils';
 import { DEFAULT_BENCHMARK_WEIGHTS, applyBenchmarkWeightsToModels, isCustomWeighted } from '../utils/weighting';
 
+const ERA_ORDER: ModelEra[] = ['past', 'present', 'future'];
+
 export function useBenchmarkFilters(
   loadedData: LoadedDatasets,
   onWeightsActivated?: () => void
 ) {
   const [scoreMode, setScoreMode] = useState<ScoreMode>('new');
-  const [modelScope, setModelScope] = useState<ModelScope>('current');
+  const [modelScope, setModelScope] = useState<ModelScope>(['present']);
   const [priceFilter, setPriceFilter] = useState<PriceFilter>('paid');
   const [categoryInfoComp, setCategoryInfoComp] = useState<BenchmarkComponent | null>(null);
-
-  const [userAdjustedTopCount, setUserAdjustedTopCount] = useState<boolean>(false);
-  const [userTopCount, setUserTopCount] = useState<number>(9999);
 
   const [explosionMode, setExplosionMode] = useState<ExplosionMode>('hover');
   const [sortBy, setSortBy] = useState<SortField>('score');
@@ -71,6 +71,16 @@ export function useBenchmarkFilters(
     setBenchmarkWeights({ ...DEFAULT_BENCHMARK_WEIGHTS });
   }, []);
 
+  const handleToggleModelEra = useCallback((era: ModelEra) => {
+    setModelScope((prev) => {
+      if (prev.includes(era)) {
+        if (prev.length <= 1) return prev;
+        return prev.filter((e) => e !== era);
+      }
+      return ERA_ORDER.filter((e) => e === era || prev.includes(e));
+    });
+  }, []);
+
   const deferredBenchmarkWeights = useDeferredValue(benchmarkWeights);
   const deferredSearchFilter = useDeferredValue(searchFilter);
 
@@ -84,39 +94,64 @@ export function useBenchmarkFilters(
     [loadedData.newModels, loadedData.allModels, deferredBenchmarkWeights]
   );
 
-  // When searching by text, search across all models (not just currently available ones)
+  // When searching by text, search across all eras (past, present & future)
   const effectiveModelScope: ModelScope =
-    deferredSearchFilter.trim().length > 0 ? 'all' : modelScope;
+    deferredSearchFilter.trim().length > 0 ? ERA_ORDER : modelScope;
+
+  const activeScoreBase = useMemo(() => {
+    if (selectedCategoryIndex === 0) {
+      return scoreMode === 'new'
+        ? weightedDataset.newModels
+        : scoreMode === 'old'
+        ? loadedData.oldModels
+        : loadedData.worstCaseModels;
+    }
+    const comp = BENCHMARK_COMPONENTS[selectedCategoryIndex - 1];
+    return weightedDataset.allModels.filter((m) => !m.isFuture && m.rawScores[comp.key] !== null);
+  }, [scoreMode, selectedCategoryIndex, loadedData, weightedDataset]);
+
+  const futureModelsPool = useMemo(() => {
+    return weightedDataset.allModels
+      .filter((m) => Boolean(m.isFuture))
+      .sort((a, b) => (a.sheetRowNumber ?? 9999) - (b.sheetRowNumber ?? 9999));
+  }, [weightedDataset.allModels]);
+
+  const eraCounts = useMemo(() => {
+    const released = activeScoreBase.filter((m) => !m.isFuture);
+    return {
+      past: released.filter((m) => m.era === 'past').length,
+      present: released.filter((m) => m.era === 'present').length,
+      future: futureModelsPool.length,
+    };
+  }, [activeScoreBase, futureModelsPool]);
 
   const currentModels = useMemo(() => {
-    let base: ModelRecord[];
-    if (selectedCategoryIndex === 0) {
-      base =
-        scoreMode === 'new'
-          ? weightedDataset.newModels
-          : scoreMode === 'old'
-          ? loadedData.oldModels
-          : loadedData.worstCaseModels;
-    } else {
-      const comp = BENCHMARK_COMPONENTS[selectedCategoryIndex - 1];
-      base = weightedDataset.allModels.filter((m) => m.rawScores[comp.key] !== null);
-    }
+    const wantPast = effectiveModelScope.includes('past');
+    const wantPresent = effectiveModelScope.includes('present');
+    const wantFuture = effectiveModelScope.includes('future');
 
-    let list = effectiveModelScope === 'current' ? base.filter((m) => m.isAvailable) : base;
+    let releasedList = activeScoreBase.filter((m) => {
+      if (m.isFuture) return false;
+      if (m.era === 'present') return wantPresent;
+      return wantPast;
+    });
 
     if (priceFilter === 'free_api') {
-      list = list.filter((m) => m.isFreeApi);
+      releasedList = releasedList.filter((m) => m.isFreeApi);
     } else if (priceFilter === 'free_chat' || priceFilter === 'free') {
-      list = list.filter((m) => !m.isPaid || m.isFreeApi);
+      releasedList = releasedList.filter((m) => !m.isPaid || m.isFreeApi);
     } else if (priceFilter === 'paid') {
-      list = list.filter((m) => m.isPaid);
+      releasedList = releasedList.filter((m) => m.isPaid);
     }
 
-    return list;
-  }, [scoreMode, selectedCategoryIndex, effectiveModelScope, loadedData, weightedDataset, priceFilter]);
+    if (!wantFuture) {
+      return releasedList;
+    }
+    return [...releasedList, ...futureModelsPool];
+  }, [activeScoreBase, effectiveModelScope, priceFilter, futureModelsPool]);
 
   const fullTimelineModels = useMemo(() => {
-    return weightedDataset.allModels;
+    return weightedDataset.allModels.filter((m) => !m.isFuture);
   }, [weightedDataset.allModels]);
 
   const hasFilterActive =
@@ -126,7 +161,7 @@ export function useBenchmarkFilters(
 
   const matchesFilter = useCallback(
     (model: ModelRecord) => {
-      const targetText = `${model.displayName} ${model.name} ${model.companyName} ${model.creatorClean} ${model.creator || ''}`;
+      const targetText = `${model.displayName} ${model.name} ${model.companyName} ${model.creatorClean} ${model.creator || ''} ${model.storyline || ''}`;
       const matchesSearch = matchesSearchQuery(deferredSearchFilter, targetText);
 
       const matchesFamilies =
@@ -158,35 +193,6 @@ export function useBenchmarkFilters(
     return currentModels.filter(matchesFilter).length;
   }, [currentModels, hasFilterActive, matchesFilter]);
 
-  useEffect(() => {
-    setUserAdjustedTopCount(false);
-  }, [
-    deferredSearchFilter,
-    selectedFamilies,
-    selectedCompany,
-    priceFilter,
-    effectiveModelScope,
-    scoreMode,
-    selectedCategoryIndex,
-    loadedData,
-  ]);
-
-  const maxAvailableModels = matchCount;
-  const topCount = userAdjustedTopCount ? Math.min(userTopCount, maxAvailableModels) : maxAvailableModels;
-
-  const setTopCount = useCallback(
-    (n: number) => {
-      if (n >= matchCount) {
-        setUserAdjustedTopCount(false);
-        setUserTopCount(matchCount);
-      } else {
-        setUserAdjustedTopCount(true);
-        setUserTopCount(n);
-      }
-    },
-    [matchCount]
-  );
-
   const displayedModels = useMemo(() => {
     let list = currentModels;
     if (hasFilterActive) {
@@ -198,7 +204,15 @@ export function useBenchmarkFilters(
 
     if (sortBy === 'date') {
       sorted.sort((a, b) => {
-        const cmp = (b.releaseDate || '').localeCompare(a.releaseDate || '');
+        const dateA = a.releaseDate || '';
+        const dateB = b.releaseDate || '';
+        // Un-dated future models sit at the very front; dated future models sort naturally by estimated date
+        if (a.isFuture && !dateA && !(b.isFuture && !dateB)) return -1;
+        if (b.isFuture && !dateB && !(a.isFuture && !dateA)) return 1;
+        if (a.isFuture && !dateA && b.isFuture && !dateB) {
+          return (a.sheetRowNumber ?? 9999) - (b.sheetRowNumber ?? 9999);
+        }
+        const cmp = dateB.localeCompare(dateA);
         if (cmp !== 0) return cmp;
         return (b.score ?? 0) - (a.score ?? 0);
       });
@@ -207,18 +221,36 @@ export function useBenchmarkFilters(
         sorted.sort((a, b) => {
           const rawA = a.rawScores[activeComp.key];
           const rawB = b.rawScores[activeComp.key];
-          const valA = typeof rawA === 'number' && rawA !== null ? activeComp.transform(rawA) : -9999;
-          const valB = typeof rawB === 'number' && rawB !== null ? activeComp.transform(rawB) : -9999;
+          const hasA = typeof rawA === 'number' && rawA !== null;
+          const hasB = typeof rawB === 'number' && rawB !== null;
+          if (a.isFuture && !hasA && b.isFuture && !hasB) {
+            return (a.sheetRowNumber ?? 9999) - (b.sheetRowNumber ?? 9999);
+          }
+          if (a.isFuture && !hasA) return 1;
+          if (b.isFuture && !hasB) return -1;
+          const valA = hasA ? activeComp.transform(rawA as number) : -9999;
+          const valB = hasB ? activeComp.transform(rawB as number) : -9999;
           if (valB !== valA) return valB - valA;
           return (b.score ?? 0) - (a.score ?? 0);
         });
       } else {
-        sorted.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+        sorted.sort((a, b) => {
+          const scoreA = a.score ?? 0;
+          const scoreB = b.score ?? 0;
+          const hasA = !a.isFuture || scoreA > 0;
+          const hasB = !b.isFuture || scoreB > 0;
+          if (!hasA && !hasB) {
+            return (a.sheetRowNumber ?? 9999) - (b.sheetRowNumber ?? 9999);
+          }
+          if (!hasA) return 1;
+          if (!hasB) return -1;
+          return scoreB - scoreA;
+        });
       }
     }
 
-    return sorted.slice(0, topCount);
-  }, [currentModels, hasFilterActive, matchesFilter, selectedCategoryIndex, sortBy, topCount]);
+    return sorted;
+  }, [currentModels, hasFilterActive, matchesFilter, selectedCategoryIndex, sortBy]);
 
   const handleToggleFamily = useCallback((family: string) => {
     setSelectedFamilies((prev) =>
@@ -247,10 +279,8 @@ export function useBenchmarkFilters(
 
   const resetBenchmarkFilters = useCallback(() => {
     setScoreMode('new');
-    setModelScope('current');
+    setModelScope(['present']);
     setPriceFilter('paid');
-    setUserTopCount(9999);
-    setUserAdjustedTopCount(false);
     setExplosionMode('hover');
     setSortBy('score');
     setSelectedCategoryIndex(0);
@@ -265,21 +295,21 @@ export function useBenchmarkFilters(
 
   const activeAdvancedFiltersCount = useMemo(() => {
     let count = 0;
-    if (modelScope !== 'current') count++;
-    if (userAdjustedTopCount) count++;
     if (explosionMode !== 'hover') count++;
     if (searchFilter.trim() !== '') count++;
     if (selectedFamilies.length > 0) count += selectedFamilies.length;
     if (selectedCompany !== null) count++;
     return count;
-  }, [modelScope, userAdjustedTopCount, explosionMode, searchFilter, selectedFamilies, selectedCompany]);
+  }, [explosionMode, searchFilter, selectedFamilies, selectedCompany]);
 
   return {
     scoreMode,
     setScoreMode,
     modelScope,
     setModelScope,
+    handleToggleModelEra,
     effectiveModelScope,
+    eraCounts,
     priceFilter,
     setPriceFilter,
     categoryInfoComp,
@@ -310,9 +340,6 @@ export function useBenchmarkFilters(
     handleToggleFamily,
     handleClearFamilies,
     handleSelectCompany,
-    topCount,
-    setTopCount,
-    maxAvailableModels,
     matchCount,
     currentModels,
     displayedModels,

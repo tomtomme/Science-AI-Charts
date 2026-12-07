@@ -1,7 +1,7 @@
 import React from 'react';
-import { Search, X, Plus, Minus } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import { Language, TRANSLATIONS } from '../utils/i18n';
-import { ModelScope, ExplosionMode } from '../types';
+import { ExplosionMode } from '../types';
 import { TIMELINE_MAIN_LAB_LEVELS, getBrandColorForEntity } from '../data/labLevels';
 import { Tooltip } from './Tooltip';
 
@@ -11,12 +11,7 @@ interface SearchBarProps {
   selectedFamilies: string[];
   onToggleFamily: (family: string) => void;
   onClearFamilies: () => void;
-  topCount: number;
-  onTopCountChange: (count: number) => void;
-  maxAvailableModels: number;
   lang: Language;
-  modelScope: ModelScope;
-  onModelScopeChange: (scope: ModelScope) => void;
   showAdvanced?: boolean;
   explosionMode?: ExplosionMode;
   onExplosionModeChange?: (mode: ExplosionMode) => void;
@@ -39,12 +34,7 @@ export const SearchBar: React.FC<SearchBarProps> = React.memo(({
   selectedFamilies,
   onToggleFamily,
   onClearFamilies,
-  topCount,
-  onTopCountChange,
-  maxAvailableModels,
   lang,
-  modelScope,
-  onModelScopeChange,
   showAdvanced = false,
   explosionMode,
   onExplosionModeChange,
@@ -56,146 +46,47 @@ export const SearchBar: React.FC<SearchBarProps> = React.memo(({
 }) => {
   const t = TRANSLATIONS[lang];
 
-  // Chatbot-Count Slider Handlers
-  const handleTopSliderChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = parseInt(e.target.value, 10);
-    if (!isNaN(val)) {
-      onTopCountChange(val);
-    }
-  };
-
-  const handleTopStep = (step: number) => {
-    const minVal = Math.min(5, Math.max(1, maxAvailableModels));
-    let nextVal: number;
-    if (step < 0) {
-      const lowerMultiple = Math.floor((topCount - 1) / 5) * 5;
-      nextVal = Math.max(minVal, lowerMultiple);
-    } else {
-      const higherMultiple = Math.ceil((topCount + 1) / 5) * 5;
-      nextVal = Math.min(maxAvailableModels, higherMultiple);
-    }
-    onTopCountChange(nextVal);
-  };
-
   if (!showAdvanced) return null;
 
   const isAllActive = selectedFamilies.length === 0 && !selectedCompany;
-  const isSearchActive = value.trim().length > 0;
   const companyBadgeColor = getBrandColorForEntity(selectedCompany) || '#2563eb';
 
   return (
     <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-2 sm:p-2.5 lg:p-3 shadow-2xs flex flex-col gap-2.5 w-full min-w-0">
-      {/* ZEILE 1: Current/All Switcher + Max Bar Count (links) + Explosions-Schalter & Ø Schnitt (rechts) */}
+      {/* ZEILE 1: Freitextfilter (links) + Explosions-Schalter & Ø Schnitt (rechts) */}
       <div className="flex flex-wrap items-center justify-between gap-1.5 lg:gap-2 min-w-0 max-w-full">
-        {/* Linke Kontroll-Gruppe: Current/All Switcher + Max Bar Count Slider */}
-        <div className="flex flex-wrap items-center gap-1.5 lg:gap-2 w-full md:w-auto min-w-0 max-w-full">
-          {/* Current vs All Chatbots */}
-          <div className="flex items-center bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg p-0.5 max-w-full shrink-0">
-            <Tooltip
-              title={t.scopeCurrent}
-              content={
-                isSearchActive
-                  ? lang === 'de'
-                    ? 'Bei aktivem Freitextfilter werden automatisch alle Modelle (inkl. historischer) durchsucht.'
-                    : 'While a text search is active, all models (including historical) are searched automatically.'
-                  : t.scopeCurrentDesc
-              }
-              align="left"
-              width="w-56"
-            >
-              <button
-                type="button"
-                disabled={isSearchActive}
-                onClick={() => !isSearchActive && onModelScopeChange('current')}
-                aria-pressed={modelScope === 'current'}
-                className={`px-2 lg:px-2.5 py-1 sm:py-0.5 rounded text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 ${
-                  isSearchActive
-                    ? 'opacity-45 cursor-not-allowed text-slate-500 dark:text-slate-500'
-                    : modelScope === 'current'
-                    ? 'bg-blue-600 text-white shadow-2xs cursor-pointer'
-                    : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white cursor-pointer'
-                }`}
-              >
-                {t.scopeCurrent}
-              </button>
-            </Tooltip>
-            <Tooltip
-              title={t.scopeAll}
-              content={t.scopeAllDesc}
-              align="left"
-              width="w-56"
-            >
-              <button
-                type="button"
-                onClick={() => onModelScopeChange('all')}
-                aria-pressed={modelScope === 'all'}
-                className={`px-2 lg:px-2.5 py-1 sm:py-0.5 rounded text-xs font-mono font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                  modelScope === 'all'
-                    ? 'bg-indigo-600 text-white shadow-2xs'
-                    : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
-                }`}
-              >
-                {t.scopeAll}
-              </button>
-            </Tooltip>
-          </div>
-
-          {/* Max Bar Count Slider */}
-          {(() => {
-            const minVal = Math.min(5, Math.max(1, maxAvailableModels));
-            const displayVal = Math.min(topCount, maxAvailableModels);
-            const sliderMax = Math.max(minVal, maxAvailableModels);
-            return (
-              <div className="flex items-center gap-1 lg:gap-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-1.5 lg:px-2 py-1 flex-1 min-w-[160px] md:flex-none md:min-w-0 max-w-full">
-                <span className="text-xs font-mono font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap shrink-0">
-                  <span className="hidden lg:inline">{t.topSliderTop}:</span>
-                  <span className="lg:hidden">
-                    {lang === 'de' ? 'Max. Balken:' : 'Max Bars:'}
-                  </span>
-                </span>
-                <Tooltip content={t.stepMinusChatbots} align="center" width="w-24">
-                  <button
-                    type="button"
-                    onClick={() => handleTopStep(-5)}
-                    disabled={displayVal <= minVal || maxAvailableModels <= 0}
-                    aria-label={t.stepMinusChatbots}
-                    className="w-6 h-6 sm:w-auto sm:h-auto sm:p-0.5 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0"
-                  >
-                    <Minus className="w-3 h-3" />
-                  </button>
-                </Tooltip>
-                <input
-                  type="range"
-                  min={minVal}
-                  max={sliderMax}
-                  step={1}
-                  value={Math.max(minVal, displayVal)}
-                  onChange={handleTopSliderChange}
-                  disabled={maxAvailableModels <= minVal}
-                  aria-label={
-                    lang === 'de'
-                      ? 'Maximale Anzahl angezeigter Chatbots'
-                      : 'Maximum number of displayed chatbots'
-                  }
-                  className="flex-1 min-w-[40px] md:flex-none md:w-14 lg:w-20 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-emerald-500 disabled:opacity-40"
-                />
-                <Tooltip content={t.stepPlusChatbots} align="center" width="w-24">
-                  <button
-                    type="button"
-                    onClick={() => handleTopStep(5)}
-                    disabled={displayVal >= maxAvailableModels || maxAvailableModels <= 0}
-                    aria-label={t.stepPlusChatbots}
-                    className="w-6 h-6 sm:w-auto sm:h-auto sm:p-0.5 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer shrink-0"
-                  >
-                    <Plus className="w-3 h-3" />
-                  </button>
-                </Tooltip>
-                <span className="font-mono tabular-nums text-xs font-bold text-slate-800 dark:text-slate-100 min-w-[20px] text-right shrink-0">
-                  {displayVal}
-                </span>
-              </div>
-            );
-          })()}
+        {/* Linke Kontroll-Gruppe: Freitextfilter */}
+        <div className="relative w-full md:w-[300px] lg:w-[340px] flex items-center shrink-0 min-w-0">
+          <Tooltip
+            title={lang === 'de' ? 'Freitextfilter' : 'Free-text Search'}
+            content={t.searchPlaceholder}
+            align="left"
+            width="w-72 sm:w-80"
+            className="w-full min-w-0"
+          >
+            <div className="relative w-full flex items-center">
+              <Search className="w-3.5 h-3.5 text-slate-600 dark:text-slate-400 absolute left-2.5 pointer-events-none z-10" />
+              <input
+                type="text"
+                value={value}
+                onChange={(e) => onChange(e.target.value)}
+                placeholder={t.searchPlaceholder}
+                aria-label={lang === 'de' ? 'Chatbots filtern (Freitext)' : 'Filter chatbots (free-text)'}
+                className="w-full pl-8 pr-7 py-1.5 sm:py-1 text-xs bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-slate-900 dark:text-white placeholder-slate-500 focus:outline-hidden focus:border-emerald-500 transition-colors"
+              />
+              {value && (
+                <button
+                  type="button"
+                  onClick={() => onChange('')}
+                  aria-label={t.reset}
+                  className="absolute right-2 p-0.5 rounded text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer z-10"
+                  title={t.reset}
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+          </Tooltip>
         </div>
 
         {/* 2. Explosions-Schalter: an / teils / aus + Ø Schnitt */}
@@ -325,45 +216,8 @@ export const SearchBar: React.FC<SearchBarProps> = React.memo(({
         </div>
       </div>
 
-      {/* ZEILE 2: Freitextfilter am Beginn + Modell-Familien */}
+      {/* ZEILE 2: Modell-Familien */}
       <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 sm:gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800/80 min-w-0 max-w-full">
-        {/* Freitextfilter am Beginn von Zeile 2 */}
-        <div className="relative w-full sm:w-[240px] md:w-[280px] flex items-center shrink-0 min-w-0">
-          <Tooltip
-            title={lang === 'de' ? 'Freitextfilter' : 'Free-text Search'}
-            content={t.searchPlaceholder}
-            align="left"
-            width="w-72 sm:w-80"
-            className="w-full min-w-0"
-          >
-            <div className="relative w-full flex items-center">
-              <Search className="w-3.5 h-3.5 text-slate-600 dark:text-slate-400 absolute left-2.5 pointer-events-none z-10" />
-              <input
-                type="text"
-                value={value}
-                onChange={(e) => onChange(e.target.value)}
-                placeholder={t.searchPlaceholder}
-                aria-label={lang === 'de' ? 'Chatbots filtern (Freitext)' : 'Filter chatbots (free-text)'}
-                className="w-full pl-8 pr-7 py-1.5 sm:py-1 text-xs bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-slate-900 dark:text-white placeholder-slate-500 focus:outline-hidden focus:border-emerald-500 transition-colors"
-              />
-              {value && (
-                <button
-                  type="button"
-                  onClick={() => onChange('')}
-                  aria-label={t.reset}
-                  className="absolute right-2 p-0.5 rounded text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer z-10"
-                  title={t.reset}
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              )}
-            </div>
-          </Tooltip>
-        </div>
-
-        {/* Trenner zwischen Suchfeld und Modell-Familien */}
-        <div className="h-4 w-px bg-slate-200 dark:bg-slate-700 hidden sm:block shrink-0 mx-0.5" />
-
         {/* Flexible grid on mobile (no horizontal overflow), wrapping strip on sm+ */}
         <div className="grid grid-cols-3 min-[420px]:grid-cols-4 sm:flex sm:flex-wrap sm:items-center gap-1.5 w-full sm:w-auto sm:flex-1 min-w-0">
           {/* 'Alle' Button */}

@@ -49,18 +49,19 @@ export function extractMonitoredModelSnapshots(
         m.sheetRowNumber >= minHistoryRow &&
         isMonitoredLabCompany(m.companyName) &&
         !isIgnoredPricingMonitorModel(m.displayName) &&
-        m.isAvailable &&
-        (m.isPaid ||
-          Boolean(m.priceDeMonthly) ||
-          Boolean(m.priceUsMonthly) ||
-          (isReleasedModel(m) &&
-            isStarterSubscriptionFreeModel(m.companyName, m.displayName, m.isPaid, m.name)))
+        (Boolean(m.priceDeMonthly?.trim()) ||
+          Boolean(m.priceUsMonthly?.trim()) ||
+          (m.isAvailable &&
+            (m.isPaid ||
+              isReleasedModel(m) ||
+              isStarterSubscriptionFreeModel(m.companyName, m.displayName, m.isPaid, m.name))))
     )
     .map((m) => ({
       id: m.id,
       displayName: m.displayName,
       companyName: m.companyName,
       sheetRowNumber: m.sheetRowNumber as number,
+      releaseDate: m.releaseDate,
       isAvailable: m.isAvailable,
       isPaid: m.isPaid,
       priceDeMonthly: m.priceDeMonthly,

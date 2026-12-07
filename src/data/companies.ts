@@ -14,6 +14,9 @@ export const COMPANY_LOOKUP_ALIASES: Record<string, string> = {
   moonshot: 'kimi',
   mimo: 'xiaomi',
   ling: 'inclusionai',
+  'ant group': 'inclusionai',
+  'ant-ling': 'inclusionai',
+  bailing: 'inclusionai',
   hunyuan: 'tencent',
   mistralai: 'mistral',
   deepl: 'deepl se',
@@ -59,6 +62,14 @@ export function expandCompanyLookupCandidates(raw: string): string[] {
   const out = [primary, norm, rawLow];
   if (primary === 'spacexsi' || norm === 'spacexsi' || norm === 'spacexai' || norm === 'xai') {
     out.push('spacexsi', 'spacexai', 'xai');
+  }
+  if (
+    primary === 'inclusionai' ||
+    norm.includes('inclusionai') ||
+    norm.includes('ant group') ||
+    norm.includes('bailing')
+  ) {
+    out.push('inclusionai', 'ant group', 'bailing', 'ling');
   }
   if (
     primary === 'mbzuai' ||

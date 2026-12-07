@@ -28,6 +28,10 @@ function localizePriceReason(reason: string | undefined, lang: Language): string
       .replace(/\bprice changed\b/gi, 'Preis geändert')
       .replace(/\bmissing in sheet\b/gi, 'fehlt in Tabelle')
       .replace(/\bMatched\b/g, 'Zugeordnet');
+  } else {
+    text = text
+      .replace(/Abgelöst durch (.+?) → Preis entfernen/g, 'Superseded by $1 → clear price')
+      .replace(/Nachfolger von (.+?) → Preis übernehmen/g, 'Replaces $1 → transfer price');
   }
   return text;
 }
@@ -39,11 +43,28 @@ export const PricingDiffSection: React.FC<PricingDiffSectionProps> = ({
   selectedPriceIds,
   onTogglePriceItem,
 }) => {
-  const renderPriceStatusLabel = (status: PricingDiffItem['deStatus']) => {
+  const renderPriceStatusLabel = (
+    status: PricingDiffItem['deStatus'],
+    item: PricingDiffItem
+  ) => {
+    if (status === 'changed' && item.supersededBy) {
+      return (
+        <span className="px-1.5 py-0.5 rounded text-xs font-mono font-bold bg-rose-100 dark:bg-rose-900/60 text-rose-800 dark:text-rose-300">
+          {lang === 'de' ? 'Abgelöst' : 'Superseded'}
+        </span>
+      );
+    }
     if (status === 'changed') {
       return (
         <span className="px-1.5 py-0.5 rounded text-xs font-mono font-bold bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300">
           {lang === 'de' ? 'Geändert' : 'Changed'}
+        </span>
+      );
+    }
+    if (status === 'missing' && item.replacesModel) {
+      return (
+        <span className="px-1.5 py-0.5 rounded text-xs font-mono font-bold bg-violet-100 dark:bg-violet-900/60 text-violet-800 dark:text-violet-300">
+          {lang === 'de' ? 'Übertragen' : 'Transfer'}
         </span>
       );
     }
@@ -181,7 +202,7 @@ export const PricingDiffSection: React.FC<PricingDiffSectionProps> = ({
                               <span className="font-bold text-slate-900 dark:text-white">
                                 {formatRegionalPriceCell(activeLive, lang)}
                               </span>
-                              {renderPriceStatusLabel(activeStatus)}
+                              {renderPriceStatusLabel(activeStatus, item)}
                             </>
                           )}
                           {otherStatus !== 'unchanged' && (

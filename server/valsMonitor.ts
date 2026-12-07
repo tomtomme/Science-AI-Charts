@@ -590,8 +590,6 @@ const runtime = createMonitorRuntime<
   }),
 });
 
-export const isValsReportDue = runtime.isReportDue;
-
 export async function getValsMonitorStatus(): Promise<ValsMonitorStatusResponse> {
   return runtime.getStatus();
 }

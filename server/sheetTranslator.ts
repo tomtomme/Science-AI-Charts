@@ -118,6 +118,9 @@ function isCacheFreshWeekly(cache: PersistedTranslationCache | null, sourceHash:
 }
 
 function normalizeTranslatedTitleDe(sourceA1: string, titleDe: string): string {
+  if (/^\s*AI\s+for\s+Science\s*$/i.test(sourceA1)) {
+    return 'KI für die Wissenschaft';
+  }
   if (/^\s*Science[\s-]+IQ\s+of\s+AI\s*\/\s*Chat[bB]ots\s*:\s*An\s+Interactive\s+Info[\s-]*Graph\s*$/i.test(sourceA1)) {
     return 'Wissenschaftlicher IQ von KI bzw. Chatbots: Eine Interaktive Infografik';
   }
@@ -199,7 +202,7 @@ export async function getOrRefreshWeeklyTranslation(
       const prompt = `Translate the following spreadsheet header, category labels, and explanatory notes for a scientific AI chatbot benchmark dashboard.
 
 RULES:
-1. Translate a1, c1, categoryNames (exact same array length: ${payload.categoryNames.length}; prefer concise established German dashboard labels like "IQ", "Faktentreue", "Faktenwissen", "Integrität & Ehrlichkeit", "Diagnostik", "Excel-Analyst", "Experimenting & Engineering", "Wirtschaft & Recht"), compositeScoreNames (exact same array length: ${(payload.compositeScoreNames || []).length}, concise German slider labels like "Neuer Score", "Alter Score", "Worst Case"), retiredCategoryNames (exact same array length: ${(payload.retiredCategoryNames || []).length}), b34, c34, and n34 from English into clear, natural, concise German. If a1 is "Science IQ of AI / Chatbots: An Interactive Info Graph", translate titleDe verbatim as "Wissenschaftlicher IQ von KI bzw. Chatbots: Eine Interaktive Infografik". If b34 is "How to read this", translate section1TitleDe verbatim as "Lesehilfe".
+1. Translate a1, c1, categoryNames (exact same array length: ${payload.categoryNames.length}; prefer concise established German dashboard labels like "IQ", "Faktentreue", "Faktenwissen", "Integrität & Ehrlichkeit", "Diagnostik", "Excel-Analyst", "Experimenting & Engineering", "Wirtschaft & Recht"), compositeScoreNames (exact same array length: ${(payload.compositeScoreNames || []).length}, concise German slider labels like "Neuer Score", "Alter Score", "Worst Case"), retiredCategoryNames (exact same array length: ${(payload.retiredCategoryNames || []).length}), b34, c34, and n34 from English into clear, natural, concise German. If a1 is "AI For Science", translate titleDe verbatim as "KI für die Wissenschaft". If a1 is "Science IQ of AI / Chatbots: An Interactive Info Graph", translate titleDe verbatim as "Wissenschaftlicher IQ von KI bzw. Chatbots: Eine Interaktive Infografik". If b34 is "How to read this", translate section1TitleDe verbatim as "Lesehilfe".
 2. For o34: keep/ensure a natural German version in section2ContentDe (if o34 is already German, keep it verbatim without rewriting/shortening it), AND provide a natural English translation in section2ContentEn (if o34 is already English, keep it verbatim).
 3. CRITICAL STRUCTURE PRESERVATION for c34 and o34:
    - Keep ALL line breaks, dashed divider lines ("---" / "------------------"), and "- " bullet prefixes intact.

@@ -321,7 +321,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
   const colDomain = columnLayout?.colDomain ?? 36;
   const colFlag = columnLayout?.colFlag ?? 37;
 
-  // 1. Parse live Lookup Table (AJ:AL) from rawRows
+  // 1. Parse live Lookup Table (Company:Domain:Flag) from rawRows
   const lookupMap = useMemo(() => {
     const map = new Map<string, LookupTableEntry>();
     if (!rawRows || rawRows.length === 0) return map;
@@ -798,7 +798,11 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
     }
   };
 
-  const lookupRangeLabel = `${columnIndexToA1(colCompany)}:${columnIndexToA1(colFlag)}`;
+  const colCompanyLetter = columnIndexToA1(colCompany);
+  const colDomainLetter = columnIndexToA1(colDomain);
+  const colFlagLetter = columnIndexToA1(colFlag);
+  const colReleaseLetter = columnIndexToA1(columnLayout?.colReleaseDate ?? 46);
+  const lookupRangeLabel = `${colCompanyLetter}:${colFlagLetter}`;
 
   return (
     <div className="space-y-1.5">
@@ -890,8 +894,8 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
         <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
           <div className="px-3 py-1.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 text-[11px] text-slate-600 dark:text-slate-400">
             {lang === 'de'
-              ? `Berücksichtigt nur veröffentlichte, gebenchmarkte Modelle ab 2025 (unveröffentlichte Gerüchte ohne Veröffentlichungsdatum in Spalte Z werden ignoriert). Zuordnungseinträge werden alphabetisch in ${lookupRangeLabel} einsortiert.`
-              : `Includes only released, benchmarked models from 2025 onward (unreleased rumors without a release date in Col Z are ignored). Lookup entries are sorted alphabetically into ${lookupRangeLabel}.`}
+              ? `Berücksichtigt nur veröffentlichte, gebenchmarkte Modelle ab 2025 (unveröffentlichte Gerüchte ohne Veröffentlichungsdatum in Spalte ${colReleaseLetter} werden ignoriert). Zuordnungseinträge werden alphabetisch in ${lookupRangeLabel} einsortiert.`
+              : `Includes only released, benchmarked models from 2025 onward (unreleased rumors without a release date in Col ${colReleaseLetter} are ignored). Lookup entries are sorted alphabetically into ${lookupRangeLabel}.`}
           </div>
 
           <div className="divide-y divide-slate-200/80 dark:divide-slate-800/80 max-h-[420px] overflow-y-auto">
@@ -973,7 +977,9 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
                       <>
                         <label className="space-y-0.5 sm:col-span-2">
                           <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
-                            {lang === 'de' ? 'Unternehmen (AJ)' : 'Company (AJ)'}
+                            {lang === 'de'
+                              ? `Unternehmen (${colCompanyLetter})`
+                              : `Company (${colCompanyLetter})`}
                           </span>
                           <input
                             type="text"
@@ -985,7 +991,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
 
                         <label className="space-y-0.5">
                           <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
-                            Domain (AK)
+                            Domain ({colDomainLetter})
                           </span>
                           <input
                             type="text"
@@ -1014,7 +1020,9 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
 
                         <label className="space-y-0.5">
                           <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
-                            {lang === 'de' ? 'Länderflagge (AL)' : 'Country Flag (AL)'}
+                            {lang === 'de'
+                              ? `Länderflagge (${colFlagLetter})`
+                              : `Country Flag (${colFlagLetter})`}
                           </span>
                           <select
                             value={currentFlag}

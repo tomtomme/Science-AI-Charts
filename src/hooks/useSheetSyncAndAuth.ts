@@ -36,7 +36,9 @@ function applySheetTranslation(
     ...data,
     headerMeta: {
       ...data.headerMeta,
-      titleDe: translated.titleDe || data.headerMeta.titleDe,
+      titleDe: /^\s*AI\s+for\s+Science\s*$/i.test(data.headerMeta.cellA1 || '')
+        ? 'KI für die Wissenschaft'
+        : translated.titleDe || data.headerMeta.titleDe,
       subtitleDe: translated.subtitleDe || data.headerMeta.subtitleDe,
       categoryNamesDe:
         Array.isArray(translated.categoryNamesDe) && translated.categoryNamesDe.length === 8

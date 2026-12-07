@@ -616,18 +616,6 @@ export function useAllMonitors({
     [aa, gdpx, integrity, vals, simpleBench, freeApi]
   );
 
-  const retryAllConnections = useCallback(async () => {
-    await Promise.all([
-      checkPricingMonitorStatus(),
-      aa.checkStatus(),
-      gdpx.checkStatus(),
-      vals.checkStatus(),
-      simpleBench.checkStatus(),
-      integrity.checkStatus(),
-      freeApi.checkStatus(),
-    ]);
-  }, [checkPricingMonitorStatus, aa, gdpx, vals, simpleBench, integrity, freeApi]);
-
   const priceAlertCount =
     isPricingDiffValidForSheet && pricingReport
       ? pricingReport.changedCount + pricingReport.missingCount
@@ -783,6 +771,5 @@ export function useAllMonitors({
     isAnyMonitorChecking,
     allSyncedOk,
     apiAvailable,
-    retryAllConnections,
   };
 }

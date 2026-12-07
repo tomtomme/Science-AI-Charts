@@ -4,19 +4,9 @@ import {
   GdpxMonitorStatusResponse,
   GdpxSheetModelSnapshot,
 } from '../types/gdpxMonitor';
-import { createMonitorApiClient } from './monitorApiClient';
+import { createMonitorApiClient, parseMonitorCellNumber } from './monitorApiClient';
 
 export const GDPX_COL_INDEX = 9; // Default Column J (0-based index 9)
-
-export function parseGdpxCellNumber(raw: string | undefined): number | null {
-  if (!raw) return null;
-  const clean = raw.trim().replace(/\s+/g, '').replace(',', '.').replace(/%$/, '');
-  if (!clean || clean === '-' || clean === '—' || !/^-?\d+(\.\d+)?$/.test(clean)) {
-    return null;
-  }
-  const num = Number(clean);
-  return Number.isFinite(num) ? num : null;
-}
 
 export function extractGdpxSheetSnapshots(
   models: ModelRecord[],
@@ -33,7 +23,7 @@ export function extractGdpxSheetSnapshots(
       const maskCell = boldMask?.[rowNum - 1]?.[colIndex];
       const colJVal =
         hasSeparateRaw && rawRows
-          ? parseGdpxCellNumber(rawRows[rowNum - 1]?.[colIndex])
+          ? parseMonitorCellNumber(rawRows[rowNum - 1]?.[colIndex])
           : typeof m.rawScores.trickQuestions === 'number'
           ? m.rawScores.trickQuestions
           : null;
@@ -55,7 +45,3 @@ export const gdpxMonitorApi = createMonitorApiClient<
   GdpxCheckReport,
   GdpxSheetModelSnapshot
 >('/api/gdpx-monitor');
-
-export const fetchGdpxMonitorStatus = gdpxMonitorApi.fetchStatus;
-export const triggerGdpxCheck = gdpxMonitorApi.triggerCheck;
-export const updateGdpxPreferencesApi = gdpxMonitorApi.updatePreferences;

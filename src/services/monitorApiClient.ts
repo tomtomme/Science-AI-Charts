@@ -11,6 +11,16 @@ export async function buildAuthJsonHeaders(): Promise<Record<string, string>> {
   };
 }
 
+export function parseMonitorCellNumber(raw: string | undefined): number | null {
+  if (!raw) return null;
+  const clean = raw.trim().replace(/\s+/g, '').replace(',', '.').replace(/%$/, '');
+  if (!clean || clean === '-' || clean === '—' || !/^-?\d+(\.\d+)?$/.test(clean)) {
+    return null;
+  }
+  const num = Number(clean);
+  return Number.isFinite(num) ? num : null;
+}
+
 export async function parseMonitorJsonResponse<T>(res: Response): Promise<T> {
   const contentType = res.headers.get('content-type') || '';
   if (!contentType.includes('application/json')) {

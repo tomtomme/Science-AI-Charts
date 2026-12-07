@@ -7,6 +7,7 @@ import {
 } from '../data/companies';
 import { AuthorHeadlineSegment, AuthorSocialLink, BenchmarkWeights, ComponentBreakdown, ModelRecord, RawBenchmarkScores, ScoreMode, CsvNotesMetadata, Row33Metadata, SheetAuthorMeta, SheetColumnLayout } from '../types';
 import { computeWeightedBreakdown, isCustomWeighted } from './weighting';
+import { hasPaidChatPrice } from './priceFormat';
 
 /**
  * Robust RFC-4180 CSV line parser handling quotes, embedded commas, and escaped quotes.
@@ -336,6 +337,7 @@ export function parseCellO1(
  */
 export function translateHeaderToDe(titleEn: string, subtitleEn: string): { titleDe: string; subtitleDe: string } {
   let titleDe = titleEn;
+  titleDe = titleDe.replace(/\bAI\s+for\s+Science\b/gi, 'KI für die Wissenschaft');
   titleDe = titleDe.replace(/Science[\s-]+IQ\s+of\s+AI\s*\/\s*Chat[bB]ots/gi, 'Wissenschaftlicher IQ von KI bzw. Chatbots');
   titleDe = titleDe.replace(/Science[\s-]+IQ\s+of\s+Chat[bB]ots/gi, 'Wissenschafts-IQ von Chatbots');
   titleDe = titleDe.replace(/Science[\s-]+IQ\s+von\s+Chat[bB]ots/gi, 'Wissenschafts-IQ von Chatbots');
@@ -537,6 +539,8 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
   let colScienceKnowledgeImp: number | null = null;
   let colScienceKnowledgeRaw: number | null = null;
   let colIntegrityActive: number | null = null;
+  let colIntegrityImp: number | null = null;
+  let colIntegrityRawActive: number | null = null;
   let colMedReasoning: number | null = null;
   let colMedReasoningImp: number | null = null;
   let colMedReasoningRaw: number | null = null;
@@ -571,17 +575,18 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
     const isScienceMatch =
       baseH1.includes('scientific knowledge') ||
       baseH1.includes('science knowledge') ||
+      baseH1.includes('scientific know') ||
+      baseH1.includes('science know') ||
       (!isRawCol &&
         !isImpCol &&
         (hAll.includes('accuracy v1') || (hAll.includes('omniscience') && !hAll.includes('hallu'))));
     const isIntegrityMatch =
-      !isRawCol &&
-      !isImpCol &&
-      (h1.includes('integrity') ||
-        h1.includes('anti-arrog') ||
-        h1.includes('anti arrog') ||
-        hAll.includes('integrity-bench') ||
-        hAll.includes('integrity_bench'));
+      baseH1.includes('integrity') ||
+      baseH1.includes('anti-arrog') ||
+      baseH1.includes('anti arrog') ||
+      (!isRawCol &&
+        !isImpCol &&
+        (hAll.includes('integrity-bench') || hAll.includes('integrity_bench')));
     const isDiagMatch =
       baseH1.includes('diagnostics') ||
       baseH1.includes('mlcr') ||
@@ -627,7 +632,13 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
         colScienceKnowledge = c;
       }
     } else if (isIntegrityMatch) {
-      if (colIntegrityActive === null) colIntegrityActive = c;
+      if (isRawCol) {
+        if (colIntegrityRawActive === null) colIntegrityRawActive = c;
+      } else if (isImpCol) {
+        if (colIntegrityImp === null) colIntegrityImp = c;
+      } else if (colIntegrityActive === null) {
+        colIntegrityActive = c;
+      }
     } else if (isDiagMatch) {
       if (isRawCol) {
         if (colMedReasoningRaw === null) colMedReasoningRaw = c;
@@ -689,9 +700,6 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
   let colValsV2: number | null = null;
   let colValsV21: number | null = null;
   let colValsV22: number | null = null;
-  let colAaHealthcare: number | null = null;
-  let colAaEngineering: number | null = null;
-  let colAaEconomics: number | null = null;
 
   let carriedRow0 = '';
   let carriedRow0Age = 0;
@@ -833,18 +841,6 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
       colValsV22 = c;
       continue;
     }
-    if (colAaHealthcare === null && (h1.includes('healthcare') || h1.includes('medical'))) {
-      colAaHealthcare = c;
-      continue;
-    }
-    if (colAaEngineering === null && h1 === 'engineering') {
-      colAaEngineering = c;
-      continue;
-    }
-    if (colAaEconomics === null && h1 === 'economics') {
-      colAaEconomics = c;
-      continue;
-    }
   }
 
   const hasUsPriceCol = colUsPrice !== null;
@@ -976,10 +972,10 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
     }
   }
   const resolvedIntegrityRaw =
-    colIntegrityRaw ?? Math.max(40 + modelColShift, colFlag + 2);
+    colIntegrityRawActive ?? colIntegrityRaw ?? Math.max(40 + modelColShift, colFlag + 2);
   const resolvedIntegrity = colIntegrityActive ?? (benchBase + 4);
   const resolvedApiModelName =
-    colApiModelName ?? Math.max(41 + modelColShift, resolvedIntegrityRaw + 1);
+    colApiModelName ?? Math.max(41 + modelColShift, colFlag + 2);
 
   return {
     historyStartRow: structure.historyStartRow,
@@ -995,6 +991,7 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
     ...(colScienceKnowledgeImp !== null ? { colScienceKnowledgeImp } : {}),
     ...(colScienceKnowledgeRaw !== null ? { colScienceKnowledgeRaw } : {}),
     colIntegrity: resolvedIntegrity,
+    ...(colIntegrityImp !== null ? { colIntegrityImp } : {}),
     colIntegrityRaw: resolvedIntegrityRaw,
     colMedReasoning: resolvedMedReasoning,
     ...(colMedReasoningImp !== null ? { colMedReasoningImp } : {}),
@@ -1033,9 +1030,6 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
     ...(colValsV2 !== null ? { colValsV2 } : {}),
     ...(colValsV21 !== null ? { colValsV21 } : {}),
     ...(colValsV22 !== null ? { colValsV22 } : {}),
-    ...(colAaHealthcare !== null ? { colAaHealthcare } : {}),
-    ...(colAaEngineering !== null ? { colAaEngineering } : {}),
-    ...(colAaEconomics !== null ? { colAaEconomics } : {}),
     colCompany,
     colDomain,
     colFlag,
@@ -1475,15 +1469,28 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
   const layout = detectSheetColumns(rows);
   const startIndex = Math.max(2, layout.historyStartRow - 1);
 
-  // 1. Current bot names from top table (above History start)
+  // 1. Current Top-30 bot names from top table (rows 3..32, above Sources & Notes / History)
   const currentBotNames = new Set<string>();
-  for (let r = 1; r < Math.min(startIndex - 1, rows.length); r++) {
+  for (let r = 2; r < Math.min(startIndex - 1, rows.length); r++) {
     const row = rows[r];
     if (!row) continue;
+    const rawB = (row[layout.colNameLabel] || '').trim();
+    const rawC = (row[layout.colCreatorYear] || '').trim();
+    if (
+      rawB.includes('Sources & Notes') ||
+      rawC.includes('Sources & Notes') ||
+      rawB.includes('↑Current↑') ||
+      rawB.toLowerCase().includes('how to read this')
+    ) {
+      break;
+    }
     const s = (row[layout.colModelName] || '').trim().toLowerCase();
-    const b = (row[layout.colNameLabel] || '').trim().toLowerCase();
+    const b = rawB.toLowerCase();
+    const { cleanText: cleanB } = extractFlag(rawB);
+    const cleanBLow = cleanB.replace(/^[🔮✨✦★⭐🌐\s]+/, '').trim().toLowerCase();
     if (s) currentBotNames.add(s);
     if (b) currentBotNames.add(b);
+    if (cleanBLow) currentBotNames.add(cleanBLow);
   }
 
   // 2. Parse dynamic company lookup table (Company, Domain, Flag)
@@ -1624,6 +1631,7 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
 
   const allModels: ModelRecord[] = [];
   const seenModelIds = new Map<string, number>();
+  let hasSeenFirstReleased = false;
 
   for (let r = startIndex; r < rows.length; r++) {
     const row = rows[r];
@@ -1651,8 +1659,14 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
       break;
     }
 
-    // Skip section placeholders / rumors where canonical Model Name column is empty
-    if (!colS || rawNameCell.toLowerCase().includes('expectations') || rawNameCell.toLowerCase().includes('rumors')) {
+    // Skip section placeholders / summary note rows where canonical Model Name column is empty
+    const rawNameLower = rawNameCell.toLowerCase();
+    if (
+      !colS ||
+      rawNameLower.includes('expectations') ||
+      rawNameLower === 'rumors' ||
+      rawNameLower === 'future rumors'
+    ) {
       continue;
     }
 
@@ -1716,8 +1730,25 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
     };
     const flag = nameFlag || creatorFlag || lookupFlag || company.flag || '🌐';
 
-    // Model badges
-    const isPaid = rawNameCell.includes('💲');
+    // Canonical display name from Column S
+    const displayName = colS;
+
+    // Parse DE / US monthly chat subscription prices (Columns T & U) first so Paid status is driven directly by price cells
+    const rawColDe = useColDePricing ? (row[layout.colDePrice] || '').trim() : '';
+    const priceDeMonthly = (rawColDe && !isPriceHeaderText(rawColDe))
+      ? rawColDe
+      : colDePriceMap.get(displayName.toLowerCase()) || colDePriceMap.get(cleanedName.toLowerCase()) || undefined;
+
+    let priceUsMonthly: string | undefined;
+    if (layout.colUsPrice !== null) {
+      const rawColUs = (row[layout.colUsPrice] || '').trim();
+      priceUsMonthly = (rawColUs && !isPriceHeaderText(rawColUs))
+        ? rawColUs
+        : colUsPriceMap.get(displayName.toLowerCase()) || colUsPriceMap.get(cleanedName.toLowerCase()) || undefined;
+    }
+
+    // Model badges — isPaid is driven by actual paid subscription prices in DE/US price cells (excluding free-starter ranges like 0-8€ / $0-8)
+    const isPaid = hasPaidChatPrice(priceDeMonthly, priceUsMonthly);
     const isFreeApi = rawNameCell.includes('🌐');
     const isNew =
       rawNameCell.includes('🆕') ||
@@ -1726,9 +1757,6 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
       rawNameCell.includes('★') ||
       rawNameCell.includes('⭐') ||
       /\bNEW\b/i.test(rawNameCell);
-
-    // Canonical display name from Column S
-    const displayName = colS;
 
     // Parse Active Benchmark Columns dynamically - Empty cells remain null (missing)
     const valD = parseNum(row[layout.colActCodeReason]);
@@ -1830,11 +1858,11 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
     const extractHttpUrl = (str: string): string | undefined => {
       if (!str) return undefined;
       const trimmed = str.trim();
-      const httpMatch = trimmed.match(/https?:\/\/[^\s,]+/i);
-      if (httpMatch) return httpMatch[0].trim();
-      const wwwMatch = trimmed.match(/\bwww\.[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/[^\s,]*)?/i);
-      if (wwwMatch) return `https://${wwwMatch[0].trim()}`;
-      if (/^[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/[^\s,]*)?$/i.test(trimmed)) {
+      const httpMatch = trimmed.match(/https?:\/\/[^\s,\])>]+/i);
+      if (httpMatch) return httpMatch[0].replace(/[.;,]+$/, '').trim();
+      const wwwMatch = trimmed.match(/\bwww\.[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/[^\s,\])>]*)?/i);
+      if (wwwMatch) return `https://${wwwMatch[0].replace(/[.;,]+$/, '').trim()}`;
+      if (/^[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/[^\s,\])>]*)?$/i.test(trimmed)) {
         return `https://${trimmed}`;
       }
       return undefined;
@@ -1842,7 +1870,7 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
 
     const parsedChatLink = extractHttpUrl(chatLinkRaw);
     const parsedApiLink = extractHttpUrl(apiLinkRaw);
-    const modelUrl = parsedChatLink || parsedApiLink;
+    const parsedStorylineUrl = extractHttpUrl(storyline);
 
     const faviconUrl = lookupFaviconUrl || getFaviconUrl(company.domain);
 
@@ -1860,8 +1888,60 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
     }
 
     const hasConcreteReleaseDate = /^\d{4}-\d{2}-\d{2}$/.test(normalizedRawRelease);
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const isFutureReleaseDate = hasConcreteReleaseDate && normalizedRawRelease > todayIso;
+    const hasAnyBenchmarkOrCompositeScore =
+      valD !== null ||
+      valE !== null ||
+      valF !== null ||
+      valG !== null ||
+      valH !== null ||
+      valI !== null ||
+      valJ !== null ||
+      valK !== null ||
+      finalScoreNew !== null ||
+      finalScoreOld !== null ||
+      finalScoreWorstCase !== null;
+
+    const hasExplicitFutureMarker =
+      rawNameCell.includes('🔮') ||
+      /^\[(prognose|forecast|rumor|gerücht)\]/i.test(storyline) ||
+      /\b(rumor|rumoured|rumored|gerücht|upcoming|unreleased|tba|expected|forecast|prognose|est\.)\b/i.test(
+        `${rawNameCell} ${rawCreatorCell} ${rawReleaseDate}`
+      );
+
+    const isFuture =
+      hasExplicitFutureMarker ||
+      isFutureReleaseDate ||
+      (!hasConcreteReleaseDate && !hasAnyBenchmarkOrCompositeScore && !hasSeenFirstReleased);
+
+    if (!isFuture && (hasConcreteReleaseDate || hasAnyBenchmarkOrCompositeScore)) {
+      hasSeenFirstReleased = true;
+    }
+
+    // For Future rows (whose Chat/API columns stay blank to protect Google Sheets' Top-30 ISURL formula),
+    // fall back to the embedded rumor source URL inside Storyline so clicking the bar/dot still opens the source!
+    const modelUrl = parsedChatLink || parsedApiLink || (isFuture ? parsedStorylineUrl : undefined);
+
+    let expectedRelease: string | undefined;
     let releaseDate = normalizedRawRelease;
-    if (!hasConcreteReleaseDate) {
+    if (isFuture) {
+      // Preserve estimated ISO release date if present so Timeline & Date sort can place Future forecasts chronologically
+      releaseDate = hasConcreteReleaseDate ? normalizedRawRelease : '';
+      const sepMatch = rawCreatorCell.match(/[·|•]\s*(.+)$/);
+      if (sepMatch && sepMatch[1].trim()) {
+        expectedRelease = sepMatch[1].trim();
+      } else if (rawReleaseDate) {
+        expectedRelease = rawReleaseDate;
+      } else {
+        const windowMatch = rawCreatorCell.match(
+          /\b(Q[1-4]\s*20\d{2}|H[12]\s*20\d{2}|(?:Early|Mid|Late|Frühjahr|Sommer|Herbst|Winter)\s+20\d{2}|202[6-9]|203\d|TBA)\b/i
+        );
+        if (windowMatch) {
+          expectedRelease = windowMatch[1].trim();
+        }
+      }
+    } else if (!hasConcreteReleaseDate) {
       const combined = `${rawCreatorCell} ${rawNameCell}`;
       const m = combined.match(/(Jan|Feb|Mär|Mar|Apr|Mai|May|Jun|Jul|Aug|Sep|Sept|Okt|Oct|Nov|Dez|Dec)\s*(\d{2})/i);
       if (m) {
@@ -1884,23 +1964,29 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
       chatLinkLow.includes('discontinued') ||
       chatLinkRaw === '';
 
-    const isAvailable =
+    const normalizedCleanedName = cleanedName.replace(/^[🔮✨✦★⭐🌐\s]+/, '').trim().toLowerCase();
+    const inCurrentTop30 =
       currentBotNames.has(colS.toLowerCase()) ||
+      currentBotNames.has(normalizedCleanedName) ||
       currentBotNames.has(cleanedName.toLowerCase()) ||
-      (!isSupersededOrDiscontinued && (chatLinkLow.startsWith('http') || chatLinkLow.includes('paid') || chatLinkLow.includes('api') || !!parsedApiLink));
+      currentBotNames.has(rawNameCell.toLowerCase());
 
-    const rawColDe = useColDePricing ? (row[layout.colDePrice] || '').trim() : '';
-    const priceDeMonthly = (rawColDe && !isPriceHeaderText(rawColDe))
-      ? rawColDe
-      : colDePriceMap.get(displayName.toLowerCase()) || colDePriceMap.get(cleanedName.toLowerCase()) || undefined;
+    const isAvailable = isFuture
+      ? false
+      : currentBotNames.size > 0
+      ? inCurrentTop30
+      : !isSupersededOrDiscontinued &&
+        (chatLinkLow.startsWith('http') ||
+          chatLinkLow.includes('paid') ||
+          chatLinkLow.includes('api') ||
+          isPaid ||
+          !!parsedApiLink);
 
-    let priceUsMonthly: string | undefined;
-    if (layout.colUsPrice !== null) {
-      const rawColUs = (row[layout.colUsPrice] || '').trim();
-      priceUsMonthly = (rawColUs && !isPriceHeaderText(rawColUs))
-        ? rawColUs
-        : colUsPriceMap.get(displayName.toLowerCase()) || colUsPriceMap.get(cleanedName.toLowerCase()) || undefined;
-    }
+    const era: 'past' | 'present' | 'future' = isFuture
+      ? 'future'
+      : isAvailable
+      ? 'present'
+      : 'past';
 
     const rawApiModelName = (row[colApiModelIdx] || '').trim();
     const apiModelName = (rawApiModelName && !isApiModelHeaderText(rawApiModelName))
@@ -1931,7 +2017,7 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
       rank: 0,
       flag,
       name: rawNameCell,
-      displayName,
+      displayName: displayName.replace(/^🔮\s*/, '').trim(),
       isPaid,
       isFreeApi,
       isNew,
@@ -1964,6 +2050,9 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
       apiEndpointUrl: apiEndpointUrl || undefined,
       modelUrl,
       isAvailable,
+      isFuture,
+      era,
+      expectedRelease,
       companyDomain: company.domain,
       faviconUrl,
       priceDeMonthly: priceDeMonthly || undefined,

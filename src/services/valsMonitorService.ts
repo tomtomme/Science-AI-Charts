@@ -4,19 +4,9 @@ import {
   ValsMonitorStatusResponse,
   ValsSheetModelSnapshot,
 } from '../types/valsMonitor';
-import { createMonitorApiClient } from './monitorApiClient';
+import { createMonitorApiClient, parseMonitorCellNumber } from './monitorApiClient';
 
 export const VALS_COL_INDEX = 10; // Default Column K (0-based index 10)
-
-export function parseValsCellNumber(raw: string | undefined): number | null {
-  if (!raw) return null;
-  const clean = raw.trim().replace(/\s+/g, '').replace(',', '.').replace(/%$/, '');
-  if (!clean || clean === '-' || clean === '—' || !/^-?\d+(\.\d+)?$/.test(clean)) {
-    return null;
-  }
-  const num = Number(clean);
-  return Number.isFinite(num) ? num : null;
-}
 
 export function extractValsSheetSnapshots(
   models: ModelRecord[],
@@ -33,7 +23,7 @@ export function extractValsSheetSnapshots(
       const maskCell = boldMask?.[rowNum - 1]?.[colIndex];
       const colKVal =
         hasSeparateRaw && rawRows
-          ? parseValsCellNumber(rawRows[rowNum - 1]?.[colIndex])
+          ? parseMonitorCellNumber(rawRows[rowNum - 1]?.[colIndex])
           : typeof m.rawScores.econLegal === 'number'
           ? m.rawScores.econLegal
           : null;
@@ -55,7 +45,3 @@ export const valsMonitorApi = createMonitorApiClient<
   ValsCheckReport,
   ValsSheetModelSnapshot
 >('/api/vals-monitor');
-
-export const fetchValsMonitorStatus = valsMonitorApi.fetchStatus;
-export const triggerValsCheck = valsMonitorApi.triggerCheck;
-export const updateValsPreferencesApi = valsMonitorApi.updatePreferences;

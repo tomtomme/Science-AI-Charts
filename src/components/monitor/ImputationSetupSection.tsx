@@ -13,6 +13,7 @@ import { useModalDialog } from '../../hooks/useModalDialog';
 import { SheetColumnLayout } from '../../types';
 import { AaCheckReport } from '../../types/aaMonitor';
 import { GdpxCheckReport } from '../../types/gdpxMonitor';
+import { IntegrityCheckReport } from '../../types/integrityMonitor';
 import { ValsCheckReport } from '../../types/valsMonitor';
 import { Language } from '../../utils/i18n';
 import { GoogleSheetsApiError, MAIN_SHEET_GID } from '../../services/googleSheetsService';
@@ -30,6 +31,7 @@ interface ImputationSetupSectionProps {
   boldMask?: boolean[][];
   columnLayout?: SheetColumnLayout;
   aaReport?: AaCheckReport | null;
+  integrityReport?: IntegrityCheckReport | null;
   gdpxReport?: GdpxCheckReport | null;
   valsReport?: ValsCheckReport | null;
   activeSpreadsheetId: string;
@@ -61,6 +63,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
     boldMask,
     columnLayout,
     aaReport,
+    integrityReport,
     gdpxReport,
     valsReport,
     activeSpreadsheetId,
@@ -74,14 +77,13 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
     onWriteError,
   }) => {
     const [selection, setSelection] = useState<ImputationSelectionMap>(buildDefaultSelection);
-    const [repairCompositeScores, setRepairCompositeScores] = useState<boolean>(true);
     const [showConfirmDialog, setShowConfirmDialog] = useState(false);
     const [isExecuting, setIsExecuting] = useState(false);
     const confirmDialogRef = useRef<HTMLDivElement>(null);
 
     const reportsBundle = useMemo(
-      () => ({ aaReport, gdpxReport, valsReport }),
-      [aaReport, gdpxReport, valsReport]
+      () => ({ aaReport, integrityReport, gdpxReport, valsReport }),
+      [aaReport, integrityReport, gdpxReport, valsReport]
     );
 
     const plan = useMemo(
@@ -90,18 +92,60 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
       [rawRows, boldMask, columnLayout, selection, reportsBundle]
     );
 
+    const formulaErrorCount = useMemo(() => {
+      if (!rawRows || rawRows.length === 0 || !columnLayout) return 0;
+      const checkCols = new Set<number>();
+      for (const spec of IMPUTATION_VARIABLE_SPECS) {
+        const impCol = spec.getImpCol(columnLayout);
+        if (typeof impCol === 'number' && impCol >= 0) checkCols.add(impCol);
+      }
+      if (columnLayout.colOldScore >= 0) checkCols.add(columnLayout.colOldScore);
+      if (columnLayout.colNewScore >= 0) checkCols.add(columnLayout.colNewScore);
+      if (columnLayout.colWorstCaseScore >= 0) checkCols.add(columnLayout.colWorstCaseScore);
+
+      let errs = 0;
+      const startIdx = Math.max(2, (plan.minHistoryRow || 36) - 1);
+      for (let r = startIdx; r < rawRows.length; r++) {
+        const row = rawRows[r];
+        if (!row) continue;
+        for (const c of checkCols) {
+          const val = (row[c] || '').trim().toUpperCase();
+          if (val === '#ERROR!' || val === '#NAME?' || val === '#REF!' || val === '#VALUE!') {
+            errs += 1;
+          }
+        }
+      }
+      return errs;
+    }, [rawRows, columnLayout, plan.minHistoryRow]);
+
     const existingReadyCount = useMemo(
       () => plan.previews.filter((p) => p.hasImpCol && p.hasRawCol).length,
       [plan.previews]
     );
     const allReady = existingReadyCount === IMPUTATION_VARIABLE_SPECS.length;
 
-    const [isExpanded, setIsExpanded] = useState<boolean>(() => !allReady);
+    const [repairCompositeScores, setRepairCompositeScores] = useState<boolean>(
+      () => !allReady || formulaErrorCount > 0
+    );
+    const [isExpanded, setIsExpanded] = useState<boolean>(
+      () => !allReady || formulaErrorCount > 0
+    );
 
     const selectedPreviews = useMemo(
       () => plan.previews.filter((p) => selection[p.spec.key]?.enabled),
       [plan.previews, selection]
     );
+    const canExecute = Boolean(
+      isSheetsConnected && accessToken && (selectedPreviews.length > 0 || repairCompositeScores)
+    );
+    const actionButtonLabel =
+      plan.totalNewColumns > 0
+        ? lang === 'de'
+          ? `${selectedPreviews.length} Variablen einrichten…`
+          : `Setup ${selectedPreviews.length} Variables…`
+        : lang === 'de'
+        ? 'Imp-Formeln aktualisieren…'
+        : 'Update Imp Formulas…';
 
     useModalDialog(showConfirmDialog, () => !isExecuting && setShowConfirmDialog(false), {
       disableEscape: isExecuting,
@@ -145,10 +189,14 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
           res.repairedScoreFormulasCount > 0
             ? `, ${res.repairedScoreFormulasCount} score formulas cleaned (OLD: ${res.repairedScoreBreakdown.old}, NEW: ${res.repairedScoreBreakdown.new}, Worst Case: ${res.repairedScoreBreakdown.worstCase})`
             : '';
+        const newColsDe =
+          res.insertedColumnsCount > 0 ? `${res.insertedColumnsCount} neue Spalte(n), ` : '';
+        const newColsEn =
+          res.insertedColumnsCount > 0 ? `${res.insertedColumnsCount} new column(s), ` : '';
         onWriteSuccess(
           lang === 'de'
-            ? `Imputation-Setup fertig: ${res.insertedColumnsCount} neue Spalte(n), ${res.rawValuesWrittenCount} Raw-Messwerte, ${res.formulaCellsWrittenCount} Imp-Formelzellen (locale-unabhängig)${scoreSuffixDe}.`
-            : `Imputation setup complete: ${res.insertedColumnsCount} new column(s), ${res.rawValuesWrittenCount} raw measured values, ${res.formulaCellsWrittenCount} Imp formula cells (locale-safe)${scoreSuffixEn}.`
+            ? `Imputation aktualisiert: ${newColsDe}${res.formulaCellsWrittenCount} Imp-Formelzellen geschrieben${scoreSuffixDe}.`
+            : `Imputation updated: ${newColsEn}${res.formulaCellsWrittenCount} Imp formula cells written${scoreSuffixEn}.`
         );
         await onRefreshFromSheets(activeSpreadsheetId);
       } catch (err) {
@@ -166,8 +214,8 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
             err instanceof Error
               ? err.message
               : lang === 'de'
-              ? 'Konnte Imputations- und Raw-Spalten nicht anlegen.'
-              : 'Failed to create Imputation & Raw columns.'
+              ? 'Konnte Imputationsformeln nicht aktualisieren.'
+              : 'Failed to update imputation formulas.'
           );
         }
       } finally {
@@ -190,7 +238,9 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
         {/* Compact Header Bar */}
         <div
           className={`px-2.5 py-1.5 rounded-lg border flex flex-wrap items-center justify-between gap-2 ${
-            allReady
+            formulaErrorCount > 0
+              ? 'border-amber-400 dark:border-amber-700 bg-amber-50/80 dark:bg-amber-950/35'
+              : allReady
               ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/25'
               : 'border-indigo-300 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/30'
           }`}
@@ -205,20 +255,27 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
             ) : (
               <ChevronRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
             )}
-            {allReady ? (
+            {formulaErrorCount > 0 ? (
+              <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+            ) : allReady ? (
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
             ) : (
               <Columns className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
             )}
             <h3 className="text-xs font-bold text-slate-900 dark:text-white whitespace-nowrap">
               {lang === 'de'
-                ? 'Imputation & Raw-Spalten (Auto-Setup)'
-                : 'Imputation & Raw Columns (Auto-Setup)'}
+                ? 'Imputationsformeln (Imp-Spalten)'
+                : 'Imputation Formulas (Imp Columns)'}
             </h3>
             <span className="text-[11px] font-mono text-slate-600 dark:text-slate-400 truncate">
               · {existingReadyCount}/{IMPUTATION_VARIABLE_SPECS.length}{' '}
-              {lang === 'de' ? 'eingerichtet' : 'ready'}
+              {lang === 'de' ? 'aktiv' : 'active'}
             </span>
+            {formulaErrorCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 font-mono text-[10px] font-bold whitespace-nowrap">
+                {formulaErrorCount} #ERROR!
+              </span>
+            )}
           </button>
 
           <div className="flex items-center gap-1.5 shrink-0">
@@ -227,29 +284,30 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                 +{plan.totalNewColumns} {lang === 'de' ? 'Spalten' : 'Cols'}
               </span>
             )}
-            {isSheetsConnected && accessToken && (selectedPreviews.length > 0 || repairCompositeScores) && (
-              <button
-                type="button"
-                disabled={isExecuting}
-                onClick={() => setShowConfirmDialog(true)}
-                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white font-sans font-bold text-[11px] shadow-2xs transition-colors cursor-pointer"
-              >
-                {isExecuting ? (
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                ) : (
-                  <Sparkles className="w-3 h-3" />
-                )}
-                <span>
-                  {plan.totalNewColumns > 0
-                    ? lang === 'de'
-                      ? `${selectedPreviews.length} Variablen einrichten…`
-                      : `Setup ${selectedPreviews.length} Variables…`
-                    : lang === 'de'
-                    ? `Formeln & Scores reparieren…`
-                    : `Repair Formulas & Scores…`}
-                </span>
-              </button>
-            )}
+            <button
+              type="button"
+              disabled={isExecuting || !canExecute}
+              onClick={() => setShowConfirmDialog(true)}
+              title={
+                !accessToken
+                  ? lang === 'de'
+                    ? 'Bitte oben rechts mit Google anmelden'
+                    : 'Please sign in with Google at the top right'
+                  : undefined
+              }
+              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-white font-sans font-bold text-[11px] shadow-2xs transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                formulaErrorCount > 0
+                  ? 'bg-amber-600 hover:bg-amber-700 disabled:bg-amber-400'
+                  : 'bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400'
+              }`}
+            >
+              {isExecuting ? (
+                <Loader2 className="w-3 h-3 animate-spin" />
+              ) : (
+                <Sparkles className="w-3 h-3" />
+              )}
+              <span>{actionButtonLabel}</span>
+            </button>
           </div>
         </div>
 
@@ -258,8 +316,8 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
           <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-slate-900/70">
             <div className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950/70 border-b border-slate-200 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-400 leading-snug">
               {lang === 'de'
-                ? 'Legt je Variable 2 neue Spalten direkt rechts neben deiner bestehenden Spalte an: [Alt (unverändert)] · [Imp (Formel + bedingtes Fett)] · [Raw (nur bestätigte Messwerte)]. Der Checker schreibt ab sofort automatisch in die Raw-Spalten.'
-                : 'Inserts 2 columns directly right of each existing column: [Old (untouched)] · [Imp (formula + conditional bold)] · [Raw (confirmed measured values only)]. The Checker automatically routes future writes to Raw columns.'}
+                ? 'Schreibt die aktuellen Imputationsformeln in die Imp-Testspalten (3-Spalten-Schema: [App-Spalte unverändert] · [Imp-Testformel] · [Raw-Messwerte unverändert]). So kannst du monatlich neue Imputationen vor dem Live-Kopieren prüfen.'
+                : 'Writes current imputation formulas into the Imp test columns (3-column layout: [App column untouched] · [Imp test formula] · [Raw measured untouched]) so you can review monthly imputation updates before copying them live.'}
             </div>
 
             <div className="overflow-x-auto">
@@ -370,19 +428,46 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
               </table>
             </div>
 
-            <label className="flex items-center gap-2 px-2.5 py-2 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 text-[11px] text-slate-700 dark:text-slate-300 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={repairCompositeScores}
-                onChange={(e) => setRepairCompositeScores(e.target.checked)}
-                className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
-              />
-              <span>
-                {lang === 'de'
-                  ? 'OLD-, NEW- & Worst-Case-Formeln automatisch bereinigen (schließt eingefügte Imp/Raw-Testspalten aus Bereichen wie D:W oder AJ:AP aus)'
-                  : 'Automatically clean OLD, NEW & Worst Case formulas (excludes inserted Imp/Raw test columns from expanded ranges like D:W or AJ:AP)'}
-              </span>
-            </label>
+            <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60">
+              <label className="flex items-center gap-2 text-[11px] text-slate-700 dark:text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={repairCompositeScores}
+                  onChange={(e) => setRepairCompositeScores(e.target.checked)}
+                  className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                />
+                <span>
+                  {lang === 'de'
+                    ? 'Auch OLD-, NEW- & Worst-Case-Formeln prüfen (schließt Imp/Raw-Testspalten aus Summenbereichen aus)'
+                    : 'Also check OLD, NEW & Worst Case formulas (excludes Imp/Raw test columns from aggregate ranges)'}
+                </span>
+              </label>
+
+              <button
+                type="button"
+                disabled={isExecuting || !canExecute}
+                onClick={() => setShowConfirmDialog(true)}
+                title={
+                  !accessToken
+                    ? lang === 'de'
+                      ? 'Bitte oben rechts mit Google anmelden'
+                      : 'Please sign in with Google at the top right'
+                    : undefined
+                }
+                className={`inline-flex items-center gap-1 px-3 py-1 rounded-md text-white font-sans font-bold text-[11px] shadow-2xs transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed shrink-0 ${
+                  formulaErrorCount > 0
+                    ? 'bg-amber-600 hover:bg-amber-700 disabled:bg-amber-400'
+                    : 'bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400'
+                }`}
+              >
+                {isExecuting ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <Sparkles className="w-3 h-3" />
+                )}
+                <span>{actionButtonLabel}</span>
+              </button>
+            </div>
           </div>
         )}
 
@@ -409,14 +494,18 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                     id="imp-setup-confirm-title"
                     className="text-sm font-bold text-slate-900 dark:text-white"
                   >
-                    {lang === 'de'
-                      ? `Imputation- & Raw-Spalten für ${selectedPreviews.length} Variable(n) in Google Sheets anlegen?`
-                      : `Create Imputation & Raw columns for ${selectedPreviews.length} variable(s) in Google Sheets?`}
+                    {plan.totalNewColumns > 0
+                      ? lang === 'de'
+                        ? `Imputation- & Raw-Spalten für ${selectedPreviews.length} Variable(n) in Google Sheets anlegen?`
+                        : `Create Imputation & Raw columns for ${selectedPreviews.length} variable(s) in Google Sheets?`
+                      : lang === 'de'
+                      ? `Imp-Formeln für ${selectedPreviews.length} Variable(n) in Google Sheets aktualisieren?`
+                      : `Update Imp formulas for ${selectedPreviews.length} variable(s) in Google Sheets?`}
                   </h3>
                   <p className="text-xs text-slate-700 dark:text-slate-300 mt-1">
                     {lang === 'de'
-                      ? 'Deine bestehenden Spalten (inkl. deiner Schätzwerte) bleiben komplett unverändert links stehen. Google Sheets verschiebt alle bestehenden Formeln automatisch mit.'
-                      : 'Your existing columns (including manual estimates) remain completely untouched on the left. Google Sheets automatically shifts all existing formulas.'}
+                      ? 'Deine App-Spalten und bestätigten Raw-Messwerte bleiben komplett unverändert. Es werden nur die Imp-Testspalten aktualisiert.'
+                      : 'Your live App columns and confirmed Raw values remain completely untouched. Only the Imp test columns are updated.'}
                   </p>
                 </div>
               </div>
@@ -485,14 +574,14 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
 
                 <p className="text-[11px] text-slate-600 dark:text-slate-400">
                   {lang === 'de'
-                    ? `Zeilenbereich: Z.${plan.minHistoryRow}–${plan.lastHistoryRow}. Alle Imp-Formeln werden locale-unabhängig (funktioniert direkt mit de_DE) geschrieben; bestehende Raw-Spalten bleiben unverändert.${
+                    ? `Zeilenbereich: Z.${plan.minHistoryRow}–${plan.lastHistoryRow}. Alle Imp-Formeln werden locale-sicher (de_DE & en_US) geschrieben; bestehende Raw-Spalten bleiben unverändert.${
                         repairCompositeScores
-                          ? ' Zusätzlich werden alle OLD-, NEW- und Worst-Case-Formeln automatisch um eingeschlossene Imp/Raw-Spalten bereinigt.'
+                          ? ' Zusätzlich werden OLD-, NEW- und Worst-Case-Formeln auf eingeschlossene Imp/Raw-Spalten geprüft.'
                           : ''
                       }`
-                    : `Row range: R${plan.minHistoryRow}–${plan.lastHistoryRow}. All Imp formulas are written locale-safely (works natively in de_DE and en_US); existing Raw columns stay untouched.${
+                    : `Row range: R${plan.minHistoryRow}–${plan.lastHistoryRow}. All Imp formulas are written locale-safely (de_DE & en_US); existing Raw columns stay untouched.${
                         repairCompositeScores
-                          ? ' In addition, OLD, NEW, and Worst Case formulas are automatically cleaned to exclude inserted Imp/Raw columns.'
+                          ? ' In addition, OLD, NEW, and Worst Case formulas are checked to exclude Imp/Raw columns.'
                           : ''
                       }`}
                 </p>
@@ -521,11 +610,11 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                   <span>
                     {isExecuting
                       ? lang === 'de'
-                        ? 'Richte Spalten & Formeln ein…'
-                        : 'Setting up columns & formulas…'
+                        ? 'Aktualisiere Formeln…'
+                        : 'Updating formulas…'
                       : lang === 'de'
-                      ? 'Bestätigen & in Google Sheets umsetzen'
-                      : 'Confirm & Apply in Google Sheets'}
+                      ? 'Bestätigen & in Google Sheets schreiben'
+                      : 'Confirm & Write to Google Sheets'}
                   </span>
                 </button>
               </div>

@@ -34,26 +34,20 @@ import { getCompanyMeta } from '../data/companies';
 import { PricingCheckReport } from '../types/pricingMonitor';
 import { isGitHubPagesHost } from '../services/pricingMonitorService';
 import { GdpxCheckReport, GdpxDiffItem } from '../types/gdpxMonitor';
-import { GDPX_COL_INDEX, parseGdpxCellNumber } from '../services/gdpxMonitorService';
+import { GDPX_COL_INDEX } from '../services/gdpxMonitorService';
 import {
   IntegrityCheckReport,
   IntegrityDiffItem,
   ManualRowMapping,
 } from '../types/integrityMonitor';
-import {
-  INTEGRITY_COL_INDEX,
-  parseIntegrityCellNumber,
-} from '../services/integrityMonitorService';
+import { INTEGRITY_COL_INDEX } from '../services/integrityMonitorService';
 import { ValsCheckReport, ValsDiffItem } from '../types/valsMonitor';
-import { VALS_COL_INDEX, parseValsCellNumber } from '../services/valsMonitorService';
+import { VALS_COL_INDEX } from '../services/valsMonitorService';
 import {
   SimpleBenchCheckReport,
   SimpleBenchDiffItem,
 } from '../types/simpleBenchMonitor';
-import {
-  DEFAULT_SIMPLEBENCH_COL_INDEX,
-  parseSimpleBenchCellNumber,
-} from '../services/simpleBenchMonitorService';
+import { DEFAULT_SIMPLEBENCH_COL_INDEX } from '../services/simpleBenchMonitorService';
 import {
   AA_METRIC_KEYS,
   AaCheckReport,
@@ -64,7 +58,8 @@ import {
   ModelResearchRequest,
   NewModelRowDraft,
 } from '../types/aaMonitor';
-import { parseAaCellNumber, requestNewModelRowDraft } from '../services/aaMonitorService';
+import { requestNewModelRowDraft } from '../services/aaMonitorService';
+import { parseMonitorCellNumber } from '../services/monitorApiClient';
 import {
   DEFAULT_PRICING_SNAPSHOT_DATE,
   mergePricingPlansWithDefaults,
@@ -98,7 +93,7 @@ import {
 import { NewModelRowDraftDialog } from './monitor/NewModelRowDraftDialog';
 import { SheetWriteConfirmDialog } from './monitor/SheetWriteConfirmDialog';
 import { MissingLabsSection } from './monitor/MissingLabsSection';
-import { MmmuVisionAuditSection } from './monitor/MmmuVisionAuditSection';
+import { FutureRumorsSection } from './monitor/FutureRumorsSection';
 import { ImputationSetupSection } from './monitor/ImputationSetupSection';
 import { FreeApiCheckReport, FreeApiDiffItem } from '../types/freeApiMonitor';
 import { resolveFreeApiSheetColumns } from '../services/freeApiMonitorService';
@@ -203,7 +198,6 @@ interface PricingMonitorModalProps {
   onRefreshFromSheets: (spreadsheetIdOverride?: string) => Promise<void>;
   isSheetsConnected: boolean;
   apiAvailable?: boolean;
-  onRetryConnection?: () => Promise<void>;
 }
 
 export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
@@ -381,19 +375,110 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       .sort((a, b) => (a.sheetRowNumber ?? 9999) - (b.sheetRowNumber ?? 9999));
   }, [loadedData.allModels, minHistoryRow]);
 
-  // First released History row (below Rumors block), where new models get inserted
+  // First released History row (strictly below any Future Rumors block), where new real releases get inserted.
+  // Scans rawRows directly so even partially-filled or unparsed Future Rumor rows above the newest release are never overwritten or split.
   const firstReleasedHistoryRow = useMemo(() => {
-    const firstReleased = sheetRowsForPicker.find(
+    const rawRows = loadedData.rawRows;
+    const colNameIdx = layout?.colModelName ?? 18;
+    const colLabelIdx = layout?.colNameLabel ?? 1;
+    const colCreatorYearIdx = layout?.colCreatorYear ?? 2;
+    const colStorylineIdx = layout?.colStoryline ?? 14;
+    const colReleaseIdx = layout?.colReleaseDate ?? 26;
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const scoreCheckCols = [
+      layout?.colOldScore ?? 11,
+      layout?.colNewScore ?? 12,
+      layout?.colWorstCaseScore ?? 13,
+      aaColByMetric.iq,
+      aaColByMetric.nonHallucination,
+      aaColByMetric.accuracy,
+      integrityColIdx,
+      aaColByMetric.mlcr,
+      aaColByMetric.excelAgent,
+      gdpxColIdx,
+      valsColIdx,
+      simpleBenchColIdx,
+    ];
+    const concreteDateRe = /\b(\d{4}-\d{2}-\d{2}|\d{1,2}\.\d{1,2}\.\d{4}|\d{1,2}\/\d{1,2}\/\d{4})\b/;
+    const futureTextRe = /\b(rumor|rumoured|rumored|gerücht|upcoming|unreleased|tba|expected|forecast|prognose|est\.)\b/i;
+
+    let detectedFromRaw: number | null = null;
+    if (rawRows && rawRows.length >= minHistoryRow) {
+      for (let idx = minHistoryRow - 1; idx < rawRows.length; idx++) {
+        const row = rawRows[idx] || [];
+        const rawName = String(row[colNameIdx] || row[colLabelIdx] || '').trim();
+        const rawLabel = String(row[colLabelIdx] || '').trim();
+        if (!rawName) continue;
+        const lowerName = rawName.toLowerCase();
+        const releaseCell = String(row[colReleaseIdx] || '').trim();
+        const creatorYearCell = String(row[colCreatorYearIdx] || '').trim();
+        const storylineCell = String(row[colStorylineIdx] || '').trim();
+        const isoMatch = releaseCell.match(/^(\d{4}-\d{2}-\d{2})$/);
+        const isFutureDate = Boolean(isoMatch && isoMatch[1] > todayIso);
+
+        if (
+          rawName.includes('🔮') ||
+          rawLabel.includes('🔮') ||
+          lowerName === 'expectations' ||
+          lowerName.startsWith('history') ||
+          lowerName.startsWith('chatbot') ||
+          lowerName.startsWith('future') ||
+          lowerName.startsWith('zukunft') ||
+          /^\[(prognose|forecast|rumor|gerücht)\]/i.test(storylineCell) ||
+          futureTextRe.test(`${rawName} ${rawLabel} ${creatorYearCell} ${releaseCell}`) ||
+          isFutureDate
+        ) {
+          continue;
+        }
+        const hasConcreteDate =
+          concreteDateRe.test(releaseCell) || concreteDateRe.test(creatorYearCell);
+        const hasAnyNumericScore = scoreCheckCols.some((cIdx) => {
+          const val = parseMonitorCellNumber(row[cIdx]);
+          return val !== null && Number.isFinite(val);
+        });
+        if (hasConcreteDate || hasAnyNumericScore) {
+          detectedFromRaw = idx + 1;
+          break;
+        }
+      }
+    }
+
+    const firstReleasedFromModels = sheetRowsForPicker.find(
       (m) =>
-        m.hasConcreteReleaseDate ||
-        m.rawScores.actCodeReason !== null ||
-        m.rawScores.nonHallucination !== null ||
-        m.rawScores.scienceKnowledge !== null ||
-        m.rawScores.econLegal !== null ||
-        m.rawScores.trickQuestionsOld !== null
-    );
-    return firstReleased?.sheetRowNumber ?? minHistoryRow;
-  }, [sheetRowsForPicker, minHistoryRow]);
+        !m.isFuture &&
+        (m.hasConcreteReleaseDate ||
+          m.rawScores.actCodeReason !== null ||
+          m.rawScores.nonHallucination !== null ||
+          m.rawScores.scienceKnowledge !== null ||
+          m.rawScores.econLegal !== null ||
+          m.rawScores.trickQuestionsOld !== null)
+    )?.sheetRowNumber;
+
+    const candidateRow = detectedFromRaw ?? firstReleasedFromModels ?? minHistoryRow;
+
+    // Extra safety: never return a row that sits at or above any parsed Future Rumor row in the upper History block
+    const maxFutureRowAbove = sheetRowsForPicker
+      .filter(
+        (m) =>
+          m.isFuture &&
+          typeof m.sheetRowNumber === 'number' &&
+          m.sheetRowNumber >= minHistoryRow &&
+          m.sheetRowNumber <= candidateRow + 15
+      )
+      .reduce((max, m) => Math.max(max, m.sheetRowNumber ?? 0), 0);
+
+    return maxFutureRowAbove >= candidateRow ? maxFutureRowAbove + 1 : candidateRow;
+  }, [
+    loadedData.rawRows,
+    layout,
+    aaColByMetric,
+    integrityColIdx,
+    gdpxColIdx,
+    valsColIdx,
+    simpleBenchColIdx,
+    sheetRowsForPicker,
+    minHistoryRow,
+  ]);
 
   const sheetRowByNumber = useMemo(() => {
     const map = new Map<number, (typeof sheetRowsForPicker)[number]>();
@@ -405,13 +490,23 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
     return map;
   }, [sheetRowsForPicker]);
 
+  const handleChildWriteSuccess = useCallback((msg: string) => {
+    setWriteError(null);
+    setWriteSuccess(msg);
+  }, []);
+
+  const handleChildWriteError = useCallback((msg: string) => {
+    setWriteSuccess(null);
+    setWriteError(msg);
+  }, []);
+
   const integrityColByRow = useMemo(() => {
     const map = new Map<number, number | null>();
     const rawRows = loadedData.rawRows;
     for (const m of sheetRowsForPicker) {
       if (typeof m.sheetRowNumber === 'number') {
         const rawCell = rawRows?.[m.sheetRowNumber - 1]?.[integrityColIdx];
-        map.set(m.sheetRowNumber, parseIntegrityCellNumber(rawCell));
+        map.set(m.sheetRowNumber, parseMonitorCellNumber(rawCell));
       }
     }
     return map;
@@ -423,7 +518,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
     for (const m of sheetRowsForPicker) {
       if (typeof m.sheetRowNumber === 'number') {
         const val = rawRows
-          ? parseSimpleBenchCellNumber(rawRows[m.sheetRowNumber - 1]?.[simpleBenchColIdx])
+          ? parseMonitorCellNumber(rawRows[m.sheetRowNumber - 1]?.[simpleBenchColIdx])
           : typeof m.rawScores.trickQuestionsOld === 'number' &&
             Number.isFinite(m.rawScores.trickQuestionsOld)
           ? m.rawScores.trickQuestionsOld
@@ -443,7 +538,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       if (typeof m.sheetRowNumber === 'number') {
         const val =
           hasSeparateMmmuRaw && rawRows
-            ? parseAaCellNumber(rawRows[m.sheetRowNumber - 1]?.[aaColByMetric.mmmuPro])
+            ? parseMonitorCellNumber(rawRows[m.sheetRowNumber - 1]?.[aaColByMetric.mmmuPro])
             : typeof m.rawScores.visionPlotOld === 'number' &&
               Number.isFinite(m.rawScores.visionPlotOld)
             ? m.rawScores.visionPlotOld
@@ -464,7 +559,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       if (typeof m.sheetRowNumber === 'number') {
         const val =
           hasSeparate && rawRows
-            ? parseGdpxCellNumber(rawRows[m.sheetRowNumber - 1]?.[gdpxColIdx])
+            ? parseMonitorCellNumber(rawRows[m.sheetRowNumber - 1]?.[gdpxColIdx])
             : typeof m.rawScores.trickQuestions === 'number' &&
               Number.isFinite(m.rawScores.trickQuestions)
             ? m.rawScores.trickQuestions
@@ -484,7 +579,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       if (typeof m.sheetRowNumber === 'number') {
         const val =
           hasSeparate && rawRows
-            ? parseValsCellNumber(rawRows[m.sheetRowNumber - 1]?.[valsColIdx])
+            ? parseMonitorCellNumber(rawRows[m.sheetRowNumber - 1]?.[valsColIdx])
             : typeof m.rawScores.econLegal === 'number' && Number.isFinite(m.rawScores.econLegal)
             ? m.rawScores.econLegal
             : null;
@@ -570,7 +665,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
           fallback: number | null | undefined
         ): number | null =>
           hasSep && rawRows
-            ? parseAaCellNumber(rawRows[overrideRow - 1]?.[colIdx])
+            ? parseMonitorCellNumber(rawRows[overrideRow - 1]?.[colIdx])
             : typeof fallback === 'number' && Number.isFinite(fallback)
             ? fallback
             : null;
@@ -1626,12 +1721,15 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       for (const item of actionablePriceDiffs) {
         if (!selectedPriceIds[item.modelId] || item.sheetRowNumber < minHistoryRow) continue;
 
-        if ((item.deStatus === 'changed' || item.deStatus === 'missing') && item.liveDe) {
+        if (
+          (item.deStatus === 'changed' || (item.deStatus === 'missing' && Boolean(item.liveDe))) &&
+          item.currentDe !== item.liveDe
+        ) {
           changes.push({
             cellRef: `${colDeLetter}${item.sheetRowNumber}`,
             label: `${item.displayName} (${item.lab} · DE)`,
             before: item.currentDe || (lang === 'de' ? '(leer)' : '(empty)'),
-            after: item.liveDe,
+            after: item.liveDe || (lang === 'de' ? '(leer — abgelöst)' : '(empty — superseded)'),
             range: `${quoteSheetTitle(sheetTitle)}!${colDeLetter}${item.sheetRowNumber}`,
             value: item.liveDe,
             kind: 'price',
@@ -1641,14 +1739,14 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         if (
           colUsIdx !== null &&
           colUsLetter &&
-          (item.usStatus === 'changed' || item.usStatus === 'missing') &&
-          item.liveUs
+          (item.usStatus === 'changed' || (item.usStatus === 'missing' && Boolean(item.liveUs))) &&
+          item.currentUs !== item.liveUs
         ) {
           changes.push({
             cellRef: `${colUsLetter}${item.sheetRowNumber}`,
             label: `${item.displayName} (${item.lab} · US)`,
             before: item.currentUs || (lang === 'de' ? '(leer)' : '(empty)'),
-            after: item.liveUs,
+            after: item.liveUs || (lang === 'de' ? '(leer — abgelöst)' : '(empty — superseded)'),
             range: `${quoteSheetTitle(sheetTitle)}!${colUsLetter}${item.sheetRowNumber}`,
             value: item.liveUs,
             kind: 'price',
@@ -1675,20 +1773,47 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       if (!params.target.sheetRowNumber || params.target.sheetRowNumber < minHistoryRow) return;
       const sheetModel = sheetRowByNumber.get(params.target.sheetRowNumber);
       const scoreDec = params.scoreDecimals ?? params.defaultDecimals;
+      const isFutureForecastRow = Boolean(sheetModel?.isFuture);
+      let forecastDeltaSuffix = '';
+      if (isFutureForecastRow && params.target.currentScore !== null) {
+        const rawDelta = params.liveScore - params.target.currentScore;
+        const roundedDelta = Number(rawDelta.toFixed(Math.max(1, scoreDec)));
+        const formattedAbs = formatExactScore(Math.abs(roundedDelta), lang, Math.min(1, scoreDec));
+        const signedDelta =
+          roundedDelta > 0
+            ? `+${formattedAbs}`
+            : roundedDelta < 0
+            ? `-${formattedAbs}`
+            : `±${formattedAbs}`;
+        forecastDeltaSuffix =
+          lang === 'de'
+            ? ` [🔮 Prognose → Echtwert (Δ ${signedDelta})]`
+            : ` [🔮 Forecast → Actual (Δ ${signedDelta})]`;
+      } else if (isFutureForecastRow) {
+        forecastDeltaSuffix =
+          lang === 'de' ? ' [🔮 Prognose → Echtwert]' : ' [🔮 Forecast → Actual]';
+      }
+      const beforeFormatted =
+        params.target.currentScore !== null
+          ? isFutureForecastRow
+            ? `~${formatExactScore(params.target.currentScore, lang)} (${
+                lang === 'de' ? 'Prognose' : 'Forecast'
+              })`
+            : formatExactScore(params.target.currentScore, lang)
+          : lang === 'de'
+          ? '(leer)'
+          : '(empty)';
+      const shouldBold = Boolean(params.applyBold || isFutureForecastRow);
       changes.push({
         cellRef: `${params.colLetter}${params.target.sheetRowNumber}`,
         label: `${params.prefix}: ${params.sourceName} → ${
           params.target.matchedDisplayName || params.sourceName
-        }`,
-        before:
-          params.target.currentScore !== null
-            ? formatExactScore(params.target.currentScore, lang)
-            : lang === 'de'
-            ? '(leer)'
-            : '(empty)',
-        beforeIsBold: params.target.currentIsBold,
+        }${forecastDeltaSuffix}`,
+        before: beforeFormatted,
+        beforeIsBold: isFutureForecastRow ? false : params.target.currentIsBold,
         after: formatExactScore(params.liveScore, lang, scoreDec),
-        ...(params.applyBold ? { afterIsBold: true, applyBold: true } : {}),
+        ...(shouldBold ? { afterIsBold: true, applyBold: true } : {}),
+        ...(isFutureForecastRow ? { clearForecastTint: true, isForecastToActual: true } : {}),
         range: `${quoteSheetTitle(sheetTitle)}!${params.colLetter}${params.target.sheetRowNumber}`,
         value: params.liveScore,
         kind: params.kind,
@@ -2018,7 +2143,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         const formatSpecs: CellBoldSpec[] = existingUpdates
           .filter(
             (c) =>
-              (c.applyBold || c.numberFormatPattern) &&
+              (c.applyBold || c.numberFormatPattern || c.clearForecastTint) &&
               typeof c.sheetRowNumber === 'number' &&
               typeof c.col0Based === 'number'
           )
@@ -2026,6 +2151,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
             row1Based: c.sheetRowNumber as number,
             col0Based: c.col0Based as number,
             ...(c.applyBold ? { bold: true } : {}),
+            ...(c.clearForecastTint ? { clearForecastTint: true } : {}),
             ...(c.numberFormatPattern ? { numberFormatPattern: c.numberFormatPattern } : {}),
           }));
 
@@ -2314,7 +2440,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       const colCreatorIdx = layout?.colModelCreator ?? 27;
       const colAaModelNameIdx = layout?.colAaModelName ?? 34;
       const colApiModelNameIdx =
-        layout?.colApiModelName ?? Math.max(41, (layout?.colIntegrityRaw ?? 40) + 1);
+        layout?.colApiModelName ?? Math.max(41, (layout?.colFlag ?? 55) + 2);
       const colApiModelSourceIdx = layout?.colApiModelSource ?? colApiModelNameIdx + 1;
       const colApiEndpointUrlIdx = layout?.colApiEndpointUrl ?? colApiModelNameIdx + 2;
 
@@ -2377,14 +2503,23 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       // Never write static text into Column B (colNameLabelIdx): its formula is cloned via PASTE_FORMULA.
       pushCell(colCreatorYearIdx, colCValue);
       pushCell(colModelNameIdx, draft.canonicalName.trim());
-      if (draft.sourceMonitor === 'aa' && draft.sourceName.trim()) {
-        pushCell(colAaModelNameIdx, draft.sourceName.trim());
+      const aaColNameVal =
+        draft.aaModelName?.trim() ||
+        (draft.sourceMonitor === 'aa' ? draft.sourceName.trim() : '');
+      if (aaColNameVal) {
+        pushCell(colAaModelNameIdx, aaColNameVal);
       }
       if (draft.releaseDate.trim()) pushCell(colReleaseIdx, draft.releaseDate.trim());
       if (draft.companyName.trim()) pushCell(colCreatorIdx, draft.companyName.trim());
       if (draft.storyline.trim()) pushCell(colStorylineIdx, draft.storyline.trim());
 
-      const chatLinkVal = draft.chatLink.trim() || (draft.isPaidOnly ? 'paid' : '');
+      const rawChatLinkVal = draft.chatLink.trim();
+      const chatLinkVal =
+        rawChatLinkVal &&
+        rawChatLinkVal.toLowerCase() !== 'paid' &&
+        !rawChatLinkVal.toLowerCase().includes('better version')
+          ? rawChatLinkVal
+          : '';
       if (chatLinkVal) pushCell(colChatLinkIdx, chatLinkVal);
       if (draft.apiLink.trim()) pushCell(colApiLinkIdx, draft.apiLink.trim());
       if (draft.apiModelId?.trim()) pushCell(colApiModelNameIdx, draft.apiModelId.trim());
@@ -2690,7 +2825,46 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
 
           {showBackendControls && (
             <>
-              {/* Artificial Analysis 6-Column Section (Columns D–I) */}
+              {/* Free API Endpoints Section — thematically right below Pricing & Plans */}
+              <FreeApiDiffSection
+                lang={lang}
+                isChecking={isCheckingFreeApi}
+                isSheetsConnected={isSheetsConnected}
+                rawReport={freeApiReport}
+                effectiveReport={effectiveFreeApiDiffReport}
+                actionableRows={freeApiRows}
+                ignoredRows={freeApiIgnored}
+                mappedRows={freeApiMapped}
+                selectedIds={selectedFreeApiIds}
+                manualRowOverrides={freeApiManualOverrides}
+                showIgnored={freeApiShowIgnored}
+                minHistoryRow={minHistoryRow}
+                researchingRowId={researchingRowId}
+                onToggleShowIgnored={() => setFreeApiShowIgnored((prev) => !prev)}
+                onToggleItem={handleToggleFreeApiItem}
+                onToggleAll={handleToggleFreeApiAll}
+                onAssignManualRow={handleAssignFreeApiManualRow}
+                onRestoreModel={onRestoreFreeApiModel}
+                onRemoveManualMapping={onRemoveFreeApiMapping}
+                onResearchNewModel={(item) =>
+                  void handleResearchNewModel({
+                    sourceMonitor: 'freeApi',
+                    sourceId: item.entryId,
+                    modelName: item.displayName,
+                    creatorHint: item.publisher || undefined,
+                    releaseDateHint: item.createdAt || undefined,
+                  })
+                }
+                resolveTarget={(item) => resolveFreeApiTarget(item)}
+                getPickerOptionsForRow={getFreeApiPickerOptions}
+              />
+
+              {/* Score Checkers — sorted in exact Google Sheet column order:
+                  1. Artificial Analysis (D–L, P–U, AR–AT)
+                  2. Integrity-Bench (M–O)
+                  3. GDPx (V–X)
+                  4. Vals Index (Y–AA)
+                  5. SimpleBench (AO–AQ) */}
               <ArtificialAnalysisDiffSection
                 lang={lang}
                 isChecking={isCheckingAa}
@@ -2733,57 +2907,81 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                 getPickerOptionsForRow={getAaPickerOptions}
               />
 
-              {/* MMMU-Pro Vision / Image-Input Audit (Column Z) */}
-              <MmmuVisionAuditSection
+              {/* Integrity-Bench Section (Cols M–O) */}
+              <BenchmarkDiffSection<IntegrityDiffItem>
                 lang={lang}
-                models={loadedData.allModels}
-                rawRows={loadedData.rawRows}
-                columnLayout={loadedData.columnLayout}
+                accent="teal"
+                icon={<Scale className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />}
+                title="Integrity"
+                sourceUrl="https://integrity-bench.com/"
+                sourceDomainLabel="integrity-bench.com"
+                headerCountText={
+                  integrityReport
+                    ? `${integrityReport.totalSourceModels} LLMs${
+                        integrityReport.sourceUpdatedAt
+                          ? ` · ${formatMonitorTimestamp(integrityReport.sourceUpdatedAt, lang)}`
+                          : ''
+                      }`
+                    : undefined
+                }
+                modelColumnHeader={lang === 'de' ? 'Integrity-Modell' : 'Integrity Model'}
+                scoreColumnHeader={lang === 'de' ? 'Vergleich' : 'Comparison'}
+                checkingText={
+                  lang === 'de'
+                    ? 'Prüfe integrity-bench.com ("Table")…'
+                    : 'Checking integrity-bench.com ("Table")…'
+                }
+                bannerPrefixActionable={
+                  effectiveIntegrityDiffReport
+                    ? lang === 'de'
+                      ? `Integrity: ${effectiveIntegrityDiffReport.actionableCount} Änderung(en):`
+                      : `Integrity: ${effectiveIntegrityDiffReport.actionableCount} update(s):`
+                    : ''
+                }
+                bannerPrefixOk="Integrity OK:"
+                unmatchedPillLabel={lang === 'de' ? 'Offen' : 'Unmatched'}
+                unmatchedBadgeLabel={lang === 'de' ? 'Offen' : 'Unmatched'}
+                missingBadgeLabel={lang === 'de' ? 'Fehlt' : 'Missing'}
+                estimateBadgeLabel={lang === 'de' ? 'Schätzwert' : 'Estimate'}
+                changedBadgeLabel={lang === 'de' ? 'Geändert' : 'Changed'}
+                unchangedOkLabel="OK"
+                supportsBoldState={true}
+                showSelectAllToggle={true}
+                showRankInRow={true}
                 minHistoryRow={minHistoryRow}
-                activeSpreadsheetId={activeSpreadsheetId}
-                activeSheetId={loadedData.activeSheetId}
-                activeSheetTitle={loadedData.activeSheetTitle}
-                accessToken={accessToken}
+                assignPlaceholder={lang === 'de' ? '— Zuordnen —' : '— Assign —'}
+                isChecking={isCheckingIntegrity}
                 isSheetsConnected={isSheetsConnected}
-                onRefreshFromSheets={onRefreshFromSheets}
-                onSheetsAuthExpired={onSheetsAuthExpired}
-                onWriteSuccess={(msg) => {
-                  setWriteError(null);
-                  setWriteSuccess(msg);
-                }}
-                onWriteError={(msg) => {
-                  setWriteSuccess(null);
-                  setWriteError(msg);
-                }}
+                rawReport={integrityReport}
+                effectiveReport={effectiveIntegrityDiffReport}
+                actionableRows={integrityRows}
+                ignoredRows={integrityIgnored}
+                mappedRows={integrityMapped}
+                selectedIds={intSel.selectedIds}
+                manualRowOverrides={intSel.manualRowOverrides}
+                showIgnored={intSel.showIgnored}
+                onToggleShowIgnored={intSel.toggleShowIgnored}
+                onToggleItem={intSel.toggleItem}
+                onToggleAll={intSel.toggleAll}
+                onAssignManualRow={(id, val) => intSel.assignManualRow(id, val, false)}
+                onRestoreModel={onRestoreIntegrityModel}
+                onRemoveManualMapping={onRemoveIntegrityMapping}
+                resolveTarget={(row) => resolveIntegrityTarget(row.raw, intSel.manualRowOverrides)}
+                getPickerOptionsForRow={getIntegrityPickerOptions}
+                defaultLiveDecimals={1}
+                researchingRowId={researchingRowId}
+                researchKeyPrefix="integrity"
+                onResearchNewModel={(row) =>
+                  void handleResearchNewModel({
+                    sourceMonitor: 'integrity',
+                    sourceId: row.id,
+                    modelName: row.name,
+                    knownScores: { integrity: row.liveScore },
+                  })
+                }
               />
 
-              {/* Automated Imputation & Raw Sidecar Columns Setup (K, I, J, D, E, F, H) */}
-              <ImputationSetupSection
-                lang={lang}
-                rawRows={loadedData.rawRows}
-                boldMask={loadedData.boldMask}
-                columnLayout={loadedData.columnLayout}
-                aaReport={aaReport}
-                gdpxReport={gdpxReport}
-                valsReport={valsReport}
-                activeSpreadsheetId={activeSpreadsheetId}
-                activeSheetId={loadedData.activeSheetId}
-                activeSheetTitle={loadedData.activeSheetTitle}
-                accessToken={accessToken}
-                isSheetsConnected={isSheetsConnected}
-                onRefreshFromSheets={onRefreshFromSheets}
-                onSheetsAuthExpired={onSheetsAuthExpired}
-                onWriteSuccess={(msg) => {
-                  setWriteError(null);
-                  setWriteSuccess(msg);
-                }}
-                onWriteError={(msg) => {
-                  setWriteSuccess(null);
-                  setWriteError(msg);
-                }}
-              />
-
-              {/* GDPx Section */}
+              {/* GDPx Section (Cols V–X) */}
               <BenchmarkDiffSection<GdpxDiffItem>
                 lang={lang}
                 accent="indigo"
@@ -2856,7 +3054,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                 }
               />
 
-              {/* Vals Index Section */}
+              {/* Vals Index Section (Cols Y–AA) */}
               <BenchmarkDiffSection<ValsDiffItem>
                 lang={lang}
                 accent="cyan"
@@ -2932,7 +3130,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                 }
               />
 
-              {/* SimpleBench Section */}
+              {/* SimpleBench Section (Cols AO–AQ) */}
               <BenchmarkDiffSection<SimpleBenchDiffItem>
                 lang={lang}
                 accent="amber"
@@ -3010,138 +3208,71 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                   })
                 }
               />
-
-              {/* Integrity-Bench Section */}
-              <BenchmarkDiffSection<IntegrityDiffItem>
-                lang={lang}
-                accent="teal"
-                icon={<Scale className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />}
-                title="Integrity"
-                sourceUrl="https://integrity-bench.com/"
-                sourceDomainLabel="integrity-bench.com"
-                headerCountText={
-                  integrityReport
-                    ? `${integrityReport.totalSourceModels} LLMs${
-                        integrityReport.sourceUpdatedAt
-                          ? ` · ${formatMonitorTimestamp(integrityReport.sourceUpdatedAt, lang)}`
-                          : ''
-                      }`
-                    : undefined
-                }
-                modelColumnHeader={lang === 'de' ? 'Integrity-Modell' : 'Integrity Model'}
-                scoreColumnHeader={lang === 'de' ? 'Vergleich' : 'Comparison'}
-                checkingText={
-                  lang === 'de'
-                    ? 'Prüfe integrity-bench.com ("Table")…'
-                    : 'Checking integrity-bench.com ("Table")…'
-                }
-                bannerPrefixActionable={
-                  effectiveIntegrityDiffReport
-                    ? lang === 'de'
-                      ? `Integrity: ${effectiveIntegrityDiffReport.actionableCount} Änderung(en):`
-                      : `Integrity: ${effectiveIntegrityDiffReport.actionableCount} update(s):`
-                    : ''
-                }
-                bannerPrefixOk="Integrity OK:"
-                unmatchedPillLabel={lang === 'de' ? 'Offen' : 'Unmatched'}
-                unmatchedBadgeLabel={lang === 'de' ? 'Offen' : 'Unmatched'}
-                missingBadgeLabel={lang === 'de' ? 'Fehlt' : 'Missing'}
-                estimateBadgeLabel={lang === 'de' ? 'Schätzwert' : 'Estimate'}
-                changedBadgeLabel={lang === 'de' ? 'Geändert' : 'Changed'}
-                unchangedOkLabel="OK"
-                supportsBoldState={true}
-                showSelectAllToggle={true}
-                showRankInRow={true}
-                minHistoryRow={minHistoryRow}
-                assignPlaceholder={lang === 'de' ? '— Zuordnen —' : '— Assign —'}
-                isChecking={isCheckingIntegrity}
-                isSheetsConnected={isSheetsConnected}
-                rawReport={integrityReport}
-                effectiveReport={effectiveIntegrityDiffReport}
-                actionableRows={integrityRows}
-                ignoredRows={integrityIgnored}
-                mappedRows={integrityMapped}
-                selectedIds={intSel.selectedIds}
-                manualRowOverrides={intSel.manualRowOverrides}
-                showIgnored={intSel.showIgnored}
-                onToggleShowIgnored={intSel.toggleShowIgnored}
-                onToggleItem={intSel.toggleItem}
-                onToggleAll={intSel.toggleAll}
-                onAssignManualRow={(id, val) => intSel.assignManualRow(id, val, false)}
-                onRestoreModel={onRestoreIntegrityModel}
-                onRemoveManualMapping={onRemoveIntegrityMapping}
-                resolveTarget={(row) => resolveIntegrityTarget(row.raw, intSel.manualRowOverrides)}
-                getPickerOptionsForRow={getIntegrityPickerOptions}
-                defaultLiveDecimals={1}
-                researchingRowId={researchingRowId}
-                researchKeyPrefix="integrity"
-                onResearchNewModel={(row) =>
-                  void handleResearchNewModel({
-                    sourceMonitor: 'integrity',
-                    sourceId: row.id,
-                    modelName: row.name,
-                    knownScores: { integrity: row.liveScore },
-                  })
-                }
-              />
-
-              {/* Free API Endpoints Section (Primary: NVIDIA NIM Free, Secondary: OpenRouter Free) */}
-              <FreeApiDiffSection
-                lang={lang}
-                isChecking={isCheckingFreeApi}
-                isSheetsConnected={isSheetsConnected}
-                rawReport={freeApiReport}
-                effectiveReport={effectiveFreeApiDiffReport}
-                actionableRows={freeApiRows}
-                ignoredRows={freeApiIgnored}
-                mappedRows={freeApiMapped}
-                selectedIds={selectedFreeApiIds}
-                manualRowOverrides={freeApiManualOverrides}
-                showIgnored={freeApiShowIgnored}
-                minHistoryRow={minHistoryRow}
-                researchingRowId={researchingRowId}
-                onToggleShowIgnored={() => setFreeApiShowIgnored((prev) => !prev)}
-                onToggleItem={handleToggleFreeApiItem}
-                onToggleAll={handleToggleFreeApiAll}
-                onAssignManualRow={handleAssignFreeApiManualRow}
-                onRestoreModel={onRestoreFreeApiModel}
-                onRemoveManualMapping={onRemoveFreeApiMapping}
-                onResearchNewModel={(item) =>
-                  void handleResearchNewModel({
-                    sourceMonitor: 'freeApi',
-                    sourceId: item.entryId,
-                    modelName: item.displayName,
-                    creatorHint: item.publisher || undefined,
-                    releaseDateHint: item.createdAt || undefined,
-                  })
-                }
-                resolveTarget={(item) => resolveFreeApiTarget(item)}
-                getPickerOptionsForRow={getFreeApiPickerOptions}
-              />
             </>
           )}
 
-          {/* Missing Labs Audit: Lookup Table (AJ:AL) & Ecosystem Sheet */}
-          <MissingLabsSection
-            lang={lang}
-            models={loadedData.allModels}
-            labs={labs}
-            rawRows={loadedData.rawRows}
-            columnLayout={loadedData.columnLayout}
-            activeSpreadsheetId={activeSpreadsheetId}
-            activeSheetTitle={loadedData.activeSheetTitle}
-            accessToken={accessToken}
-            apiAvailable={showBackendControls}
-            onRefreshFromSheets={onRefreshFromSheets}
-            onWriteSuccess={(msg) => {
-              setWriteError(null);
-              setWriteSuccess(msg);
-            }}
-            onWriteError={(msg) => {
-              setWriteSuccess(null);
-              setWriteError(msg);
-            }}
-          />
+          {/* Monthly Maintenance & Audits Group (separate modular tools, grouped visually at bottom) */}
+          <div className="pt-2 mt-1 border-t border-slate-200 dark:border-slate-800 space-y-2">
+            <div className="px-1 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              {lang === 'de' ? 'Monatliche Pflege & Audits' : 'Monthly Maintenance & Audits'}
+            </div>
+
+            {showBackendControls && (
+              <ImputationSetupSection
+                lang={lang}
+                rawRows={loadedData.rawRows}
+                boldMask={loadedData.boldMask}
+                columnLayout={loadedData.columnLayout}
+                aaReport={aaReport}
+                integrityReport={integrityReport}
+                gdpxReport={gdpxReport}
+                valsReport={valsReport}
+                activeSpreadsheetId={activeSpreadsheetId}
+                activeSheetId={loadedData.activeSheetId}
+                activeSheetTitle={loadedData.activeSheetTitle}
+                accessToken={accessToken}
+                isSheetsConnected={isSheetsConnected}
+                onRefreshFromSheets={onRefreshFromSheets}
+                onSheetsAuthExpired={onSheetsAuthExpired}
+                onWriteSuccess={handleChildWriteSuccess}
+                onWriteError={handleChildWriteError}
+              />
+            )}
+
+            <MissingLabsSection
+              lang={lang}
+              models={loadedData.allModels}
+              labs={labs}
+              rawRows={loadedData.rawRows}
+              columnLayout={loadedData.columnLayout}
+              activeSpreadsheetId={activeSpreadsheetId}
+              activeSheetTitle={loadedData.activeSheetTitle}
+              accessToken={accessToken}
+              apiAvailable={showBackendControls}
+              onRefreshFromSheets={onRefreshFromSheets}
+              onWriteSuccess={handleChildWriteSuccess}
+              onWriteError={handleChildWriteError}
+            />
+
+            {showBackendControls && (
+              <FutureRumorsSection
+                lang={lang}
+                models={loadedData.allModels}
+                rawRows={loadedData.rawRows}
+                columnLayout={loadedData.columnLayout}
+                firstReleasedHistoryRow={firstReleasedHistoryRow}
+                activeSpreadsheetId={activeSpreadsheetId}
+                activeSheetId={loadedData.activeSheetId}
+                activeSheetTitle={loadedData.activeSheetTitle}
+                accessToken={accessToken}
+                isSheetsConnected={isSheetsConnected}
+                onRefreshFromSheets={onRefreshFromSheets}
+                onSheetsAuthExpired={onSheetsAuthExpired}
+                onWriteSuccess={handleChildWriteSuccess}
+                onWriteError={handleChildWriteError}
+              />
+            )}
+          </div>
         </div>
 
         {/* Sticky Sheet Update Action Footer */}

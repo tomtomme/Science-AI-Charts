@@ -1,5 +1,6 @@
 import React from 'react';
 import { BookOpen, MapPin, Moon, Sliders, Sun } from 'lucide-react';
+import { ModelEra, ModelScope } from '../types';
 import { CsvHeaderMetadata } from '../utils/csvParser';
 import { AutoThemeResult, formatGeoCoords, GeoCoords, ThemePreference } from '../hooks/useAutoTheme';
 import { Language, TRANSLATIONS } from '../utils/i18n';
@@ -9,6 +10,11 @@ interface AppHeaderProps {
   lang: Language;
   headerMeta?: CsvHeaderMetadata;
   onResetToDefaults: (e?: React.MouseEvent) => void;
+  modelScope: ModelScope;
+  onToggleModelEra: (era: ModelEra) => void;
+  eraCounts: { past: number; present: number; future: number };
+  isSearchOverridingScope?: boolean;
+  isScopeDisabledForTab?: boolean;
   showWeighting: boolean;
   onToggleWeighting: () => void;
   isCustomWeighted: boolean;
@@ -28,6 +34,11 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
   lang,
   headerMeta,
   onResetToDefaults,
+  modelScope,
+  onToggleModelEra,
+  eraCounts,
+  isSearchOverridingScope = false,
+  isScopeDisabledForTab = false,
   showWeighting,
   onToggleWeighting,
   isCustomWeighted,
@@ -44,9 +55,39 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
 }) => {
   const t = TRANSLATIONS[lang];
 
+  const eraButtons: Array<{
+    era: ModelEra;
+    label: string;
+    desc: string;
+    count: number;
+    activeClass: string;
+  }> = [
+    {
+      era: 'past',
+      label: t.eraPast,
+      desc: t.eraPastDesc,
+      count: eraCounts.past,
+      activeClass: 'bg-slate-700 dark:bg-slate-200 text-white dark:text-slate-900 shadow-2xs',
+    },
+    {
+      era: 'present',
+      label: t.eraPresent,
+      desc: t.eraPresentDesc,
+      count: eraCounts.present,
+      activeClass: 'bg-blue-600 text-white shadow-2xs',
+    },
+    {
+      era: 'future',
+      label: t.eraFuture,
+      desc: t.eraFutureDesc,
+      count: eraCounts.future,
+      activeClass: 'bg-violet-600 text-white shadow-2xs',
+    },
+  ];
+
   return (
-    <header className="relative z-40 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 sm:px-4 xl:px-6 py-2.5">
-      <div className="w-full max-w-[1720px] mx-auto flex flex-col min-[560px]:flex-row min-[560px]:items-center justify-between gap-2 min-[560px]:gap-2.5 md:gap-3">
+    <header className="relative z-40 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 sm:px-3.5 md:px-4 xl:px-6 py-2 sm:py-2.5">
+      <div className="w-full max-w-[1720px] mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-2 lg:gap-3">
         {/* Title directly from CSV: links to site & resets on click; subtitle popup on hover */}
         <div className="min-w-0 flex-1">
           <Tooltip
@@ -79,7 +120,7 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
             <a
               href="https://tomtomme.github.io/Science-AI-Charts/"
               onClick={onResetToDefaults}
-              className="group cursor-pointer inline-flex items-center gap-2.5 max-w-full text-left focus:outline-hidden"
+              className="group cursor-pointer inline-flex items-center gap-2 lg:gap-2.5 max-w-full text-left focus:outline-hidden"
             >
               <img
                 src={`${import.meta.env.BASE_URL}favicon.svg`}
@@ -87,9 +128,9 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
                 aria-hidden="true"
                 width={28}
                 height={28}
-                className="w-7 h-7 md:w-8 md:h-8 shrink-0 transition-transform group-hover:scale-105"
+                className="w-7 h-7 sm:w-6 sm:h-6 md:w-7 md:h-7 lg:w-8 lg:h-8 shrink-0 transition-transform group-hover:scale-105"
               />
-              <h1 className="text-base min-[560px]:text-sm sm:text-base lg:text-lg font-bold text-slate-900 dark:text-white tracking-tight leading-snug line-clamp-2 text-balance transition-colors group-hover:text-blue-600 dark:group-hover:text-blue-400">
+              <h1 className="text-base sm:text-[13px] md:text-[15px] lg:text-lg font-bold text-slate-900 dark:text-white tracking-tight leading-tight sm:leading-snug line-clamp-2 text-balance transition-colors group-hover:text-blue-600 dark:group-hover:text-blue-400">
                 {lang === 'de'
                   ? headerMeta?.titleDe || t.title
                   : headerMeta?.combinedTitle || t.title}
@@ -98,14 +139,86 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
           </Tooltip>
         </div>
 
-        {/* Weighting, Glossary, Language & Theme Controls */}
-        <div className="flex flex-wrap min-[560px]:flex-nowrap items-center gap-1.5 min-[560px]:gap-1 sm:gap-1.5 lg:gap-2 text-xs font-mono shrink-0 self-start min-[560px]:self-center">
+        {/* Era Scope, Weighting, Glossary, Language & Theme Controls */}
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-1 md:gap-1.5 lg:gap-2 text-xs sm:text-[11px] lg:text-xs font-mono shrink-0 self-start sm:self-center sm:justify-end">
+          {/* Global Past / Present / Future Multi-Select Toggle (drives all applicable tabs; greyed out on Ecosystem) */}
+          <div
+            className={`flex items-center gap-0.5 rounded-lg p-0.5 shrink-0 border transition-opacity ${
+              isScopeDisabledForTab
+                ? 'bg-slate-100/70 dark:bg-slate-800/50 border-slate-200/70 dark:border-slate-700/50 opacity-50'
+                : 'bg-slate-100 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700/80'
+            }`}
+            role="group"
+            aria-label={t.scopeLabel}
+            aria-disabled={isScopeDisabledForTab || isSearchOverridingScope}
+          >
+            {eraButtons.map(({ era, label, desc, count, activeClass }) => {
+              const isDisabled = isScopeDisabledForTab || isSearchOverridingScope;
+              const isActive = !isScopeDisabledForTab && (isSearchOverridingScope || modelScope.includes(era));
+              const isOnlyActive = !isDisabled && isActive && modelScope.length === 1;
+              return (
+                <Tooltip
+                  key={era}
+                  title={
+                    isScopeDisabledForTab
+                      ? lang === 'de'
+                        ? 'Zeitraum-Filter im Ökosystem deaktiviert'
+                        : 'Time-period filter disabled in Ecosystem'
+                      : `${label} (${count})`
+                  }
+                  content={
+                    isScopeDisabledForTab
+                      ? lang === 'de'
+                        ? 'Der Ökosystem-Tab zeigt stets alle KI-Labore zeitraumunabhängig an.'
+                        : 'The Ecosystem tab always displays all AI labs regardless of time period.'
+                      : isSearchOverridingScope
+                      ? lang === 'de'
+                        ? 'Bei aktivem Freitextfilter werden automatisch Vergangenheit, Gegenwart & Zukunft durchsucht.'
+                        : 'While a text search is active, Past, Present & Future are all searched automatically.'
+                      : `${desc}${lang === 'de' ? ' (Mehrfachauswahl möglich · steuert Rangliste, Vergleich, Historie & Analyse)' : ' (multi-select enabled · controls Ranking, Compare, History & Analysis)'}`
+                  }
+                  align="center"
+                  width="w-64"
+                >
+                  <button
+                    type="button"
+                    disabled={isDisabled}
+                    onClick={() => !isDisabled && onToggleModelEra(era)}
+                    aria-pressed={isActive}
+                    className={`px-1.5 md:px-2 py-1 sm:py-0.5 rounded text-xs sm:text-[11px] lg:text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 inline-flex items-center gap-1 ${
+                      isScopeDisabledForTab
+                        ? 'cursor-not-allowed text-slate-400 dark:text-slate-500 bg-transparent'
+                        : isSearchOverridingScope
+                        ? 'opacity-65 cursor-not-allowed bg-indigo-600/80 text-white'
+                        : isActive
+                        ? `${activeClass} ${isOnlyActive ? 'cursor-default' : 'cursor-pointer'}`
+                        : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-white/60 dark:hover:bg-slate-700/60 cursor-pointer'
+                    }`}
+                  >
+                    <span>{label}</span>
+                    <span
+                      className={`hidden xl:inline text-[10px] tabular-nums ${
+                        isScopeDisabledForTab
+                          ? 'text-slate-400 dark:text-slate-500'
+                          : isActive
+                          ? 'opacity-85'
+                          : 'text-slate-500 dark:text-slate-400'
+                      }`}
+                    >
+                      ({count})
+                    </span>
+                  </button>
+                </Tooltip>
+              );
+            })}
+          </div>
+
           {/* Global Personalized Benchmark Weighting Toggle (above all tabs) */}
           <button
             type="button"
             onClick={onToggleWeighting}
             aria-expanded={showWeighting}
-            className={`inline-flex items-center gap-1 lg:gap-1.5 px-2 lg:px-2.5 py-1 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer border shrink-0 whitespace-nowrap ${
+            className={`inline-flex items-center gap-1 lg:gap-1.5 px-1.5 md:px-2 lg:px-2.5 py-1 rounded-lg text-xs sm:text-[11px] lg:text-xs font-mono font-bold transition-all cursor-pointer border shrink-0 whitespace-nowrap ${
               showWeighting
                 ? 'bg-emerald-600 text-white border-emerald-500 shadow-2xs ring-2 ring-emerald-500/20'
                 : isCustomWeighted
@@ -179,7 +292,7 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
                 type="button"
                 onClick={() => onSelectLanguage('de')}
                 aria-pressed={lang === 'de'}
-                className={`px-2.5 min-[560px]:px-2 py-1 min-[560px]:py-0.5 rounded text-xs font-bold transition-colors cursor-pointer ${
+                className={`px-2 sm:px-1.5 lg:px-2 py-1 sm:py-0.5 rounded text-xs sm:text-[11px] lg:text-xs font-bold transition-colors cursor-pointer ${
                   lang === 'de'
                     ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -197,7 +310,7 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
                 type="button"
                 onClick={() => onSelectLanguage('en')}
                 aria-pressed={lang === 'en'}
-                className={`px-2.5 min-[560px]:px-2 py-1 min-[560px]:py-0.5 rounded text-xs font-bold transition-colors cursor-pointer ${
+                className={`px-2 sm:px-1.5 lg:px-2 py-1 sm:py-0.5 rounded text-xs sm:text-[11px] lg:text-xs font-bold transition-colors cursor-pointer ${
                   lang === 'en'
                     ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'

@@ -4,7 +4,7 @@
  */
 
 import React, { Suspense, lazy, useState, useCallback, useMemo, useRef, useEffect } from 'react';
-import { ScoreMode, ModelScope } from './types';
+import { ScoreMode, ModelScope, ModelEra } from './types';
 import { BENCHMARK_COMPONENTS } from './data/benchmarks';
 import { mergePricingPlansWithDefaults } from './data/pricingPlansFallback';
 import {
@@ -197,12 +197,14 @@ export default function App() {
   const [benchmarkView, setBenchmarkView] = useState<BenchmarkViewId>(
     INITIAL_URL_PARAMS.benchmarkView
   );
-  const [compareScope, setCompareScope] = useState<ModelScope>('current');
+  // Tracks whether the user manually changed the Past/Present/Future era selection.
+  // Until manually changed, History & Analysis default to Past+Present while Ranking & Compare default to Present.
+  const [hasUserCustomizedScope, setHasUserCustomizedScope] = useState<boolean>(false);
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
     document.documentElement.lang = lang;
-    const baseTitle = lang === 'de' ? 'KI-Wissenschafts-Benchmark' : 'AI Science Benchmark';
+    const baseTitle = lang === 'de' ? 'KI für die Wissenschaft' : 'AI For Science';
     const viewTitle =
       activeTab === 'labs'
         ? lang === 'de'
@@ -411,15 +413,73 @@ export default function App() {
     [monitors.pricingReport?.labs]
   );
 
-  const { compareAvailableModelCount, compareTotalModelCount } = useMemo(() => {
-    const eligible = syncAuth.loadedData.allModels.filter(
-      (m) => Boolean(m.hasConcreteReleaseDate) && /^\d{4}-\d{2}-\d{2}$/.test(m.releaseDate || '')
-    );
-    return {
-      compareAvailableModelCount: eligible.filter((m) => m.isAvailable).length,
-      compareTotalModelCount: eligible.length,
-    };
-  }, [syncAuth.loadedData.allModels]);
+  const activeTabDefaultScope: ModelScope = useMemo(() => {
+    if (
+      activeTab === 'benchmark' &&
+      (benchmarkView === 'timeline' || benchmarkView === 'correlations')
+    ) {
+      return ['past', 'present'];
+    }
+    return ['present'];
+  }, [activeTab, benchmarkView]);
+
+  const activeScope: ModelScope = hasUserCustomizedScope
+    ? filters.modelScope
+    : activeTabDefaultScope;
+
+  const isSearchOverridingHeaderScope =
+    activeTab === 'benchmark' &&
+    benchmarkView === 'barchart' &&
+    filters.searchFilter.trim().length > 0;
+
+  const scoredFutureModels = useMemo(
+    () =>
+      filters.weightedDataset.allModels.filter(
+        (m) => Boolean(m.isFuture) && Boolean(m.releaseDate) && (m.score ?? 0) > 0
+      ),
+    [filters.weightedDataset.allModels]
+  );
+
+  const isFutureOnlyScope =
+    activeScope.length === 1 && activeScope[0] === 'future';
+
+  const isFutureOnlyWithoutScores = isFutureOnlyScope && scoredFutureModels.length === 0;
+
+  const compareEffectiveScope: ModelScope = useMemo(() => {
+    if (isFutureOnlyWithoutScores) {
+      return ['present'];
+    }
+    return activeScope;
+  }, [activeScope, isFutureOnlyWithoutScores]);
+
+  const globalScopedReleasedModels = useMemo(() => {
+    const wantPast = compareEffectiveScope.includes('past');
+    const wantPresent = compareEffectiveScope.includes('present');
+    const wantFuture = compareEffectiveScope.includes('future');
+    const released =
+      wantPast && wantPresent
+        ? filters.fullTimelineModels
+        : !wantPast && !wantPresent
+        ? []
+        : filters.fullTimelineModels.filter((m) =>
+            m.era === 'present' ? wantPresent : wantPast
+          );
+    if (!wantFuture) return released;
+    return [...released, ...scoredFutureModels];
+  }, [filters.fullTimelineModels, scoredFutureModels, compareEffectiveScope]);
+
+  // If Timeline is set to historical OLD score while only Present (Top 30) is selected
+  // and fewer than 3 models carry legacy OLD scores, seamlessly display NEW score so the
+  // chart is never blank. Explicitly choosing OLD in the slider auto-enables Past.
+  const effectiveTimelineScoreMode: ScoreMode = useMemo(() => {
+    if (timelineScoreMode !== 'old' || timelineCategoryIndex !== 0) {
+      return timelineScoreMode;
+    }
+    const oldPointCount = globalScopedReleasedModels.filter(
+      (m) => !m.isFuture && m.scoreOld !== null && Boolean(m.hasConcreteReleaseDate)
+    ).length;
+    return oldPointCount >= 3 ? 'old' : 'new';
+  }, [timelineScoreMode, timelineCategoryIndex, globalScopedReleasedModels]);
 
   const compareRankedModels = useMemo(
     () =>
@@ -446,6 +506,33 @@ export default function App() {
     setSelectedCompany,
     resetBenchmarkFilters,
   } = filters;
+
+  const handleToggleGlobalModelEra = useCallback(
+    (era: ModelEra) => {
+      const ERA_ORDER: ModelEra[] = ['past', 'present', 'future'];
+      const base = hasUserCustomizedScope ? filters.modelScope : activeTabDefaultScope;
+      const next: ModelScope = base.includes(era)
+        ? base.length <= 1
+          ? base
+          : base.filter((e) => e !== era)
+        : ERA_ORDER.filter((e) => e === era || base.includes(e));
+      setModelScope(next);
+      setHasUserCustomizedScope(true);
+    },
+    [hasUserCustomizedScope, filters.modelScope, activeTabDefaultScope, setModelScope]
+  );
+
+  const handleTimelineScoreModeChange = useCallback(
+    (mode: ScoreMode) => {
+      setTimelineScoreMode(mode);
+      if (mode === 'old' && !activeScope.includes('past')) {
+        const ERA_ORDER: ModelEra[] = ['past', 'present', 'future'];
+        setModelScope(ERA_ORDER.filter((e) => e === 'past' || activeScope.includes(e)));
+        setHasUserCustomizedScope(true);
+      }
+    },
+    [activeScope, setModelScope]
+  );
 
   const handleSelectLabFromMatrix = useCallback(
     (creatorName: string) => {
@@ -524,14 +611,11 @@ export default function App() {
       setSelectedFamilies([]);
       setSelectedCompany(company);
       setPriceFilter('all');
-      if (compareScope === 'all') {
-        setModelScope('all');
-      }
       setActiveTab('benchmark');
       setBenchmarkView('barchart');
       window.scrollTo({ top: 0, behavior: getPreferredScrollBehavior() });
     },
-    [setSearchFilter, setSelectedFamilies, setSelectedCompany, setPriceFilter, setModelScope, compareScope]
+    [setSearchFilter, setSelectedFamilies, setSelectedCompany, setPriceFilter]
   );
 
   const handleSearchBarChange = useCallback(
@@ -667,12 +751,12 @@ export default function App() {
         e.preventDefault();
       }
       resetBenchmarkFilters();
+      setHasUserCustomizedScope(false);
       setShowAverageLine(false);
       setTimelineScoreMode('old');
       setTimelineCategoryIndex(0);
       setActiveTab('benchmark');
       setBenchmarkView('barchart');
-      setCompareScope('current');
       setTimelineScope('all');
       setTimelineRegressionIndex(DEFAULT_TIMELINE_REGRESSION_INDEX);
       setTimelinePolyDegree(2);
@@ -720,7 +804,7 @@ export default function App() {
   );
 
   const barAverageMetrics = useMemo(() => {
-    const models = filters.displayedModels;
+    const models = filters.displayedModels.filter((m) => !m.isFuture);
     const activeComp =
       filters.selectedCategoryIndex > 0
         ? BENCHMARK_COMPONENTS[filters.selectedCategoryIndex - 1]
@@ -762,11 +846,16 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 flex flex-col font-sans antialiased [overflow-anchor:none]">
-      {/* Global Top Bar (Title, Global Weighting Toggle, Glossary, Language, Theme/GPS) */}
+      {/* Global Top Bar (Title, Global Era Scope, Global Weighting Toggle, Glossary, Language, Theme/GPS) */}
       <AppHeader
         lang={lang}
         headerMeta={syncAuth.loadedData.headerMeta}
         onResetToDefaults={handleResetToDefaults}
+        modelScope={isSearchOverridingHeaderScope ? ['past', 'present', 'future'] : activeScope}
+        onToggleModelEra={handleToggleGlobalModelEra}
+        eraCounts={filters.eraCounts}
+        isSearchOverridingScope={isSearchOverridingHeaderScope}
+        isScopeDisabledForTab={activeTab === 'labs'}
         showWeighting={filters.showWeighting}
         onToggleWeighting={handleToggleWeighting}
         isCustomWeighted={filters.weightedDataset.isWeighted}
@@ -824,8 +913,8 @@ export default function App() {
         showAdvanced={filters.showAdvanced}
         onToggleAdvanced={handleToggleAdvancedFromTabBar}
         activeAdvancedFiltersCount={filters.activeAdvancedFiltersCount + (showAverageLine ? 1 : 0)}
-        timelineScoreMode={timelineScoreMode}
-        onTimelineScoreModeChange={setTimelineScoreMode}
+        timelineScoreMode={effectiveTimelineScoreMode}
+        onTimelineScoreModeChange={handleTimelineScoreModeChange}
         timelineCategoryIndex={timelineCategoryIndex}
         onTimelineCategoryIndexChange={setTimelineCategoryIndex}
         timelineRegressionIndex={timelineRegressionIndex}
@@ -840,10 +929,6 @@ export default function App() {
         onCorrelationsPolyDegreeChange={setCorrelationsPolyDegree}
         correlationsLoessSpan={correlationsLoessSpan}
         onCorrelationsLoessSpanChange={setCorrelationsLoessSpan}
-        compareScope={compareScope}
-        onCompareScopeChange={setCompareScope}
-        availableModelCount={compareAvailableModelCount}
-        totalModelCount={compareTotalModelCount}
         oldScoreModelCount={syncAuth.loadedData.oldModels.length}
         labActiveGroup={labActiveGroup}
         onLabActiveGroupChange={handleLabActiveGroupChangeFromTabBar}
@@ -872,11 +957,31 @@ export default function App() {
                   }
                 >
                   <OnTabReadyEffect onReady={flushPendingTabAnchorScroll} />
+                  {(isFutureOnlyWithoutScores || !compareEffectiveScope.includes('past')) && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg border text-xs font-mono bg-blue-50/70 dark:bg-blue-950/30 border-blue-200 dark:border-blue-800/70 text-slate-700 dark:text-slate-200">
+                      <span>
+                        {isFutureOnlyWithoutScores
+                          ? lang === 'de'
+                            ? 'Zukunfts-Modelle besitzen noch keine geschätzten Release-Daten/Scores – Historie zeigt ersatzweise Gegenwart (Top 30).'
+                            : 'Future rumored models have no estimated release dates/scores yet — History shows Present (Top 30) as fallback.'
+                          : lang === 'de'
+                          ? `Ohne Vergangenheit aktiv (${globalScopedReleasedModels.length} Modelle) – für den gesamten historischen Verlauf oben „Vergangenheit“ zuschalten.`
+                          : `Past hidden (${globalScopedReleasedModels.length} models) — toggle "Past" in the top bar for the full historical timeline.`}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleGlobalModelEra('past')}
+                        className="px-2 py-0.5 rounded bg-slate-700 dark:bg-slate-200 text-white dark:text-slate-900 font-bold hover:opacity-90 cursor-pointer shrink-0"
+                      >
+                        {lang === 'de' ? '+ Vergangenheit einblenden' : '+ Include Past'}
+                      </button>
+                    </div>
+                  )}
                   <TimelineScatterplot
-                    models={filters.fullTimelineModels}
-                    allModels={filters.fullTimelineModels}
-                    scoreMode={timelineScoreMode}
-                    onScoreModeChange={setTimelineScoreMode}
+                    models={globalScopedReleasedModels}
+                    allModels={globalScopedReleasedModels}
+                    scoreMode={effectiveTimelineScoreMode}
+                    onScoreModeChange={handleTimelineScoreModeChange}
                     selectedCategoryIndex={timelineCategoryIndex}
                     onCategoryIndexChange={setTimelineCategoryIndex}
                     isAllWeightsZero={
@@ -930,9 +1035,29 @@ export default function App() {
                   }
                 >
                   <OnTabReadyEffect onReady={flushPendingTabAnchorScroll} />
+                  {(isFutureOnlyWithoutScores || !compareEffectiveScope.includes('past')) && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg border text-xs font-mono bg-blue-50/70 dark:bg-blue-950/30 border-blue-200 dark:border-blue-800/70 text-slate-700 dark:text-slate-200">
+                      <span>
+                        {isFutureOnlyWithoutScores
+                          ? lang === 'de'
+                            ? 'Zukunfts-Modelle besitzen noch keine geschätzten Benchmark-Scores – Analyse zeigt ersatzweise Gegenwart (Top 30).'
+                            : 'Future rumored models have no estimated benchmark scores yet — Analysis shows Present (Top 30) as fallback.'
+                          : lang === 'de'
+                          ? `Ohne Vergangenheit aktiv (${globalScopedReleasedModels.length} Modelle) – für Korrelationen über alle Modelle oben „Vergangenheit“ zuschalten.`
+                          : `Past hidden (${globalScopedReleasedModels.length} models) — toggle "Past" in the top bar to correlate across all historical models.`}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleGlobalModelEra('past')}
+                        className="px-2 py-0.5 rounded bg-slate-700 dark:bg-slate-200 text-white dark:text-slate-900 font-bold hover:opacity-90 cursor-pointer shrink-0"
+                      >
+                        {lang === 'de' ? '+ Vergangenheit einblenden' : '+ Include Past'}
+                      </button>
+                    </div>
+                  )}
                   <CorrelationsScatterplot
-                    models={filters.fullTimelineModels}
-                    allModels={filters.fullTimelineModels}
+                    models={globalScopedReleasedModels}
+                    allModels={globalScopedReleasedModels}
                     onScrollToParagraph={scrollToParagraph}
                     onScrollToFinalScores={scrollToFinalScores}
                     lang={lang}
@@ -973,12 +1098,28 @@ export default function App() {
                   }
                 >
                   <OnTabReadyEffect onReady={flushPendingTabAnchorScroll} />
+                  {isFutureOnlyWithoutScores && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg border text-xs font-mono bg-violet-50/70 dark:bg-violet-950/30 border-violet-200 dark:border-violet-800/70 text-slate-700 dark:text-slate-200">
+                      <span>
+                        {lang === 'de'
+                          ? 'Zukunfts-Modelle besitzen noch keine geschätzten Benchmark-Scores – der Vergleich zeigt ersatzweise Gegenwart (Top 30).'
+                          : 'Future rumored models have no estimated benchmark scores yet — Compare shows Present (Top 30) as fallback.'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleGlobalModelEra('present')}
+                        className="px-2 py-0.5 rounded bg-blue-600 text-white font-bold hover:opacity-90 cursor-pointer shrink-0"
+                      >
+                        {lang === 'de' ? '+ Gegenwart aktivieren' : '+ Enable Present'}
+                      </button>
+                    </div>
+                  )}
                   <CompareView
                     allModels={filters.weightedDataset.allModels}
                     rankedModels={compareRankedModels}
                     labs={syncAuth.labs}
                     scoreMode={filters.scoreMode}
-                    scope={compareScope}
+                    scope={compareEffectiveScope}
                     lang={lang}
                     categoryNames={resolvedCategoryNames}
                     isPreTranslatedCategoryNames={isPreTranslatedCategoryNames}
@@ -1008,12 +1149,7 @@ export default function App() {
                   selectedFamilies={filters.selectedFamilies}
                   onToggleFamily={filters.handleToggleFamily}
                   onClearFamilies={filters.handleClearFamilies}
-                  topCount={filters.topCount}
-                  onTopCountChange={filters.setTopCount}
-                  maxAvailableModels={filters.maxAvailableModels}
                   lang={lang}
-                  modelScope={filters.effectiveModelScope}
-                  onModelScopeChange={filters.setModelScope}
                   showAdvanced={filters.showAdvanced}
                   explosionMode={filters.explosionMode}
                   onExplosionModeChange={filters.handleExplosionModeChange}
@@ -1224,7 +1360,6 @@ export default function App() {
               }
               isSheetsConnected={syncAuth.isSheetsConnected}
               apiAvailable={monitors.apiAvailable}
-              onRetryConnection={monitors.retryAllConnections}
             />
           </Suspense>
         </AppErrorBoundary>

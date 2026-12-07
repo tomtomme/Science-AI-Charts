@@ -4,19 +4,9 @@ import {
   IntegrityMonitorStatusResponse,
   IntegritySheetModelSnapshot,
 } from '../types/integrityMonitor';
-import { createMonitorApiClient } from './monitorApiClient';
+import { createMonitorApiClient, parseMonitorCellNumber } from './monitorApiClient';
 
 export const INTEGRITY_COL_INDEX = 40; // Col AO: raw Integrity-Bench (-300..+100); dynamically overridden by columnLayout.colIntegrityRaw
-
-export function parseIntegrityCellNumber(raw: string | undefined): number | null {
-  if (!raw) return null;
-  const clean = raw.trim().replace(/\s+/g, '').replace(',', '.').replace(/%$/, '');
-  if (!clean || clean === '-' || clean === '—' || !/^-?\d+(\.\d+)?$/.test(clean)) {
-    return null;
-  }
-  const num = Number(clean);
-  return Number.isFinite(num) ? num : null;
-}
 
 export function extractIntegritySheetSnapshots(
   models: ModelRecord[],
@@ -39,7 +29,7 @@ export function extractIntegritySheetSnapshots(
         companyName: m.companyName,
         releaseDate: m.releaseDate,
         sheetRowNumber: rowNum,
-        colAN: parseIntegrityCellNumber(rawCell),
+        colAN: parseMonitorCellNumber(rawCell),
         colANIsBold: typeof maskCell === 'boolean' ? maskCell : null,
         isRescaledSheet,
       };
@@ -51,7 +41,3 @@ export const integrityMonitorApi = createMonitorApiClient<
   IntegrityCheckReport,
   IntegritySheetModelSnapshot
 >('/api/integrity-monitor');
-
-export const fetchIntegrityMonitorStatus = integrityMonitorApi.fetchStatus;
-export const triggerIntegrityCheck = integrityMonitorApi.triggerCheck;
-export const updateIntegrityPreferencesApi = integrityMonitorApi.updatePreferences;

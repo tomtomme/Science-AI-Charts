@@ -10,6 +10,7 @@ import { NewModelRowDraft } from '../../types/aaMonitor';
 import { useModalDialog } from '../../hooks/useModalDialog';
 import { Language } from '../../utils/i18n';
 import { syncStorylineFreeJaspTag } from '../../utils/storylineUtils';
+import { hasPaidChatPrice } from '../../utils/priceFormat';
 import { formatCreatorColC } from './monitorTypes';
 
 interface NewModelRowDraftDialogProps {
@@ -146,8 +147,8 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
               <p className="text-xs text-slate-700 dark:text-slate-300 mt-0.5">
                 {tierLabel} · {populatedBenchCount}/10 Benchmarks
                 {lang === 'de'
-                  ? ' · Tabellen-Formeln (Logo, Name, Scores; ohne Alt-Score) werden automatisch geklont.'
-                  : ' · Sheet formulas (Logo, Name, Scores; skipping Old Score) are cloned automatically.'}
+                  ? ` · Einfügen direkt unterhalb der Zukunftsliste (oberhalb des jüngsten Releases) · Tabellen-Formeln werden automatisch geklont.`
+                  : ` · Inserts directly below the Future list (above the newest release) · Sheet formulas are cloned automatically.`}
               </p>
             </div>
           </div>
@@ -291,24 +292,31 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
 
           {/* Flags */}
           <div className="flex flex-wrap items-center gap-4">
-            <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={form.isPaidOnly}
-                onChange={(e) => {
-                  const checked = e.target.checked;
-                  setForm((p) => ({
-                    ...p,
-                    isPaidOnly: checked,
-                    chatLink: checked && !p.chatLink ? 'paid' : p.chatLink,
-                  }));
-                }}
-                className="rounded border-slate-300 text-violet-600 focus:ring-violet-500"
-              />
-              <span className="text-slate-800 dark:text-slate-200">
-                💲 {lang === 'de' ? 'Bezahl-Chat (setzt Chat-Link auf „paid“)' : 'Paid-only chat (sets chat link to "paid")'}
-              </span>
-            </label>
+            {(() => {
+              const paidByPrice = hasPaidChatPrice(form.priceDeMonthly, form.priceUsMonthly);
+              return (
+                <span
+                  className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md font-semibold text-xs ${
+                    paidByPrice
+                      ? 'bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300'
+                      : 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300'
+                  }`}
+                  title={
+                    lang === 'de'
+                      ? 'Wird automatisch aus den Preis-Spalten (DE/US) bestimmt – kein manuelles „paid“ im Chat-Link mehr nötig.'
+                      : 'Automatically derived from DE/US price cells — no manual "paid" keyword in Chat Link needed.'
+                  }
+                >
+                  {paidByPrice
+                    ? lang === 'de'
+                      ? '💲 Bezahl-Abo (laut Preis DE/US)'
+                      : '💲 Paid Plan (from DE/US price)'
+                    : lang === 'de'
+                    ? '🆓 Gratis-Chat (laut Preis DE/US)'
+                    : '🆓 Free Chat (from DE/US price)'}
+                </span>
+              );
+            })()}
 
             <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
               <input
@@ -436,28 +444,26 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
 
             <label className="space-y-1">
               <span className="font-semibold text-slate-700 dark:text-slate-300">
-                {lang === 'de'
-                  ? 'Link zu Chat/App oder „paid“'
-                  : 'Chat/App Link or "paid"'}
+                {lang === 'de' ? 'Link zu Chat oder App' : 'Link to Chat or App'}
               </span>
               <input
                 type="text"
                 value={form.chatLink}
                 onChange={(e) => setForm((p) => ({ ...p, chatLink: e.target.value }))}
-                placeholder={lang === 'de' ? 'https://… oder paid' : 'https://… or paid'}
+                placeholder="https://…"
                 className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-slate-900 dark:text-white"
               />
             </label>
 
             <label className="space-y-1">
               <span className="font-semibold text-slate-700 dark:text-slate-300">
-                {lang === 'de' ? 'Link zu API / Testumgebung' : 'API / Playground Link'}
+                {lang === 'de' ? 'Link zu API-Key / Konsole' : 'Link to API Key / Console'}
               </span>
               <input
                 type="text"
                 value={form.apiLink}
                 onChange={(e) => setForm((p) => ({ ...p, apiLink: e.target.value }))}
-                placeholder="https://..."
+                placeholder="https://…"
                 className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-slate-900 dark:text-white"
               />
             </label>

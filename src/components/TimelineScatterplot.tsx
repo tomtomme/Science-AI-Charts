@@ -143,6 +143,11 @@ const TimelineSvgBase = memo<TimelineSvgBaseProps>(function TimelineSvgBase({
           <stop offset="0%" stopColor={activeRegressionColor} stopOpacity="0.18" />
           <stop offset="100%" stopColor="#f43f5e" stopOpacity="0.22" />
         </linearGradient>
+        <linearGradient id="futureSilverDotGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#F8FAFC" />
+          <stop offset="50%" stopColor="#E2E8F0" />
+          <stop offset="100%" stopColor="#C4B5FD" />
+        </linearGradient>
       </defs>
 
       {/* Background Grid Lines (Horizontal / Scores) */}
@@ -325,30 +330,54 @@ const TimelineSvgBase = memo<TimelineSvgBaseProps>(function TimelineSvgBase({
           {/* Invisible larger hit target for smooth and forgiving hover */}
           <circle cx={dot.cx} cy={dot.cy} r={15} fill="transparent" />
 
-          {/* Outer Golden Accent Ring for SOTA Frontier Breakthrough Models */}
-          {dot.isFrontier && (
-            <circle
-              cx={dot.cx}
-              cy={dot.cy}
-              r={7.5}
-              fill="none"
-              stroke="#f59e0b"
-              strokeWidth={1.5}
-              strokeDasharray={timelineScope === 'frontier' ? undefined : '2,2'}
-              pointerEvents="none"
-            />
-          )}
+          {dot.point.isFuture ? (
+            <g className="animate-future-silver-glow" pointerEvents="none">
+              <circle
+                cx={dot.cx}
+                cy={dot.cy}
+                r={9}
+                fill="none"
+                stroke="url(#futureSilverDotGrad)"
+                strokeWidth={1.6}
+                strokeDasharray="3,2"
+              />
+              <polygon
+                points={`${dot.cx},${dot.cy - 6.5} ${dot.cx + 6.5},${dot.cy} ${dot.cx},${dot.cy + 6.5} ${dot.cx - 6.5},${dot.cy}`}
+                fill={dot.dotColor}
+                fillOpacity={0.85}
+                stroke="url(#futureSilverDotGrad)"
+                strokeWidth={1.8}
+              />
+              <circle cx={dot.cx} cy={dot.cy} r={1.6} fill="#FFFFFF" />
+            </g>
+          ) : (
+            <>
+              {/* Outer Golden Accent Ring for SOTA Frontier Breakthrough Models */}
+              {dot.isFrontier && (
+                <circle
+                  cx={dot.cx}
+                  cy={dot.cy}
+                  r={7.5}
+                  fill="none"
+                  stroke="#f59e0b"
+                  strokeWidth={1.5}
+                  strokeDasharray={timelineScope === 'frontier' ? undefined : '2,2'}
+                  pointerEvents="none"
+                />
+              )}
 
-          {/* Main Scatter Dot */}
-          <circle
-            cx={dot.cx}
-            cy={dot.cy}
-            r={dot.isFrontier ? 5 : 4.5}
-            fill={dot.dotColor}
-            stroke="#ffffff"
-            strokeWidth={1.2}
-            pointerEvents="none"
-          />
+              {/* Main Scatter Dot */}
+              <circle
+                cx={dot.cx}
+                cy={dot.cy}
+                r={dot.isFrontier ? 5 : 4.5}
+                fill={dot.dotColor}
+                stroke="#ffffff"
+                strokeWidth={1.2}
+                pointerEvents="none"
+              />
+            </>
+          )}
         </g>
       ))}
     </>
@@ -593,7 +622,12 @@ const TimelineChartCanvas = memo<TimelineChartCanvasProps>(function TimelineChar
                     <EyeOff className="w-2.5 h-2.5" />
                   </span>
                 )}
-                {activeDot.isFrontier && (
+                {activeDot.point.isFuture && (
+                  <span className="text-xs font-mono px-1.5 py-0.2 bg-violet-500/20 text-violet-200 border border-violet-400/50 rounded flex items-center gap-0.5">
+                    <span>🔮 {svgProps.lang === 'de' ? 'Prognose' : 'Forecast'}</span>
+                  </span>
+                )}
+                {activeDot.isFrontier && !activeDot.point.isFuture && (
                   <span className="text-xs font-mono px-1.5 py-0.2 bg-amber-500/20 text-amber-300 border border-amber-500/40 rounded flex items-center gap-0.5">
                     <Sparkles className="w-2.5 h-2.5 text-amber-300" />
                     <span>{svgProps.lang === 'de' ? 'Pionier' : 'Pioneer'}</span>
@@ -614,7 +648,13 @@ const TimelineChartCanvas = memo<TimelineChartCanvasProps>(function TimelineChar
                 className="px-2 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded text-xs font-semibold flex items-center gap-1 shrink-0 transition-colors"
                 onClick={(e) => e.stopPropagation()}
               >
-                <span>Chat</span>
+                <span>
+                  {activeDot.point.isFuture
+                    ? svgProps.lang === 'de'
+                      ? 'Quelle'
+                      : 'Source'
+                    : 'Chat'}
+                </span>
                 <ExternalLink className="w-3 h-3" />
               </a>
             )}
@@ -623,9 +663,22 @@ const TimelineChartCanvas = memo<TimelineChartCanvasProps>(function TimelineChar
           <div className="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-slate-800">
             <div className="bg-slate-800/80 p-1.5 rounded">
               <span className="text-slate-400 block text-xs uppercase font-bold">
-                {selectedCategoryIndex === 0 ? 'Score' : svgProps.lang === 'de' ? 'Wert' : 'Value'}
+                {activeDot.point.isFuture
+                  ? svgProps.lang === 'de'
+                    ? 'Prognose'
+                    : 'Forecast'
+                  : selectedCategoryIndex === 0
+                  ? 'Score'
+                  : svgProps.lang === 'de'
+                  ? 'Wert'
+                  : 'Value'}
               </span>
-              <span className="font-mono text-base font-extrabold text-emerald-400">
+              <span
+                className={`font-mono text-base font-extrabold ${
+                  activeDot.point.isFuture ? 'text-violet-300' : 'text-emerald-400'
+                }`}
+              >
+                {activeDot.point.isFuture ? '~' : ''}
                 {svgProps.lang === 'de'
                   ? activeDot.point.score.toFixed(1).replace('.', ',')
                   : activeDot.point.score.toFixed(1)}
@@ -634,9 +687,18 @@ const TimelineChartCanvas = memo<TimelineChartCanvasProps>(function TimelineChar
             <div className="bg-slate-800/80 p-1.5 rounded">
               <span className="text-slate-400 block text-xs uppercase font-bold flex items-center gap-1">
                 <Calendar className="w-3 h-3" />
-                <span>{svgProps.lang === 'de' ? 'Datum' : 'Date'}</span>
+                <span>
+                  {activeDot.point.isFuture
+                    ? svgProps.lang === 'de'
+                      ? 'Erwartet'
+                      : 'Est. Date'
+                    : svgProps.lang === 'de'
+                    ? 'Datum'
+                    : 'Date'}
+                </span>
               </span>
               <span className="font-mono text-xs font-medium text-slate-200">
+                {activeDot.point.isFuture ? '~' : ''}
                 {activeDot.point.releaseDate}
               </span>
             </div>
@@ -749,8 +811,9 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
 
       if (score === null || isNaN(score) || score <= 0) continue;
 
-      // Parse release date (Column Y)
-      const dateStr = m.releaseDate || '2024-01-01';
+      // Parse release date (Column Y); skip unscored/undated Future rumor rows
+      const dateStr = m.releaseDate || (m.isFuture ? '' : '2024-01-01');
+      if (!dateStr) continue;
       const timestamp = parseIsoDateToUtcMs(dateStr);
       if (!Number.isFinite(timestamp)) continue;
 
@@ -767,15 +830,24 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
         isPaid: m.isPaid,
         isBlind: Boolean(m.isBlind || m.rawScores?.visionPlotOld === 0),
         flag: m.flag,
+        isFuture: Boolean(m.isFuture),
+        expectedRelease: m.expectedRelease,
       });
     }
     return list.sort((a, b) => a.timestamp - b.timestamp);
   }, [allModels, selectedCategoryIndex, scoreMode, activeComponent]);
 
+  // Keep historical regression curves & Pareto frontier strictly grounded in released empirical models
+  // (fall back to all scatterPoints only if the user exclusively selected Future models).
+  const empiricalScatterPoints = useMemo(() => {
+    const released = scatterPoints.filter((p) => !p.isFuture);
+    return released.length > 0 ? released : scatterPoints;
+  }, [scatterPoints]);
+
   // Identify Pareto frontier models (breakthrough models that set a new benchmark high score at release date)
   const frontierPoints = useMemo(() => {
-    return extractFrontierPoints(scatterPoints);
-  }, [scatterPoints]);
+    return extractFrontierPoints(empiricalScatterPoints);
+  }, [empiricalScatterPoints]);
 
   const frontierPointIds = useMemo(() => {
     return new Set(frontierPoints.map((p) => p.id));
@@ -786,8 +858,8 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
     if (timelineScope === 'frontier') {
       return frontierPoints;
     }
-    return scatterPoints;
-  }, [scatterPoints, frontierPoints, timelineScope]);
+    return empiricalScatterPoints;
+  }, [empiricalScatterPoints, frontierPoints, timelineScope]);
 
   // SVG dimensions & scales (1200x624 matches ~1.0x CSS rendering on desktop for 15px axis parity)
   const svgWidth = 1200;
@@ -992,10 +1064,14 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
       const isOtherLabDimmed =
         isMultiLevelActive &&
         (!isActiveLabDot || (hoveredLabId !== null && matchedLab?.id !== hoveredLabId));
-      const isDimmed = (timelineScope === 'frontier' && !isFrontier) || isOtherLabDimmed;
+      const isDimmed = pt.isFuture
+        ? isOtherLabDimmed
+        : (timelineScope === 'frontier' && !isFrontier) || isOtherLabDimmed;
       const dotColor =
         isActiveLabDot && matchedLab
           ? matchedLab.color
+          : pt.isFuture
+          ? '#7c3aed'
           : isFrontier
           ? '#d97706'
           : '#3b82f6';

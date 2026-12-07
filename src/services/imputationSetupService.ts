@@ -1,6 +1,7 @@
 import { SheetColumnLayout } from '../types';
 import { AaCheckReport } from '../types/aaMonitor';
 import { GdpxCheckReport } from '../types/gdpxMonitor';
+import { IntegrityCheckReport } from '../types/integrityMonitor';
 import { ValsCheckReport } from '../types/valsMonitor';
 import { detectSheetColumns } from '../utils/csvParser';
 import {
@@ -24,6 +25,7 @@ export type ImputationVariableKey =
   | 'iq'
   | 'nonHallu'
   | 'science'
+  | 'integrity'
   | 'diagnostics'
   | 'trickQuestionsOld'
   | 'plotReadingOld';
@@ -48,60 +50,6 @@ export interface ImputationVariableSpec {
 }
 
 export const IMPUTATION_VARIABLE_SPECS: ImputationVariableSpec[] = [
-  {
-    key: 'vals',
-    group: 'primary',
-    labelDe: 'Economic & Legal Work (Vals v2.2)',
-    labelEn: 'Economic & Legal Work (Vals v2.2)',
-    impHeader: 'Vals Imp',
-    rawHeader: 'Vals Raw',
-    sourceLabelRaw: 'Vals AI Index v2.2 (Raw)',
-    numberFormatPattern: '0.00',
-    decimals: 2,
-    loocvSummaryDe: 'n=44 · LOOCV R²=0,91–0,96 · MAE 1,7–2,8 (v2.1/v2 fett + IQ)',
-    loocvSummaryEn: 'n=44 · LOOCV R²=0.91–0.96 · MAE 1.7–2.8 (bold v2.1/v2 + IQ)',
-    qualityTier: 'excellent',
-    defaultWriteFormula: true,
-    getPrimaryCol: (l) => l.colEconLegal,
-    getImpCol: (l) => l.colEconLegalImp,
-    getRawCol: (l) => l.colEconLegalRaw,
-  },
-  {
-    key: 'dataAnalysis',
-    group: 'primary',
-    labelDe: 'Data Analysis (AA Analyst Agent)',
-    labelEn: 'Data Analysis (AA Analyst Agent)',
-    impHeader: 'Data Analysis Imp',
-    rawHeader: 'Data Analysis Raw',
-    sourceLabelRaw: 'AA-AnalystAgent (Raw)',
-    numberFormatPattern: '0.0',
-    decimals: 1,
-    loocvSummaryDe: 'n=21 · LOOCV R²=0,75 · MAE 7,3 (sparsam: LN(IQ) / IQ old)',
-    loocvSummaryEn: 'n=21 · LOOCV R²=0.75 · MAE 7.3 (parsimonious: LN(IQ) / IQ old)',
-    qualityTier: 'good',
-    defaultWriteFormula: true,
-    getPrimaryCol: (l) => l.colExcelAgent,
-    getImpCol: (l) => l.colExcelAgentImp,
-    getRawCol: (l) => l.colExcelAgentRaw,
-  },
-  {
-    key: 'gdpx',
-    group: 'primary',
-    labelDe: 'Experimenting & Engineering (GDPx)',
-    labelEn: 'Experimenting & Engineering (GDPx)',
-    impHeader: 'GDPx Imp',
-    rawHeader: 'GDPx Raw',
-    sourceLabelRaw: 'SemiAnalysis GDPx v1 (Raw)',
-    numberFormatPattern: '0.0',
-    decimals: 1,
-    loocvSummaryDe: 'n=27 · LOOCV R²=0,77–0,82 · MAE 1,0–1,6 (Eng / IQ+Sci)',
-    loocvSummaryEn: 'n=27 · LOOCV R²=0.77–0.82 · MAE 1.0–1.6 (Eng / IQ+Sci)',
-    qualityTier: 'good',
-    defaultWriteFormula: true,
-    getPrimaryCol: (l) => l.colTrickQuestions,
-    getImpCol: (l) => l.colTrickQuestionsImp,
-    getRawCol: (l) => l.colTrickQuestionsRaw,
-  },
   {
     key: 'iq',
     group: 'prepared',
@@ -143,8 +91,8 @@ export const IMPUTATION_VARIABLE_SPECS: ImputationVariableSpec[] = [
     group: 'prepared',
     labelDe: 'Scientific Knowledge (v1.1)',
     labelEn: 'Scientific Knowledge (v1.1)',
-    impHeader: 'Scientific Knowledge Imp',
-    rawHeader: 'Scientific Knowledge Raw',
+    impHeader: 'Scientific Know Imp',
+    rawHeader: 'Scientific Know Raw',
     sourceLabelRaw: 'AA-Omniscience Accuracy v1.1 (Raw)',
     numberFormatPattern: '0.0',
     decimals: 1,
@@ -157,6 +105,24 @@ export const IMPUTATION_VARIABLE_SPECS: ImputationVariableSpec[] = [
     getRawCol: (l) => l.colScienceKnowledgeRaw,
   },
   {
+    key: 'integrity',
+    group: 'prepared',
+    labelDe: 'Integrity & Honesty (Integrity-Bench)',
+    labelEn: 'Integrity & Honesty (Integrity-Bench)',
+    impHeader: 'Integrity & Honesty Imp',
+    rawHeader: 'Integrity & Honesty Raw',
+    sourceLabelRaw: 'Integrity-Bench.com (Raw -300..+100)',
+    numberFormatPattern: '0.0',
+    decimals: 1,
+    loocvSummaryDe: 'n=49 · LOOCV R²=0,64 · MAE 6,8 (Era-Split ≥2025-04-15 + Labor-EB k=2)',
+    loocvSummaryEn: 'n=49 · LOOCV R²=0.64 · MAE 6.8 (Era split ≥2025-04-15 + Lab EB k=2)',
+    qualityTier: 'moderate',
+    defaultWriteFormula: true,
+    getPrimaryCol: (l) => l.colIntegrity,
+    getImpCol: (l) => l.colIntegrityImp,
+    getRawCol: (l) => (l.colIntegrityRaw !== l.colIntegrity ? l.colIntegrityRaw : undefined),
+  },
+  {
     key: 'diagnostics',
     group: 'prepared',
     labelDe: 'Diagnostics (AA MLCR)',
@@ -166,13 +132,67 @@ export const IMPUTATION_VARIABLE_SPECS: ImputationVariableSpec[] = [
     sourceLabelRaw: 'AA-MLCR (Raw)',
     numberFormatPattern: '0.0',
     decimals: 1,
-    loocvSummaryDe: 'n=53 · LOOCV R²=0,62 · MAE 5,8 (moderat: IQ+Sci / Health)',
-    loocvSummaryEn: 'n=53 · LOOCV R²=0.62 · MAE 5.8 (moderate: IQ+Sci / Health)',
+    loocvSummaryDe: 'n=53 · LOOCV R²=0,62 · MAE 5,8 (moderat: IQ + Sci)',
+    loocvSummaryEn: 'n=53 · LOOCV R²=0.62 · MAE 5.8 (moderate: IQ + Sci)',
     qualityTier: 'moderate',
     defaultWriteFormula: true,
     getPrimaryCol: (l) => l.colMedReasoning,
     getImpCol: (l) => l.colMedReasoningImp,
     getRawCol: (l) => l.colMedReasoningRaw,
+  },
+  {
+    key: 'dataAnalysis',
+    group: 'primary',
+    labelDe: 'Data Analysis (AA Analyst Agent)',
+    labelEn: 'Data Analysis (AA Analyst Agent)',
+    impHeader: 'Data Analysis Imp',
+    rawHeader: 'Data Analysis Raw',
+    sourceLabelRaw: 'AA-AnalystAgent (Raw)',
+    numberFormatPattern: '0.0',
+    decimals: 1,
+    loocvSummaryDe: 'n=21 · LOOCV R²=0,75 · MAE 7,3 (sparsam: LN(IQ) / IQ old)',
+    loocvSummaryEn: 'n=21 · LOOCV R²=0.75 · MAE 7.3 (parsimonious: LN(IQ) / IQ old)',
+    qualityTier: 'good',
+    defaultWriteFormula: true,
+    getPrimaryCol: (l) => l.colExcelAgent,
+    getImpCol: (l) => l.colExcelAgentImp,
+    getRawCol: (l) => l.colExcelAgentRaw,
+  },
+  {
+    key: 'gdpx',
+    group: 'primary',
+    labelDe: 'Experimenting & Engineering (GDPx)',
+    labelEn: 'Experimenting & Engineering (GDPx)',
+    impHeader: 'GDPx Imp',
+    rawHeader: 'GDPx Raw',
+    sourceLabelRaw: 'SemiAnalysis GDPx v1 (Raw)',
+    numberFormatPattern: '0.0',
+    decimals: 1,
+    loocvSummaryDe: 'n=27 · LOOCV R²=0,77–0,82 · MAE 1,0–1,6 (IQ + Sci)',
+    loocvSummaryEn: 'n=27 · LOOCV R²=0.77–0.82 · MAE 1.0–1.6 (IQ + Sci)',
+    qualityTier: 'good',
+    defaultWriteFormula: true,
+    getPrimaryCol: (l) => l.colTrickQuestions,
+    getImpCol: (l) => l.colTrickQuestionsImp,
+    getRawCol: (l) => l.colTrickQuestionsRaw,
+  },
+  {
+    key: 'vals',
+    group: 'primary',
+    labelDe: 'Economic & Legal Work (Vals v2.2)',
+    labelEn: 'Economic & Legal Work (Vals v2.2)',
+    impHeader: 'Vals Imp',
+    rawHeader: 'Vals Raw',
+    sourceLabelRaw: 'Vals AI Index v2.2 (Raw)',
+    numberFormatPattern: '0.00',
+    decimals: 2,
+    loocvSummaryDe: 'n=44 · LOOCV R²=0,91–0,96 · MAE 1,7–2,8 (v2.1/v2 fett + IQ)',
+    loocvSummaryEn: 'n=44 · LOOCV R²=0.91–0.96 · MAE 1.7–2.8 (bold v2.1/v2 + IQ)',
+    qualityTier: 'excellent',
+    defaultWriteFormula: true,
+    getPrimaryCol: (l) => l.colEconLegal,
+    getImpCol: (l) => l.colEconLegalImp,
+    getRawCol: (l) => l.colEconLegalRaw,
   },
   {
     key: 'trickQuestionsOld',
@@ -221,6 +241,7 @@ export type ImputationSelectionMap = Record<ImputationVariableKey, ImputationSel
 
 export interface LiveMonitorReportsBundle {
   aaReport?: AaCheckReport | null;
+  integrityReport?: IntegrityCheckReport | null;
   gdpxReport?: GdpxCheckReport | null;
   valsReport?: ValsCheckReport | null;
 }
@@ -262,9 +283,11 @@ function findHistoryRowBounds(
   rows: string[][],
   layout: SheetColumnLayout
 ): { minHistoryRow: number; lastHistoryRow: number; modelRowNumbers: number[] } {
-  const minHistoryRow = Math.max(2, layout.historyStartRow || 36);
+  const rawStartRow = Math.max(2, layout.historyStartRow || 36);
+  const todayIso = new Date().toISOString().slice(0, 10);
   const modelRowNumbers: number[] = [];
-  for (let r = minHistoryRow - 1; r < rows.length; r++) {
+  let seenFirstReleased = false;
+  for (let r = rawStartRow - 1; r < rows.length; r++) {
     const row = rows[r] || [];
     const name =
       (row[layout.colModelName] || '').trim() ||
@@ -272,9 +295,33 @@ function findHistoryRowBounds(
       (row[layout.colNameLabel] || '').trim();
     if (!name) continue;
     const low = name.toLowerCase();
-    if (low === 'model name & version' || low === 'history') continue;
+    if (low === 'model name & version' || low === 'history' || low.includes('expectations')) continue;
+
+    // Skip unreleased future rumor / forecast rows placed above the newest release
+    if (!seenFirstReleased) {
+      const nameLabelCell = (row[layout.colNameLabel] || '').trim();
+      const creatorYearCell = (row[layout.colCreatorYear] || '').trim();
+      const storylineCell = (row[layout.colStoryline] || '').trim();
+      const releaseCell = (row[layout.colReleaseDate] || '').trim();
+      const releaseIso = parseReleaseIsoDate(releaseCell);
+      const isFutureReleaseDate = releaseIso !== null && releaseIso > todayIso;
+      const hasFutureMarker =
+        nameLabelCell.includes('🔮') ||
+        /\b(est\.|forecast|rumor|prognose)\b/i.test(creatorYearCell) ||
+        /^\s*\[(prognose|forecast|rumor)\]/i.test(storylineCell);
+      const hasDate = releaseIso !== null;
+      const hasScore =
+        parseSheetNumericValue(row[layout.colActCodeReason]) !== null ||
+        parseSheetNumericValue(row[layout.colNonHallucination]) !== null ||
+        parseSheetNumericValue(row[layout.colNewScore]) !== null ||
+        parseSheetNumericValue(row[layout.colOldScore]) !== null;
+      if (isFutureReleaseDate || hasFutureMarker || (!hasDate && !hasScore)) continue;
+      seenFirstReleased = true;
+    }
+
     modelRowNumbers.push(r + 1);
   }
+  const minHistoryRow = modelRowNumbers.length > 0 ? modelRowNumbers[0] : rawStartRow;
   const lastHistoryRow =
     modelRowNumbers.length > 0 ? modelRowNumbers[modelRowNumbers.length - 1] : minHistoryRow;
   return { minHistoryRow, lastHistoryRow, modelRowNumbers };
@@ -290,6 +337,7 @@ function extractLiveScoresByVariable(
     iq: new Map(),
     nonHallu: new Map(),
     science: new Map(),
+    integrity: new Map(),
     diagnostics: new Map(),
     trickQuestionsOld: new Map(),
     plotReadingOld: new Map(),
@@ -306,6 +354,19 @@ function extractLiveScoresByVariable(
         else if (m.metric === 'accuracy') result.science.set(rowNum, m.liveScore);
         else if (m.metric === 'mlcr') result.diagnostics.set(rowNum, m.liveScore);
         else if (m.metric === 'excelAgent') result.dataAnalysis.set(rowNum, m.liveScore);
+      }
+    }
+  }
+
+  if (reports?.integrityReport?.diffs) {
+    for (const diff of reports.integrityReport.diffs) {
+      if (
+        typeof diff.sheetRowNumber === 'number' &&
+        diff.sheetRowNumber >= 2 &&
+        typeof diff.liveScore === 'number' &&
+        Number.isFinite(diff.liveScore)
+      ) {
+        result.integrity.set(diff.sheetRowNumber, diff.liveScore);
       }
     }
   }
@@ -344,14 +405,119 @@ function extractLiveScoresByVariable(
  * when viewed in German Google Sheets). Every formula strictly references Raw / historical / auxiliary columns
  * so deleting the old manual-estimate columns later causes zero #REF! errors and zero circular references.
  */
+export interface IntegrityEmpiricalBayesParams {
+  postMean: number;
+  preMean: number;
+  creatorOffsets: Array<[string, number]>;
+}
+
+const DEFAULT_INTEGRITY_EB_PARAMS: IntegrityEmpiricalBayesParams = {
+  postMean: 69.7,
+  preMean: 14.6,
+  creatorOffsets: [
+    ['anthropic', 7.4],
+    ['meta', 6.6],
+    ['spacexsi', 2.7],
+    ['kimi', 1.3],
+    ['openai', 1.2],
+    ['google', -3.9],
+    ['thinking machines', -4.2],
+    ['alibaba', -5.5],
+    ['deepseek', -8.1],
+    ['z ai', -14.0],
+  ],
+};
+
+function parseReleaseIsoDate(raw: string | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  const iso = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (iso) {
+    return `${iso[1]}-${iso[2].padStart(2, '0')}-${iso[3].padStart(2, '0')}`;
+  }
+  const dmy = trimmed.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+  if (dmy) {
+    return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+  }
+  return null;
+}
+
+/**
+ * Fits the Era-Split (>= 2025-04-15) + Creator Empirical Bayes (k=2) parameters
+ * directly from live Integrity Raw (-300..+100) cells so monthly updates automatically
+ * incorporate newly measured Integrity-Bench models.
+ */
+function fitIntegrityEmpiricalBayes(
+  rows: string[][],
+  layout: SheetColumnLayout,
+  modelRowNumbers: number[]
+): IntegrityEmpiricalBayesParams {
+  const rawCol = layout.colIntegrityRaw !== layout.colIntegrity ? layout.colIntegrityRaw : undefined;
+  if (rawCol === undefined || rawCol < 0) {
+    return DEFAULT_INTEGRITY_EB_PARAMS;
+  }
+
+  const postValues: Array<{ creator: string; y: number }> = [];
+  const preValues: number[] = [];
+
+  for (const rowNum of modelRowNumbers) {
+    const row = rows[rowNum - 1];
+    if (!row) continue;
+    const rawVal = parseSheetNumericValue(row[rawCol]);
+    if (rawVal === null) continue;
+    const y = Math.min(100, Math.max(0, (rawVal + 300) / 4));
+    const relIso =
+      layout.colReleaseDate >= 0 ? parseReleaseIsoDate(row[layout.colReleaseDate]) : null;
+    if (relIso && relIso < '2025-04-15') {
+      preValues.push(y);
+    } else {
+      const creator =
+        layout.colModelCreator >= 0 ? (row[layout.colModelCreator] || '').trim().toLowerCase() : '';
+      postValues.push({ creator, y });
+    }
+  }
+
+  if (postValues.length < 5) {
+    return DEFAULT_INTEGRITY_EB_PARAMS;
+  }
+
+  const postMeanRaw = postValues.reduce((sum, item) => sum + item.y, 0) / postValues.length;
+  const postMean = Number(postMeanRaw.toFixed(1));
+  const preMean =
+    preValues.length > 0
+      ? Number((preValues.reduce((sum, v) => sum + v, 0) / preValues.length).toFixed(1))
+      : DEFAULT_INTEGRITY_EB_PARAMS.preMean;
+
+  const byCreator = new Map<string, number[]>();
+  for (const item of postValues) {
+    if (!item.creator) continue;
+    const list = byCreator.get(item.creator) ?? [];
+    list.push(item.y);
+    byCreator.set(item.creator, list);
+  }
+
+  const k = 2;
+  const creatorOffsets: Array<[string, number]> = [];
+  for (const [creator, ys] of byCreator.entries()) {
+    const sum = ys.reduce((a, b) => a + b, 0);
+    const ebRounded = Number(((sum + k * postMeanRaw) / (ys.length + k)).toFixed(1));
+    const delta = Number((ebRounded - postMean).toFixed(1));
+    if (delta !== 0) {
+      creatorOffsets.push([creator, delta]);
+    }
+  }
+  creatorOffsets.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+
+  return { postMean, preMean, creatorOffsets };
+}
+
 export interface RowPredictorAvailability {
   useIqOld?: boolean;
   useNonHalluOld?: boolean;
   useScienceOld?: boolean;
   useValsV21?: boolean;
   useValsV2?: boolean;
-  useAaHealth?: boolean;
-  useAaEng?: boolean;
+  integrityEb?: IntegrityEmpiricalBayesParams;
 }
 
 export function buildImputationFormulaForRow(
@@ -366,6 +532,7 @@ export function buildImputationFormulaForRow(
   const iqRaw = ref(layout.colActCodeReasonRaw ?? layout.colActCodeReason);
   const nhRaw = ref(layout.colNonHallucinationRaw ?? layout.colNonHallucination);
   const sciRaw = ref(layout.colScienceKnowledgeRaw ?? layout.colScienceKnowledge);
+  const integrityRaw = ref(layout.colIntegrityRaw ?? layout.colIntegrity);
   const diagRaw = ref(layout.colMedReasoningRaw ?? layout.colMedReasoning);
   const daRaw = ref(layout.colExcelAgentRaw ?? layout.colExcelAgent);
   const gdpxRaw = ref(layout.colTrickQuestionsRaw ?? layout.colTrickQuestions);
@@ -373,14 +540,13 @@ export function buildImputationFormulaForRow(
   const trickOldRaw = ref(layout.colTrickOldRaw);
   const mmmuOldRaw = ref(layout.colMmmuProOldRaw);
   const creatorCell = ref(layout.colModelCreator);
+  const releaseCell = ref(layout.colReleaseDate);
 
   const iqOld = options?.useIqOld !== false ? ref(layout.colIqOld) : null;
   const nhOld = options?.useNonHalluOld !== false ? ref(layout.colNonHalluOld) : null;
   const sciOld = options?.useScienceOld !== false ? ref(layout.colScienceOld) : null;
-  const valsV21 = options?.useValsV21 === true ? ref(layout.colValsV21) : null;
-  const valsV2 = options?.useValsV2 === true ? ref(layout.colValsV2) : null;
-  const aaHealth = options?.useAaHealth !== false ? ref(layout.colAaHealthcare) : null;
-  const aaEng = options?.useAaEng !== false ? ref(layout.colAaEngineering) : null;
+  const valsV21 = options?.useValsV21 !== false ? ref(layout.colValsV21) : null;
+  const valsV2 = options?.useValsV2 !== false ? ref(layout.colValsV2) : null;
 
   const buildChain = (branches: Array<{ cond: string; expr: string }>, fallback = '""'): string => {
     let acc = fallback;
@@ -407,8 +573,7 @@ export function buildImputationFormulaForRow(
     case 'vals': {
       // Pure official vals.ai calibration (v2.1 -> v2.2: LOOCV R²=0.963 MAE=1.70, n=23;
       // chained v2 -> v2.1 -> v2.2: R²=0.914 MAE=2.76, n=40+23).
-      // Legacy columns AG (v2), AH (v2.1), and V (IQ old) are only referenced on rows where the cell is bold (measured),
-      // so non-bold manual estimates never leak into the imputation.
+      // Full uniform fallback chain across every row; empty predictor cells automatically fall through via ISNUMBER.
       const branches: Array<{ cond: string; expr: string }> = [];
       if (valsRaw) branches.push({ cond: `ISNUMBER(${valsRaw})`, expr: valsRaw });
       if (valsV21) {
@@ -465,12 +630,6 @@ export function buildImputationFormulaForRow(
     case 'gdpx': {
       const branches: Array<{ cond: string; expr: string }> = [];
       if (gdpxRaw) branches.push({ cond: `ISNUMBER(${gdpxRaw})`, expr: gdpxRaw });
-      if (aaEng) {
-        branches.push({
-          cond: `ISNUMBER(${aaEng})`,
-          expr: clampRound(`-4.14+0.2221*${aaEng}`, 0, 95, 1),
-        });
-      }
       if (iqRaw && sciRaw) {
         branches.push({
           cond: `AND(ISNUMBER(${iqRaw}),ISNUMBER(${sciRaw}))`,
@@ -559,12 +718,6 @@ export function buildImputationFormulaForRow(
         branches.push({
           cond: `AND(ISNUMBER(${iqRaw}),ISNUMBER(${sciRaw}))`,
           expr: clampRound(`-0.27+0.3838*${iqRaw}+0.1971*${sciRaw}`, 0, 95, 1),
-        });
-      }
-      if (aaHealth) {
-        branches.push({
-          cond: `ISNUMBER(${aaHealth})`,
-          expr: clampRound(`-3.1+0.611*${aaHealth}`, 0, 95, 1),
         });
       }
       if (iqRaw) {
@@ -668,12 +821,39 @@ export function buildImputationFormulaForRow(
       }
       return buildChain(branches);
     }
+
+    case 'integrity': {
+      // Integrity-Bench (-300..+100 Raw -> 0..100 via (Raw+300)/4) with Era-Split (>= 2025-04-15)
+      // and Creator Empirical Bayes shrinkage (k=2), dynamically refitted on live Raw values.
+      const eb = options?.integrityEb ?? DEFAULT_INTEGRITY_EB_PARAMS;
+      const famOffset = buildFamilyOffsetExpr(eb.creatorOffsets);
+      const postFallback = clampRound(`${eb.postMean}+${famOffset}`, 0, 100, 1);
+      const branches: Array<{ cond: string; expr: string }> = [];
+      if (integrityRaw) {
+        branches.push({
+          cond: `ISNUMBER(${integrityRaw})`,
+          expr: clampRound(`(${integrityRaw}+300)/4`, 0, 100, 1),
+        });
+      }
+      if (releaseCell) {
+        branches.push({
+          cond: `AND(${releaseCell}<>"",IFERROR(${releaseCell}+0,0)>0,IFERROR(${releaseCell}+0,999999)<DATE(2025,4,15))`,
+          expr: `${eb.preMean}`,
+        });
+      }
+      return buildChain(branches, postFallback);
+    }
   }
 }
 
 export function buildRawPassthroughFormula(rawCol0Based: number, row1Based: number): string {
   const cell = `${columnIndexToA1(rawCol0Based)}${row1Based}`;
   return `=IF(ISNUMBER(${cell}),${cell},"")`;
+}
+
+export function buildIntegrityRawRescaleFormula(rawCol0Based: number, row1Based: number): string {
+  const cell = `${columnIndexToA1(rawCol0Based)}${row1Based}`;
+  return `=IF(ISNUMBER(${cell}),ROUND(MIN(100,MAX(0,(${cell}+300)/4)),1),"")`;
 }
 
 const VARIADIC_AGGREGATE_FUNCS = new Set<string>([
@@ -1183,6 +1363,8 @@ export function collectSidecarColumns(layout: SheetColumnLayout): Set<number> {
   maybeAdd(layout.colNonHallucinationRaw, layout.colNonHallucination);
   maybeAdd(layout.colScienceKnowledgeImp, layout.colScienceKnowledge);
   maybeAdd(layout.colScienceKnowledgeRaw, layout.colScienceKnowledge);
+  maybeAdd(layout.colIntegrityImp, layout.colIntegrity);
+  maybeAdd(layout.colIntegrityRaw, layout.colIntegrity);
   maybeAdd(layout.colMedReasoningImp, layout.colMedReasoning);
   maybeAdd(layout.colMedReasoningRaw, layout.colMedReasoning);
   maybeAdd(layout.colExcelAgentImp, layout.colExcelAgent);
@@ -1276,6 +1458,8 @@ export function planImputationColumnsSetup(
     });
   }
 
+  previews.sort((a, b) => a.primaryCol0Based - b.primaryCol0Based);
+
   return {
     previews,
     totalNewColumns,
@@ -1306,9 +1490,9 @@ export interface ImputationSetupExecutionResult {
  * 2. Inserts any missing Imp/Raw columns immediately right of each selected variable (atomic right-to-left)
  * 3. Re-computes post-insertion column indices cleanly
  * 4. Writes headers (Row 2, Sources row, History header row), confirmed Raw values (bold/live only),
- *    and locale-independent Imputation formulas (`updateCells` with `formulaValue`) in one atomic batch
+ *    and uniform full-chain locale-independent Imputation formulas (`updateCells` with `formulaValue`) in one atomic batch
  * 5. Repairs OLD / NEW / Worst Case formulas so horizontal ranges never include newly inserted Imp/Raw columns
- * 6. Applies clean number formats + bold conditional formatting (=ISNUMBER(RawCol36) -> bold) on every Imp col.
+ * 6. Applies clean number formats on Imp-test columns (without re-adding bold conditional rules) and preserves Raw bolding.
  */
 export async function executeImputationColumnsSetup(params: {
   spreadsheetId: string;
@@ -1399,32 +1583,7 @@ export async function executeImputationColumnsSetup(params: {
     rawValuesByVar.set(spec.key, rowMap);
   }
 
-  // Snapshot measured-only rows for every auxiliary predictor column BEFORE insertion:
-  // If a column uses bold formatting (at least 1 bold numeric cell), strictly allow ONLY bold rows
-  // so non-bold manual estimates in V/W/X, AG/AH, or AJ/AK never leak into any imputation formula.
-  // If a column has zero bold cells anywhere (pure unformatted AA export), allow all numeric rows.
-  const collectMeasuredAuxRows = (colIdx: number | undefined): Set<number> => {
-    const boldRows = new Set<number>();
-    const allNumericRows = new Set<number>();
-    if (colIdx === undefined || colIdx < 0) return boldRows;
-    for (const rowNum of modelRowNumbers) {
-      const rIdx = rowNum - 1;
-      if (parseSheetNumericValue(freshGrid.rows[rIdx]?.[colIdx]) === null) continue;
-      allNumericRows.add(rowNum);
-      if (freshGrid.boldMask[rIdx]?.[colIdx] === true) {
-        boldRows.add(rowNum);
-      }
-    }
-    return boldRows.size > 0 ? boldRows : allNumericRows;
-  };
-
-  const measuredIqOldRows = collectMeasuredAuxRows(preLayout.colIqOld);
-  const measuredNonHalluOldRows = collectMeasuredAuxRows(preLayout.colNonHalluOld);
-  const measuredScienceOldRows = collectMeasuredAuxRows(preLayout.colScienceOld);
-  const measuredValsV21Rows = collectMeasuredAuxRows(preLayout.colValsV21);
-  const measuredValsV2Rows = collectMeasuredAuxRows(preLayout.colValsV2);
-  const measuredAaHealthRows = collectMeasuredAuxRows(preLayout.colAaHealthcare);
-  const measuredAaEngRows = collectMeasuredAuxRows(preLayout.colAaEngineering);
+  const integrityEb = fitIntegrityEmpiricalBayes(freshGrid.rows, preLayout, modelRowNumbers);
 
   // 2. Plan atomic column insertions immediately right of each primary column
   interface PendingInsertionAction {
@@ -1487,6 +1646,7 @@ export async function executeImputationColumnsSetup(params: {
     colScienceKnowledgeImp: shiftIndex(preLayout.colScienceKnowledgeImp),
     colScienceKnowledgeRaw: shiftIndex(preLayout.colScienceKnowledgeRaw),
     colIntegrity: shiftIndex(preLayout.colIntegrity)!,
+    colIntegrityImp: shiftIndex(preLayout.colIntegrityImp),
     colIntegrityRaw: shiftIndex(preLayout.colIntegrityRaw)!,
     colMedReasoning: shiftIndex(preLayout.colMedReasoning)!,
     colMedReasoningImp: shiftIndex(preLayout.colMedReasoningImp),
@@ -1524,9 +1684,6 @@ export async function executeImputationColumnsSetup(params: {
     colValsV2: shiftIndex(preLayout.colValsV2),
     colValsV21: shiftIndex(preLayout.colValsV21),
     colValsV22: shiftIndex(preLayout.colValsV22),
-    colAaHealthcare: shiftIndex(preLayout.colAaHealthcare),
-    colAaEngineering: shiftIndex(preLayout.colAaEngineering),
-    colAaEconomics: shiftIndex(preLayout.colAaEconomics),
     colCompany: shiftIndex(preLayout.colCompany)!,
     colDomain: shiftIndex(preLayout.colDomain)!,
     colFlag: shiftIndex(preLayout.colFlag)!,
@@ -1550,6 +1707,10 @@ export async function executeImputationColumnsSetup(params: {
       case 'science':
         postLayout.colScienceKnowledgeImp = impCol;
         postLayout.colScienceKnowledgeRaw = rawCol;
+        break;
+      case 'integrity':
+        postLayout.colIntegrityImp = impCol;
+        postLayout.colIntegrityRaw = rawCol;
         break;
       case 'diagnostics':
         postLayout.colMedReasoningImp = impCol;
@@ -1579,7 +1740,6 @@ export async function executeImputationColumnsSetup(params: {
   };
 
   const createdHeaders: string[] = [];
-  const newlyCreatedImpKeys = new Set<ImputationVariableKey>();
   for (const act of insertionActions) {
     const spec = IMPUTATION_VARIABLE_SPECS.find((s) => s.key === act.key)!;
     // Count how many columns were inserted strictly to the left of act.insertAt
@@ -1595,7 +1755,6 @@ export async function executeImputationColumnsSetup(params: {
     setImpRawOnPost(act.key, finalImpCol, finalRawCol);
     if (act.addImp) {
       createdHeaders.push(`${spec.impHeader} (${columnIndexToA1(finalImpCol)})`);
-      newlyCreatedImpKeys.add(act.key);
     }
     if (act.addRaw) createdHeaders.push(`${spec.rawHeader} (${columnIndexToA1(finalRawCol)})`);
   }
@@ -1673,14 +1832,10 @@ export async function executeImputationColumnsSetup(params: {
 
       const rawFormula = writeFormula
         ? buildImputationFormulaForRow(spec.key, rowNum, postLayout, {
-            useIqOld: measuredIqOldRows.has(rowNum),
-            useNonHalluOld: measuredNonHalluOldRows.has(rowNum),
-            useScienceOld: measuredScienceOldRows.has(rowNum),
-            useValsV21: measuredValsV21Rows.has(rowNum),
-            useValsV2: measuredValsV2Rows.has(rowNum),
-            useAaHealth: measuredAaHealthRows.has(rowNum),
-            useAaEng: measuredAaEngRows.has(rowNum),
+            integrityEb,
           })
+        : spec.key === 'integrity'
+        ? buildIntegrityRawRescaleFormula(rawCol, rowNum)
         : buildRawPassthroughFormula(rawCol, rowNum);
       const formula = localizeFormulaForLocale(rawFormula, useCommaDecimalSyntax);
       impColMatrix.push([formula]);
@@ -1713,7 +1868,7 @@ export async function executeImputationColumnsSetup(params: {
       endRow1Based: lastHistoryRow,
       numberFormatPattern: spec.numberFormatPattern,
       headerRows1Based: headerRows,
-      addBoldConditionalRule: newlyCreatedImpKeys.has(spec.key),
+      addBoldConditionalRule: false,
       skipRawFormatting: preserveExistingRaw,
     });
   }

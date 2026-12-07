@@ -17,6 +17,7 @@ export interface ModelPricingSnapshot {
   displayName: string;
   companyName: string;
   sheetRowNumber: number;
+  releaseDate?: string;
   isAvailable: boolean;
   isPaid: boolean;
   priceDeMonthly?: string;
@@ -38,6 +39,8 @@ export interface PricingDiffItem {
   usStatus: PriceDiffStatus;
   reason: string;
   sourceUrl?: string;
+  supersededBy?: string;
+  replacesModel?: string;
 }
 
 export interface GroundingSource {

@@ -154,6 +154,7 @@ export interface NewModelRowDraft {
   sourceMonitor: 'aa' | 'gdpx' | 'vals' | 'simpleBench' | 'integrity' | 'freeApi';
   sourceId: string;
   sourceName: string;
+  aaModelName?: string;
   canonicalName: string;
   displayNameColB: string;
   companyName: string;
@@ -197,86 +198,4 @@ export interface ModelResearchRequest {
   isOpenWeightsHint?: boolean;
   knownScores?: Partial<Record<keyof NewModelRowDraft['benchmarks'], number | null>>;
   existingCompanies?: Array<{ name: string; flag: string; domain?: string }>;
-}
-
-export interface BatchApiModelIdInput {
-  sheetRowNumber: number;
-  name: string;
-  aaModelName?: string;
-  companyName: string;
-  releaseDate?: string;
-  existingApiModelId?: string;
-  existingApiModelSource?: string;
-  existingApiEndpointUrl?: string;
-}
-
-export interface BatchApiModelIdResult {
-  sheetRowNumber: number;
-  name: string;
-  companyName: string;
-  releaseDate?: string;
-  isOpenWeights: boolean;
-  apiModelId: string;
-  apiModelIdSource?: string;
-  apiEndpointUrl?: string;
-  existingApiModelId?: string;
-  existingApiModelSource?: string;
-  existingApiEndpointUrl?: string;
-}
-
-export type MmmuVisionAuditCategory =
-  | 'text_only_nonzero'
-  | 'text_only_blank'
-  | 'multimodal_blank_impute'
-  | 'measured_aa_mismatch';
-
-export interface MmmuVisionAuditInput {
-  id: string;
-  sheetRowNumber: number;
-  name: string;
-  displayName: string;
-  aaModelName?: string;
-  companyName: string;
-  releaseDate: string;
-  currentMmmuPro: number | null;
-  iq?: number | null;
-  science?: number | null;
-  dataAnalysis?: number | null;
-  iqOld?: number | null;
-  scienceOld?: number | null;
-}
-
-export interface MmmuVisionAuditItem {
-  id: string;
-  sheetRowNumber: number;
-  displayName: string;
-  companyName: string;
-  aaSlug: string | null;
-  category: MmmuVisionAuditCategory;
-  currentMmmuPro: number | null;
-  proposedMmmuPro: number;
-  proposedBold: boolean;
-  hasImageInput: boolean | null;
-  noteDe: string;
-  noteEn: string;
-  caveatDe?: string;
-  caveatEn?: string;
-}
-
-export interface MmmuVisionAuditUnmatched {
-  sheetRowNumber: number;
-  displayName: string;
-  currentMmmuPro: number | null;
-}
-
-export interface MmmuVisionAuditReport {
-  checkedAt: string;
-  totalAudited: number;
-  textOnlyNonzeroCount: number;
-  textOnlyBlankCount: number;
-  multimodalImputeCount: number;
-  measuredMismatchCount: number;
-  falseZeroCount: number;
-  items: MmmuVisionAuditItem[];
-  unmatchedPositive: MmmuVisionAuditUnmatched[];
 }

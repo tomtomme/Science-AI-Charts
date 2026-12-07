@@ -47,6 +47,34 @@
   animation: bounceSubtle 1.8s ease-in-out infinite;
 }
 
+@keyframes futureSilverPulse {
+  0%, 100% {
+    opacity: 0.72;
+    filter: drop-shadow(0 0 2.5px rgba(226, 232, 240, 0.85)) drop-shadow(0 0 6px rgba(196, 181, 253, 0.55));
+  }
+  50% {
+    opacity: 1;
+    filter: drop-shadow(0 0 5px rgba(255, 255, 255, 0.98)) drop-shadow(0 0 11px rgba(167, 139, 250, 0.88));
+  }
+}
+
+@keyframes futureSparkleTwinkle {
+  0%, 100% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.animate-future-silver-glow {
+  animation: futureSilverPulse 2.3s ease-in-out infinite;
+}
+
+.animate-future-sparkle {
+  animation: futureSparkleTwinkle 1.65s ease-in-out infinite;
+}
+
 /* Official Google Sign-In Material Button */
 .gsi-material-button {
   -moz-user-select: none;

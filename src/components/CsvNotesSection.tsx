@@ -77,9 +77,10 @@ function getBenchmarkHeadingColor(heading?: string): string {
   // 8. Real Econ & Legal Work (Col K)
   if (clean.includes('real econ') || clean.includes('econ & legal') || clean.includes('wirtschaft') || clean.includes('vals')) return '#EA580C';
 
-  // Sub-headings under Chatbot Ranking
-  if (clean === 'current' || clean.startsWith('current') || clean === 'aktuell' || clean.startsWith('aktuell')) return '#2563EB';
-  if (clean === 'history' || clean.startsWith('history') || clean === 'verlauf' || clean.startsWith('verlauf') || clean === 'historie') return '#7C3AED';
+  // Sub-headings under Chatbot Ranking (App Past/Present/Future + Sheet Current/History)
+  if (clean === 'past' || clean.startsWith('past') || clean === 'vergangenheit' || clean.startsWith('vergangenheit')) return '#475569';
+  if (clean === 'present' || clean.startsWith('present') || clean === 'gegenwart' || clean.startsWith('gegenwart') || clean === 'current' || clean.startsWith('current') || clean === 'aktuell' || clean.startsWith('aktuell')) return '#2563EB';
+  if (clean === 'future' || clean.startsWith('future') || clean === 'zukunft' || clean.startsWith('zukunft') || clean === 'history' || clean.startsWith('history') || clean === 'verlauf' || clean.startsWith('verlauf') || clean === 'historie') return '#7C3AED';
 
   // Final scores & other sub-headings
   if (clean === 'old' || clean.startsWith('old') || clean === 'alt' || clean.startsWith('alt ') || clean.includes('spalte l') || clean.includes('column l')) return '#D97706';
@@ -101,7 +102,9 @@ export function getParagraphAnchorId(heading?: string): string | undefined {
   if (h.includes('chatbot ranking') || h.includes('chatbot-ranking') || h.includes('chatbot-rangliste') || h.includes('chatbot rangliste') || h === 'ranking') return 'ranking-section';
 
   // Sub-headings under Chatbot Ranking
-  if (h === 'current' || h.startsWith('current') || h === 'aktuell' || h.startsWith('aktuell')) return 'note-current';
+  if (h === 'past' || h.startsWith('past') || h === 'vergangenheit' || h.startsWith('vergangenheit')) return 'note-past';
+  if (h === 'present' || h.startsWith('present') || h === 'gegenwart' || h.startsWith('gegenwart') || h === 'current' || h.startsWith('current') || h === 'aktuell' || h.startsWith('aktuell')) return 'note-current';
+  if (h === 'future' || h.startsWith('future') || h === 'zukunft' || h.startsWith('zukunft')) return 'note-future';
   if (h === 'history' || h.startsWith('history') || h === 'verlauf' || h.startsWith('verlauf') || h === 'historie') return 'note-history';
 
   // Major section: Benchmarks explainer ("The different benchmarks which result in the Final Scores")
@@ -633,7 +636,7 @@ export const CsvNotesSection: React.FC<CsvNotesSectionProps> = React.memo(({ app
       ? parseSection2Text(notesMeta.section2Content)
       : [];
 
-    const p1 =
+    const rawP1 =
       isDe && notesMeta?.section1ContentDe
         ? parseSection1Text(notesMeta.section1ContentDe)
         : getBilingualSection1Paragraphs(
@@ -642,6 +645,66 @@ export const CsvNotesSection: React.FC<CsvNotesSectionProps> = React.memo(({ app
             columnsGuide.paragraphsEn,
             isDe
           );
+
+    // Adapt the Sheet-centric "- Current" & "- History" intro bullets to the App's
+    // three-state global header toggle: Vergangenheit / Gegenwart / Zukunft (Past / Present / Future).
+    // All live-synced benchmark, Final Scores, and Storyline paragraphs from Cell C34 remain untouched.
+    const hasNativeFuture = rawP1.some(
+      (p) => !p.isMajor && getParagraphAnchorId(p.heading) === 'note-future'
+    );
+    const appEraParagraphs: CsvParagraph[] = isDe
+      ? [
+          {
+            heading: 'Vergangenheit',
+            text: 'umfasst alle bereits veröffentlichten Modelle außerhalb der aktuellen Top 30 – inklusive älterer Generationen, abgelöster Zwischenversionen und reiner Text-Modelle (ab Zeile 36 im Google Sheet). Über den globalen Schalter oben im Header lässt sich „Vergangenheit“ einzeln oder kombiniert zuschalten, um historische Entwicklungen, Vergleiche und Korrelationen über den gesamten Zeitraum zu analysieren.',
+            isMajor: false,
+          },
+          {
+            heading: 'Gegenwart',
+            text: 'zeigt als Standardansicht die aktuellen Top-30-Modelle (Zeilen 3–32 im Google Sheet). Automatisch ausgewählt nach dem höchsten NEW-Score, beschränkt auf die jeweils jüngste Version pro Modelltyp (z. B. Opus, Sonnet, Haiku) sowie maximal 4 aktuelle Modelle pro KI-Labor.',
+            isMajor: false,
+          },
+          {
+            heading: 'Zukunft',
+            text: 'listet bis zu 10 potenzielle kommende Frontier-Modelle aus der KI-Gerüchteküche (im Google Sheet farblich abgesetzt direkt oberhalb des jüngsten Releases gepflegt) inklusive geschätztem Release-Datum und aus der Labor-Entwicklung prognostizierten Benchmark-Scores. In der Rangliste sind Prognose-Balken an einer pulsierenden silber-leuchtenden Umrandung (~Score) erkennbar, in der Historie als silberne Prognose-Rauten – sobald echte Messwerte vorliegen, ersetzt der Checker die Schätzungen und zeigt die Prognose-Abweichung an.',
+            isMajor: false,
+          },
+        ]
+      : [
+          {
+            heading: 'Past',
+            text: 'covers all previously released models outside the current Top 30 — including older generations, superseded point releases, and text-only models (rows 36+ in the underlying Google Sheet). Toggle "Past" in the top header individually or combined to explore full historical trends, comparisons, and correlations.',
+            isMajor: false,
+          },
+          {
+            heading: 'Present',
+            text: 'shows the current Top 30 frontier models by default (rows 3–32 in the Google Sheet). Automatically ranked by NEW Score, keeping only the newest release per model tier/family (e.g., Opus, Sonnet, Haiku) and capped at a maximum of 4 models per AI lab.',
+            isMajor: false,
+          },
+          {
+            heading: 'Future',
+            text: 'tracks up to 10 rumored upcoming frontier models from the AI rumor mill (color-tinted directly above the newest real release in the sheet), complete with estimated release dates and trajectory-calibrated benchmark score forecasts. In the Ranking they appear with a pulsing glittering silver-glowing border (~score) and in History as silver forecast diamonds — once real scores arrive, the Checker replaces the estimates and highlights the Forecast-to-Actual delta.',
+            isMajor: false,
+          },
+        ];
+
+    const p1: CsvParagraph[] = (() => {
+      if (hasNativeFuture) return rawP1;
+      let inserted = false;
+      const result: CsvParagraph[] = [];
+      for (const item of rawP1) {
+        const anchor = !item.isMajor ? getParagraphAnchorId(item.heading) : undefined;
+        if (anchor === 'note-current' || anchor === 'note-history') {
+          if (!inserted) {
+            result.push(...appEraParagraphs);
+            inserted = true;
+          }
+          continue;
+        }
+        result.push(item);
+      }
+      return result;
+    })();
 
     const p2 =
       isDe && notesMeta?.section2ContentDe

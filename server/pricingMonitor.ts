@@ -1172,6 +1172,103 @@ function matchPaidModelToPlan(
   };
 }
 
+type PricingLineKind = 'paid' | 'starter';
+
+interface ModelPricingLine {
+  lineKey: string;
+  kind: PricingLineKind;
+}
+
+/**
+ * Classifies a monitored-lab model into its consumer subscription family line so we can
+ * detect when a newer release replaces an older model in the same subscription tier
+ * (e.g. Gemini 4 Neon replacing Gemini 4 Argon, GPT-6.2 Sol replacing GPT-6.1 Sol,
+ * Muse Wonder replacing Muse Spark 1.3, Claude Fable 5.2 replacing Fable 5.1).
+ * Returns null for free/open-weight lines that do not carry a consumer subscription price.
+ */
+function classifyModelPricingLine(
+  m: ModelPricingSnapshot,
+  lab: MonitoredLab
+): ModelPricingLine | null {
+  const nameLow = (m.displayName || '').toLowerCase();
+
+  if (lab === 'OpenAI') {
+    if (/\bgpt[-\s]?oss\b|\bmini\b|\bnano\b|\bspark\b/i.test(nameLow)) return null;
+    if (/\bastra\b|\bpro\b/i.test(nameLow)) return { lineKey: 'OpenAI:Pro', kind: 'paid' };
+    if (/\bsol\b/i.test(nameLow)) return { lineKey: 'OpenAI:Sol', kind: 'paid' };
+    if (/\bterra\b/i.test(nameLow)) return { lineKey: 'OpenAI:Terra', kind: 'paid' };
+    if (/\bluna\b/i.test(nameLow)) return { lineKey: 'OpenAI:Luna', kind: 'starter' };
+    return null;
+  }
+
+  if (lab === 'Anthropic') {
+    if (/\bhaiku\b/i.test(nameLow)) return null;
+    if (/\bfable\b/i.test(nameLow)) return { lineKey: 'Anthropic:Fable', kind: 'paid' };
+    if (/\bopus\b/i.test(nameLow)) return { lineKey: 'Anthropic:Opus', kind: 'paid' };
+    if (/\bsonnet\b/i.test(nameLow)) return { lineKey: 'Anthropic:Sonnet', kind: 'starter' };
+    return null;
+  }
+
+  if (lab === 'Google') {
+    if (/\bgemma\b|\bflash[-\s]?lite\b/i.test(nameLow)) return null;
+    if (/\bcarbon\b|\bultra\b/i.test(nameLow)) return { lineKey: 'Google:Ultra', kind: 'paid' };
+    if (/\bneon\b|\bargon\b|\bkrypton\b|\bxenon\b|\bpro\b/i.test(nameLow)) {
+      return { lineKey: 'Google:Pro', kind: 'paid' };
+    }
+    if (/\bhydrogen\b|\bhelium\b/i.test(nameLow)) {
+      return { lineKey: 'Google:Hydrogen', kind: 'starter' };
+    }
+    return null;
+  }
+
+  if (lab === 'Meta') {
+    if (/\bllama\b|\bember\b|\bopen\b/i.test(nameLow)) return null;
+    if (/\bwonder\s+full\b/i.test(nameLow)) {
+      return { lineKey: 'Meta:MuseCodePower', kind: 'paid' };
+    }
+    if (/\bmuse\s+(?:wonder|spark)\b/i.test(nameLow)) {
+      return { lineKey: 'Meta:MusePower', kind: 'paid' };
+    }
+    return null;
+  }
+
+  if (lab === 'SpaceXSI') {
+    if (/\bmini\b|\bfast\b|\bopen\b/i.test(nameLow)) return null;
+    if (/\bgrok\b.*\bultra\b/i.test(nameLow)) return { lineKey: 'SpaceXSI:Ultra', kind: 'paid' };
+    if (/\bgrok\b.*\bsuper\b/i.test(nameLow)) return { lineKey: 'SpaceXSI:Super', kind: 'paid' };
+    if (/\bgrok\s*[456](\.\d+)?\b/i.test(nameLow)) {
+      return { lineKey: 'SpaceXSI:GrokStarter', kind: 'starter' };
+    }
+    return null;
+  }
+
+  // Moonshot (Kimi)
+  if (/\bkimi\b.*\bultra\b/i.test(nameLow)) return { lineKey: 'Moonshot:Ultra', kind: 'paid' };
+  if (/\bkimi\b.*\bmax\b/i.test(nameLow)) return { lineKey: 'Moonshot:Max', kind: 'paid' };
+  if (/\bkimi\s*k[345](\.\d+)?\b/i.test(nameLow)) {
+    return { lineKey: 'Moonshot:KimiStarter', kind: 'starter' };
+  }
+  return null;
+}
+
+function compareSuccessionPriority(a: ModelPricingSnapshot, b: ModelPricingSnapshot): number {
+  // 1. Concrete ISO releaseDate descending (newest model wins)
+  const dateA = /^\d{4}-\d{2}-\d{2}$/.test(a.releaseDate || '') ? (a.releaseDate as string) : '';
+  const dateB = /^\d{4}-\d{2}-\d{2}$/.test(b.releaseDate || '') ? (b.releaseDate as string) : '';
+  if (dateA !== dateB) return dateB.localeCompare(dateA);
+
+  // 2. Currently available beats superseded/historical
+  if (a.isAvailable !== b.isAvailable) return a.isAvailable ? -1 : 1;
+
+  // 3. Higher reasoning variant beats lower variant on same release date (e.g. "(max)" over "(med)")
+  const isReducedA = /\((?:med|medium|low|fast|lite)\)/i.test(a.displayName);
+  const isReducedB = /\((?:med|medium|low|fast|lite)\)/i.test(b.displayName);
+  if (isReducedA !== isReducedB) return isReducedA ? 1 : -1;
+
+  // 4. Lower sheetRowNumber wins (newest rows sit near the top of History)
+  return a.sheetRowNumber - b.sheetRowNumber;
+}
+
 export async function runPricingCheck(options?: {
   models?: ModelPricingSnapshot[];
   trigger?: 'manual' | 'daily_auto';
@@ -1191,17 +1288,71 @@ export async function runPricingCheck(options?: {
         );
       }
 
-      const monitoredModels = rawModels
+      const candidateModels = rawModels
         .filter((m) => m.sheetRowNumber >= 2 && normalizeLab(m.companyName) !== null)
-        .filter((m) => !/\bgpt[-\s]?4[-\s]?turbo\b/i.test(m.displayName))
-        .filter(
-          (m) =>
-            m.isAvailable &&
-            (m.isPaid ||
-              m.priceDeMonthly ||
-              m.priceUsMonthly ||
-              isStarterSubscriptionFreeModel(m.companyName, m.displayName, m.isPaid))
+        .filter((m) => !/\bgpt[-\s]?4[-\s]?turbo\b/i.test(m.displayName));
+
+      // Group models by (lab, subscription family line) to identify active winners & superseded predecessors
+      const lineBuckets = new Map<
+        string,
+        { kind: PricingLineKind; models: ModelPricingSnapshot[] }
+      >();
+      const modelLineMap = new Map<string, ModelPricingLine>();
+
+      for (const m of candidateModels) {
+        const lab = normalizeLab(m.companyName) as MonitoredLab;
+        const line = classifyModelPricingLine(m, lab);
+        if (!line) continue;
+        modelLineMap.set(m.id, line);
+        const bucket = lineBuckets.get(line.lineKey);
+        if (bucket) {
+          bucket.models.push(m);
+        } else {
+          lineBuckets.set(line.lineKey, { kind: line.kind, models: [m] });
+        }
+      }
+
+      const winnerByLine = new Map<string, ModelPricingSnapshot>();
+      const supersededByMap = new Map<string, ModelPricingSnapshot>();
+      const replacesPricedPredecessorMap = new Map<string, ModelPricingSnapshot>();
+
+      for (const [lineKey, bucket] of lineBuckets.entries()) {
+        if (bucket.models.length === 0) continue;
+        const sorted = [...bucket.models].sort(compareSuccessionPriority);
+        const winner = sorted[0];
+        winnerByLine.set(lineKey, winner);
+
+        for (let i = 1; i < sorted.length; i++) {
+          const older = sorted[i];
+          supersededByMap.set(older.id, winner);
+          const olderHasPrice = Boolean(
+            (older.priceDeMonthly || '').trim() || (older.priceUsMonthly || '').trim()
+          );
+          if (olderHasPrice && !replacesPricedPredecessorMap.has(winner.id)) {
+            replacesPricedPredecessorMap.set(winner.id, older);
+          }
+        }
+      }
+
+      // Include:
+      // 1. Any active winner of a known paid/starter subscription line (even if Col T/U is still empty -> price transfer!)
+      // 2. Any superseded older model that STILL carries a price in Col T/U (-> clear old price!)
+      // 3. Any other available model that already carries a price in Col T/U (so its live price stays checked)
+      const monitoredModels = candidateModels.filter((m) => {
+        const hasSheetPrice = Boolean(
+          (m.priceDeMonthly || '').trim() || (m.priceUsMonthly || '').trim()
         );
+        const line = modelLineMap.get(m.id);
+        if (line) {
+          const winner = winnerByLine.get(line.lineKey);
+          if (winner?.id === m.id) {
+            return m.isAvailable || hasSheetPrice;
+          }
+          // Older superseded model: only include if it still has a lingering price cell to clear
+          return hasSheetPrice;
+        }
+        return m.isAvailable && (m.isPaid || hasSheetPrice);
+      });
 
       const cacheBefore = await readCache();
 
@@ -1259,13 +1410,40 @@ export async function runPricingCheck(options?: {
         }
       }
 
-      // Stage 3: Deterministic model-to-plan diff calculation
+      // Stage 3: Deterministic model-to-plan & succession-transfer diff calculation
       const diffs: PricingDiffItem[] = monitoredModels.map((m) => {
         const lab = normalizeLab(m.companyName) as MonitoredLab;
         const currentDe = roundCurrencyString((m.priceDeMonthly || '').trim());
         const currentUs = roundCurrencyString((m.priceUsMonthly || '').trim());
+        const line = modelLineMap.get(m.id);
+        const successor = supersededByMap.get(m.id);
 
-        const starterRange = computeStarterPlanRange(m.companyName, m.displayName, m.isPaid, finalLabs);
+        // Case A: Superseded older model that still carries a price in Col T/U -> clear price ("")
+        if (successor) {
+          return {
+            modelId: m.id,
+            displayName: m.displayName,
+            lab,
+            sheetRowNumber: m.sheetRowNumber,
+            isAvailable: m.isAvailable,
+            matchedPlanName: 'Abgelöst',
+            currentDe,
+            liveDe: '',
+            deStatus: currentDe ? 'changed' : 'unchanged',
+            currentUs,
+            liveUs: '',
+            usStatus: currentUs ? 'changed' : 'unchanged',
+            reason: `Abgelöst durch ${successor.displayName} → Preis entfernen`,
+            supersededBy: successor.displayName,
+          };
+        }
+
+        // Case B: Active model (latest in its subscription line or standalone priced model)
+        const starterRange =
+          line?.kind === 'starter'
+            ? computeStarterPlanRange(m.companyName, m.displayName, false, finalLabs)
+            : computeStarterPlanRange(m.companyName, m.displayName, m.isPaid, finalLabs);
+
         let matchedPlanName = '';
         let liveDe = currentDe;
         let liveUs = currentUs;
@@ -1287,7 +1465,13 @@ export async function runPricingCheck(options?: {
           sourceUrl = matched.sourceUrl;
         }
 
-        const expectPrice = m.isPaid || Boolean(starterRange);
+        const replacedPredecessor = replacesPricedPredecessorMap.get(m.id);
+        const missingAnyPrice = !currentDe || !currentUs;
+        if (replacedPredecessor && missingAnyPrice) {
+          reason = `Nachfolger von ${replacedPredecessor.displayName} → Preis übernehmen (${matchedPlanName})`;
+        }
+
+        const expectPrice = Boolean(line) || m.isPaid || Boolean(starterRange);
         const deStatus = determineCellStatus(currentDe, liveDe, expectPrice);
         const usStatus = determineCellStatus(currentUs, liveUs, expectPrice);
 
@@ -1306,6 +1490,9 @@ export async function runPricingCheck(options?: {
           usStatus,
           reason: roundCurrencyTokensInText(reason),
           sourceUrl,
+          ...(replacedPredecessor && missingAnyPrice
+            ? { replacesModel: replacedPredecessor.displayName }
+            : {}),
         };
       });
 

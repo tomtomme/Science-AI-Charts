@@ -679,11 +679,13 @@ export interface CellBoldSpec {
   col0Based: number;
   bold?: boolean;
   numberFormatPattern?: string;
+  /** When true (replacing a Future forecast cell with an official measured score), clears the lavender tint & violet italic forecast style. */
+  clearForecastTint?: boolean;
 }
 
 /**
  * Sets userEnteredFormat.textFormat.bold and/or userEnteredFormat.numberFormat on explicit cells
- * without disturbing colors or unrelated formatting.
+ * without disturbing colors or unrelated formatting (unless clearForecastTint is requested for a graduated forecast cell).
  */
 export async function applyCellsBoldFormatting(
   spreadsheetId: string,
@@ -700,11 +702,29 @@ export async function applyCellsBoldFormatting(
   const requests = cells
     .map((c) => {
       const userEnteredFormat: Record<string, unknown> = {};
+      const textFormat: Record<string, unknown> = {};
       const fieldPaths: string[] = [];
 
       if (typeof c.bold === 'boolean') {
-        userEnteredFormat.textFormat = { bold: c.bold };
+        textFormat.bold = c.bold;
         fieldPaths.push('userEnteredFormat.textFormat.bold');
+        if (c.bold) {
+          textFormat.italic = false;
+          fieldPaths.push('userEnteredFormat.textFormat.italic');
+        }
+      }
+      if (c.clearForecastTint) {
+        textFormat.italic = false;
+        textFormat.foregroundColor = { red: 0, green: 0, blue: 0 };
+        userEnteredFormat.backgroundColor = { red: 1, green: 1, blue: 1 };
+        if (!fieldPaths.includes('userEnteredFormat.textFormat.italic')) {
+          fieldPaths.push('userEnteredFormat.textFormat.italic');
+        }
+        fieldPaths.push('userEnteredFormat.textFormat.foregroundColor');
+        fieldPaths.push('userEnteredFormat.backgroundColor');
+      }
+      if (Object.keys(textFormat).length > 0) {
+        userEnteredFormat.textFormat = textFormat;
       }
       if (typeof c.numberFormatPattern === 'string' && c.numberFormatPattern) {
         userEnteredFormat.numberFormat = {
@@ -782,7 +802,7 @@ export async function insertRowAndWriteSparseCells(
           startIndex: insertAtRow1Based - 1,
           endIndex: insertAtRow1Based,
         },
-        inheritFromBefore: true,
+        inheritFromBefore: false,
       },
     },
     ...formulaCopySpecs.map((spec) => ({
@@ -825,6 +845,229 @@ export async function insertRowAndWriteSparseCells(
     await applyCellsBoldFormatting(spreadsheetId, sheetId, boldCells, accessToken);
   }
   return writeResult;
+}
+
+export interface RgbColorSpec {
+  red: number;
+  green: number;
+  blue: number;
+}
+
+export interface InsertedRowsVisualStyle {
+  maxColumnExclusive: number;
+  backgroundColor?: RgbColorSpec;
+  textForegroundColor?: RgbColorSpec;
+  italic?: boolean;
+  bold?: boolean;
+  bottomSeparatorBorderColor?: RgbColorSpec;
+  numberFormatCols?: Array<{ col0Based: number; pattern: string }>;
+}
+
+/**
+ * Atomically deletes an optional contiguous block of existing rows (e.g. previous Future Rumor rows),
+ * inserts `rowCount` new rows at `insertAtRow1Based`, optionally copies formula columns (such as Col A logo)
+ * from the first released row shifted down below, optionally styles the inserted block (e.g. lavender-silver
+ * tint & italic text for Future forecasts), and writes all sparse cell values in one batch.
+ */
+export async function replaceAndInsertMultipleRows(
+  spreadsheetId: string,
+  sheetId: number,
+  options: {
+    deleteRange1Based?: { startRow1Based: number; endRow1BasedInclusive: number } | null;
+    insertAtRow1Based: number;
+    rowCount: number;
+    copyFormulaColsFromRowBelow?: number[]; // 0-based column indices to PASTE_FORMULA from the row directly below the inserted block
+    cellUpdates: CellUpdateSpec[];
+    rowStyle?: InsertedRowsVisualStyle;
+  },
+  accessToken: string
+): Promise<{ totalUpdatedCells: number; insertedStartRow: number; insertedEndRow: number }> {
+  const {
+    deleteRange1Based,
+    insertAtRow1Based,
+    rowCount,
+    copyFormulaColsFromRowBelow = [],
+    cellUpdates,
+    rowStyle,
+  } = options;
+
+  if (rowCount <= 0) {
+    return {
+      totalUpdatedCells: 0,
+      insertedStartRow: insertAtRow1Based,
+      insertedEndRow: insertAtRow1Based - 1,
+    };
+  }
+
+  const batchUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+    spreadsheetId
+  )}:batchUpdate`;
+
+  const requests: Array<Record<string, unknown>> = [];
+
+  if (
+    deleteRange1Based &&
+    deleteRange1Based.endRow1BasedInclusive >= deleteRange1Based.startRow1Based
+  ) {
+    requests.push({
+      deleteDimension: {
+        range: {
+          sheetId,
+          dimension: 'ROWS',
+          startIndex: deleteRange1Based.startRow1Based - 1,
+          endIndex: deleteRange1Based.endRow1BasedInclusive,
+        },
+      },
+    });
+  }
+
+  requests.push({
+    insertDimension: {
+      range: {
+        sheetId,
+        dimension: 'ROWS',
+        startIndex: insertAtRow1Based - 1,
+        endIndex: insertAtRow1Based - 1 + rowCount,
+      },
+      inheritFromBefore: false,
+    },
+  });
+
+  // Row directly below the newly inserted block (0-based index)
+  const sourceRow0BasedAfterInsert = insertAtRow1Based - 1 + rowCount;
+  for (const col0Based of copyFormulaColsFromRowBelow) {
+    requests.push({
+      copyPaste: {
+        source: {
+          sheetId,
+          startRowIndex: sourceRow0BasedAfterInsert,
+          endRowIndex: sourceRow0BasedAfterInsert + 1,
+          startColumnIndex: col0Based,
+          endColumnIndex: col0Based + 1,
+        },
+        destination: {
+          sheetId,
+          startRowIndex: insertAtRow1Based - 1,
+          endRowIndex: insertAtRow1Based - 1 + rowCount,
+          startColumnIndex: col0Based,
+          endColumnIndex: col0Based + 1,
+        },
+        pasteType: 'PASTE_FORMULA',
+        pasteOrientation: 'NORMAL',
+      },
+    });
+  }
+
+  if (rowStyle && rowStyle.maxColumnExclusive > 0) {
+    const startRow0 = insertAtRow1Based - 1;
+    const endRow0 = startRow0 + rowCount;
+    const userEnteredFormat: Record<string, unknown> = {};
+    const textFormat: Record<string, unknown> = {};
+    const fieldPaths: string[] = [];
+
+    if (rowStyle.backgroundColor) {
+      userEnteredFormat.backgroundColor = rowStyle.backgroundColor;
+      fieldPaths.push('userEnteredFormat.backgroundColor');
+    }
+    if (rowStyle.textForegroundColor) {
+      textFormat.foregroundColor = rowStyle.textForegroundColor;
+      fieldPaths.push('userEnteredFormat.textFormat.foregroundColor');
+    }
+    if (typeof rowStyle.italic === 'boolean') {
+      textFormat.italic = rowStyle.italic;
+      fieldPaths.push('userEnteredFormat.textFormat.italic');
+    }
+    if (typeof rowStyle.bold === 'boolean') {
+      textFormat.bold = rowStyle.bold;
+      fieldPaths.push('userEnteredFormat.textFormat.bold');
+    }
+    if (Object.keys(textFormat).length > 0) {
+      userEnteredFormat.textFormat = textFormat;
+    }
+
+    if (fieldPaths.length > 0) {
+      requests.push({
+        repeatCell: {
+          range: {
+            sheetId,
+            startRowIndex: startRow0,
+            endRowIndex: endRow0,
+            startColumnIndex: 0,
+            endColumnIndex: rowStyle.maxColumnExclusive,
+          },
+          cell: { userEnteredFormat },
+          fields: fieldPaths.join(','),
+        },
+      });
+    }
+
+    if (rowStyle.numberFormatCols && rowStyle.numberFormatCols.length > 0) {
+      for (const fmt of rowStyle.numberFormatCols) {
+        if (typeof fmt.col0Based !== 'number' || fmt.col0Based < 0 || !fmt.pattern) continue;
+        requests.push({
+          repeatCell: {
+            range: {
+              sheetId,
+              startRowIndex: startRow0,
+              endRowIndex: endRow0,
+              startColumnIndex: fmt.col0Based,
+              endColumnIndex: fmt.col0Based + 1,
+            },
+            cell: {
+              userEnteredFormat: {
+                numberFormat: {
+                  type: 'NUMBER',
+                  pattern: fmt.pattern,
+                },
+              },
+            },
+            fields: 'userEnteredFormat.numberFormat',
+          },
+        });
+      }
+    }
+
+    if (rowStyle.bottomSeparatorBorderColor) {
+      requests.push({
+        updateBorders: {
+          range: {
+            sheetId,
+            startRowIndex: endRow0 - 1,
+            endRowIndex: endRow0,
+            startColumnIndex: 0,
+            endColumnIndex: rowStyle.maxColumnExclusive,
+          },
+          bottom: {
+            style: 'SOLID_MEDIUM',
+            color: rowStyle.bottomSeparatorBorderColor,
+          },
+        },
+      });
+    }
+  }
+
+  const structRes = await sheetsFetch(batchUrl, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ requests }),
+  });
+
+  if (!structRes.ok) {
+    throw await parseApiError(
+      structRes,
+      `Failed to insert ${rowCount} future rumor rows at row ${insertAtRow1Based}`
+    );
+  }
+
+  const writeResult = await batchUpdateSheetCells(spreadsheetId, cellUpdates, accessToken);
+  return {
+    totalUpdatedCells: writeResult.totalUpdatedCells,
+    insertedStartRow: insertAtRow1Based,
+    insertedEndRow: insertAtRow1Based + rowCount - 1,
+  };
 }
 
 export interface LookupTableEntry {
@@ -1709,8 +1952,8 @@ export interface ImputationColumnFormatSpec {
 }
 
 /**
- * Applies clean number formatting, bold styling on Raw values & headers, non-bold default on
- * Imputed columns, and a conditional formatting rule (=ISNUMBER(RawCol36) -> bold) on each Imp column.
+ * Applies clean number formatting, bold styling on newly created Raw values & headers,
+ * non-bold default on Imp-test columns, and (only if explicitly requested) a bold conditional rule.
  */
 export async function applyImputationColumnFormatting(
   spreadsheetId: string,
@@ -1775,8 +2018,8 @@ export async function applyImputationColumnFormatting(
       });
     }
 
-    // 3. Conditional formatting on Imp column: bold whenever Raw column has a measured number
-    if (spec.addBoldConditionalRule !== false) {
+    // 3. Optional conditional formatting on Imp column (disabled by default; live score columns carry conditional bolding)
+    if (spec.addBoldConditionalRule === true) {
       requests.push({
         addConditionalFormatRule: {
           rule: {

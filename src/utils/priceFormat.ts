@@ -92,3 +92,44 @@ export function roundCurrencyTokensInText(text: string | undefined | null): stri
 
   return normalizeCurrencyRanges(out);
 }
+
+/**
+ * Returns true if a price cell explicitly indicates a free tier with an optional starter range
+ * (e.g. "0-8€", "$0-8", "0-18€", "$0-20", "0€", "$0", "free", "gratis").
+ */
+export function isFreeStarterPriceValue(raw: string | undefined | null): boolean {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return false;
+  return (
+    /^(?:[$€£¥]\s*)?0(?:\s*[-–—]\s*\d+(?:[.,]\d+)?)?(?:\s*[€$£¥])?$/i.test(trimmed) ||
+    /^(?:free|gratis|kostenlos)\b/i.test(trimmed)
+  );
+}
+
+/**
+ * Returns true if a single regional price cell contains a positive paid subscription price
+ * (e.g. "23€", "$20", "14-22€", "$100-500", "no chat, 50 bucks for coders"),
+ * excluding empty cells, "US only" markers without a number, and free-starter ranges ("0-8€", "$0-5").
+ */
+export function isPaidPriceValue(raw: string | undefined | null): boolean {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return false;
+  if (isFreeStarterPriceValue(trimmed)) return false;
+  return (
+    /(?:^|[^\d.,])[1-9]\d*(?:[.,]\d+)?\s*(?:[-–—]\s*\d+(?:[.,]\d+)?)?\s*[€$£¥]/.test(trimmed) ||
+    /[€$£¥]\s*[1-9]\d*/.test(trimmed) ||
+    /\b[1-9]\d*(?:[.,]\d+)?\s*(?:bucks|usd|eur|euro|euros|dollar|dollars)\b/i.test(trimmed)
+  );
+}
+
+/**
+ * Determines whether a model requires a paid subscription based strictly on its DE/US price cells
+ * (Columns T & U) rather than legacy "paid" text in the chat-link column or manual badges.
+ */
+export function hasPaidChatPrice(
+  priceDe?: string | null,
+  priceUs?: string | null
+): boolean {
+  return isPaidPriceValue(priceDe) || isPaidPriceValue(priceUs);
+}
+

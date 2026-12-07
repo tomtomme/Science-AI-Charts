@@ -722,8 +722,6 @@ const runtime = createMonitorRuntime<
   }),
 });
 
-export const isSimpleBenchReportDue = runtime.isReportDue;
-
 export async function getSimpleBenchMonitorStatus(): Promise<SimpleBenchMonitorStatusResponse> {
   return runtime.getStatus();
 }

@@ -700,8 +700,6 @@ const runtime = createMonitorRuntime<
   }),
 });
 
-export const isGdpxReportDue = runtime.isReportDue;
-
 export async function getGdpxMonitorStatus(): Promise<GdpxMonitorStatusResponse> {
   return runtime.getStatus();
 }

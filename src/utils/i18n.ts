@@ -11,7 +11,7 @@ export type Language = 'de' | 'en';
 export const TRANSLATIONS = {
   de: {
     // Titel & Untertitel (Zelle A1 sowie C1 der CSV)
-    title: 'Wissenschaftlicher IQ von KI bzw. Chatbots: Eine Interaktive Infografik',
+    title: 'KI für die Wissenschaft',
     subtitle: 'Im Gegensatz zu vielen Tests, die primär Programmier- und reine Sprachfähigkeiten von KI / Chatbots messen, konzentrieren sich die Gesamt-Scores hier auf wissenschaftliche Fähigkeiten wie faktische Genauigkeit (Non-Hallucination), Datenanalyse, Diagrammverständnis und automatisierte mehrstufige Workflows wie Diagnostik. Um möglichen Abhängigkeiten von Benchmark-Entwicklern von KI-Unternehmen entgegenzuwirken, werden Benchmarks verschiedener Anbieter einbezogen. Die finalen Gesamt-Scores (Alt, Neu, Worst Case) sind Durchschnitte, wobei einige Teilwerte an die Ratewahrscheinlichkeit angepasst wurden. Weitere Details unten.',
 
     // Schieberegler: Chatbot-Anzahl
@@ -48,12 +48,18 @@ export const TRANSLATIONS = {
     scoreModeHintText: 'Mehr Infos zur Bedeutung & Berechnung der Scores finden Sie im Text unter dem Diagramm.',
     scoreModeHintClick: 'Klicken für mehr Infos',
 
-    // Scope: Current vs All
-    scopeLabel: 'Chatbots:',
-    scopeCurrent: 'Aktuell',
-    scopeCurrentDesc: 'Nur noch aktuell verfügbare Chatbots',
+    // Scope: Past / Present / Future
+    scopeLabel: 'Zeitraum:',
+    scopeCurrent: 'Gegenwart',
+    scopeCurrentDesc: 'Aktuelle Top-30-Modelle (Zeile 3–32 im Sheet)',
     scopeAll: 'Alle',
     scopeAllDesc: 'Alle Chatbots der Tabelle (inkl. Historie)',
+    eraPast: 'Vergangenheit',
+    eraPastDesc: 'Alle veröffentlichten Modelle außerhalb der aktuellen Top 30',
+    eraPresent: 'Gegenwart',
+    eraPresentDesc: 'Aktuelle Top-30-Modelle (Zeile 3–32 im Google Sheet)',
+    eraFuture: 'Zukunft',
+    eraFutureDesc: 'Unveröffentlichte, erwartete Modelle aus der KI-Gerüchteküche',
 
     // Explosion Knopf (an / teils / aus)
     explosionToggle: 'Explosion:',
@@ -126,7 +132,7 @@ export const TRANSLATIONS = {
   },
   en: {
     // Title & Subtitle (Cell A1 and C1 of CSV)
-    title: 'Science IQ of AI / Chatbots: An Interactive Info Graph',
+    title: 'AI For Science',
     subtitle: 'Unlike many tests that measure coding skills of AI / chatbots and their pure language capabilities the composite scores here focus on science capabilities like factual accuracy (non-hallucination), data analysis, plot-reading, and automated multi-step workflows like diagnostics. To counter potential dependencies of AI test-suite developers on AI companies, tests / benchmarks from different providers are included. The final composite scores (old, new, worst case) are averages, with some sub-scores adjusted for guessing probability. More details below.',
 
     // Chatbot Count Slider
@@ -163,12 +169,18 @@ export const TRANSLATIONS = {
     scoreModeHintText: 'More info on the meaning & calculation of the scores can be found in the text below the chart.',
     scoreModeHintClick: 'Click for more info',
 
-    // Scope: Current vs All
-    scopeLabel: 'Chatbots:',
-    scopeCurrent: 'Current',
-    scopeCurrentDesc: 'Only currently available chatbots',
+    // Scope: Past / Present / Future
+    scopeLabel: 'Timeline:',
+    scopeCurrent: 'Present',
+    scopeCurrentDesc: 'Current Top 30 models (Sheet rows 3–32)',
     scopeAll: 'All',
     scopeAllDesc: 'All chatbots in CSV (including historical)',
+    eraPast: 'Past',
+    eraPastDesc: 'All released models outside the current Top 30',
+    eraPresent: 'Present',
+    eraPresentDesc: 'Current Top 30 models (Google Sheet rows 3–32)',
+    eraFuture: 'Future',
+    eraFutureDesc: 'Unreleased rumored upcoming frontier models',
 
     // Explosion Button (on / hover / off)
     explosionToggle: 'Explosion:',

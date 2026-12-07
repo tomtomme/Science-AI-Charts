@@ -100,6 +100,9 @@ export interface ModelRecord {
   apiEndpointUrl?: string; // Col AQ: OpenAI-compatible API endpoint URL
   modelUrl?: string;
   isAvailable: boolean;
+  isFuture?: boolean;
+  era: ModelEra;
+  expectedRelease?: string;
   companyDomain: string;
   faviconUrl: string;
   priceDeMonthly?: string; // Col T: min. Abokosten/Monat für Chatzugriff in DE (or availability note like 'US only')
@@ -120,8 +123,9 @@ export interface SheetColumnLayout {
   colScienceKnowledge: number; // default 5 (Col F)
   colScienceKnowledgeImp?: number; // Scientific Knowledge Imp
   colScienceKnowledgeRaw?: number; // Scientific Knowledge Raw
-  colIntegrity: number; // default 6 (Col G: 0-100 display/formula column)
-  colIntegrityRaw: number; // default 40 (Col AO: raw Integrity-Bench -300..+100 written by Checker & referenced by Col G formula)
+  colIntegrity: number; // default 6 (Col M: 0-100 display/formula column)
+  colIntegrityImp?: number; // Integrity & Honesty Imp (formula test column)
+  colIntegrityRaw: number; // default 14 (Col O: raw Integrity-Bench -300..+100 written by Checker)
   colMedReasoning: number; // default 7 (Col H: MLCR-AA / Diagnostics)
   colMedReasoningImp?: number; // Diagnostics Imp
   colMedReasoningRaw?: number; // Diagnostics Raw
@@ -159,9 +163,6 @@ export interface SheetColumnLayout {
   colValsV2?: number; // Vals Index v2
   colValsV21?: number; // Vals Index v2.1
   colValsV22?: number; // Vals Index v2.2
-  colAaHealthcare?: number; // AA healthcare&medical
-  colAaEngineering?: number; // AA engineering
-  colAaEconomics?: number; // AA economics
   colCompany: number;
   colDomain: number;
   colFlag: number;
@@ -181,7 +182,8 @@ export type ViewFilter = 'all' | 'free' | 'paid' | 'top10' | 'top25';
 export type SortOption = 'newScore' | 'nonHallu' | 'vision' | 'science' | 'worstCase' | 'rank';
 export type SortField = 'score' | 'date';
 export type ScoreMode = 'new' | 'old' | 'worstCase';
-export type ModelScope = 'current' | 'all';
+export type ModelEra = 'past' | 'present' | 'future';
+export type ModelScope = ModelEra[];
 export type PriceFilter = 'free_api' | 'free_chat' | 'paid' | 'all' | 'free';
 export type ExplosionMode = 'on' | 'hover' | 'off';
 
@@ -326,6 +328,8 @@ export interface TimelineDataPoint {
   isPaid?: boolean;
   isBlind?: boolean;
   flag?: string;
+  isFuture?: boolean;
+  expectedRelease?: string;
 }
 
 export interface RegressionPoint {

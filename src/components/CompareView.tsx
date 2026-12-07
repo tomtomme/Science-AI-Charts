@@ -98,9 +98,18 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
   const t = TRANSLATIONS[lang];
 
   const pickerModels = useMemo(() => {
-    const scopeFiltered = scope === 'current' ? allModels.filter((m) => m.isAvailable) : allModels;
+    const wantPresent = scope.includes('present');
+    const wantPast = scope.includes('past');
+    const wantFuture = scope.includes('future');
+    const scopeFiltered = allModels.filter((m) => {
+      if (m.isFuture) return wantFuture && (m.score ?? 0) > 0;
+      if (m.era === 'present') return wantPresent;
+      return wantPast;
+    });
     const base = scopeFiltered.filter(
-      (m) => Boolean(m.hasConcreteReleaseDate) && /^\d{4}-\d{2}-\d{2}$/.test(m.releaseDate || '')
+      (m) =>
+        m.isFuture ||
+        (Boolean(m.hasConcreteReleaseDate) && /^\d{4}-\d{2}-\d{2}$/.test(m.releaseDate || ''))
     );
     return [...base].sort((a, b) => {
       const sa = getScoreForMode(a, scoreMode) ?? -9999;

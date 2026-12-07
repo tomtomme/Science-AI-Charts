@@ -521,23 +521,36 @@ async function createAppServer() {
   });
 
   app.post(
-    '/api/aa-monitor/mmmu-vision-audit',
+    '/api/future-rumors/research',
     requireAuthenticatedUser,
     monitorCheckLimiter,
     async (req, res) => {
       try {
-        const { runMmmuVisionAudit } = await import('./server/aaMonitor.ts');
-        const models = Array.isArray(req.body?.models) ? req.body.models : [];
-        if (models.length === 0) {
-          res.status(400).json({ error: 'No sheet models provided for MMMU-Pro vision audit.' });
-          return;
-        }
-        const isRawColumn = Boolean(req.body?.isRawColumn);
-        const report = await runMmmuVisionAudit(models, { skipImputation: isRawColumn });
+        const { researchFutureRumoredModels } = await import('./server/futureRumorsResearcher.ts');
+        const existingModelNames = Array.isArray(req.body?.existingModelNames)
+          ? req.body.existingModelNames
+              .map((n: unknown) => String(n || '').trim())
+              .filter(Boolean)
+              .slice(0, 300)
+          : [];
+        const existingExpectationsNote =
+          typeof req.body?.existingExpectationsNote === 'string'
+            ? req.body.existingExpectationsNote.slice(0, 800)
+            : undefined;
+        const targetCount =
+          typeof req.body?.targetCount === 'number'
+            ? Math.max(5, Math.min(12, Math.round(req.body.targetCount)))
+            : 10;
+
+        const report = await researchFutureRumoredModels({
+          existingModelNames,
+          existingExpectationsNote,
+          targetCount,
+        });
         res.json({ report });
       } catch (err) {
         const message =
-          err instanceof Error ? err.message : 'MMMU-Pro vision audit failed.';
+          err instanceof Error ? err.message : 'Future rumors research failed.';
         res.status(500).json({ error: message });
       }
     }
@@ -661,47 +674,6 @@ async function createAppServer() {
       res.json({ draft });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Model row research failed.';
-      res.status(500).json({ error: message });
-    }
-  });
-
-  app.post('/api/model-research/backfill-api-ids', requireAuthenticatedUser, aiEndpointLimiter, async (req, res) => {
-    try {
-      const { resolveBatchApiModelIds } = await import('./server/modelRowResearcher.ts');
-      const body = req.body || {};
-      const rawModels = Array.isArray(body.models) ? body.models : [];
-      if (rawModels.length === 0) {
-        return res.status(400).json({ error: 'models array is required.' });
-      }
-      const sanitized = rawModels
-        .slice(0, 400)
-        .map((m: any) => ({
-          sheetRowNumber: Number(m?.sheetRowNumber ?? 0),
-          name: String(m?.name || '').trim().slice(0, 160),
-          aaModelName:
-            typeof m?.aaModelName === 'string' ? m.aaModelName.trim().slice(0, 160) : undefined,
-          companyName: String(m?.companyName || '').trim().slice(0, 100),
-          releaseDate:
-            typeof m?.releaseDate === 'string' ? m.releaseDate.trim().slice(0, 20) : undefined,
-          existingApiModelId:
-            typeof m?.existingApiModelId === 'string'
-              ? m.existingApiModelId.trim().slice(0, 160)
-              : undefined,
-          existingApiModelSource:
-            typeof m?.existingApiModelSource === 'string'
-              ? m.existingApiModelSource.trim().slice(0, 120)
-              : undefined,
-          existingApiEndpointUrl:
-            typeof m?.existingApiEndpointUrl === 'string'
-              ? m.existingApiEndpointUrl.trim().slice(0, 260)
-              : undefined,
-        }))
-        .filter((m: { sheetRowNumber: number; name: string }) => m.sheetRowNumber > 0 && m.name);
-
-      const data = await resolveBatchApiModelIds(sanitized);
-      res.json(data);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Batch API model ID lookup failed.';
       res.status(500).json({ error: message });
     }
   });

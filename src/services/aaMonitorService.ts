@@ -3,17 +3,15 @@ import {
   AaCheckReport,
   AaMonitorStatusResponse,
   AaSheetModelSnapshot,
-  MmmuVisionAuditInput,
-  MmmuVisionAuditReport,
   ModelResearchRequest,
   NewModelRowDraft,
 } from '../types/aaMonitor';
 import {
   buildAuthJsonHeaders,
   createMonitorApiClient,
+  parseMonitorCellNumber,
   parseMonitorJsonResponse,
 } from './monitorApiClient';
-import { isStaticPreviewError } from './pricingMonitorService';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 
 export const aaMonitorApi = createMonitorApiClient<
@@ -23,16 +21,6 @@ export const aaMonitorApi = createMonitorApiClient<
 >('/api/aa-monitor');
 
 export const DEFAULT_AA_COL_AH_INDEX = 33;
-
-export function parseAaCellNumber(raw: string | undefined): number | null {
-  if (!raw) return null;
-  const clean = raw.trim().replace(/\s+/g, '').replace(',', '.').replace(/%$/, '');
-  if (!clean || clean === '-' || clean === '—' || !/^-?\d+(\.\d+)?$/.test(clean)) {
-    return null;
-  }
-  const num = Number(clean);
-  return Number.isFinite(num) ? num : null;
-}
 
 export function extractAaSheetSnapshots(
   allModels: ModelRecord[],
@@ -82,7 +70,7 @@ export function extractAaSheetSnapshots(
         colIdx: number,
         fallback: number | null | undefined
       ): number | null =>
-        hasSeparate && rawRows ? parseAaCellNumber(rawRows[rowIdx]?.[colIdx]) : numOrNull(fallback);
+        hasSeparate && rawRows ? parseMonitorCellNumber(rawRows[rowIdx]?.[colIdx]) : numOrNull(fallback);
       const rawAh = String(rawRows?.[rowIdx]?.[colAaModelName] ?? '').trim();
 
       return {
@@ -132,64 +120,3 @@ export async function requestNewModelRowDraft(
   }
   return data.draft;
 }
-
-export async function requestMmmuVisionAudit(
-  allModels: ModelRecord[],
-  rawRows?: string[][],
-  layout?: SheetColumnLayout,
-  minHistoryRow = 36
-): Promise<MmmuVisionAuditReport> {
-  const colAaModelName = layout?.colAaModelName ?? DEFAULT_AA_COL_AH_INDEX;
-  const colMmmu = layout?.colMmmuProOldRaw ?? layout?.colMmmuProOld ?? 27;
-  const isRawColumn =
-    layout?.colMmmuProOldRaw !== undefined && layout.colMmmuProOldRaw !== layout.colMmmuProOld;
-  const numOrNull = (v: number | null | undefined): number | null =>
-    typeof v === 'number' && Number.isFinite(v) ? v : null;
-
-  const models: MmmuVisionAuditInput[] = allModels
-    .filter((m) => typeof m.sheetRowNumber === 'number' && m.sheetRowNumber >= minHistoryRow)
-    .map((m) => {
-      const rowNum = m.sheetRowNumber as number;
-      const rawAh = String(rawRows?.[rowNum - 1]?.[colAaModelName] ?? '').trim();
-      const currentMmmuPro =
-        isRawColumn && rawRows
-          ? parseAaCellNumber(rawRows[rowNum - 1]?.[colMmmu])
-          : numOrNull(m.rawScores.visionPlotOld);
-      return {
-        id: m.id,
-        sheetRowNumber: rowNum,
-        name: m.name,
-        displayName: m.displayName,
-        ...(rawAh ? { aaModelName: rawAh } : {}),
-        companyName: m.companyName,
-        releaseDate: m.releaseDate,
-        currentMmmuPro,
-        iq: numOrNull(m.rawScores.actCodeReason),
-        science: numOrNull(m.rawScores.scienceKnowledge),
-        dataAnalysis: numOrNull(m.rawScores.excelAgent),
-        iqOld: numOrNull(m.rawScores.iqOld),
-        scienceOld: numOrNull(m.rawScores.scienceKnowledgeOld),
-      };
-    });
-
-  const headers = await buildAuthJsonHeaders();
-  const res = await fetchWithTimeout(
-    '/api/aa-monitor/mmmu-vision-audit',
-    {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ models, isRawColumn }),
-    },
-    120_000
-  );
-  const data = await parseMonitorJsonResponse<{
-    report?: MmmuVisionAuditReport;
-    error?: string;
-  }>(res);
-  if (!data.report) {
-    throw new Error(data.error || `MMMU-Pro vision audit failed (HTTP ${res.status})`);
-  }
-  return data.report;
-}
-
-export { isStaticPreviewError };

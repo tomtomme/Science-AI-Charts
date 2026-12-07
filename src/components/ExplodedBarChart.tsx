@@ -842,12 +842,27 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
               : (model.scoreNew ?? model.scoreNewReported ?? model.score))
           : (model.score ?? model.scoreNewReported ?? model.scoreNewCalculated);
 
+      const isFutureModel = Boolean(model.isFuture);
+      const hasFutureEstimatedScore =
+        isFutureModel &&
+        (activeComp
+          ? model.rawScores[activeComp.key] !== null &&
+            model.rawScores[activeComp.key] !== undefined &&
+            catRaw !== 0
+          : typeof score === 'number' && score > 0);
+      const effectiveExploded = isFutureModel && !hasFutureEstimatedScore ? false : exploded;
+
       let totalBarHeight: number;
       let barTopY: number;
       let barBottomY: number;
       let barCenterY: number;
 
-      if (activeComp) {
+      if (isFutureModel && !hasFutureEstimatedScore) {
+        totalBarHeight = scaleY(36);
+        barTopY = baselineY - totalBarHeight;
+        barBottomY = baselineY;
+        barCenterY = baselineY - totalBarHeight / 2;
+      } else if (activeComp) {
         totalBarHeight = scaleY(catRaw);
         barTopY = baselineY - totalBarHeight;
         barBottomY = baselineY;
@@ -859,7 +874,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
         barCenterY = baselineY - totalBarHeight / 2;
       }
 
-      const explosionGap = !exploded
+      const explosionGap = !effectiveExploded
         ? 0
         : isHovered
         ? 2.5
@@ -868,7 +883,9 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
         : 1.8;
 
       const effectiveBreakdown =
-        activeCategoryIndex === 0
+        isFutureModel && !hasFutureEstimatedScore
+          ? []
+          : activeCategoryIndex === 0
           ? createModelBreakdown(model.rawScores, score, scoreMode, benchmarkWeights)
           : model.breakdown;
 
@@ -880,7 +897,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
       let currentOffset = 0;
       const segments = visibleBreakdown.map((comp, segIdx) => {
         const segHeight = scaleY(comp.pointsContribution);
-        const gapOffset = exploded ? segIdx * explosionGap : 0;
+        const gapOffset = effectiveExploded ? segIdx * explosionGap : 0;
         const segY = baselineY - (currentOffset + segHeight + gapOffset);
         currentOffset += segHeight;
         return {
@@ -891,12 +908,14 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
       });
 
       const topSegment = segments[segments.length - 1];
-      if (!activeComp) {
-        barTopY = exploded && topSegment ? topSegment.segY : (baselineY - totalBarHeight);
+      if (!activeComp && (!isFutureModel || hasFutureEstimatedScore)) {
+        barTopY = effectiveExploded && topSegment ? topSegment.segY : (baselineY - totalBarHeight);
       }
 
-      const activeRegionPriceRaw = lang === 'de' ? model.priceDeMonthly : model.priceUsMonthly;
-      const priceInfo = getPriceColInfo(activeRegionPriceRaw, lang === 'de' ? 'de' : 'us', model);
+      const activeRegionPriceRaw = isFutureModel ? undefined : (lang === 'de' ? model.priceDeMonthly : model.priceUsMonthly);
+      const priceInfo = isFutureModel
+        ? { type: 'none' as const, displayPrice: '', tooltipTitle: '', tooltipText: '' }
+        : getPriceColInfo(activeRegionPriceRaw, lang === 'de' ? 'de' : 'us', model);
       const isBelowBar = catRaw < 0 && isScienceKnowledge;
       let basePriceY = barTopY - 8;
       if (activeComp && totalBarHeight < 36) {
@@ -996,9 +1015,10 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
         model,
         index,
         score,
+        hasFutureEstimatedScore,
         barX,
         barCenterX,
-        exploded,
+        exploded: effectiveExploded,
         isHovered,
         highlighted,
         catRaw,
@@ -1051,8 +1071,9 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
   );
 
   const averageMetrics = useMemo(() => {
-    if (barLayouts.length === 0) return null;
-    const values = barLayouts.map((b) => (activeComp ? b.catRaw : b.score));
+    const scoredLayouts = barLayouts.filter((b) => !b.model.isFuture);
+    if (scoredLayouts.length === 0) return null;
+    const values = scoredLayouts.map((b) => (activeComp ? b.catRaw : b.score));
     const sum = values.reduce((acc, v) => acc + v, 0);
     const avg = sum / values.length;
     const aboveCount = values.filter((v) => v >= avg).length;
@@ -1118,6 +1139,27 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                 }}
               >
             <defs>
+              {/* Future / Rumored Model Diagonal Hatch Blueprint Pattern */}
+              <pattern
+                id="pattern-future-rumor"
+                width="10"
+                height="10"
+                patternUnits="userSpaceOnUse"
+                patternTransform="rotate(45)"
+              >
+                <rect width="10" height="10" fill="rgba(124, 58, 237, 0.14)" />
+                <line x1="0" y1="0" x2="0" y2="10" stroke="rgba(124, 58, 237, 0.34)" strokeWidth="3" />
+              </pattern>
+
+              {/* Pulsing Glitter-Silver-Glowing Border Gradient for Future Forecast Models */}
+              <linearGradient id="future-silver-border-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#F8FAFC" />
+                <stop offset="22%" stopColor="#CBD5E1" />
+                <stop offset="50%" stopColor="#FFFFFF" />
+                <stop offset="76%" stopColor="#DDD6FE" />
+                <stop offset="100%" stopColor="#E2E8F0" />
+              </linearGradient>
+
               {/* USA: Blau mit weißen Sternen - Stärker gezoomt & dezent verteilt */}
               <pattern
                 id="pattern-usa"
@@ -1325,6 +1367,8 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
           {stableBarLayouts.map(({
             model,
             index,
+            score,
+            hasFutureEstimatedScore,
             barX,
             exploded,
             isHovered,
@@ -1408,8 +1452,40 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                   }}
                 />
 
-                {/* Render either single category bar or the 8 multi-category segments */}
-                {activeComp ? (
+                {/* Render Future/Rumor blueprint bar (if unscored), single category bar, or the 8 multi-category segments */}
+                {model.isFuture && !hasFutureEstimatedScore ? (
+                  <g
+                    className="cursor-pointer"
+                    onMouseEnter={() => {
+                      setPersistentModel(model);
+                      setHoveredSegment(null);
+                      setPersistentSegment(null);
+                    }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setPersistentModel(model);
+                      setHoveredSegment(null);
+                      setPersistentSegment(null);
+                    }}
+                  >
+                    <rect
+                      x={localBarX}
+                      y={barTopY}
+                      width={barWidth}
+                      height={Math.max(24, totalBarHeight)}
+                      rx={4}
+                      ry={4}
+                      fill="url(#pattern-future-rumor)"
+                      stroke="url(#future-silver-border-grad)"
+                      strokeWidth={isHovered ? 2.6 : 2}
+                      strokeDasharray="4,3"
+                      className="animate-future-silver-glow"
+                      style={{
+                        transition: 'y 0.25s ease-out, height 0.25s ease-out, stroke-width 0.15s ease',
+                      }}
+                    />
+                  </g>
+                ) : activeComp ? (
                   <g
                     className="cursor-pointer"
                     onClick={(e) => {
@@ -1441,6 +1517,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                       rx={2}
                       ry={2}
                       fill={activeComp.color}
+                      opacity={model.isFuture ? 0.86 : 1}
                       stroke={isHovered ? '#FFFFFF' : 'rgba(0,0,0,0.18)'}
                       strokeWidth={isHovered ? 1.5 : 0.75}
                       style={{
@@ -1466,7 +1543,8 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                     const isOtherFocused = activeBenchmarkId !== null && !isBenchmarkFocused;
 
                     const fillColor = exploded ? seg.comp.color : countryFill;
-                    const opacity = isOtherFocused && exploded ? 0.35 : 1;
+                    const baseOpacity = isOtherFocused && exploded ? 0.35 : 1;
+                    const opacity = model.isFuture ? baseOpacity * 0.88 : baseOpacity;
                     const isTop = sIdx === segments.length - 1;
                     const benchMeta =
                       BENCHMARK_COMPONENTS.find((b) => b.id === seg.comp.id) ??
@@ -1605,6 +1683,76 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                     );
                   })
                 )}
+
+                {/* Pulsing Glitter-Silver-Glowing Border & Sparkle Glints Overlay for Future Forecast Bars */}
+                {model.isFuture && hasFutureEstimatedScore && (() => {
+                  const frameHeight = Math.max(16, baselineY - barTopY);
+                  return (
+                    <g pointerEvents="none" className="select-none">
+                      {/* Outer silver-violet glowing pulsing frame */}
+                      <rect
+                        x={localBarX - 1.5}
+                        y={barTopY - 1.5}
+                        width={barWidth + 3}
+                        height={frameHeight + 3}
+                        rx={3.5}
+                        ry={3.5}
+                        fill="none"
+                        stroke="url(#future-silver-border-grad)"
+                        strokeWidth={isHovered ? 3 : 2.3}
+                        className="animate-future-silver-glow"
+                        style={{
+                          transition: 'y 0.25s ease-out, height 0.25s ease-out',
+                        }}
+                      />
+                      {/* Shimmering crisp white-silver dashed accent border */}
+                      <rect
+                        x={localBarX - 1.5}
+                        y={barTopY - 1.5}
+                        width={barWidth + 3}
+                        height={frameHeight + 3}
+                        rx={3.5}
+                        ry={3.5}
+                        fill="none"
+                        stroke="rgba(255,255,255,0.92)"
+                        strokeWidth={1}
+                        strokeDasharray="5,4"
+                        className="animate-future-silver-glow"
+                        style={{
+                          transition: 'y 0.25s ease-out, height 0.25s ease-out',
+                        }}
+                      />
+                      {/* Twinkling silver sparkle glints on top-right & mid-left border */}
+                      <text
+                        x={localBarX + barWidth + 1}
+                        y={barTopY + 3}
+                        textAnchor="middle"
+                        fontSize="10"
+                        fill="#FFFFFF"
+                        className="animate-future-sparkle"
+                        style={{ filter: 'drop-shadow(0 0 3px rgba(167,139,250,0.95))' }}
+                      >
+                        ✦
+                      </text>
+                      {frameHeight >= 46 && (
+                        <text
+                          x={localBarX - 1}
+                          y={barTopY + Math.min(frameHeight * 0.42, 48)}
+                          textAnchor="middle"
+                          fontSize="8"
+                          fill="#E2E8F0"
+                          className="animate-future-sparkle"
+                          style={{
+                            animationDelay: '0.75s',
+                            filter: 'drop-shadow(0 0 2.5px rgba(255,255,255,0.95))',
+                          }}
+                        >
+                          ✦
+                        </text>
+                      )}
+                    </g>
+                  );
+                })()}
 
                 {/* MITTIGES FAVICON AUF UNEXPLODIERTEN BALKEN BZW. KATEGORIE-BALKEN */}
                 {((!activeComp && !exploded && totalBarHeight >= 22) || (activeComp && totalBarHeight >= 36)) && (() => {
@@ -1770,8 +1918,37 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                   );
                 })()}
 
+                {/* Future / Rumored model forecast badge above bar */}
+                {model.isFuture && (() => {
+                  const aboveLogoY =
+                    activeCategoryIndex === 0 && exploded
+                      ? Math.max(12, (isHovered ? Math.max(26, barTopY - 26) : Math.max(18, barTopY - 22)) - 17)
+                      : barTopY - 8;
+                  const labelText =
+                    sortBy === 'date' && model.releaseDate
+                      ? `~${formatMonthYearShort(model.releaseDate)}`
+                      : hasFutureEstimatedScore
+                      ? `~${Math.round(activeComp ? catRaw : score)}`
+                      : model.expectedRelease
+                      ? model.expectedRelease.replace(/\b20(\d{2})\b/, '$1').slice(0, 8)
+                      : '🔮 ?';
+                  return (
+                    <text
+                      x={localBarCenterX}
+                      y={aboveLogoY}
+                      textAnchor="middle"
+                      className="fill-violet-700 dark:fill-violet-300 font-bold tabular-nums select-none"
+                      fontSize="12"
+                      fontFamily="var(--font-mono)"
+                      style={{ transition: 'y 0.25s ease-out' }}
+                    >
+                      {labelText}
+                    </text>
+                  );
+                })()}
+
                 {/* Release Month & Year when sorted by date (Month + 2-digit Year only, score number removed) */}
-                {sortBy === 'date' && (
+                {!model.isFuture && sortBy === 'date' && (
                   <text
                     x={localBarCenterX}
                     y={catRaw < 0 && isScienceKnowledge ? barBottomY + 14 : barTopY - 6}
@@ -2185,7 +2362,9 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                   {(() => {
                     const safeModelHref = toSafeHttpUrl(model.modelUrl);
                     return safeModelHref ? (() => {
-                    const modelNameTooltipText = model.isPaid
+                    const modelNameTooltipText = model.isFuture
+                      ? (lang === 'de' ? 'Gerüchte-Quelle öffnen' : 'Open rumor source')
+                      : model.isPaid
                       ? (lang === 'de' ? 'zum kostenpflichtigen\nChat' : 'to paid\nchat')
                       : (lang === 'de' ? 'zum Chat' : 'to chat');
 
@@ -2207,14 +2386,27 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                           y="0"
                           textAnchor="end"
                           transform="rotate(-52)"
-                          fill={isHovered || (hasActiveHighlight && highlighted) ? '#1D4ED8' : '#000000'}
-                          className="dark:fill-slate-100 transition-colors hover:fill-blue-600 dark:hover:fill-blue-400 cursor-pointer"
+                          fill={
+                            model.isFuture
+                              ? '#6D28D9'
+                              : isHovered || (hasActiveHighlight && highlighted)
+                              ? '#1D4ED8'
+                              : '#000000'
+                          }
+                          className={
+                            model.isFuture
+                              ? 'dark:fill-violet-300 transition-colors hover:fill-violet-500 cursor-pointer'
+                              : 'dark:fill-slate-100 transition-colors hover:fill-blue-600 dark:hover:fill-blue-400 cursor-pointer'
+                          }
                           fontSize="15"
                           fontFamily="var(--font-sans)"
                           fontWeight={isHovered || (hasActiveHighlight && highlighted) ? '700' : '600'}
                         >
                           {model.displayName}
-                          {model.isNew && (
+                          {model.isFuture && (
+                            <tspan fill="#7C3AED" fontWeight="bold"> 🔮</tspan>
+                          )}
+                          {!model.isFuture && model.isNew && (
                             <tspan fill="#F59E0B" fontWeight="bold">{lang === 'de' ? ' ✦ NEU' : ' ✦ NEW'}</tspan>
                           )}
                         </text>
@@ -2226,14 +2418,27 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                       y="0"
                       textAnchor="end"
                       transform="rotate(-52)"
-                      fill={isHovered || (hasActiveHighlight && highlighted) ? '#1D4ED8' : '#000000'}
-                      className="dark:fill-slate-100 transition-colors"
+                      fill={
+                        model.isFuture
+                          ? '#6D28D9'
+                          : isHovered || (hasActiveHighlight && highlighted)
+                          ? '#1D4ED8'
+                          : '#000000'
+                      }
+                      className={
+                        model.isFuture
+                          ? 'dark:fill-violet-300 transition-colors'
+                          : 'dark:fill-slate-100 transition-colors'
+                      }
                       fontSize="15"
                       fontFamily="var(--font-sans)"
                       fontWeight={isHovered || (hasActiveHighlight && highlighted) ? '700' : '600'}
                     >
                       {model.displayName}
-                      {model.isNew && (
+                      {model.isFuture && (
+                        <tspan fill="#7C3AED" fontWeight="bold"> 🔮</tspan>
+                      )}
+                      {!model.isFuture && model.isNew && (
                         <tspan fill="#F59E0B" fontWeight="bold">{lang === 'de' ? ' ✦ NEU' : ' ✦ NEW'}</tspan>
                       )}
                     </text>
@@ -2313,13 +2518,19 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
             <>
               {/* Row 1: Flowing sentence — Rank, Favicon + Model Link, Release Date, Score, Active Segment, Storyline */}
               <div className="flex flex-wrap items-baseline gap-x-1 gap-y-0.5 text-slate-600 dark:text-slate-300 min-h-[20px] text-xs leading-5 font-sans">
-                <span className="shrink-0 leading-5">
-                  {lang === 'de' ? 'Auf Rang' : 'Rank'}{' '}
-                  <strong className="font-semibold text-slate-900 dark:text-white tabular-nums">
-                    #{displayedModel.rank}
-                  </strong>
-                  :
-                </span>
+                {displayedModel.isFuture ? (
+                  <span className="shrink-0 leading-5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-violet-100 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 font-semibold border border-violet-200 dark:border-violet-800/70">
+                    🔮 {lang === 'de' ? 'Zukunft / Gerücht' : 'Future / Rumor'}
+                  </span>
+                ) : (
+                  <span className="shrink-0 leading-5">
+                    {lang === 'de' ? 'Auf Rang' : 'Rank'}{' '}
+                    <strong className="font-semibold text-slate-900 dark:text-white tabular-nums">
+                      #{displayedModel.rank}
+                    </strong>
+                    :
+                  </span>
+                )}
 
                 {(() => {
                   const safeDisplayedModelHref = toSafeHttpUrl(displayedModel.modelUrl);
@@ -2404,13 +2615,26 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                   </Tooltip>
                 )}
 
-                {displayedModel.releaseDate && (
-                  <span className="shrink-0 leading-5">
-                    {lang === 'de' ? 'veröffentlicht' : 'released'}{' '}
-                    <span className="font-medium text-slate-800 dark:text-slate-100 tabular-nums">
-                      {formatReleaseDateLocalized(displayedModel.releaseDate, lang)}
-                    </span>
+                {displayedModel.isFuture ? (
+                  <span className="shrink-0 leading-5 text-violet-700 dark:text-violet-300 font-medium">
+                    🔮{' '}
+                    {displayedModel.releaseDate
+                      ? `${lang === 'de' ? 'erwartet ca.' : 'est.'} ${formatReleaseDateLocalized(displayedModel.releaseDate, lang)}`
+                      : displayedModel.expectedRelease
+                      ? `${lang === 'de' ? 'erwartet' : 'expected'} ${displayedModel.expectedRelease}`
+                      : lang === 'de'
+                      ? 'noch unveröffentlicht'
+                      : 'unreleased'}
                   </span>
+                ) : (
+                  displayedModel.releaseDate && (
+                    <span className="shrink-0 leading-5">
+                      {lang === 'de' ? 'veröffentlicht' : 'released'}{' '}
+                      <span className="font-medium text-slate-800 dark:text-slate-100 tabular-nums">
+                        {formatReleaseDateLocalized(displayedModel.releaseDate, lang)}
+                      </span>
+                    </span>
+                  )
                 )}
 
                 {activeCategoryIndex === 0 && (() => {
@@ -2419,7 +2643,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                     (scoreMode === 'old'
                       ? (displayedModel.scoreOld ?? displayedModel.scoreOldCalculated)
                       : (displayedModel.scoreNewReported ?? displayedModel.scoreNewCalculated));
-                  if (rawScore === null || rawScore === undefined) return null;
+                  if (rawScore === null || rawScore === undefined || (displayedModel.isFuture && rawScore <= 0)) return null;
                   const formattedScore =
                     typeof rawScore === 'number'
                       ? Number.isInteger(rawScore)
@@ -2436,9 +2660,21 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                       : 'points';
                   return (
                     <span className="shrink-0 leading-5">
-                      {lang === 'de' ? 'mit' : 'with'}{' '}
-                      <strong className="font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
-                        {formattedScore}
+                      {displayedModel.isFuture
+                        ? lang === 'de'
+                          ? 'mit Prognose'
+                          : 'with forecast'
+                        : lang === 'de'
+                        ? 'mit'
+                        : 'with'}{' '}
+                      <strong
+                        className={`font-bold tabular-nums ${
+                          displayedModel.isFuture
+                            ? 'text-violet-700 dark:text-violet-300'
+                            : 'text-emerald-700 dark:text-emerald-400'
+                        }`}
+                      >
+                        {displayedModel.isFuture ? `~${formattedScore}` : formattedScore}
                       </strong>{' '}
                       {pointsWord}
                     </span>

@@ -568,8 +568,6 @@ const runtime = createMonitorRuntime<
   }),
 });
 
-export const isIntegrityReportDue = runtime.isReportDue;
-
 export async function getIntegrityMonitorStatus(): Promise<IntegrityMonitorStatusResponse> {
   return runtime.getStatus();
 }

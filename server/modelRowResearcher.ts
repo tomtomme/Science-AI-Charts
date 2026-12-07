@@ -1,8 +1,6 @@
 import { GoogleGenAI, Type } from '@google/genai';
 import type {
   AaLeaderboardModel,
-  BatchApiModelIdInput,
-  BatchApiModelIdResult,
   ModelResearchRequest,
   NewModelRowDraft,
   ResearchedBenchmarkCell,
@@ -31,6 +29,7 @@ import {
   compactBaseStoryline,
   syncStorylineFreeJaspTag,
 } from '../src/utils/storylineUtils.ts';
+import { hasPaidChatPrice } from '../src/utils/priceFormat.ts';
 
 function normalizeCompact(raw: string): string {
   return (raw || '')
@@ -100,12 +99,75 @@ function sanitizeHttpUrl(raw: unknown): string {
   return '';
 }
 
-function sanitizeChatLink(raw: unknown, isPaidOnly: boolean): string {
+function sanitizeChatLink(raw: unknown): string {
   const s = String(raw || '').trim();
-  if (s.toLowerCase() === 'paid') return 'paid';
-  const url = sanitizeHttpUrl(s);
-  if (url) return url;
-  return isPaidOnly ? 'paid' : '';
+  const low = s.toLowerCase();
+  if (!s || low === 'paid' || low.includes('better version') || low.includes('no chat')) {
+    return '';
+  }
+  return sanitizeHttpUrl(s);
+}
+
+const PRIVATE_OR_LOCAL_HOST_RE =
+  /^(?:localhost|127(?:\.\d{1,3}){3}|10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}|0\.0\.0\.0|\[?::1\]?|.*\.local|.*\.internal)$/i;
+
+/**
+ * Verifies that an LLM-suggested HTTP(S) URL points to a live, reachable host/page
+ * (rejecting 404/410/5xx, DNS failures, timeouts, and private/localhost targets).
+ * Status 2xx/3xx and bot/auth gates (401/403/405/429) count as reachable.
+ */
+async function verifyHttpUrlReachable(rawUrl: string): Promise<string> {
+  const clean = sanitizeHttpUrl(rawUrl);
+  if (!clean) return '';
+
+  let parsed: URL;
+  try {
+    parsed = new URL(clean);
+  } catch {
+    return '';
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return '';
+  if (!parsed.hostname || PRIVATE_OR_LOCAL_HOST_RE.test(parsed.hostname)) return '';
+
+  const isStatusReachable = (status: number): boolean =>
+    (status >= 200 && status < 400) ||
+    status === 401 ||
+    status === 403 ||
+    status === 405 ||
+    status === 429;
+
+  const headers = {
+    'User-Agent':
+      'Mozilla/5.0 (compatible; Science-AI-Charts/1.0; +https://github.com/tomtomme/Science-AI-Charts)',
+    Accept: 'text/html,application/xhtml+xml,application/json,*/*;q=0.8',
+  };
+
+  try {
+    const headRes = await fetch(clean, {
+      method: 'HEAD',
+      redirect: 'follow',
+      headers,
+      signal: AbortSignal.timeout(3500),
+    });
+    if (isStatusReachable(headRes.status)) return clean;
+    if (headRes.status === 404 || headRes.status === 410) return '';
+  } catch {
+    // Fall through to lightweight GET probe (some hosts drop HEAD connections)
+  }
+
+  try {
+    const getRes = await fetch(clean, {
+      method: 'GET',
+      redirect: 'follow',
+      headers,
+      signal: AbortSignal.timeout(3500),
+    });
+    // Cancel body immediately so we don't download large pages
+    await getRes.body?.cancel().catch(() => {});
+    return isStatusReachable(getRes.status) ? clean : '';
+  } catch {
+    return '';
+  }
 }
 
 function sanitizeIsoDate(raw: unknown, fallback: string): string {
@@ -194,6 +256,30 @@ interface ModelsDevCompactEntry {
   id: string;
   name: string;
   releaseDate: string | null;
+  providerKey: string;
+  providerApiUrl: string | null;
+  providerDocUrl: string | null;
+}
+
+interface ZenMuxRawModel {
+  id: string;
+  display_name?: string;
+  created?: number;
+  owned_by?: string;
+  input_modalities?: string[];
+  output_modalities?: string[];
+  context_length?: number;
+  publish_time?: string;
+  pricings?: {
+    prompt?: Array<{ value?: number }>;
+    completion?: Array<{ value?: number }>;
+  };
+}
+
+interface ZenMuxMatchResult {
+  model: ZenMuxRawModel;
+  isFree: boolean;
+  releaseDate: string | null;
 }
 
 interface NvidiaNimEntry {
@@ -202,17 +288,34 @@ interface NvidiaNimEntry {
   isLiveEndpoint: boolean;
 }
 
+interface OpenWeightAggregatorEntry {
+  id: string;
+  displayName?: string;
+  type?: string;
+  description?: string;
+}
+
 interface LiveWebModelEvidence {
   aaFaqReleaseDate: string | null;
   officialReleaseDate: string | null;
   openRouterReleaseDate: string | null;
+  zenMuxReleaseDate: string | null;
   huggingFaceReleaseDate: string | null;
   releaseDate: string | null;
   releaseDateSource: string | null;
   officialApiModelId: string | null;
+  officialProviderApiUrl: string | null;
+  officialProviderDocUrl: string | null;
+  liteLlmApiModelId: string | null;
   nvidiaApiModelId: string | null;
   nvidiaFreeEntry: FreeApiCatalogEntry | null;
   openRouterFreeEntry: FreeApiCatalogEntry | null;
+  zenMuxId: string | null;
+  zenMuxIsFree: boolean;
+  zenMuxInputModalities: string[];
+  deepInfraId: string | null;
+  novitaId: string | null;
+  chutesId: string | null;
   description: string | null;
   huggingFaceId: string | null;
   openRouterId: string | null;
@@ -434,6 +537,283 @@ async function fetchOpenRouterCatalog(): Promise<OpenRouterRawModel[]> {
   }
 }
 
+const ZENMUX_CHAT_ENDPOINT_URL = 'https://zenmux.ai/api/v1/chat/completions';
+
+let zenMuxCache: { fetchedAt: number; models: ZenMuxRawModel[] } | null = null;
+const ZENMUX_CACHE_TTL_MS = 15 * 60 * 1000;
+
+const DEEPINFRA_CHAT_ENDPOINT_URL = 'https://api.deepinfra.com/v1/openai/chat/completions';
+const NOVITA_CHAT_ENDPOINT_URL = 'https://api.novita.ai/v3/openai/chat/completions';
+const CHUTES_CHAT_ENDPOINT_URL = 'https://llm.chutes.ai/v1/chat/completions';
+
+let deepInfraCache: { fetchedAt: number; entries: OpenWeightAggregatorEntry[] } | null = null;
+let novitaCache: { fetchedAt: number; entries: OpenWeightAggregatorEntry[] } | null = null;
+let chutesCache: { fetchedAt: number; entries: OpenWeightAggregatorEntry[] } | null = null;
+const AGGREGATOR_CACHE_TTL_MS = 15 * 60 * 1000;
+
+async function fetchDeepInfraCatalog(): Promise<OpenWeightAggregatorEntry[]> {
+  if (deepInfraCache && Date.now() - deepInfraCache.fetchedAt < AGGREGATOR_CACHE_TTL_MS) {
+    return deepInfraCache.entries;
+  }
+  try {
+    const res = await fetch('https://api.deepinfra.com/models/list', {
+      headers: {
+        'User-Agent': 'Science-AI-Charts/1.0',
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(7000),
+    });
+    if (!res.ok) return deepInfraCache?.entries ?? [];
+    const raw = (await res.json()) as Array<{
+      model_name?: string;
+      type?: string;
+      description?: string;
+    }>;
+    if (!Array.isArray(raw)) return deepInfraCache?.entries ?? [];
+    const entries: OpenWeightAggregatorEntry[] = [];
+    for (const item of raw) {
+      const id = String(item?.model_name || '').trim();
+      const type = String(item?.type || '').toLowerCase();
+      if (!id) continue;
+      if (type && type !== 'text-generation' && type !== 'chat' && type !== 'image-text-to-text') {
+        continue;
+      }
+      entries.push({
+        id,
+        type: type || undefined,
+        description:
+          typeof item?.description === 'string' && item.description.trim().length > 15
+            ? item.description.replace(/\s+/g, ' ').trim().slice(0, 500)
+            : undefined,
+      });
+    }
+    if (entries.length > 0) {
+      deepInfraCache = { fetchedAt: Date.now(), entries };
+    }
+    return entries;
+  } catch {
+    return deepInfraCache?.entries ?? [];
+  }
+}
+
+async function fetchNovitaCatalog(): Promise<OpenWeightAggregatorEntry[]> {
+  if (novitaCache && Date.now() - novitaCache.fetchedAt < AGGREGATOR_CACHE_TTL_MS) {
+    return novitaCache.entries;
+  }
+  try {
+    const res = await fetch('https://api.novita.ai/v3/openai/models', {
+      headers: {
+        'User-Agent': 'Science-AI-Charts/1.0',
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(7000),
+    });
+    if (!res.ok) return novitaCache?.entries ?? [];
+    const json = (await res.json()) as {
+      data?: Array<{ id?: string; title?: string; description?: string }>;
+    };
+    const items = Array.isArray(json?.data) ? json.data : [];
+    const entries: OpenWeightAggregatorEntry[] = [];
+    for (const item of items) {
+      const id = String(item?.id || '').trim();
+      if (!id) continue;
+      entries.push({
+        id,
+        displayName: typeof item?.title === 'string' ? item.title.trim() : undefined,
+        description:
+          typeof item?.description === 'string' && item.description.trim().length > 15
+            ? item.description.replace(/\s+/g, ' ').trim().slice(0, 500)
+            : undefined,
+      });
+    }
+    if (entries.length > 0) {
+      novitaCache = { fetchedAt: Date.now(), entries };
+    }
+    return entries;
+  } catch {
+    return novitaCache?.entries ?? [];
+  }
+}
+
+async function fetchChutesCatalog(): Promise<OpenWeightAggregatorEntry[]> {
+  if (chutesCache && Date.now() - chutesCache.fetchedAt < AGGREGATOR_CACHE_TTL_MS) {
+    return chutesCache.entries;
+  }
+  try {
+    const res = await fetch('https://llm.chutes.ai/v1/models', {
+      headers: {
+        'User-Agent': 'Science-AI-Charts/1.0',
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(7000),
+    });
+    if (!res.ok) return chutesCache?.entries ?? [];
+    const json = (await res.json()) as { data?: Array<{ id?: string }> };
+    const items = Array.isArray(json?.data) ? json.data : [];
+    const entries: OpenWeightAggregatorEntry[] = items
+      .map((item) => ({ id: String(item?.id || '').trim() }))
+      .filter((item) => Boolean(item.id));
+    if (entries.length > 0) {
+      chutesCache = { fetchedAt: Date.now(), entries };
+    }
+    return entries;
+  } catch {
+    return chutesCache?.entries ?? [];
+  }
+}
+
+function findBestAggregatorMatch(
+  entries: OpenWeightAggregatorEntry[],
+  targetName: string
+): OpenWeightAggregatorEntry | null {
+  const needle = normalizeCompact(targetName);
+  const needleTokens = normalizeTokenKey(targetName);
+  if (!needle || needle.length < 3) return null;
+  const targetWantsSpecialty = NON_CHAT_SPECIALTY_RE.test(targetName);
+
+  const candidates: Array<{ entry: OpenWeightAggregatorEntry; score: number }> = [];
+
+  for (const entry of entries) {
+    const slugPart = entry.id.includes('/') ? entry.id.split('/').slice(1).join('/') : entry.id;
+    const slugNoQuant = slugPart.replace(/-(?:fp8|bf16|fp16|int4|int8|turbo|tee|instruct|it)$/i, '').trim();
+    const cSlug = normalizeCompact(slugPart);
+    const cSlugNoQuant = normalizeCompact(slugNoQuant);
+    const cDisplay = entry.displayName ? normalizeCompact(entry.displayName) : '';
+    const tSlug = needleTokens ? normalizeTokenKey(slugPart) : '';
+    const tDisplay = needleTokens && entry.displayName ? normalizeTokenKey(entry.displayName) : '';
+
+    let score = 0;
+    if (cSlug === needle || (cDisplay && cDisplay === needle)) {
+      score = 1000;
+    } else if (cSlugNoQuant === needle) {
+      score = 940;
+    } else if (needleTokens && (tSlug === needleTokens || tDisplay === needleTokens)) {
+      score = 920;
+    } else if (
+      needle.length >= 6 &&
+      ((cSlug.startsWith(needle) && /^(?:\d{4}|instruct|it|fp8|turbo|preview)$/i.test(cSlug.slice(needle.length))) ||
+        (needle.startsWith(cSlug) && /^\d{4}$/.test(needle.slice(cSlug.length))))
+    ) {
+      score = 840;
+    }
+
+    if (score === 0) continue;
+    if (!targetWantsSpecialty && NON_CHAT_SPECIALTY_RE.test(entry.id)) score -= 400;
+    if (/-tee$/i.test(entry.id)) score -= 35;
+    if (/-fp8|-int4|-int8/i.test(entry.id)) score -= 20;
+
+    candidates.push({ entry, score });
+  }
+
+  if (candidates.length === 0) return null;
+  candidates.sort((a, b) => b.score - a.score);
+  return candidates[0].score >= 700 ? candidates[0].entry : null;
+}
+
+async function fetchZenMuxCatalog(): Promise<ZenMuxRawModel[]> {
+  if (zenMuxCache && Date.now() - zenMuxCache.fetchedAt < ZENMUX_CACHE_TTL_MS) {
+    return zenMuxCache.models;
+  }
+  try {
+    const res = await fetch('https://zenmux.ai/api/v1/models', {
+      headers: {
+        'User-Agent': 'Science-AI-Charts/1.0',
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return zenMuxCache?.models ?? [];
+    const json = (await res.json()) as { data?: ZenMuxRawModel[] };
+    const models = Array.isArray(json.data) ? json.data : [];
+    if (models.length > 0) {
+      zenMuxCache = { fetchedAt: Date.now(), models };
+    }
+    return models;
+  } catch {
+    return zenMuxCache?.models ?? [];
+  }
+}
+
+function findBestZenMuxMatch(
+  models: ZenMuxRawModel[],
+  targetName: string
+): ZenMuxMatchResult | null {
+  const needle = normalizeCompact(targetName);
+  const needleTokens = normalizeTokenKey(targetName);
+  if (!needle || needle.length < 3) return null;
+  const targetWantsSpecialty = NON_CHAT_SPECIALTY_RE.test(targetName);
+
+  const candidates: Array<{ model: ZenMuxRawModel; score: number; isFree: boolean }> = [];
+
+  for (const m of models) {
+    const id = String(m.id || '').trim();
+    if (!id) continue;
+    // Skip video/image-only generators unless explicitly requested
+    const outMods = Array.isArray(m.output_modalities) ? m.output_modalities : [];
+    if (outMods.length > 0 && !outMods.includes('text')) continue;
+
+    const idSlug = id.includes('/') ? id.split('/').slice(1).join('/') : id;
+    const cleanName = stripOpenRouterVendorPrefix(m.display_name || idSlug);
+    const idNoFree = idSlug.replace(/-free$/i, '').trim();
+
+    const cName = normalizeCompact(cleanName);
+    const cSlug = normalizeCompact(idSlug);
+    const cSlugNoFree = normalizeCompact(idNoFree);
+    const tName = needleTokens ? normalizeTokenKey(cleanName) : '';
+    const tSlug = needleTokens ? normalizeTokenKey(idSlug) : '';
+
+    let score = 0;
+    if (cName === needle || cSlug === needle) {
+      score = 1000;
+    } else if (cSlugNoFree === needle) {
+      score = 960;
+    } else if (needleTokens && (tName === needleTokens || tSlug === needleTokens)) {
+      score = 920;
+    } else if (
+      needle.length >= 6 &&
+      ((cName.startsWith(needle) && /^\d{4}$/.test(cName.slice(needle.length))) ||
+        (needle.startsWith(cName) && /^\d{4}$/.test(needle.slice(cName.length))) ||
+        (cSlug.startsWith(needle) && /^\d{4}$/.test(cSlug.slice(needle.length))) ||
+        (needle.startsWith(cSlug) && /^\d{4}$/.test(needle.slice(cSlug.length))))
+    ) {
+      score = 820;
+    }
+
+    if (score === 0) continue;
+    if (!targetWantsSpecialty && NON_CHAT_SPECIALTY_RE.test(id)) {
+      score -= 400;
+    }
+
+    const promptPrice = m.pricings?.prompt?.[0]?.value;
+    const compPrice = m.pricings?.completion?.[0]?.value;
+    const isFree =
+      (typeof promptPrice === 'number' &&
+        typeof compPrice === 'number' &&
+        promptPrice === 0 &&
+        compPrice === 0) ||
+      /-free$/i.test(id);
+    if (isFree) score += 25;
+
+    candidates.push({ model: m, score, isFree });
+  }
+
+  if (candidates.length === 0) return null;
+  candidates.sort((a, b) => b.score - a.score);
+  if (candidates[0].score < 700) return null;
+
+  const best = candidates[0];
+  let releaseDate: string | null = null;
+  const pubRaw = String(best.model.publish_time || '').trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(pubRaw)) {
+    releaseDate = pubRaw;
+  } else if (best.model.created && Number.isFinite(best.model.created)) {
+    const iso = new Date(best.model.created * 1000).toISOString().slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) releaseDate = iso;
+  }
+
+  return { model: best.model, isFree: best.isFree, releaseDate };
+}
+
 const MODELS_DEV_KEEP_PROVIDERS = new Set([
   'google',
   'openai',
@@ -444,13 +824,23 @@ const MODELS_DEV_KEEP_PROVIDERS = new Set([
   'perplexity',
   'deepseek',
   'alibaba',
+  'alibaba-cn',
   'moonshotai',
+  'moonshotai-cn',
   'zhipuai',
   'zai',
   'minimax',
+  'minimax-cn',
   'stepfun',
   'stepfun-ai',
   'xiaomi',
+  'bailing',
+  'longcat',
+  'byteplus',
+  'tencent-tokenhub',
+  'inception',
+  'upstage',
+  'amazon-bedrock',
   'meta',
   'nvidia',
 ]);
@@ -477,6 +867,8 @@ async function fetchModelsDevCatalog(): Promise<Map<string, ModelsDevCompactEntr
     const raw = (await res.json()) as Record<
       string,
       {
+        api?: string;
+        doc?: string;
         models?: Record<
           string,
           { id?: string; name?: string; release_date?: string }
@@ -485,8 +877,11 @@ async function fetchModelsDevCatalog(): Promise<Map<string, ModelsDevCompactEntr
     >;
     const byProvider = new Map<string, ModelsDevCompactEntry[]>();
     for (const providerKey of MODELS_DEV_KEEP_PROVIDERS) {
-      const providerModels = raw?.[providerKey]?.models;
+      const providerObj = raw?.[providerKey];
+      const providerModels = providerObj?.models;
       if (!providerModels || typeof providerModels !== 'object') continue;
+      const providerApiUrl = sanitizeHttpUrl(providerObj?.api) || null;
+      const providerDocUrl = sanitizeHttpUrl(providerObj?.doc) || null;
       const list: ModelsDevCompactEntry[] = [];
       for (const [fallbackId, entry] of Object.entries(providerModels)) {
         const id = String(entry?.id || fallbackId || '').trim();
@@ -494,7 +889,14 @@ async function fetchModelsDevCatalog(): Promise<Map<string, ModelsDevCompactEntr
         const name = String(entry?.name || id).trim();
         const rawDate = String(entry?.release_date || '').trim();
         const releaseDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : null;
-        list.push({ id, name, releaseDate });
+        list.push({
+          id,
+          name,
+          releaseDate,
+          providerKey,
+          providerApiUrl,
+          providerDocUrl,
+        });
       }
       if (list.length > 0) {
         byProvider.set(providerKey, list);
@@ -525,12 +927,21 @@ function getOfficialModelsDevProviders(companyName: string, canonicalName: strin
   if (/\bcohere\b|\bcommand\b/.test(combined)) add('cohere');
   if (/\bperplexity\b|\bsonar\b/.test(combined)) add('perplexity');
   if (/\bdeepseek\b/.test(combined)) add('deepseek');
-  if (/\balibaba\b|\bqwen\b/.test(combined)) add('alibaba');
-  if (/\bmoonshot\b|\bkimi\b/.test(combined)) add('moonshotai');
+  if (/\balibaba\b|\bqwen\b/.test(combined)) add('alibaba', 'alibaba-cn');
+  if (/\bmoonshot\b|\bkimi\b/.test(combined)) add('moonshotai', 'moonshotai-cn');
   if (/\bzhipu\b|\bz\.ai\b|\bglm\b/.test(combined)) add('zhipuai', 'zai');
-  if (/\bminimax\b/.test(combined)) add('minimax');
-  if (/\bstepfun\b|\bstep[-\s]/.test(combined)) add('stepfun', 'stepfun-ai');
+  if (/\bminimax\b/.test(combined)) add('minimax', 'minimax-cn');
+  if (/\bstepfun\b|\bstep[-\s]/.test(combined)) add('stepfun-ai', 'stepfun');
   if (/\bxiaomi\b|\bmimo\b/.test(combined)) add('xiaomi');
+  if (/\bant\s*group\b|\binclusion\s*ai\b|\bbailing\b|\bant-ling\b|\bling[-\s]?\d/.test(combined)) {
+    add('bailing');
+  }
+  if (/\bmeituan\b|\blongcat\b/.test(combined)) add('longcat');
+  if (/\bbytedance\b|\bbyteplus\b|\bdoubao\b|\bseed[-\s]/.test(combined)) add('byteplus');
+  if (/\btencent\b|\bhunyuan\b/.test(combined)) add('tencent-tokenhub');
+  if (/\binception\b|\bmercury\b/.test(combined)) add('inception');
+  if (/\bupstage\b|\bsolar\b/.test(combined)) add('upstage');
+  if (/\bamazon\b|\bnova\b/.test(combined)) add('amazon-bedrock');
   if (/\bmeta\b|\bllama\b/.test(combined)) add('meta');
   if (/\bnvidia\b|\bnemotron\b/.test(combined)) add('nvidia');
   return out;
@@ -794,16 +1205,24 @@ const OFFICIAL_PROVIDER_ENDPOINTS: Record<string, string> = {
   perplexity: 'https://api.perplexity.ai/chat/completions',
   deepseek: 'https://api.deepseek.com/chat/completions',
   alibaba: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions',
+  'alibaba-cn': 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions',
   moonshotai: 'https://api.moonshot.ai/v1/chat/completions',
+  'moonshotai-cn': 'https://api.moonshot.cn/v1/chat/completions',
   zhipuai: 'https://api.z.ai/api/paas/v4/chat/completions',
   zai: 'https://api.z.ai/api/paas/v4/chat/completions',
   minimax: 'https://api.minimax.io/v1/chat/completions',
+  'minimax-cn': 'https://api.minimax.cn/v1/chat/completions',
   stepfun: 'https://api.stepfun.com/v1/chat/completions',
-  'stepfun-ai': 'https://api.stepfun.com/v1/chat/completions',
+  'stepfun-ai': 'https://api.stepfun.ai/v1/chat/completions',
   xiaomi: 'https://api.xiaomimimo.com/v1/chat/completions',
+  bailing: 'https://api.ant-ling.com/v1/chat/completions',
+  longcat: 'https://api.longcat.chat/openai/v1/chat/completions',
+  byteplus: 'https://ark.ap-southeast.bytepluses.com/api/v3/chat/completions',
+  'tencent-tokenhub': 'https://tokenhub.tencentmaas.com/v1/chat/completions',
   meta: 'https://api.llama.com/v1/chat/completions',
   nvidia: 'https://integrate.api.nvidia.com/v1/chat/completions',
   amazon: 'https://api.nova.amazon.com/v1/chat/completions',
+  'amazon-bedrock': 'https://api.nova.amazon.com/v1/chat/completions',
   baidu: 'https://qianfan.baidubce.com/v2/chat/completions',
   bytedance: 'https://ark.cn-beijing.volces.com/api/v3/chat/completions',
   tencent: 'https://api.hunyuan.cloud.tencent.com/v1/chat/completions',
@@ -816,11 +1235,19 @@ const OFFICIAL_PROVIDER_ENDPOINTS: Record<string, string> = {
   inflection: 'https://api.inflection.ai/external/api/inference',
 };
 
+function normalizeChatCompletionsEndpoint(baseOrFullUrl: string): string {
+  const clean = sanitizeHttpUrl(baseOrFullUrl).replace(/\/+$/, '');
+  if (!clean) return '';
+  if (/\/(?:chat\/completions|messages|chat)$/i.test(clean)) return clean;
+  return `${clean}/chat/completions`;
+}
+
 export function resolveApiEndpointUrl(
   apiModelId: string,
   apiModelIdSource: string | undefined,
   companyName: string,
-  modelName: string
+  modelName: string,
+  providerApiUrlHint?: string | null
 ): string {
   const cleanId = (apiModelId || '').trim();
   if (!cleanId) return '';
@@ -828,6 +1255,18 @@ export function resolveApiEndpointUrl(
   const srcLow = (apiModelIdSource || '').toLowerCase();
   if (srcLow.includes('nvidia')) {
     return 'https://integrate.api.nvidia.com/v1/chat/completions';
+  }
+  if (srcLow.includes('zenmux')) {
+    return ZENMUX_CHAT_ENDPOINT_URL;
+  }
+  if (srcLow.includes('deepinfra')) {
+    return DEEPINFRA_CHAT_ENDPOINT_URL;
+  }
+  if (srcLow.includes('novita')) {
+    return NOVITA_CHAT_ENDPOINT_URL;
+  }
+  if (srcLow.includes('chutes')) {
+    return CHUTES_CHAT_ENDPOINT_URL;
   }
   if (srcLow.includes('openrouter') && !srcLow.includes('official api')) {
     return 'https://openrouter.ai/api/v1/chat/completions';
@@ -860,6 +1299,8 @@ export function resolveApiEndpointUrl(
   if (/^minimax/i.test(idLow)) return OFFICIAL_PROVIDER_ENDPOINTS.minimax;
   if (/^step-/.test(idLow)) return OFFICIAL_PROVIDER_ENDPOINTS.stepfun;
   if (/^mimo/.test(idLow)) return OFFICIAL_PROVIDER_ENDPOINTS.xiaomi;
+  if (/^ling[-_]/.test(idLow)) return OFFICIAL_PROVIDER_ENDPOINTS.bailing;
+  if (/^longcat/.test(idLow)) return OFFICIAL_PROVIDER_ENDPOINTS.longcat;
   if (/^ernie/.test(idLow)) return OFFICIAL_PROVIDER_ENDPOINTS.baidu;
   if (/^(?:doubao|seed-)/.test(idLow)) return OFFICIAL_PROVIDER_ENDPOINTS.bytedance;
   if (/^hunyuan/.test(idLow)) return OFFICIAL_PROVIDER_ENDPOINTS.tencent;
@@ -872,8 +1313,14 @@ export function resolveApiEndpointUrl(
   if (/^mercury/.test(idLow)) return OFFICIAL_PROVIDER_ENDPOINTS.inception;
   if (/^inflection/.test(idLow)) return OFFICIAL_PROVIDER_ENDPOINTS.inflection;
 
-  // If still namespaced ("org/model") and not matched above, treat as OpenRouter
-  if (cleanId.includes('/')) {
+  // Dynamic models.dev provider API URL hint (e.g. brand-new labs listed in models.dev)
+  if (providerApiUrlHint && srcLow.includes('official api')) {
+    const normalized = normalizeChatCompletionsEndpoint(providerApiUrlHint);
+    if (normalized) return normalized;
+  }
+
+  // Only route slash-namespaced IDs to OpenRouter when source explicitly indicates OpenRouter
+  if (cleanId.includes('/') && srcLow.includes('openrouter')) {
     return 'https://openrouter.ai/api/v1/chat/completions';
   }
 
@@ -883,6 +1330,10 @@ export function resolveApiEndpointUrl(
     if (OFFICIAL_PROVIDER_ENDPOINTS[p]) return OFFICIAL_PROVIDER_ENDPOINTS[p];
   }
 
+  if (/\b(ant\s*group|inclusion\s*ai|bailing|ant-ling)\b|\bling[-\s]?\d/.test(combined)) {
+    return OFFICIAL_PROVIDER_ENDPOINTS.bailing;
+  }
+  if (/\b(meituan|longcat)\b/.test(combined)) return OFFICIAL_PROVIDER_ENDPOINTS.longcat;
   if (/\bbaidu\b|\bernie\b/.test(combined)) return OFFICIAL_PROVIDER_ENDPOINTS.baidu;
   if (/\bbytedance\b|\bdoubao\b/.test(combined)) return OFFICIAL_PROVIDER_ENDPOINTS.bytedance;
   if (/\btencent\b|\bhunyuan\b/.test(combined)) return OFFICIAL_PROVIDER_ENDPOINTS.tencent;
@@ -1029,11 +1480,26 @@ async function gatherFreeLiveWebEvidence(
   companyName: string,
   aaSlug?: string
 ): Promise<LiveWebModelEvidence> {
-  const [aaFaq, orCatalog, hfMatch, modelsDevByProvider] = await Promise.all([
+  const [
+    aaFaq,
+    orCatalog,
+    zenMuxCatalog,
+    deepInfraCatalog,
+    novitaCatalog,
+    chutesCatalog,
+    hfMatch,
+    modelsDevByProvider,
+    liteLlmByProvider,
+  ] = await Promise.all([
     fetchArtificialAnalysisReleaseDate(aaSlug, canonicalName),
     fetchOpenRouterCatalog(),
+    fetchZenMuxCatalog(),
+    fetchDeepInfraCatalog(),
+    fetchNovitaCatalog(),
+    fetchChutesCatalog(),
     fetchHuggingFaceMatch(canonicalName),
     fetchModelsDevCatalog(),
+    fetchLiteLlmOfficialCatalog(),
   ]);
 
   const [nvidiaCatalog, freeApiCatalog] = await Promise.all([
@@ -1054,7 +1520,14 @@ async function gatherFreeLiveWebEvidence(
     companyName,
     canonicalName
   );
+  const liteLlmApiModelId = !officialMatch
+    ? findBestLiteLlmMatch(liteLlmByProvider, companyName, canonicalName)
+    : null;
   const { primary: orMatch, hasFreeVariant } = findBestOpenRouterMatch(orCatalog, canonicalName);
+  const zenMuxMatch = findBestZenMuxMatch(zenMuxCatalog, canonicalName);
+  const deepInfraMatch = findBestAggregatorMatch(deepInfraCatalog, canonicalName);
+  const novitaMatch = findBestAggregatorMatch(novitaCatalog, canonicalName);
+  const chutesMatch = findBestAggregatorMatch(chutesCatalog, canonicalName);
   const sources: Array<{ title: string; uri: string }> = [];
 
   if (aaFaq.pageUrl) {
@@ -1086,6 +1559,7 @@ async function gatherFreeLiveWebEvidence(
 
   const aaFaqReleaseDate = aaFaq.releaseDate;
   const officialReleaseDate = officialMatch?.releaseDate ?? null;
+  const zenMuxReleaseDate = zenMuxMatch?.releaseDate ?? null;
 
   let releaseDate: string | null = null;
   let releaseDateSource: string | null = null;
@@ -1098,6 +1572,9 @@ async function gatherFreeLiveWebEvidence(
   } else if (openRouterReleaseDate) {
     releaseDate = openRouterReleaseDate;
     releaseDateSource = 'OpenRouter';
+  } else if (zenMuxReleaseDate) {
+    releaseDate = zenMuxReleaseDate;
+    releaseDateSource = 'ZenMux';
   } else if (huggingFaceReleaseDate) {
     releaseDate = huggingFaceReleaseDate;
     releaseDateSource = 'Hugging Face';
@@ -1107,6 +1584,16 @@ async function gatherFreeLiveWebEvidence(
   const openRouterId = orMatch?.id ? orMatch.id.split(':')[0] : null;
   const nvidiaApiModelId = nvidiaFreeEntry?.apiModelId || nvidiaMatch?.id || null;
   const officialApiModelId = officialMatch?.id || null;
+  const officialProviderApiUrl = officialMatch?.providerApiUrl || null;
+  const officialProviderDocUrl = officialMatch?.providerDocUrl || null;
+  const zenMuxId = zenMuxMatch?.model.id || null;
+  const zenMuxIsFree = Boolean(zenMuxMatch?.isFree);
+  const zenMuxInputModalities = Array.isArray(zenMuxMatch?.model.input_modalities)
+    ? zenMuxMatch.model.input_modalities.map((m) => String(m).toLowerCase())
+    : [];
+  const deepInfraId = deepInfraMatch?.id || null;
+  const novitaId = novitaMatch?.id || null;
+  const chutesId = chutesMatch?.id || null;
 
   if (nvidiaFreeEntry) {
     sources.push({
@@ -1130,6 +1617,36 @@ async function gatherFreeLiveWebEvidence(
       uri: `https://openrouter.ai/${openRouterId}`,
     });
   }
+  if (officialApiModelId && officialProviderDocUrl) {
+    sources.push({
+      title: `Official API (models.dev): ${officialApiModelId}`,
+      uri: officialProviderDocUrl,
+    });
+  }
+  if (zenMuxId) {
+    sources.push({
+      title: `ZenMux${zenMuxIsFree ? ' (Free)' : ''}: ${zenMuxMatch?.model.display_name || zenMuxId}`,
+      uri: `https://zenmux.ai/models/${zenMuxId}`,
+    });
+  }
+  if (deepInfraId) {
+    sources.push({
+      title: `DeepInfra: ${deepInfraId}`,
+      uri: `https://deepinfra.com/${deepInfraId}`,
+    });
+  }
+  if (novitaId) {
+    sources.push({
+      title: `Novita AI: ${novitaId}`,
+      uri: 'https://novita.ai/models',
+    });
+  }
+  if (chutesId) {
+    sources.push({
+      title: `Chutes: ${chutesId}`,
+      uri: 'https://chutes.ai',
+    });
+  }
   if (huggingFaceId) {
     sources.push({
       title: `Hugging Face: ${huggingFaceId}`,
@@ -1140,27 +1657,45 @@ async function gatherFreeLiveWebEvidence(
   const description =
     typeof orMatch?.description === 'string' && orMatch.description.trim().length > 15
       ? orMatch.description.replace(/\s+/g, ' ').trim().slice(0, 700)
-      : nvidiaFreeEntry?.description || null;
+      : nvidiaFreeEntry?.description ||
+        deepInfraMatch?.description ||
+        novitaMatch?.description ||
+        null;
+
+  const contextLength =
+    typeof orMatch?.context_length === 'number' && Number.isFinite(orMatch.context_length)
+      ? orMatch.context_length
+      : typeof zenMuxMatch?.model.context_length === 'number' &&
+        Number.isFinite(zenMuxMatch.model.context_length)
+      ? zenMuxMatch.model.context_length
+      : null;
 
   return {
     aaFaqReleaseDate,
     officialReleaseDate,
     openRouterReleaseDate,
+    zenMuxReleaseDate,
     huggingFaceReleaseDate,
     releaseDate,
     releaseDateSource,
     officialApiModelId,
+    officialProviderApiUrl,
+    officialProviderDocUrl,
+    liteLlmApiModelId,
     nvidiaApiModelId,
     nvidiaFreeEntry,
     openRouterFreeEntry,
+    zenMuxId,
+    zenMuxIsFree,
+    zenMuxInputModalities,
+    deepInfraId,
+    novitaId,
+    chutesId,
     description,
     huggingFaceId,
     openRouterId,
     hasFreeOpenRouterTier: Boolean(openRouterFreeEntry || hasFreeVariant),
-    contextLength:
-      typeof orMatch?.context_length === 'number' && Number.isFinite(orMatch.context_length)
-        ? orMatch.context_length
-        : null,
+    contextLength,
     sources,
   };
 }
@@ -1345,7 +1880,7 @@ export async function researchNewModelRowDraft(
   const baseCompanyName = matchedExistingCompany?.name || rawCreator || fallbackCompanyMeta.name;
   const baseFlag = matchedExistingCompany?.flag || fallbackCompanyMeta.flag || '🌐';
 
-  // Stage 1b: Free, zero-API-key live web lookup (AA FAQ + NVIDIA NIM + models.dev + OpenRouter + HuggingFace)
+  // Stage 1b: Free, zero-API-key live web lookup (AA FAQ + NVIDIA NIM + models.dev + LiteLLM + OpenRouter + ZenMux + HuggingFace)
   const webEvidence = await gatherFreeLiveWebEvidence(
     baseCanonical,
     baseCompanyName,
@@ -1355,6 +1890,11 @@ export async function researchNewModelRowDraft(
     webEvidence.aaFaqReleaseDate ||
       webEvidence.nvidiaApiModelId ||
       webEvidence.officialApiModelId ||
+      webEvidence.liteLlmApiModelId ||
+      webEvidence.zenMuxId ||
+      webEvidence.deepInfraId ||
+      webEvidence.novitaId ||
+      webEvidence.chutesId ||
       webEvidence.description ||
       webEvidence.huggingFaceId ||
       webEvidence.openRouterId
@@ -1415,7 +1955,24 @@ export async function researchNewModelRowDraft(
         ? `Verified OpenRouter API model ID (paid): ${webEvidence.openRouterId}`
         : '',
       webEvidence.officialApiModelId
-        ? `Verified Official Provider API model ID: ${webEvidence.officialApiModelId}`
+        ? `Verified Official Provider API model ID (models.dev): ${webEvidence.officialApiModelId}`
+        : webEvidence.liteLlmApiModelId
+        ? `Verified Official Provider API model ID (LiteLLM): ${webEvidence.liteLlmApiModelId}`
+        : '',
+      webEvidence.zenMuxId
+        ? `Verified ZenMux API model ID (${webEvidence.zenMuxIsFree ? 'free' : 'paid'}): ${webEvidence.zenMuxId}`
+        : '',
+      webEvidence.deepInfraId
+        ? `Verified DeepInfra API model ID: ${webEvidence.deepInfraId}`
+        : '',
+      webEvidence.novitaId
+        ? `Verified Novita AI API model ID: ${webEvidence.novitaId}`
+        : '',
+      webEvidence.chutesId
+        ? `Verified Chutes API model ID: ${webEvidence.chutesId}`
+        : '',
+      webEvidence.zenMuxInputModalities.length > 0
+        ? `Verified input modalities: ${webEvidence.zenMuxInputModalities.join(', ')}`
         : '',
       webEvidence.description
         ? `Live model description: ${webEvidence.description}`
@@ -1444,21 +2001,17 @@ export async function researchNewModelRowDraft(
     const promptText = `You are helping populate a new row in the "Science-IQ of ChatBots" Google Sheet.
 IMPORTANT:
 - Keep the exact model name and version "${baseCanonical}" intact — NEVER rename or downgrade the version number even if this is a brand-new release.
-- Prioritize the live verified metadata provided in the Context below (Artificial Analysis FAQ release date, free API endpoints, description, links, lab pricing).
-- FREE API PRIORITY: For apiModelId and apiLink, ALWAYS prioritize free endpoints in this strict order:
-  1. Primary: NVIDIA NIM Free Endpoint (build.nvidia.com/models?filters=nimType%3Anim_type_preview)
-  2. Secondary: OpenRouter Free (:free / $0 on openrouter.ai/models?max_output_price=0&max_price=0)
-  3. Tertiary: Original LLM-lab free tier (e.g. Google AI Studio, Mistral Free Tier, Cohere Trial)
-  4. Fallback: Paid Official API (closed-weight) or OpenRouter/HuggingFace (open-weight) only if no free endpoint exists.
+- Prioritize the live verified metadata provided in the Context below (Artificial Analysis FAQ release date, verified live catalog endpoints, modalities, description, links, lab pricing).
+- NEVER invent or guess API model IDs, OpenRouter slugs, or free-tier claims that are not present in the Context below! If no verified API model ID is given in the Context, return "" for apiModelId.
 Return ONLY a single valid JSON object matching the schema:
 - canonicalName: "${baseCanonical}"
 - displayNameColB: Display name without flag or badges for Column B (for OpenAI GPT consumer models use "ChatGPT-...", otherwise exact same as canonicalName)
 - companyName: Exact company/lab name matching the Sheet's existing company list if possible
 - countryFlag: 2-letter country flag emoji of the lab headquarters (e.g. 🇺🇸, 🇨🇳, 🇫🇷, 🇩🇪, 🇬🇧, 🇯🇵, 🇰🇷)
 - releaseDate: Official release date in YYYY-MM-DD format (use the verified release date if given)
-- apiModelId: Exact API model identifier string following the Free API Priority above.
+- apiModelId: Copy ONLY a verified API model identifier from the Context above, otherwise ""
 - isPaidOnly: true only if consumer web chat is strictly paid-only with no free tier
-- hasFreeApi: true if there is a known free API / free playground tier (NVIDIA NIM Free, OpenRouter :free, Google AI Studio, Mistral free tier, etc.)
+- hasFreeApi: true ONLY if a verified free API tier is explicitly listed in the Context above, otherwise false
 - isOpenWeights: ${baseOpenWeights}
 - storyline: Ultra-short English micro-note (3 to 8 words, HARD MAX 55 characters, NO trailing period). Match the punchy, informal-factual house style of these real entries from the Sheet:
   * "Spanish 358B model based on GLM-5.3"
@@ -1472,8 +2025,8 @@ Return ONLY a single valid JSON object matching the schema:
   Mention ONLY one concrete distinguishing fact (parameter size/MoE, local PC suitability, origin country, architecture, vision/modality, coding niche, speed/price, or predecessor).
   STRICTLY FORBIDDEN: generic PR filler ("Flagship", "Advanced", "Next-generation", "High-performing", "State-of-the-art", "Designed for complex tasks", "Delivering strong performance", "Excels at reasoning and coding", or repeating the model name).
   Do NOT include "+free JASP API use" (the app adds/removes that suffix automatically).
-- chatLink: Official browser chat/playground URL (https://...) OR literally "paid" if web chat is strictly paid-only, OR "" if API/weights only
-- apiLink: Direct URL to the prioritized free API endpoint page (NVIDIA NIM model page -> OpenRouter :free page -> original lab free API console) or fallback API docs/playground URL (https://...)
+- chatLink: Official browser chat/app/playground URL (https://...). ALWAYS provide the real Chat/App URL even for paid models (NEVER write "paid" or "better version above"), OR "" if unknown/API-only (NEVER invent unverified URLs)
+- apiLink: Direct URL to the official API key console/docs or verified catalog page (https://...), OR "" if unknown
 - priceDeMonthly: Monthly browser chat subscription cost in Germany (e.g. "23€", "0-8€", "90-180€") or "" if free/API-only/no consumer subscription
 - priceUsMonthly: Monthly browser chat subscription cost in USA (e.g. "$20", "$0-8", "$100-200") or "" if free/API-only/no consumer subscription
 
@@ -1487,6 +2040,7 @@ ${contextLines}`;
           model,
           contents: promptText,
           config: {
+            ...(model === 'gemini-4-hydrogen' ? { seed: 42 } : { temperature: 0 }),
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
@@ -1528,40 +2082,53 @@ ${contextLines}`;
         : isUnavailable
         ? 'hohe Auslastung (503)'
         : 'nicht erreichbar';
-      researchNote = `Gemini momentan ${shortReason} – alle Live-Benchmarks & Katalogdaten (AA/NVIDIA/OpenRouter/HF) wurden direkt übernommen.`;
+      researchNote = `Gemini momentan ${shortReason} – alle Live-Benchmarks & Katalogdaten (AA/NVIDIA/models.dev/OpenRouter/ZenMux/HF) wurden direkt übernommen.`;
     }
   } else {
     researchNote =
-      'Kein Gemini-API-Key aktiv – Entwurf direkt aus Live-Benchmarks & Katalogdaten (AA/NVIDIA/OpenRouter/HF) erstellt.';
+      'Kein Gemini-API-Key aktiv – Entwurf direkt aus Live-Benchmarks & Katalogdaten (AA/NVIDIA/models.dev/OpenRouter/ZenMux/HF) erstellt.';
   }
 
-  // Deterministic lab defaults (used whenever LLM omits a field or is in fallback mode)
+  // Deterministic lab defaults (curated & verified official Chat + API-Key URLs + HQ country flag)
   const LAB_DEFAULTS: Array<{
     match: RegExp;
     chatLink: string;
     apiLink: string;
+    countryFlag?: string;
     hasFreeApi?: boolean;
   }> = [
-    { match: /openai/i, chatLink: 'https://chatgpt.com', apiLink: 'https://platform.openai.com' },
-    { match: /anthropic/i, chatLink: 'https://claude.ai', apiLink: 'https://console.anthropic.com' },
-    { match: /google/i, chatLink: 'https://gemini.google.com', apiLink: 'https://aistudio.google.com', hasFreeApi: true },
-    { match: /xai|x\.ai/i, chatLink: 'https://grok.com', apiLink: 'https://console.x.ai' },
-    { match: /deepseek/i, chatLink: 'https://chat.deepseek.com', apiLink: 'https://platform.deepseek.com' },
-    { match: /alibaba|qwen/i, chatLink: 'https://chat.qwen.ai', apiLink: 'https://dashscope.console.aliyun.com' },
-    { match: /moonshot|kimi/i, chatLink: 'https://www.kimi.com', apiLink: 'https://platform.moonshot.ai' },
-    { match: /zhipu|z\.ai|glm/i, chatLink: 'https://chat.z.ai', apiLink: 'https://open.bigmodel.cn' },
-    { match: /mistral/i, chatLink: 'https://chat.mistral.ai', apiLink: 'https://console.mistral.ai', hasFreeApi: true },
-    { match: /minimax/i, chatLink: 'https://chat.minimax.io', apiLink: 'https://platform.minimax.io' },
-    { match: /xiaomi|mimo/i, chatLink: 'https://aistudio.xiaomimimo.com', apiLink: 'https://aistudio.xiaomimimo.com' },
-    { match: /stepfun/i, chatLink: 'https://stepfun.ai', apiLink: 'https://platform.stepfun.com' },
-    { match: /meta/i, chatLink: 'https://www.meta.ai', apiLink: 'https://llama.developer.meta.com' },
-    { match: /cohere/i, chatLink: 'https://coral.cohere.com', apiLink: 'https://dashboard.cohere.com' },
-    { match: /bytedance|doubao|seed/i, chatLink: 'https://www.doubao.com', apiLink: 'https://console.volcengine.com' },
-    { match: /tencent|hunyuan/i, chatLink: 'https://yuanbao.tencent.com', apiLink: 'https://cloud.tencent.com' },
-    { match: /baidu|ernie/i, chatLink: 'https://yiyan.baidu.com', apiLink: 'https://qianfan.cloud.baidu.com' },
-    { match: /nvidia/i, chatLink: 'https://build.nvidia.com', apiLink: 'https://build.nvidia.com', hasFreeApi: true },
-    { match: /perplexity/i, chatLink: 'https://www.perplexity.ai', apiLink: 'https://docs.perplexity.ai' },
-    { match: /inception|mercury/i, chatLink: 'https://chat.inceptionlabs.ai', apiLink: 'https://platform.inceptionlabs.ai' },
+    { match: /openai/i, chatLink: 'https://chatgpt.com', apiLink: 'https://platform.openai.com', countryFlag: '🇺🇸' },
+    { match: /anthropic/i, chatLink: 'https://claude.ai', apiLink: 'https://console.anthropic.com', countryFlag: '🇺🇸' },
+    { match: /google/i, chatLink: 'https://gemini.google.com', apiLink: 'https://aistudio.google.com', countryFlag: '🇺🇸', hasFreeApi: true },
+    { match: /xai|x\.ai|spacex/i, chatLink: 'https://grok.com', apiLink: 'https://console.x.ai', countryFlag: '🇺🇸' },
+    { match: /deepseek/i, chatLink: 'https://chat.deepseek.com', apiLink: 'https://platform.deepseek.com', countryFlag: '🇨🇳' },
+    { match: /alibaba|qwen/i, chatLink: 'https://chat.qwen.ai', apiLink: 'https://dashscope.console.aliyun.com', countryFlag: '🇨🇳' },
+    { match: /moonshot|kimi/i, chatLink: 'https://www.kimi.com', apiLink: 'https://platform.moonshot.ai', countryFlag: '🇨🇳' },
+    { match: /zhipu|z\.ai|glm/i, chatLink: 'https://chat.z.ai', apiLink: 'https://open.bigmodel.cn', countryFlag: '🇨🇳' },
+    { match: /mistral/i, chatLink: 'https://chat.mistral.ai', apiLink: 'https://console.mistral.ai', countryFlag: '🇫🇷', hasFreeApi: true },
+    { match: /minimax/i, chatLink: 'https://chat.minimax.io', apiLink: 'https://platform.minimax.io', countryFlag: '🇨🇳' },
+    { match: /xiaomi|mimo/i, chatLink: 'https://aistudio.xiaomimimo.com', apiLink: 'https://aistudio.xiaomimimo.com', countryFlag: '🇨🇳' },
+    { match: /stepfun/i, chatLink: 'https://stepfun.ai', apiLink: 'https://platform.stepfun.com', countryFlag: '🇨🇳' },
+    {
+      match: /ant\s*group|inclusion\s*ai|bailing|ant-ling|\bling[-\s]?\d/i,
+      chatLink: 'https://chat.ant-ling.com/chat',
+      apiLink: 'https://chat.ant-ling.com/open',
+      countryFlag: '🇨🇳',
+    },
+    { match: /meituan|longcat/i, chatLink: 'https://longcat.chat', apiLink: 'https://longcat.chat/platform', countryFlag: '🇨🇳' },
+    { match: /meta/i, chatLink: 'https://www.meta.ai', apiLink: 'https://llama.developer.meta.com', countryFlag: '🇺🇸' },
+    { match: /cohere/i, chatLink: 'https://coral.cohere.com', apiLink: 'https://dashboard.cohere.com', countryFlag: '🇨🇦' },
+    { match: /bytedance|byteplus|doubao|\bseed[-\s]/i, chatLink: 'https://www.doubao.com', apiLink: 'https://console.volcengine.com', countryFlag: '🇨🇳' },
+    { match: /tencent|hunyuan/i, chatLink: 'https://yuanbao.tencent.com', apiLink: 'https://cloud.tencent.com', countryFlag: '🇨🇳' },
+    { match: /baidu|ernie/i, chatLink: 'https://yiyan.baidu.com', apiLink: 'https://qianfan.cloud.baidu.com', countryFlag: '🇨🇳' },
+    { match: /nvidia/i, chatLink: 'https://build.nvidia.com', apiLink: 'https://build.nvidia.com', countryFlag: '🇺🇸', hasFreeApi: true },
+    { match: /perplexity/i, chatLink: 'https://www.perplexity.ai', apiLink: 'https://docs.perplexity.ai', countryFlag: '🇺🇸' },
+    { match: /inception|mercury/i, chatLink: 'https://chat.inceptionlabs.ai', apiLink: 'https://platform.inceptionlabs.ai', countryFlag: '🇺🇸' },
+    { match: /amazon|\bnova\b/i, chatLink: 'https://nova.amazon.com', apiLink: 'https://nova.amazon.com/dev-api', countryFlag: '🇺🇸' },
+    { match: /upstage|\bsolar\b/i, chatLink: 'https://console.upstage.ai', apiLink: 'https://console.upstage.ai/api-keys', countryFlag: '🇰🇷' },
+    { match: /ai21|jamba/i, chatLink: 'https://studio.ai21.com', apiLink: 'https://studio.ai21.com', countryFlag: '🇮🇱' },
+    { match: /reka/i, chatLink: 'https://chat.reka.ai', apiLink: 'https://platform.reka.ai', countryFlag: '🇺🇸' },
+    { match: /writer|palmyra/i, chatLink: 'https://app.writer.com', apiLink: 'https://dev.writer.com', countryFlag: '🇺🇸' },
   ];
 
   // Always keep the authoritative leaderboard model name/version so an LLM never downgrades it
@@ -1581,8 +2148,9 @@ ${contextLines}`;
 
   const finalDisplayColB = defaultDisplayNameColB(finalCanonical, finalCompany);
   const finalFlag =
-    String(aiResult?.countryFlag || '').trim() ||
     matchedExistingCompany?.flag ||
+    matchedLabDefaults?.countryFlag ||
+    String(aiResult?.countryFlag || '').trim() ||
     getCompanyMeta(finalCompany).flag ||
     baseFlag;
 
@@ -1590,8 +2158,9 @@ ${contextLines}`;
   // 1. Artificial Analysis model page FAQ ("When was <Model> released?")
   // 2. models.dev official provider release_date
   // 3. OpenRouter canonical_slug / created timestamp
-  // 4. HuggingFace createdAt
-  // 5. Gemini LLM date -> req.releaseDateHint -> SimpleBench -> todayIso
+  // 4. ZenMux publish_time / created timestamp
+  // 5. HuggingFace createdAt
+  // 6. Gemini LLM date -> req.releaseDateHint -> SimpleBench -> todayIso
   const llmDate = sanitizeIsoDate(aiResult?.releaseDate, '');
   const finalReleaseDate = webEvidence.releaseDate || llmDate || baseReleaseDate;
   const finalReleaseDateSource =
@@ -1600,24 +2169,26 @@ ${contextLines}`;
 
   const finalIsPaidOnly = Boolean(aiResult?.isPaidOnly ?? false);
   const officialLabFree = hasOfficialLabFreeApiTier(finalCompany, finalCanonical);
+  // STRICT: Free-Tier API flag comes ONLY from verified live catalogs or verified official free-tier labs — NEVER ungrounded LLM guesses!
   const finalHasFreeApi = Boolean(
     webEvidence.nvidiaFreeEntry ||
       webEvidence.openRouterFreeEntry ||
+      webEvidence.zenMuxIsFree ||
       officialLabFree.hasFreeTier ||
       webEvidence.hasFreeOpenRouterTier ||
       matchedLabDefaults?.hasFreeApi ||
-      (!matchedLabDefaults && aiResult?.hasFreeApi) ||
       false
   );
   const finalIsOpenWeights = Boolean(aiResult?.isOpenWeights ?? baseOpenWeights);
 
   // API Model Identifier (Col AO), Source (Col AP), Endpoint URL (Col AQ), and API Link (Col Q)
-  // STRICT FREE-ENDPOINT PRIORITY (applies to ALL models):
-  // 1. Primary: NVIDIA NIM Free Endpoint (build.nvidia.com/models?filters=nimType%3Anim_type_preview)
-  // 2. Secondary: OpenRouter Free (:free / $0 on openrouter.ai/models?max_output_price=0&max_price=0)
-  // 3. Tertiary: Original LLM-Lab Free Tier (e.g. Google AI Studio, Mistral Free Tier, Cohere Trial)
-  // 4. Fallback (Paid APIs): Official provider API (closed-weight) or OpenRouter / Official / HF (open-weight)
-  const llmApiModelId = sanitizeApiModelId(aiResult?.apiModelId);
+  // STRICT VERIFIED-CATALOG ONLY (ZERO LLM HALLUCINATIONS!):
+  // 1. Primary Free: NVIDIA NIM Free Endpoint
+  // 2. Secondary Free: OpenRouter Free (:free / $0)
+  // 3. Tertiary Free: Original LLM-Lab Free Tier (with verified catalog ID)
+  // 4. Quaternary Free: ZenMux Free ($0)
+  // 5. Verified Paid Fallback: Official API (models.dev / LiteLLM / OpenRouter-derived) -> OpenRouter -> ZenMux -> NVIDIA NIM / Hugging Face
+  // If NO verified live catalog lists an API ID yet, leave apiModelId & apiEndpointUrl empty ("")!
   const derivedOfficialId = deriveOfficialApiIdFromOpenRouter(
     webEvidence.openRouterId,
     finalCompany
@@ -1640,24 +2211,42 @@ ${contextLines}`;
     prioritizedFreeEndpointUrl = OPENROUTER_CHAT_ENDPOINT_URL;
   } else if (
     officialLabFree.hasFreeTier &&
-    (webEvidence.officialApiModelId || derivedOfficialId || llmApiModelId)
+    (webEvidence.officialApiModelId || webEvidence.liteLlmApiModelId || derivedOfficialId)
   ) {
-    finalApiModelId = webEvidence.officialApiModelId || derivedOfficialId || llmApiModelId;
+    finalApiModelId =
+      webEvidence.officialApiModelId || webEvidence.liteLlmApiModelId || derivedOfficialId || '';
     finalApiModelIdSource = 'Official API (Free Tier)';
     prioritizedFreeApiLink = officialLabFree.apiLink || matchedLabDefaults?.apiLink || '';
+  } else if (webEvidence.zenMuxId && webEvidence.zenMuxIsFree) {
+    finalApiModelId = webEvidence.zenMuxId;
+    finalApiModelIdSource = 'ZenMux (Free)';
+    prioritizedFreeApiLink = `https://zenmux.ai/models/${webEvidence.zenMuxId}`;
+    prioritizedFreeEndpointUrl = ZENMUX_CHAT_ENDPOINT_URL;
   } else if (!finalIsOpenWeights) {
     if (webEvidence.officialApiModelId) {
       finalApiModelId = webEvidence.officialApiModelId;
       finalApiModelIdSource = 'Official API';
+    } else if (webEvidence.liteLlmApiModelId) {
+      finalApiModelId = webEvidence.liteLlmApiModelId;
+      finalApiModelIdSource = 'Official API (LiteLLM)';
     } else if (derivedOfficialId) {
       finalApiModelId = derivedOfficialId;
       finalApiModelIdSource = 'Official API (OpenRouter)';
-    } else if (llmApiModelId) {
-      finalApiModelId = llmApiModelId;
-      finalApiModelIdSource = 'Official API (Gemini)';
     } else if (webEvidence.openRouterId) {
       finalApiModelId = webEvidence.openRouterId;
       finalApiModelIdSource = 'OpenRouter';
+    } else if (webEvidence.zenMuxId) {
+      finalApiModelId = webEvidence.zenMuxId;
+      finalApiModelIdSource = 'ZenMux';
+    } else if (webEvidence.deepInfraId) {
+      finalApiModelId = webEvidence.deepInfraId;
+      finalApiModelIdSource = 'DeepInfra';
+    } else if (webEvidence.novitaId) {
+      finalApiModelId = webEvidence.novitaId;
+      finalApiModelIdSource = 'Novita AI';
+    } else if (webEvidence.chutesId) {
+      finalApiModelId = webEvidence.chutesId;
+      finalApiModelIdSource = 'Chutes';
     }
   } else {
     if (webEvidence.nvidiaApiModelId) {
@@ -1669,12 +2258,24 @@ ${contextLines}`;
     } else if (webEvidence.officialApiModelId) {
       finalApiModelId = webEvidence.officialApiModelId;
       finalApiModelIdSource = 'Official API';
+    } else if (webEvidence.liteLlmApiModelId) {
+      finalApiModelId = webEvidence.liteLlmApiModelId;
+      finalApiModelIdSource = 'Official API (LiteLLM)';
+    } else if (webEvidence.zenMuxId) {
+      finalApiModelId = webEvidence.zenMuxId;
+      finalApiModelIdSource = 'ZenMux';
+    } else if (webEvidence.deepInfraId) {
+      finalApiModelId = webEvidence.deepInfraId;
+      finalApiModelIdSource = 'DeepInfra';
+    } else if (webEvidence.novitaId) {
+      finalApiModelId = webEvidence.novitaId;
+      finalApiModelIdSource = 'Novita AI';
+    } else if (webEvidence.chutesId) {
+      finalApiModelId = webEvidence.chutesId;
+      finalApiModelIdSource = 'Chutes';
     } else if (webEvidence.huggingFaceId) {
       finalApiModelId = webEvidence.huggingFaceId;
       finalApiModelIdSource = 'Hugging Face';
-    } else if (llmApiModelId) {
-      finalApiModelId = llmApiModelId;
-      finalApiModelIdSource = 'Gemini';
     }
   }
 
@@ -1708,7 +2309,10 @@ ${contextLines}`;
   const isMoe = /\bA\d+(?:\.\d+)?B\b|\bMoE\b|mixture[- ]of[- ]experts/i.test(combinedHint);
   const isDiffusion = /\bdiffusion\b/i.test(combinedHint);
   const isCoderFocused = /\b(?:coder|codestral|devstral|coding[- ]only)\b/i.test(combinedHint);
-  const isVisionNative = /\b(?:vision|multimodal|visual)\b/i.test(combinedHint);
+  const isVisionNative =
+    /\b(?:vision|multimodal|visual)\b/i.test(combinedHint) ||
+    webEvidence.zenMuxInputModalities.includes('image') ||
+    webEvidence.zenMuxInputModalities.includes('video');
   const isSmallTier = /\b(?:mini|nano|lite|micro|small|flash|air)\b/i.test(finalCanonical);
   const countryLabel = FLAG_COUNTRY_MAP[finalFlag] || '';
 
@@ -1759,23 +2363,47 @@ ${contextLines}`;
     ? webEvidence.openRouterFreeEntry.pageUrl
     : webEvidence.nvidiaApiModelId
     ? 'https://build.nvidia.com/models?filters=nimType%3Anim_type_preview'
-    : webEvidence.huggingFaceId
-    ? `https://huggingface.co/${webEvidence.huggingFaceId}`
     : webEvidence.openRouterId
     ? `https://openrouter.ai/${webEvidence.openRouterId}`
+    : webEvidence.zenMuxId
+    ? `https://zenmux.ai/models/${webEvidence.zenMuxId}`
+    : webEvidence.deepInfraId
+    ? `https://deepinfra.com/${webEvidence.deepInfraId}`
+    : webEvidence.novitaId
+    ? 'https://novita.ai/models'
+    : webEvidence.chutesId
+    ? 'https://chutes.ai'
+    : webEvidence.huggingFaceId
+    ? `https://huggingface.co/${webEvidence.huggingFaceId}`
     : '';
 
-  const finalChatLink =
-    sanitizeChatLink(aiResult?.chatLink, finalIsPaidOnly) ||
-    matchedLabDefaults?.chatLink ||
-    '';
+  // Idea 1: Automatic HTTP reachability verification for any LLM-suggested Chat / API links
+  const rawAiChatLink = sanitizeChatLink(aiResult?.chatLink);
+  const rawAiApiLink = sanitizeHttpUrl(aiResult?.apiLink);
+  const needsAiChatCheck = !matchedLabDefaults?.chatLink && Boolean(rawAiChatLink);
+  const needsAiApiCheck =
+    !prioritizedFreeApiLink &&
+    !matchedLabDefaults?.apiLink &&
+    !webEvidence.officialProviderDocUrl &&
+    !fallbackCatalogApiLink &&
+    Boolean(rawAiApiLink);
+
+  const [verifiedAiChatLink, verifiedAiApiLink] = await Promise.all([
+    needsAiChatCheck ? verifyHttpUrlReachable(rawAiChatLink) : Promise.resolve(''),
+    needsAiApiCheck ? verifyHttpUrlReachable(rawAiApiLink) : Promise.resolve(''),
+  ]);
+
+  // Consequent links: ALWAYS real Chat/App URL in Col P and API-Key URL in Col Q (never "paid" / "better version above")
+  const finalChatLink = matchedLabDefaults?.chatLink || verifiedAiChatLink || '';
   const finalApiLink =
     prioritizedFreeApiLink ||
-    sanitizeHttpUrl(aiResult?.apiLink) ||
     matchedLabDefaults?.apiLink ||
-    fallbackCatalogApiLink;
+    webEvidence.officialProviderDocUrl ||
+    fallbackCatalogApiLink ||
+    verifiedAiApiLink;
   const finalPriceDe = (String(aiResult?.priceDeMonthly || '').trim() || defaultPriceDe).slice(0, 30);
   const finalPriceUs = (String(aiResult?.priceUsMonthly || '').trim() || defaultPriceUs).slice(0, 30);
+  const effectiveIsPaidOnly = hasPaidChatPrice(finalPriceDe, finalPriceUs) || finalIsPaidOnly;
 
   const finalApiEndpointUrl =
     prioritizedFreeEndpointUrl ||
@@ -1783,13 +2411,15 @@ ${contextLines}`;
       finalApiModelId,
       finalApiModelIdSource,
       finalCompany,
-      finalCanonical
+      finalCanonical,
+      webEvidence.officialProviderApiUrl
     );
 
   return {
     sourceMonitor: req.sourceMonitor,
     sourceId: req.sourceId,
     sourceName: rawModelName,
+    ...(aaMatch?.name ? { aaModelName: aaMatch.name } : {}),
     canonicalName: finalCanonical,
     displayNameColB: finalDisplayColB,
     companyName: finalCompany,
@@ -1799,7 +2429,7 @@ ${contextLines}`;
     apiModelId: finalApiModelId,
     ...(finalApiModelIdSource ? { apiModelIdSource: finalApiModelIdSource } : {}),
     ...(finalApiEndpointUrl ? { apiEndpointUrl: finalApiEndpointUrl } : {}),
-    isPaidOnly: finalIsPaidOnly,
+    isPaidOnly: effectiveIsPaidOnly,
     hasFreeApi: effectiveHasFreeApi,
     isOpenWeights: finalIsOpenWeights,
     storyline: finalStoryline,
@@ -2015,444 +2645,3 @@ function findBestLiteLlmMatch(
   candidates.sort((a, b) => b.score - a.score);
   return candidates[0].score >= 700 ? candidates[0].id : null;
 }
-
-function buildLookupNameCandidates(
-  name: string,
-  aaModelName?: string,
-  companyName?: string
-): string[] {
-  const out: string[] = [];
-  const push = (raw: string | undefined) => {
-    const cleaned = String(raw || '').replace(/\s+/g, ' ').trim();
-    if (cleaned.length >= 2 && !out.includes(cleaned)) out.push(cleaned);
-  };
-
-  const expandAbbrev = (s: string) =>
-    s
-      .replace(/\bprev\.?$/i, 'Preview')
-      .replace(/\bprev\b/i, 'Preview')
-      .replace(/\bChatGPT[-\s]+/i, 'GPT-')
-      .replace(/\s+/g, ' ')
-      .trim();
-
-  const stripAllParens = (s: string) =>
-    s
-      .replace(/\([^)]*\)/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
-
-  if (aaModelName) {
-    push(cleanCanonicalModelName(aaModelName));
-    push(stripAllParens(aaModelName));
-  }
-  push(cleanCanonicalModelName(name));
-  push(expandAbbrev(cleanCanonicalModelName(name)));
-  push(stripAllParens(name));
-  push(expandAbbrev(stripAllParens(name)));
-
-  for (const base of [...out]) {
-    // Swap "Claude 4.5 Sonnet" <-> "Claude Sonnet 4.5"
-    const claudeVerTier = base.match(/^Claude\s+(\d+(?:\.\d+)?)\s+(Opus|Sonnet|Haiku|Fable)(.*)$/i);
-    if (claudeVerTier) {
-      push(`Claude ${claudeVerTier[2]} ${claudeVerTier[1]}${claudeVerTier[3]}`);
-    }
-    const claudeTierVer = base.match(/^Claude\s+(Opus|Sonnet|Haiku|Fable)\s+(\d+(?:\.\d+)?)(.*)$/i);
-    if (claudeTierVer) {
-      push(`Claude ${claudeTierVer[2]} ${claudeTierVer[1]}${claudeTierVer[3]}`);
-    }
-
-    // Strip leading company name if duplicated in model name (e.g. "Tencent Hy4" -> "Hy4", "Baidu ERNIE 5.0" -> "ERNIE 5.0")
-    if (companyName) {
-      const escapedComp = companyName.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      if (escapedComp.length >= 3) {
-        const stripped = base.replace(new RegExp(`^${escapedComp}\\s+`, 'i'), '').trim();
-        if (stripped && stripped.length >= 3 && stripped !== base) push(stripped);
-      }
-    }
-
-    // Strip trailing 4-digit month/day code like "Qwen3.8 Max 0902" -> "Qwen3.8 Max"
-    const noShortDate = base.replace(/\s+(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])$/, '').trim();
-    if (noShortDate && noShortDate !== base) push(noShortDate);
-  }
-
-  return out;
-}
-
-function inferOpenWeightsForBatchRow(
-  item: BatchApiModelIdInput,
-  aaMatch: AaLeaderboardModel | null,
-  orMatch: OpenRouterRawModel | null,
-  nvidiaMatch: NvidiaNimEntry | null
-): boolean {
-  if (typeof aaMatch?.isOpenWeights === 'boolean') return aaMatch.isOpenWeights;
-  if (orMatch?.hugging_face_id) return true;
-
-  const combined = `${item.companyName} ${item.name} ${item.aaModelName || ''}`.toLowerCase();
-
-  // Explicitly closed-weight flagship families
-  if (/\bgpt-oss\b/.test(combined)) return true;
-  if (/\bgemma\b/.test(combined)) return true;
-  if (/\b(?:openai|chatgpt|gpt-[34567]|o1|o3|o4)\b/.test(combined)) return false;
-  if (/\b(?:anthropic|claude)\b/.test(combined)) return false;
-  if (/\b(?:google|gemini|bard|palm)\b/.test(combined)) return false;
-  if (/\b(?:xai|x\.ai|spacex|grok)\b/.test(combined) && !/\bgrok[-\s]?1\b/.test(combined)) {
-    return false;
-  }
-  if (/\b(?:perplexity|sonar|amazon|nova|cohere|command\s*a)\b/.test(combined)) return false;
-  if (/\bqwen[\d.]*\s*(?:max|plus|turbo|flash)\b/.test(combined)) return false;
-
-  if (nvidiaMatch) return true;
-
-  if (
-    /\b(?:llama|deepseek|kimi|nemotron|mixtral|mistral\s*7b|mistral\s*small\s*3|mistral\s*large\s*4|qwen|glm|minimax|phi-|olmo|mimo|step|ling-|dbrx|yi-|falcon|solar|arctic|command\s*r)\b/.test(
-      combined
-    )
-  ) {
-    return true;
-  }
-
-  return false;
-}
-
-export async function resolveBatchApiModelIds(
-  inputs: BatchApiModelIdInput[]
-): Promise<{
-  results: BatchApiModelIdResult[];
-  stats: {
-    total: number;
-    matched: number;
-    matchedDeterministic: number;
-    matchedGemini: number;
-    unmatched: number;
-  };
-}> {
-  const cleanInputs = inputs.filter((item) => item && item.name && item.sheetRowNumber > 0);
-  if (cleanInputs.length === 0) {
-    return {
-      results: [],
-      stats: { total: 0, matched: 0, matchedDeterministic: 0, matchedGemini: 0, unmatched: 0 },
-    };
-  }
-
-  // Load all live public catalogs ONCE in parallel
-  const [aaStatus, orCatalog, modelsDevByProvider, liteLlmByProvider] = await Promise.all([
-    getAaMonitorStatus().catch(() => null),
-    fetchOpenRouterCatalog(),
-    fetchModelsDevCatalog(),
-    fetchLiteLlmOfficialCatalog(),
-  ]);
-
-  let aaModels: AaLeaderboardModel[] = aaStatus?.report?.models ?? [];
-  if (aaModels.length === 0) {
-    try {
-      const liveAa = await fetchLiveAaLeaderboard([]);
-      aaModels = liveAa.models;
-    } catch {
-      aaModels = [];
-    }
-  }
-
-  const [nvidiaCatalog, freeApiCatalog] = await Promise.all([
-    fetchNvidiaNimCatalog(modelsDevByProvider),
-    fetchLiveFreeApiCatalog({ openRouterRawCatalog: orCatalog }),
-  ]);
-  const nvidiaIdSet = new Set([
-    ...nvidiaCatalog.map((e) => e.id.toLowerCase()),
-    ...freeApiCatalog.nvidiaAllPreview.map((e) => e.apiModelId.toLowerCase()),
-  ]);
-  const openRouterIdSet = new Set(orCatalog.map((m) => (m.id || '').split(':')[0].toLowerCase()).filter(Boolean));
-  const modelsDevIdSet = new Set<string>();
-  for (const list of modelsDevByProvider.values()) {
-    for (const entry of list) {
-      modelsDevIdSet.add(entry.id.toLowerCase());
-    }
-  }
-  const liteLlmIdSet = new Set<string>();
-  for (const list of liteLlmByProvider.values()) {
-    for (const id of list) {
-      liteLlmIdSet.add(id.toLowerCase());
-    }
-  }
-
-  const inferSourceForKnownId = (
-    knownId: string,
-    isOpenWeights: boolean,
-    existingSource?: string
-  ): string => {
-    if (existingSource?.trim()) return existingSource.trim();
-    const low = knownId.trim().toLowerCase();
-    if (!low) return '';
-    if (low.endsWith(':free')) return 'OpenRouter (Free)';
-    if (isOpenWeights) {
-      if (nvidiaIdSet.has(low)) return 'NVIDIA NIM';
-      if (openRouterIdSet.has(low)) return 'OpenRouter';
-      if (modelsDevIdSet.has(low)) return 'Official API';
-      if (liteLlmIdSet.has(low)) return 'Official API (LiteLLM)';
-      return low.includes('/') ? 'OpenRouter' : 'Official API';
-    }
-    if (modelsDevIdSet.has(low)) return 'Official API';
-    if (liteLlmIdSet.has(low)) return 'Official API (LiteLLM)';
-    if (nvidiaIdSet.has(low)) return 'NVIDIA NIM';
-    if (openRouterIdSet.has(low)) return 'OpenRouter';
-    return low.includes('/') ? 'OpenRouter' : 'Official API';
-  };
-
-  const results: BatchApiModelIdResult[] = [];
-  const unresolvedIndices: number[] = [];
-
-  for (let idx = 0; idx < cleanInputs.length; idx++) {
-    const item = cleanInputs[idx];
-    const candidates = buildLookupNameCandidates(item.name, item.aaModelName, item.companyName);
-
-    let aaMatch: AaLeaderboardModel | null = null;
-    for (const cand of candidates) {
-      aaMatch = findBestNamedMatch(
-        aaModels,
-        cand,
-        (m) => m.releaseName || m.name,
-        (m) => m.scores.iq ?? -1
-      );
-      if (aaMatch) break;
-    }
-
-    let nvidiaFreeMatch: FreeApiCatalogEntry | null = null;
-    for (const cand of candidates) {
-      nvidiaFreeMatch = findBestFreeApiCatalogMatch(freeApiCatalog.nvidiaChatFree, cand);
-      if (nvidiaFreeMatch) break;
-    }
-
-    let openRouterFreeMatch: FreeApiCatalogEntry | null = null;
-    if (!nvidiaFreeMatch) {
-      for (const cand of candidates) {
-        openRouterFreeMatch = findBestFreeApiCatalogMatch(freeApiCatalog.openRouterFreeChat, cand);
-        if (openRouterFreeMatch) break;
-      }
-    }
-
-    let orMatch: OpenRouterRawModel | null = null;
-    for (const cand of candidates) {
-      const found = findBestOpenRouterMatch(orCatalog, cand);
-      if (found.primary) {
-        orMatch = found.primary;
-        break;
-      }
-    }
-
-    let nvidiaMatch: NvidiaNimEntry | null = null;
-    for (const cand of candidates) {
-      nvidiaMatch = findBestNvidiaNimMatch(nvidiaCatalog, cand);
-      if (nvidiaMatch) break;
-    }
-
-    let officialMatch: ModelsDevCompactEntry | null = null;
-    for (const cand of candidates) {
-      officialMatch = findBestOfficialProviderMatch(modelsDevByProvider, item.companyName, cand);
-      if (officialMatch) break;
-    }
-
-    let liteLlmId: string | null = null;
-    if (!officialMatch) {
-      for (const cand of candidates) {
-        liteLlmId = findBestLiteLlmMatch(liteLlmByProvider, item.companyName, cand);
-        if (liteLlmId) break;
-      }
-    }
-
-    const openRouterId = orMatch?.id ? orMatch.id.split(':')[0] : null;
-    const isOpenWeights = inferOpenWeightsForBatchRow(item, aaMatch, orMatch, nvidiaMatch);
-    const derivedOfficial = deriveOfficialApiIdFromOpenRouter(openRouterId, item.companyName);
-    const officialFreeTier = hasOfficialLabFreeApiTier(item.companyName, item.name);
-
-    let apiModelId = (item.existingApiModelId || '').trim();
-    let apiModelIdSource: string | undefined = (item.existingApiModelSource || '').trim() || undefined;
-
-    if (apiModelId) {
-      if (!apiModelIdSource) {
-        apiModelIdSource = inferSourceForKnownId(apiModelId, isOpenWeights, item.existingApiModelSource);
-      }
-    } else if (nvidiaFreeMatch) {
-      apiModelId = nvidiaFreeMatch.apiModelId;
-      apiModelIdSource = 'NVIDIA NIM (Free)';
-    } else if (openRouterFreeMatch) {
-      apiModelId = openRouterFreeMatch.apiModelId;
-      apiModelIdSource = 'OpenRouter (Free)';
-    } else if (officialFreeTier.hasFreeTier && (officialMatch?.id || liteLlmId || derivedOfficial)) {
-      apiModelId = officialMatch?.id || liteLlmId || derivedOfficial || '';
-      apiModelIdSource = 'Official API (Free Tier)';
-    } else if (!isOpenWeights) {
-      if (officialMatch?.id) {
-        apiModelId = officialMatch.id;
-        apiModelIdSource = 'Official API';
-      } else if (liteLlmId) {
-        apiModelId = liteLlmId;
-        apiModelIdSource = 'Official API (LiteLLM)';
-      } else if (derivedOfficial) {
-        apiModelId = derivedOfficial;
-        apiModelIdSource = 'Official API (OpenRouter)';
-      } else if (openRouterId) {
-        apiModelId = openRouterId;
-        apiModelIdSource = 'OpenRouter';
-      }
-    } else {
-      if (nvidiaMatch?.id) {
-        apiModelId = nvidiaMatch.id;
-        apiModelIdSource = 'NVIDIA NIM';
-      } else if (openRouterId) {
-        apiModelId = openRouterId;
-        apiModelIdSource = 'OpenRouter';
-      } else if (officialMatch?.id) {
-        apiModelId = officialMatch.id;
-        apiModelIdSource = 'Official API';
-      } else if (liteLlmId) {
-        apiModelId = liteLlmId;
-        apiModelIdSource = 'Official API (LiteLLM)';
-      }
-    }
-
-    const apiEndpointUrl =
-      (item.existingApiEndpointUrl || '').trim() ||
-      resolveApiEndpointUrl(apiModelId, apiModelIdSource, item.companyName, item.name);
-
-    results.push({
-      sheetRowNumber: item.sheetRowNumber,
-      name: item.name,
-      companyName: item.companyName,
-      ...(item.releaseDate ? { releaseDate: item.releaseDate } : {}),
-      isOpenWeights,
-      apiModelId,
-      ...(apiModelIdSource ? { apiModelIdSource } : {}),
-      ...(apiEndpointUrl ? { apiEndpointUrl } : {}),
-      ...(item.existingApiModelId ? { existingApiModelId: item.existingApiModelId } : {}),
-      ...(item.existingApiModelSource ? { existingApiModelSource: item.existingApiModelSource } : {}),
-      ...(item.existingApiEndpointUrl ? { existingApiEndpointUrl: item.existingApiEndpointUrl } : {}),
-    });
-
-    if (!apiModelId) {
-      unresolvedIndices.push(idx);
-    }
-  }
-
-  let matchedDeterministic = results.length - unresolvedIndices.length;
-  let matchedGemini = 0;
-
-  // Stage 2: Optional Gemini batch fallback ONLY for unresolved released models
-  const ai = getGeminiClient();
-  if (ai && unresolvedIndices.length > 0) {
-    const CHUNK_SIZE = 35;
-    const chunks: number[][] = [];
-    for (let i = 0; i < unresolvedIndices.length; i += CHUNK_SIZE) {
-      chunks.push(unresolvedIndices.slice(i, i + CHUNK_SIZE));
-    }
-
-    const resolveChunk = async (chunkIndices: number[]) => {
-      const payloadList = chunkIndices.map((idx) => {
-        const item = cleanInputs[idx];
-        const resRow = results[idx];
-        return {
-          row: item.sheetRowNumber,
-          name: item.name,
-          aaName: item.aaModelName || '',
-          company: item.companyName,
-          releaseDate: item.releaseDate || '',
-          openWeights: resRow.isOpenWeights,
-        };
-      });
-
-      const prompt = `Return exact API model identifier strings for the following AI models.
-STRICT PRIORITY RULES:
-1. If openWeights is false (closed-weight): return the official first-party provider API model ID (e.g. "gemini-3.1-flash-lite", "claude-sonnet-4-6", "gpt-4.5-preview", "grok-3", "ernie-4.5-turbo-128k", "qwen-max").
-2. If openWeights is true (open-weight): return the NVIDIA NIM model ID from build.nvidia.com/models if known (format "publisher/model"), otherwise the OpenRouter model ID from openrouter.ai/models (format "publisher/model", e.g. "meta-llama/llama-3.3-70b-instruct", "deepseek/deepseek-r1").
-3. CRITICAL: If a model has NO public API model ID (e.g. research-only, browser-only consumer product like Bard/Pi, unreleased, or you are unsure of the exact API string), return "" (empty string). NEVER invent or guess fake IDs.
-
-Models:
-${JSON.stringify(payloadList)}`;
-
-      for (const model of ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'] as const) {
-        try {
-          const response = await ai.models.generateContent({
-            model,
-            contents: prompt,
-            config: {
-              responseMimeType: 'application/json',
-              responseSchema: {
-                type: Type.OBJECT,
-                properties: {
-                  items: {
-                    type: Type.ARRAY,
-                    items: {
-                      type: Type.OBJECT,
-                      properties: {
-                        row: { type: Type.INTEGER },
-                        apiModelId: { type: Type.STRING },
-                      },
-                      required: ['row', 'apiModelId'],
-                    },
-                  },
-                },
-                required: ['items'],
-              },
-            },
-          });
-          const parsed = extractJsonObject(response.text || '') as {
-            items?: Array<{ row?: number; apiModelId?: string }>;
-          } | null;
-          if (!Array.isArray(parsed?.items)) continue;
-          const byRow = new Map<number, string>();
-          for (const entry of parsed.items) {
-            const rNum = Number(entry?.row);
-            const cleanId = sanitizeApiModelId(entry?.apiModelId);
-            if (Number.isFinite(rNum) && cleanId) {
-              byRow.set(rNum, cleanId);
-            }
-          }
-          for (const idx of chunkIndices) {
-            const rowNum = results[idx].sheetRowNumber;
-            const foundId = byRow.get(rowNum);
-            if (foundId && !results[idx].apiModelId) {
-              results[idx].apiModelId = foundId;
-              const matchedSource = nvidiaIdSet.has(foundId.toLowerCase())
-                ? 'NVIDIA NIM'
-                : openRouterIdSet.has(foundId.toLowerCase())
-                ? 'OpenRouter'
-                : results[idx].isOpenWeights
-                ? 'Gemini (Open-Weight)'
-                : 'Gemini (Official)';
-              results[idx].apiModelIdSource = matchedSource;
-              const resolvedUrl = resolveApiEndpointUrl(
-                foundId,
-                matchedSource,
-                results[idx].companyName,
-                results[idx].name
-              );
-              if (resolvedUrl) {
-                results[idx].apiEndpointUrl = resolvedUrl;
-              }
-              matchedGemini++;
-            }
-          }
-          break;
-        } catch {
-          // Try fallback model
-        }
-      }
-    };
-
-    // Process up to 2 chunks concurrently to stay fast and gentle on rate limits
-    for (let i = 0; i < chunks.length; i += 2) {
-      await Promise.all(chunks.slice(i, i + 2).map((ch) => resolveChunk(ch)));
-    }
-  }
-
-  const matched = matchedDeterministic + matchedGemini;
-  return {
-    results,
-    stats: {
-      total: results.length,
-      matched,
-      matchedDeterministic,
-      matchedGemini,
-      unmatched: results.length - matched,
-    },
-  };
-}
-

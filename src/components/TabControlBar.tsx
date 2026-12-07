@@ -11,7 +11,6 @@ import {
 } from 'lucide-react';
 import {
   BenchmarkComponent,
-  ModelScope,
   PriceFilter,
   ScoreMode,
 } from '../types';
@@ -70,11 +69,7 @@ interface TabControlBarProps {
   correlationsLoessSpan: number;
   onCorrelationsLoessSpanChange: (span: number) => void;
 
-  // Compare controls
-  compareScope: ModelScope;
-  onCompareScopeChange: (scope: ModelScope) => void;
-  availableModelCount: number;
-  totalModelCount: number;
+  // Compare / ScoreSlider metadata
   oldScoreModelCount?: number;
 
   // Labs controls
@@ -130,10 +125,6 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
   onCorrelationsPolyDegreeChange,
   correlationsLoessSpan,
   onCorrelationsLoessSpanChange,
-  compareScope,
-  onCompareScopeChange,
-  availableModelCount,
-  totalModelCount,
   oldScoreModelCount,
   labActiveGroup,
   onLabActiveGroupChange,
@@ -443,8 +434,8 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                   width="w-64"
                   content={
                     lang === 'de'
-                      ? 'Nur kostenpflichtige Chatbots, die ein aktives kostenpflichtiges Abonnement (Plus/Pro/Abo) voraussetzen.'
-                      : 'Paid chatbots only (requiring a subscription tier like Plus/Pro or paid billing).'
+                      ? 'Nur kostenpflichtige Chatbots mit hinterlegtem Abo-Preis in den Preis-Spalten (DE/US).'
+                      : 'Paid chatbots only (models with an active subscription price in the DE/US price columns).'
                   }
                 >
                   <button
@@ -613,31 +604,6 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                       : t.scoreModeWorstCase}
                   </button>
                 ))}
-              </div>
-
-              <div className="grid grid-cols-2 sm:flex sm:items-center w-full sm:w-auto bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg p-0.5 min-w-0 max-w-full">
-                <button
-                  type="button"
-                  onClick={() => onCompareScopeChange('current')}
-                  className={`px-1.5 sm:px-2 lg:px-1.5 xl:px-2.5 py-1.5 sm:py-1 rounded text-xs font-mono font-bold transition-all cursor-pointer whitespace-nowrap truncate text-center ${
-                    compareScope === 'current'
-                      ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-2xs'
-                      : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
-                  }`}
-                >
-                  {t.scopeCurrent} ({availableModelCount})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onCompareScopeChange('all')}
-                  className={`px-1.5 sm:px-2 lg:px-1.5 xl:px-2.5 py-1.5 sm:py-1 rounded text-xs font-mono font-bold transition-all cursor-pointer whitespace-nowrap truncate text-center ${
-                    compareScope === 'all'
-                      ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-2xs'
-                      : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
-                  }`}
-                >
-                  {t.scopeAll} ({totalModelCount})
-                </button>
               </div>
             </div>
           )}

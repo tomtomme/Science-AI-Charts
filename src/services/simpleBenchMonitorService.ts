@@ -4,19 +4,9 @@ import {
   SimpleBenchMonitorStatusResponse,
   SimpleBenchSheetModelSnapshot,
 } from '../types/simpleBenchMonitor';
-import { createMonitorApiClient } from './monitorApiClient';
+import { createMonitorApiClient, parseMonitorCellNumber } from './monitorApiClient';
 
 export const DEFAULT_SIMPLEBENCH_COL_INDEX = 25; // Column Z: Trick Questions Raw (SimpleBench confirmed values)
-
-export function parseSimpleBenchCellNumber(raw: string | undefined): number | null {
-  if (!raw) return null;
-  const clean = raw.trim().replace(/\s+/g, '').replace(',', '.').replace(/%$/, '');
-  if (!clean || clean === '-' || clean === '—' || !/^-?\d+(\.\d+)?$/.test(clean)) {
-    return null;
-  }
-  const num = Number(clean);
-  return Number.isFinite(num) ? num : null;
-}
 
 export function extractSimpleBenchSheetSnapshots(
   models: ModelRecord[],
@@ -30,7 +20,7 @@ export function extractSimpleBenchSheetSnapshots(
     .map((m) => {
       const rowNum = m.sheetRowNumber as number;
       const colY = rawRows
-        ? parseSimpleBenchCellNumber(rawRows[rowNum - 1]?.[colIndex])
+        ? parseMonitorCellNumber(rawRows[rowNum - 1]?.[colIndex])
         : typeof m.rawScores.trickQuestionsOld === 'number' &&
           Number.isFinite(m.rawScores.trickQuestionsOld)
         ? m.rawScores.trickQuestionsOld
@@ -54,7 +44,3 @@ export const simpleBenchMonitorApi = createMonitorApiClient<
   SimpleBenchCheckReport,
   SimpleBenchSheetModelSnapshot
 >('/api/simplebench-monitor');
-
-export const fetchSimpleBenchMonitorStatus = simpleBenchMonitorApi.fetchStatus;
-export const triggerSimpleBenchCheck = simpleBenchMonitorApi.triggerCheck;
-export const updateSimpleBenchPreferencesApi = simpleBenchMonitorApi.updatePreferences;

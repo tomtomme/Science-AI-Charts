@@ -25,6 +25,8 @@ export interface PendingSheetCellChange {
   sheetRowNumber?: number;
   col0Based?: number;
   applyBold?: boolean;
+  clearForecastTint?: boolean;
+  isForecastToActual?: boolean;
   numberFormatPattern?: string;
   matchedModelId?: string;
   matchedDisplayName?: string;
