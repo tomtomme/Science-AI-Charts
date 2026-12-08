@@ -38,9 +38,9 @@ export const TRANSLATIONS = {
     sortedByDateLabel: 'Sortiert nach Veröffentlichungsdatum',
 
     // Score-Modi
-    scoreModeNew: 'Final Score',
+    scoreModeNew: 'Gesamt-Score',
     scoreModeWorstCase: 'Worst-Case-Score',
-    scoreModeNewDesc: 'Final Score: 8 Benchmarks',
+    scoreModeNewDesc: 'Gesamt-Score: 8 Benchmarks',
     scoreModeWorstCaseDesc: 'Worst-Case-Score: 7-Benchmark-Durchschnitt multipliziert mit der Nicht-Halluzinations-Rate',
     scoreModeHintTitle: 'Bedeutung der Scores',
     scoreModeHintText: 'Mehr Infos zur Bedeutung & Berechnung der Scores finden Sie im Text unter dem Diagramm.',

@@ -116,9 +116,22 @@ export function useBenchmarkFilters(
     }
     const comp = getCategoryComponentByIndex(selectedCategoryIndex);
     if (!comp) return weightedDataset.newModels;
-    return weightedDataset.allModels.filter(
-      (m) => !m.isFuture && m.rawScores[comp.key] !== null && m.rawScores[comp.key] !== undefined
-    );
+    const ranked = weightedDataset.allModels
+      .filter(
+        (m) => !m.isFuture && m.rawScores[comp.key] !== null && m.rawScores[comp.key] !== undefined
+      )
+      .map((m) => ({
+        model: m,
+        val: comp.transform(m.rawScores[comp.key] as number),
+      }));
+    ranked.sort((a, b) => {
+      if (b.val !== a.val) return b.val - a.val;
+      return (b.model.score ?? 0) - (a.model.score ?? 0);
+    });
+    return ranked.map(({ model }, idx) => ({
+      ...model,
+      rank: idx + 1,
+    }));
   }, [scoreMode, selectedCategoryIndex, loadedData, weightedDataset]);
 
   const futureModelsPool = useMemo(() => {

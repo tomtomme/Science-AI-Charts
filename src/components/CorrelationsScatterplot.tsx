@@ -13,6 +13,7 @@ import {
 import { Row2LabelContext } from './correlations/correlationHelpers';
 import { SingleCorrelationPlot } from './correlations/SingleCorrelationPlot';
 import { CorrelationHeatmap } from './correlations/CorrelationHeatmap';
+import type { CorrelationDataSource } from '../utils/correlationUtils';
 
 export { CORRELATION_REGRESSION_OPTIONS, DEFAULT_CORRELATION_REGRESSION_INDEX };
 export type { CorrelationRegressionOption };
@@ -36,6 +37,8 @@ export interface CorrelationsScatterplotProps {
   onPolyDegreeChange?: (deg: number) => void;
   loessSpan?: number;
   onLoessSpanChange?: (span: number) => void;
+  dataSource?: CorrelationDataSource;
+  onDataSourceChange?: (source: CorrelationDataSource) => void;
   hideHeaderControls?: boolean;
 }
 
@@ -55,6 +58,8 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
   onPolyDegreeChange,
   loessSpan: controlledLoessSpan,
   onLoessSpanChange,
+  dataSource: controlledDataSource,
+  onDataSourceChange,
   hideHeaderControls = false,
 }) => {
   const row2Labels: Row2LabelContext = useMemo(
@@ -94,6 +99,7 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
   const [internalRegressionIndex, setInternalRegressionIndex] = useState<number>(DEFAULT_CORRELATION_REGRESSION_INDEX);
   const [internalPolyDegree, setInternalPolyDegree] = useState<number>(2); // Default degree 2
   const [internalLoessSpan, setInternalLoessSpan] = useState<number>(50); // Default 50%
+  const [internalDataSource, setInternalDataSource] = useState<CorrelationDataSource>('imputed');
 
   const regressionIndex = controlledRegressionIndex ?? internalRegressionIndex;
   const setRegressionIndex = onRegressionIndexChange ?? setInternalRegressionIndex;
@@ -103,6 +109,9 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
 
   const loessSpan = controlledLoessSpan ?? internalLoessSpan;
   const setLoessSpan = onLoessSpanChange ?? setInternalLoessSpan;
+
+  const dataSource = controlledDataSource ?? internalDataSource;
+  const setDataSource = onDataSourceChange ?? setInternalDataSource;
 
   const activeRegression = CORRELATION_REGRESSION_OPTIONS[regressionIndex] || CORRELATION_REGRESSION_OPTIONS[0];
   const scope: 'all' | 'frontier' = activeRegression.id === 'frontier' ? 'frontier' : 'all';
@@ -279,6 +288,7 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
         <CorrelationHeatmap
           allModels={allModels}
           scope={scope}
+          dataSource={dataSource}
           frontierPointIds={frontierPointIds}
           metric={heatmapMetric}
           onToggleMetric={onToggleHeatmapMetric}
@@ -294,7 +304,10 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
       <SingleCorrelationPlot
         allModels={allModels}
         scope={scope}
+        dataSource={dataSource}
         frontierPointIds={frontierPointIds}
+        metric={heatmapMetric}
+        onToggleMetric={onToggleHeatmapMetric}
         activeRegression={activeRegression}
         polyDegree={polyDegree}
         loessSpan={loessSpan}
@@ -313,11 +326,44 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
 
   return (
     <div className="space-y-3">
-      {/* Compact Controls Bar: Regression model controls (rendered if not placed in header) */}
+      {/* Compact Controls Bar: Data source & regression model controls (rendered if not placed in header) */}
       {!hideHeaderControls && (
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 sm:px-4 sm:py-2.5 shadow-sm flex flex-wrap items-center justify-end gap-2.5">
-          {/* Shared Regression Model Slider & Param Input */}
           <div className="flex flex-wrap items-center gap-2">
+            <div
+              className="flex items-center bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg p-0.5 font-mono shrink-0"
+              role="group"
+              aria-label={
+                lang === 'de'
+                  ? 'Datenbasis für Korrelationsanalyse'
+                  : 'Data source for correlation analysis'
+              }
+            >
+              <button
+                type="button"
+                onClick={() => setDataSource('imputed')}
+                aria-pressed={dataSource === 'imputed'}
+                className={`px-2 py-1 rounded text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  dataSource === 'imputed'
+                    ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-2xs'
+                    : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+                }`}
+              >
+                {lang === 'de' ? 'Imputiert' : 'Imputed'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setDataSource('raw')}
+                aria-pressed={dataSource === 'raw'}
+                className={`px-2 py-1 rounded text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  dataSource === 'raw'
+                    ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-2xs'
+                    : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+                }`}
+              >
+                {lang === 'de' ? 'Rohwerte' : 'Raw'}
+              </button>
+            </div>
             <RegressionModelControls
               lang={lang}
               options={CORRELATION_REGRESSION_OPTIONS}

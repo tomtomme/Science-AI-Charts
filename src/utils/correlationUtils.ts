@@ -1,6 +1,8 @@
 import { ModelRecord, BenchmarkComponent } from '../types';
 import { BENCHMARK_COMPONENTS, RETIRED_TIMELINE_BENCHMARKS } from '../data/benchmarks';
 
+export type CorrelationDataSource = 'imputed' | 'raw';
+
 export interface CorrelationDimension {
   id: string;
   index: number; // 0..11
@@ -11,7 +13,7 @@ export interface CorrelationDimension {
   color: string;
   bgColor: string;
   targetId: string;
-  getValue: (model: ModelRecord) => number | null;
+  getValue: (model: ModelRecord, dataSource?: CorrelationDataSource) => number | null;
 }
 
 export interface CorrelationPoint {
@@ -37,6 +39,50 @@ export interface CorrelationMetricResult {
   color: string;
 }
 
+function computeUnimputedComposite(
+  m: ModelRecord,
+  mode: 'new' | 'worst_case'
+): number | null {
+  const u = m.unimputedScores;
+  if (!u) return null;
+  const {
+    actCodeReason: d,
+    nonHallucination: e,
+    scienceKnowledge: f,
+    integrity: g,
+    medReasoning: h,
+    excelAgent: i,
+    trickQuestions: j,
+    econLegal: k,
+  } = u;
+  if (
+    typeof d !== 'number' || isNaN(d) ||
+    typeof e !== 'number' || isNaN(e) ||
+    typeof f !== 'number' || isNaN(f) ||
+    typeof g !== 'number' || isNaN(g) ||
+    typeof h !== 'number' || isNaN(h) ||
+    typeof i !== 'number' || isNaN(i) ||
+    typeof j !== 'number' || isNaN(j) ||
+    typeof k !== 'number' || isNaN(k)
+  ) {
+    return null;
+  }
+  const clamp = (v: number) => Math.max(0, Math.min(100, v));
+  const tD = clamp(d);
+  const tE = clamp(e);
+  const tF = clamp(f);
+  const tG = clamp(g);
+  const tH = clamp(h);
+  const tI = clamp(i);
+  const tJ = clamp(j);
+  const tK = clamp(k);
+
+  if (mode === 'new') {
+    return Math.round(((0.5 * tD + tE + tF + tG + tH + tI + tJ + 0.5 * tK) / 7) * 10) / 10;
+  }
+  return Math.round(((((0.5 * tD + tF + tG + tH + tI + tJ + 0.5 * tK) / 6) * tE) / 100) * 10) / 10;
+}
+
 // 12 selectable dimensions: 2 composite scores + 8 active categories + 2 additional categories (SimpleBench, Plot Reading)
 export const CORRELATION_DIMENSIONS: CorrelationDimension[] = [
   {
@@ -49,7 +95,14 @@ export const CORRELATION_DIMENSIONS: CorrelationDimension[] = [
     color: '#059669', // Emerald
     bgColor: '#ecfdf5',
     targetId: 'note-col-m',
-    getValue: (m) => (typeof m.scoreNewReported === 'number' ? m.scoreNewReported : typeof m.scoreNew === 'number' ? m.scoreNew : null),
+    getValue: (m, dataSource = 'imputed') =>
+      dataSource === 'raw'
+        ? computeUnimputedComposite(m, 'new')
+        : typeof m.scoreNewReported === 'number'
+          ? m.scoreNewReported
+          : typeof m.scoreNew === 'number'
+            ? m.scoreNew
+            : null,
   },
   {
     id: 'worst_case',
@@ -61,7 +114,12 @@ export const CORRELATION_DIMENSIONS: CorrelationDimension[] = [
     color: '#e11d48', // Rose
     bgColor: '#fff1f2',
     targetId: 'note-col-n',
-    getValue: (m) => (typeof m.scoreWorstCase === 'number' ? m.scoreWorstCase : null),
+    getValue: (m, dataSource = 'imputed') =>
+      dataSource === 'raw'
+        ? computeUnimputedComposite(m, 'worst_case')
+        : typeof m.scoreWorstCase === 'number'
+          ? m.scoreWorstCase
+          : null,
   },
   ...BENCHMARK_COMPONENTS.map((comp: BenchmarkComponent, i: number) => {
     const colTargets = [
@@ -84,8 +142,9 @@ export const CORRELATION_DIMENSIONS: CorrelationDimension[] = [
       color: comp.color,
       bgColor: comp.lightBg,
       targetId: colTargets[i] || 'final-scores-section',
-      getValue: (m: ModelRecord) => {
-        const raw = m.rawScores[comp.key];
+      getValue: (m: ModelRecord, dataSource: CorrelationDataSource = 'imputed') => {
+        const sourceScores = dataSource === 'raw' ? m.unimputedScores : m.rawScores;
+        const raw = sourceScores?.[comp.key];
         if (typeof raw !== 'number' || isNaN(raw)) return null;
         return comp.transform(raw);
       },
@@ -106,8 +165,9 @@ export const CORRELATION_DIMENSIONS: CorrelationDimension[] = [
       color: comp.color,
       bgColor: comp.lightBg,
       targetId: retiredTargets[i] || 'note-col-simplebench',
-      getValue: (m: ModelRecord) => {
-        const raw = m.rawScores[comp.key];
+      getValue: (m: ModelRecord, dataSource: CorrelationDataSource = 'imputed') => {
+        const sourceScores = dataSource === 'raw' ? m.unimputedScores : m.rawScores;
+        const raw = sourceScores?.[comp.key];
         if (typeof raw !== 'number' || isNaN(raw)) return null;
         return comp.transform(raw);
       },

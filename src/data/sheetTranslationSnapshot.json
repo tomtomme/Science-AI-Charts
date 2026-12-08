@@ -5,18 +5,18 @@
     "titleDe": "KI für die Wissenschaft",
     "subtitleDe": "Im Gegensatz zu vielen Tests, die nur die Programmierfähigkeiten von KI/Chatbots und deren reine Sprachkompetenz messen, konzentrieren sich die hier gezeigten Scores auf wissenschaftliche Fähigkeiten wie Faktentreue, Integrität, Ehrlichkeit (Vermeidung von Halluzinationen), Datenanalyse, Diagnostik und automatisiertes Experimentieren in mehreren Schritten. Um potenziellen Abhängigkeiten von KI-Testentwicklern gegenüber KI-Unternehmen entgegenzuwirken, sind Tests und Benchmarks verschiedener Anbieter integriert.",
     "categoryNamesDe": [
-      "IQ",
+      "IQ-Score",
       "Faktentreue",
       "Faktenwissen",
       "Integrität & Ehrlichkeit",
       "Diagnostik",
-      "Excel-Analyst",
-      "Experimenting & Engineering",
+      "Datenanalyse",
+      "Experimentieren & Engineering",
       "Wirtschaft & Recht"
     ],
     "compositeScoreNamesDe": [
-      "Neuer Score",
-      "Worst Case"
+      "Gesamt-Score",
+      "Worst-Case-Score"
     ],
     "retiredCategoryNamesDe": [
       "Fangfragen",

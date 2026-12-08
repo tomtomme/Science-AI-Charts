@@ -46,7 +46,7 @@ export function calculateRegression(
 ): RegressionResult {
   // Sort data points by timestamp
   const sorted = [...data]
-    .filter((d) => !isNaN(d.timestamp) && !isNaN(d.score) && d.score > 0)
+    .filter((d) => !isNaN(d.timestamp) && !isNaN(d.score) && d.score >= 0)
     .sort((a, b) => a.timestamp - b.timestamp);
 
   if (sorted.length < 3) {
@@ -707,8 +707,11 @@ export function calculateMultiLevelRegression(
     return { curves: [], overallR2: 0 };
   }
 
+  const isLogOrFrontier = type === 'exponential' || type === 'power' || type === 'frontier';
+  const isValidScore = (s: number) => (isLogOrFrontier ? s > 0 : s >= 0);
+
   const validAll = allData
-    .filter((d) => !isNaN(d.timestamp) && !isNaN(d.score) && d.score > 0)
+    .filter((d) => !isNaN(d.timestamp) && !isNaN(d.score) && isValidScore(d.score))
     .sort((a, b) => a.timestamp - b.timestamp);
 
   const modelName = getRegressionName(type, param, lang);
@@ -862,7 +865,7 @@ export function calculateMultiLevelRegression(
 
     const curves: MultiLevelCurveResult[] = groups.map((g) => {
       const validGroup = g.data
-        .filter((d) => !isNaN(d.timestamp) && !isNaN(d.score) && d.score > 0)
+        .filter((d) => !isNaN(d.timestamp) && !isNaN(d.score) && d.score >= 0)
         .sort((a, b) => a.timestamp - b.timestamp);
 
       if (validGroup.length < 2) {
@@ -1037,7 +1040,7 @@ export function calculateMultiLevelRegression(
 
   const curves: MultiLevelCurveResult[] = groups.map((g) => {
     const validGroup = g.data
-      .filter((d) => !isNaN(d.timestamp) && !isNaN(d.score) && d.score > 0)
+      .filter((d) => !isNaN(d.timestamp) && !isNaN(d.score) && isValidScore(d.score))
       .sort((a, b) => a.timestamp - b.timestamp);
 
     if (validGroup.length < 2) {

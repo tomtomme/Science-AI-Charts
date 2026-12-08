@@ -27,6 +27,7 @@ import { Tooltip } from './Tooltip';
 import { Language, TRANSLATIONS } from '../utils/i18n';
 import { getCompositeScoreLabel } from '../data/benchmarks';
 import { RegressionModelControls } from './RegressionModelControls';
+import type { CorrelationDataSource } from '../utils/correlationUtils';
 
 interface TabControlBarProps {
   lang: Language;
@@ -63,6 +64,8 @@ interface TabControlBarProps {
   onTimelinePolyDegreeChange: (deg: number) => void;
   timelineLoessSpan: number;
   onTimelineLoessSpanChange: (span: number) => void;
+  timelineDataSource: CorrelationDataSource;
+  onTimelineDataSourceChange: (source: CorrelationDataSource) => void;
 
   // Correlations controls
   correlationsRegressionIndex: number;
@@ -71,6 +74,8 @@ interface TabControlBarProps {
   onCorrelationsPolyDegreeChange: (deg: number) => void;
   correlationsLoessSpan: number;
   onCorrelationsLoessSpanChange: (span: number) => void;
+  correlationsDataSource: CorrelationDataSource;
+  onCorrelationsDataSourceChange: (source: CorrelationDataSource) => void;
 
   // Compare controls
   compareChartMode: 'bars' | 'radar';
@@ -123,12 +128,16 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
   onTimelinePolyDegreeChange,
   timelineLoessSpan,
   onTimelineLoessSpanChange,
+  timelineDataSource,
+  onTimelineDataSourceChange,
   correlationsRegressionIndex,
   onCorrelationsRegressionIndexChange,
   correlationsPolyDegree,
   onCorrelationsPolyDegreeChange,
   correlationsLoessSpan,
   onCorrelationsLoessSpanChange,
+  correlationsDataSource,
+  onCorrelationsDataSourceChange,
   compareChartMode,
   onCompareChartModeChange,
   labActiveGroup,
@@ -547,6 +556,61 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                 allowRetiredScores={true}
               />
 
+              <div
+                className="grid grid-cols-2 sm:flex sm:items-center w-full sm:w-auto bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg p-0.5 font-mono shrink-0"
+                role="group"
+                aria-label={
+                  lang === 'de'
+                    ? 'Datenbasis für Verlaufsdiagramm'
+                    : 'Data source for history chart'
+                }
+              >
+                <Tooltip
+                  content={
+                    lang === 'de'
+                      ? 'Standard-Spalten inkl. imputierter Schätzwerte für fehlende Benchmarks'
+                      : 'Standard columns including imputed estimates for missing benchmarks'
+                  }
+                  align="left"
+                  width="w-64"
+                >
+                  <button
+                    type="button"
+                    onClick={() => onTimelineDataSourceChange('imputed')}
+                    aria-pressed={timelineDataSource === 'imputed'}
+                    className={`w-full inline-flex items-center justify-center px-2 xl:px-2.5 py-1.5 sm:py-1 rounded text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                      timelineDataSource === 'imputed'
+                        ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-2xs'
+                        : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+                    }`}
+                  >
+                    {lang === 'de' ? 'Imputiert' : 'Imputed'}
+                  </button>
+                </Tooltip>
+                <Tooltip
+                  content={
+                    lang === 'de'
+                      ? 'Nur direkt gemessene Rohwerte (Raw-Spalten ohne Imputation)'
+                      : 'Directly measured raw values only (un-imputed Raw columns)'
+                  }
+                  align="left"
+                  width="w-64"
+                >
+                  <button
+                    type="button"
+                    onClick={() => onTimelineDataSourceChange('raw')}
+                    aria-pressed={timelineDataSource === 'raw'}
+                    className={`w-full inline-flex items-center justify-center px-2 xl:px-2.5 py-1.5 sm:py-1 rounded text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                      timelineDataSource === 'raw'
+                        ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-2xs'
+                        : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+                    }`}
+                  >
+                    {lang === 'de' ? 'Rohwerte' : 'Raw'}
+                  </button>
+                </Tooltip>
+              </div>
+
               <RegressionModelControls
                 lang={lang}
                 options={TIMELINE_REGRESSION_OPTIONS}
@@ -565,6 +629,61 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
           {/* Correlations View Header Controls */}
           {activeTab === 'benchmark' && benchmarkView === 'correlations' && (
             <div className="flex flex-wrap items-center gap-1.5 lg:gap-1 xl:gap-2 w-full lg:w-auto min-w-0 max-w-full">
+              <div
+                className="grid grid-cols-2 sm:flex sm:items-center w-full sm:w-auto bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg p-0.5 font-mono shrink-0"
+                role="group"
+                aria-label={
+                  lang === 'de'
+                    ? 'Datenbasis für Korrelationsanalyse'
+                    : 'Data source for correlation analysis'
+                }
+              >
+                <Tooltip
+                  content={
+                    lang === 'de'
+                      ? 'Standard-Spalten inkl. imputierter Schätzwerte für fehlende Benchmarks'
+                      : 'Standard columns including imputed estimates for missing benchmarks'
+                  }
+                  align="left"
+                  width="w-64"
+                >
+                  <button
+                    type="button"
+                    onClick={() => onCorrelationsDataSourceChange('imputed')}
+                    aria-pressed={correlationsDataSource === 'imputed'}
+                    className={`w-full inline-flex items-center justify-center px-2 xl:px-2.5 py-1.5 sm:py-1 rounded text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                      correlationsDataSource === 'imputed'
+                        ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-2xs'
+                        : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+                    }`}
+                  >
+                    {lang === 'de' ? 'Imputiert' : 'Imputed'}
+                  </button>
+                </Tooltip>
+                <Tooltip
+                  content={
+                    lang === 'de'
+                      ? 'Nur direkt gemessene Rohwerte (Raw-Spalten ohne Imputation)'
+                      : 'Directly measured raw values only (un-imputed Raw columns)'
+                  }
+                  align="left"
+                  width="w-64"
+                >
+                  <button
+                    type="button"
+                    onClick={() => onCorrelationsDataSourceChange('raw')}
+                    aria-pressed={correlationsDataSource === 'raw'}
+                    className={`w-full inline-flex items-center justify-center px-2 xl:px-2.5 py-1.5 sm:py-1 rounded text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                      correlationsDataSource === 'raw'
+                        ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-2xs'
+                        : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+                    }`}
+                  >
+                    {lang === 'de' ? 'Rohwerte' : 'Raw'}
+                  </button>
+                </Tooltip>
+              </div>
+
               <RegressionModelControls
                 lang={lang}
                 options={CORRELATION_REGRESSION_OPTIONS}

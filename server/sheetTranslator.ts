@@ -5,7 +5,7 @@ import path from 'node:path';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { writeFileAtomic } from './utils/atomicFileWrite.ts';
 
-const CACHE_FILE_PATH = path.join(os.tmpdir(), 'science-iq-weekly-translations-v2.json');
+const CACHE_FILE_PATH = path.join(os.tmpdir(), 'science-iq-weekly-translations-v3.json');
 const REPO_SNAPSHOT_PATH = path.resolve(process.cwd(), 'src/data/sheetTranslationSnapshot.json');
 const WEEKLY_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 

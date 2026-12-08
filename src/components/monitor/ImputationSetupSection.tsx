@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -18,8 +18,10 @@ import { ValsCheckReport } from '../../types/valsMonitor';
 import { Language } from '../../utils/i18n';
 import { GoogleSheetsApiError, MAIN_SHEET_GID } from '../../services/googleSheetsService';
 import {
+  checkLiveImputationFormulaUpdates,
   executeImputationColumnsSetup,
   IMPUTATION_VARIABLE_SPECS,
+  ImputationFormulaDiffStatus,
   ImputationSelectionMap,
   ImputationVariableKey,
   planImputationColumnsSetup,
@@ -45,11 +47,16 @@ interface ImputationSetupSectionProps {
   onWriteError: (message: string) => void;
 }
 
-const buildDefaultSelection = (): ImputationSelectionMap => {
+const buildDefaultSelection = (
+  columnLayout?: SheetColumnLayout
+): ImputationSelectionMap => {
   const map = {} as ImputationSelectionMap;
   for (const spec of IMPUTATION_VARIABLE_SPECS) {
+    const missingCol =
+      columnLayout !== undefined &&
+      (spec.getImpCol(columnLayout) === undefined || spec.getRawCol(columnLayout) === undefined);
     map[spec.key] = {
-      enabled: true,
+      enabled: missingCol,
       writeFormula: spec.defaultWriteFormula,
     };
   }
@@ -76,10 +83,18 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
     onWriteSuccess,
     onWriteError,
   }) => {
-    const [selection, setSelection] = useState<ImputationSelectionMap>(buildDefaultSelection);
+    const [selection, setSelection] = useState<ImputationSelectionMap>(() =>
+      buildDefaultSelection(columnLayout)
+    );
+    const [liveFormulaStatus, setLiveFormulaStatus] = useState<
+      Partial<Record<ImputationVariableKey, ImputationFormulaDiffStatus>>
+    >({});
+    const [isCheckingLiveFormulas, setIsCheckingLiveFormulas] = useState(false);
+    const [formulaCheckVersion, setFormulaCheckVersion] = useState(0);
     const [showConfirmDialog, setShowConfirmDialog] = useState(false);
     const [isExecuting, setIsExecuting] = useState(false);
     const confirmDialogRef = useRef<HTMLDivElement>(null);
+    const hasManualSelectionRef = useRef(false);
 
     const reportsBundle = useMemo(
       () => ({ aaReport, integrityReport, gdpxReport, valsReport }),
@@ -107,7 +122,8 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
 
       let errs = 0;
       const startIdx = Math.max(2, (plan.minHistoryRow || 36) - 1);
-      for (let r = startIdx; r < rawRows.length; r++) {
+      const endIdx = Math.min(rawRows.length, plan.lastHistoryRow || rawRows.length);
+      for (let r = startIdx; r < endIdx; r++) {
         const row = rawRows[r];
         if (!row) continue;
         for (const c of checkCols) {
@@ -118,7 +134,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
         }
       }
       return errs;
-    }, [rawRows, columnLayout, plan.minHistoryRow]);
+    }, [rawRows, columnLayout, plan.minHistoryRow, plan.lastHistoryRow]);
 
     const existingReadyCount = useMemo(
       () => plan.previews.filter((p) => p.hasImpCol && p.hasRawCol).length,
@@ -126,12 +142,81 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
     );
     const allReady = existingReadyCount === IMPUTATION_VARIABLE_SPECS.length;
 
+    const formulaChangedCount = useMemo(
+      () =>
+        Object.values(liveFormulaStatus).filter((st) => st === 'formula_changed').length,
+      [liveFormulaStatus]
+    );
+
     const [repairCompositeScores, setRepairCompositeScores] = useState<boolean>(
       () => !allReady || formulaErrorCount > 0
     );
     const [isExpanded, setIsExpanded] = useState<boolean>(
       () => !allReady || formulaErrorCount > 0
     );
+
+    // Compare live Google Sheet formulas against current checker formulas and auto-check ONLY changed rows
+    useEffect(() => {
+      if (
+        !isSheetsConnected ||
+        !accessToken ||
+        !activeSpreadsheetId ||
+        !activeSheetTitle ||
+        !rawRows ||
+        rawRows.length === 0
+      ) {
+        return;
+      }
+
+      let cancelled = false;
+      setIsCheckingLiveFormulas(true);
+
+      checkLiveImputationFormulaUpdates({
+        spreadsheetId: activeSpreadsheetId,
+        sheetTitle: activeSheetTitle,
+        accessToken,
+        rawRows,
+        layout: columnLayout,
+      })
+        .then((res) => {
+          if (cancelled) return;
+          setLiveFormulaStatus(res.statusByVar);
+          if (!hasManualSelectionRef.current) {
+            const changedSet = new Set<ImputationVariableKey>(res.changedKeys);
+            setSelection((prev) => {
+              const next = { ...prev };
+              for (const spec of IMPUTATION_VARIABLE_SPECS) {
+                next[spec.key] = {
+                  enabled: changedSet.has(spec.key),
+                  writeFormula: prev[spec.key]?.writeFormula ?? spec.defaultWriteFormula,
+                };
+              }
+              return next;
+            });
+          }
+          if (res.changedKeys.length > 0) {
+            setIsExpanded(true);
+          }
+        })
+        .catch(() => {
+          // Silently keep current selection if formula probe fails (e.g., offline or expired token)
+        })
+        .finally(() => {
+          if (!cancelled) setIsCheckingLiveFormulas(false);
+        });
+
+      return () => {
+        cancelled = true;
+      };
+    }, [
+      isSheetsConnected,
+      accessToken,
+      activeSpreadsheetId,
+      activeSheetTitle,
+      rawRows,
+      columnLayout,
+      formulaCheckVersion,
+    ]);
 
     const selectedPreviews = useMemo(
       () => plan.previews.filter((p) => selection[p.spec.key]?.enabled),
@@ -145,6 +230,14 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
         ? lang === 'de'
           ? `${selectedPreviews.length} Variablen einrichten…`
           : `Setup ${selectedPreviews.length} Variables…`
+        : selectedPreviews.length > 0
+        ? lang === 'de'
+          ? selectedPreviews.length === 1
+            ? '1 Imp-Formel aktualisieren…'
+            : `${selectedPreviews.length} Imp-Formeln aktualisieren…`
+          : selectedPreviews.length === 1
+          ? 'Update 1 Imp Formula…'
+          : `Update ${selectedPreviews.length} Imp Formulas…`
         : lang === 'de'
         ? 'Imp-Formeln aktualisieren…'
         : 'Update Imp Formulas…';
@@ -155,6 +248,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
     });
 
     const toggleVar = (key: ImputationVariableKey) => {
+      hasManualSelectionRef.current = true;
       setSelection((prev) => ({
         ...prev,
         [key]: { ...prev[key], enabled: !prev[key].enabled },
@@ -162,6 +256,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
     };
 
     const toggleFormulaMode = (key: ImputationVariableKey) => {
+      hasManualSelectionRef.current = true;
       setSelection((prev) => ({
         ...prev,
         [key]: { ...prev[key], writeFormula: !prev[key].writeFormula },
@@ -183,6 +278,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
         });
 
         setShowConfirmDialog(false);
+        hasManualSelectionRef.current = false;
         const scoreSuffixDe =
           res.repairedScoreFormulasCount > 0
             ? `, ${res.repairedScoreFormulasCount} Score-Formeln (OLD: ${res.repairedScoreBreakdown.old}, NEW: ${res.repairedScoreBreakdown.new}, Worst Case: ${res.repairedScoreBreakdown.worstCase}) bereinigt`
@@ -201,6 +297,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
             : `Imputation updated: ${newColsEn}${res.formulaCellsWrittenCount} Imp formula cells written${scoreSuffixEn}.`
         );
         await onRefreshFromSheets(activeSpreadsheetId);
+        setFormulaCheckVersion((v) => v + 1);
       } catch (err) {
         setShowConfirmDialog(false);
         const isAuthExpired = err instanceof GoogleSheetsApiError && err.isAuthError;
@@ -273,6 +370,21 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
               · {existingReadyCount}/{IMPUTATION_VARIABLE_SPECS.length}{' '}
               {lang === 'de' ? 'aktiv' : 'active'}
             </span>
+            {isCheckingLiveFormulas && (
+              <Loader2 className="w-3 h-3 animate-spin text-indigo-500 shrink-0" />
+            )}
+            {formulaChangedCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 font-mono text-[10px] font-bold whitespace-nowrap">
+                {formulaChangedCount}{' '}
+                {lang === 'de'
+                  ? formulaChangedCount === 1
+                    ? 'neue Formel'
+                    : 'neue Formeln'
+                  : formulaChangedCount === 1
+                  ? 'new formula'
+                  : 'new formulas'}
+              </span>
+            )}
             {formulaErrorCount > 0 && (
               <span className="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 font-mono text-[10px] font-bold whitespace-nowrap">
                 {formulaErrorCount} #ERROR!
@@ -378,9 +490,21 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                         </td>
                         <td className="py-1.5 px-2 align-middle font-mono text-[11px] whitespace-nowrap">
                           {item.hasImpCol && item.hasRawCol ? (
-                            <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
-                              ✓ {item.existingImpColLetter} / {item.existingRawColLetter}
-                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
+                                ✓ {item.existingImpColLetter} / {item.existingRawColLetter}
+                              </span>
+                              {liveFormulaStatus[item.spec.key] === 'formula_changed' && (
+                                <span className="px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold">
+                                  {lang === 'de' ? 'Neue Formel' : 'New formula'}
+                                </span>
+                              )}
+                              {liveFormulaStatus[item.spec.key] === 'formula_error' && (
+                                <span className="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 text-[10px] font-bold">
+                                  #ERROR!
+                                </span>
+                              )}
+                            </div>
                           ) : (
                             <span className="text-indigo-700 dark:text-indigo-300 font-semibold">
                               +{item.newColumnsToInsert}{' '}

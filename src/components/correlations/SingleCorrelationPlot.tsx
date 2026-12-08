@@ -5,6 +5,7 @@ import { calculateRegression } from '../../utils/mathRegression';
 import { Tooltip } from '../Tooltip';
 import {
   CORRELATION_DIMENSIONS,
+  CorrelationDataSource,
   calculatePearson,
   calculateSpearman,
   formatCorrelationDecimal,
@@ -23,7 +24,10 @@ import {
 export interface SingleCorrelationPlotProps {
   allModels: ModelRecord[];
   scope: 'all' | 'frontier';
+  dataSource: CorrelationDataSource;
   frontierPointIds: Set<string>;
+  metric: 'pearson' | 'spearman';
+  onToggleMetric: () => void;
   activeRegression: CorrelationRegressionOption;
   polyDegree: number;
   loessSpan: number;
@@ -240,7 +244,10 @@ const CorrelationSvgBase = memo<CorrelationSvgBaseProps>(function CorrelationSvg
 export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(({
   allModels,
   scope,
+  dataSource,
   frontierPointIds,
+  metric,
+  onToggleMetric,
   activeRegression,
   polyDegree,
   loessSpan,
@@ -287,8 +294,8 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
   const allCorrelationPoints = useMemo(() => {
     const list: CorrelationPoint[] = [];
     for (const m of allModels) {
-      const xVal = xDim.getValue(m);
-      const yVal = yDim.getValue(m);
+      const xVal = xDim.getValue(m, dataSource);
+      const yVal = yDim.getValue(m, dataSource);
       if (typeof xVal !== 'number' || typeof yVal !== 'number' || isNaN(xVal) || isNaN(yVal)) {
         continue;
       }
@@ -307,7 +314,7 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
       });
     }
     return list.sort((a, b) => a.x - b.x);
-  }, [allModels, xDim, yDim]);
+  }, [allModels, xDim, yDim, dataSource]);
 
   const activePoints = useMemo(() => {
     if (scope === 'frontier') {
@@ -530,13 +537,14 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
     return () => document.removeEventListener('pointerdown', handleOutside, true);
   }, [hoveredPoint, clearCloseTimeout]);
 
-  const isLinearModel = activeRegression.id === 'linear';
+  const activeMetricResult = metric === 'pearson' ? pearsonResult : spearmanResult;
 
   return (
     <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-visible flex flex-col">
-      {/* Plot Header: Swap Button, Mode Toggle, Pearson & Spearmans Rho Badges */}
+      {/* Plot Header: Heatmap Toggle (far left), Swap Button, R/Rho Switch + Active Metric Value (right) */}
       <div className="flex flex-wrap items-center justify-between gap-1 sm:gap-2 px-2 sm:px-3.5 py-2 border-b border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40 rounded-t-2xl">
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+          {headerToggle}
           <Tooltip
             content={lang === 'de' ? 'Achsen vertauschen (X ⇄ Y)' : 'Swap axes (X ⇄ Y)'}
             align="left"
@@ -552,65 +560,80 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
               <span className="hidden sm:inline">{'X ⇄ Y'}</span>
             </button>
           </Tooltip>
-          {headerToggle}
         </div>
 
-        {/* Side-by-Side Pearson r & Spearmans Rho Badges */}
-        <div className="flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs shrink-0">
-          {/* Pearson r Badge */}
+        {/* Right group: Plotted Point Count Badge + R / Rho Switch + Active Correlation Value */}
+        <div className="flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs shrink-0">
           <Tooltip
-            title="Pearson r"
-            badge="Linear"
-            align="center"
-            width="w-64"
             content={
               lang === 'de'
-                ? 'Pearson-Korrelationskoeffizient r misst den linearen Zusammenhang zwischen den beiden Benchmarks.'
-                : 'Pearson correlation coefficient r measures the linear relationship between both benchmarks.'
+                ? `${activePoints.length} dargestellte Modelle (${dataSource === 'raw' ? 'nur gemessene Rohwerte' : 'inkl. imputierter Werte'}${scope === 'frontier' ? ', nur Pioniere' : ''})`
+                : `${activePoints.length} plotted models (${dataSource === 'raw' ? 'measured raw values only' : 'including imputed values'}${scope === 'frontier' ? ', pioneers only' : ''})`
             }
+            align="right"
+            width="w-60"
           >
-            <div
-              className={`flex items-baseline gap-0.5 sm:gap-1 px-1.5 sm:px-2 py-0.5 rounded-lg border font-mono transition-all whitespace-nowrap ${
-                isLinearModel
-                  ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-400 dark:border-blue-700 ring-2 ring-blue-500/20'
-                  : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800'
-              }`}
-            >
-              <span className="text-[11px] sm:text-xs font-bold text-slate-700 dark:text-slate-300 uppercase">r:</span>
-              <span className="text-[11px] sm:text-xs font-extrabold tabular-nums" style={{ color: pearsonResult.color }}>
-                {formatCorrelationDecimal(pearsonResult.value, 1, lang)}
-              </span>
-              <span className="text-xs text-slate-600 dark:text-slate-300 hidden xl:inline">
-                ({lang === 'de' ? pearsonResult.strengthDe : pearsonResult.strengthEn})
-              </span>
-            </div>
+            <span className="inline-flex items-center px-1.5 sm:px-2 py-0.5 rounded-lg border font-mono text-[11px] sm:text-xs font-bold tabular-nums whitespace-nowrap shrink-0 bg-slate-100/90 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200">
+              n = {activePoints.length}
+            </span>
           </Tooltip>
 
-          {/* Spearmans Rho Badge */}
           <Tooltip
-            title="Spearman Rho"
-            badge={lang === 'de' ? 'Rangfolge' : 'Rank'}
-            align="center"
+            content={
+              metric === 'pearson'
+                ? lang === 'de'
+                  ? 'Aktiv: Pearson r (linear). Klicken für Spearmans Rho.'
+                  : 'Active: Pearson r (linear). Click for Spearman Rho.'
+                : lang === 'de'
+                  ? 'Aktiv: Spearmans Rho (Rangfolge). Klicken für Pearson r.'
+                  : 'Active: Spearman Rho (rank). Click for Pearson r.'
+            }
+            align="right"
+            width="w-60"
+          >
+            <button
+              type="button"
+              onClick={onToggleMetric}
+              className="flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 hover:border-blue-400 transition-all cursor-pointer text-[11px] sm:text-xs font-mono shadow-2xs whitespace-nowrap shrink-0"
+            >
+              <ArrowLeftRight className="hidden sm:inline w-3 h-3 text-blue-600 dark:text-blue-400 shrink-0" />
+              <span className={metric === 'pearson' ? 'font-bold text-blue-700 dark:text-blue-400' : 'text-slate-600 dark:text-slate-400'}>
+                r
+              </span>
+              <span className="text-slate-500 dark:text-slate-500">⇄</span>
+              <span className={metric === 'spearman' ? 'font-bold text-rose-700 dark:text-rose-400' : 'text-slate-600 dark:text-slate-400'}>
+                Rho
+              </span>
+            </button>
+          </Tooltip>
+
+          <Tooltip
+            title={metric === 'pearson' ? 'Pearson r' : 'Spearman Rho'}
+            badge={metric === 'pearson' ? 'Linear' : lang === 'de' ? 'Rangfolge' : 'Rank'}
+            align="right"
             width="w-64"
             content={
-              lang === 'de'
-                ? 'Spearmans Rho misst den monotonen Rangzusammenhang, unempfindlicher gegenüber Ausreißern.'
-                : 'Spearman rank correlation measures monotonic rank relationship, more robust against outliers.'
+              metric === 'pearson'
+                ? lang === 'de'
+                  ? 'Pearson-Korrelationskoeffizient r misst den linearen Zusammenhang zwischen den beiden Benchmarks.'
+                  : 'Pearson correlation coefficient r measures the linear relationship between both benchmarks.'
+                : lang === 'de'
+                  ? 'Spearmans Rho misst den monotonen Rangzusammenhang, unempfindlicher gegenüber Ausreißern.'
+                  : 'Spearman rank correlation measures monotonic rank relationship, more robust against outliers.'
             }
           >
             <div
-              className={`flex items-baseline gap-0.5 sm:gap-1 px-1.5 sm:px-2 py-0.5 rounded-lg border font-mono transition-all whitespace-nowrap ${
-                !isLinearModel
-                  ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-400 dark:border-rose-700 ring-2 ring-rose-500/20'
-                  : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800'
+              className={`flex items-baseline gap-1 px-1.5 sm:px-2 py-0.5 rounded-lg border font-mono transition-all whitespace-nowrap ${
+                metric === 'pearson'
+                  ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-400 dark:border-blue-700 ring-2 ring-blue-500/20'
+                  : 'bg-rose-50 dark:bg-rose-950/40 border-rose-400 dark:border-rose-700 ring-2 ring-rose-500/20'
               }`}
             >
-              <span className="text-[11px] sm:text-xs font-bold text-slate-700 dark:text-slate-300 uppercase">Rho:</span>
-              <span className="text-[11px] sm:text-xs font-extrabold tabular-nums" style={{ color: spearmanResult.color }}>
-                {formatCorrelationDecimal(spearmanResult.value, 1, lang)}
+              <span className="text-[11px] sm:text-xs font-extrabold tabular-nums" style={{ color: activeMetricResult.color }}>
+                {activePoints.length >= 3 ? formatCorrelationDecimal(activeMetricResult.value, 1, lang) : '—'}
               </span>
-              <span className="text-xs text-slate-600 dark:text-slate-300 hidden xl:inline">
-                ({lang === 'de' ? spearmanResult.strengthDe : spearmanResult.strengthEn})
+              <span className="text-xs text-slate-600 dark:text-slate-300 hidden sm:inline">
+                ({lang === 'de' ? activeMetricResult.strengthDe : activeMetricResult.strengthEn})
               </span>
             </div>
           </Tooltip>

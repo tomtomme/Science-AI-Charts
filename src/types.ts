@@ -68,8 +68,10 @@ export interface ModelRecord {
   hasConcreteReleaseDate?: boolean;
   releaseText: string;
   
-  // Raw scores from sheet
+  // Raw scores from sheet (main display columns, including imputed values)
   rawScores: RawBenchmarkScores;
+  // Strictly un-imputed measured values from the dedicated Raw columns (Integrity rescaled to 0-100)
+  unimputedScores?: RawBenchmarkScores;
   hasAll8Benchmarks: boolean;
   
   // Computed components

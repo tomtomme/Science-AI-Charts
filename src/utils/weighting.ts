@@ -13,14 +13,14 @@ export const ACTIVE_BENCHMARK_KEYS: ActiveBenchmarkKey[] = [
 ];
 
 export const DEFAULT_BENCHMARK_WEIGHTS: BenchmarkWeights = {
-  actCodeReason: 100,
+  actCodeReason: 50,
   nonHallucination: 100,
   scienceKnowledge: 100,
   integrity: 100,
   medReasoning: 100,
   excelAgent: 100,
   trickQuestions: 100,
-  econLegal: 100,
+  econLegal: 50,
 };
 
 export interface BenchmarkWeightPrompt {
@@ -129,15 +129,20 @@ export function getTotalBenchmarkWeight(weights: BenchmarkWeights): number {
 }
 
 /**
- * Returns true whenever weights diverge from equal weighting (1/8 per criterion),
+ * Returns true whenever weights diverge from the default standard weighting
+ * (0.5x for AA-II IQ & Vals Index, 1.0x for the other 6 benchmarks),
  * including when all weights are set to 0.
  */
 export function isCustomWeighted(weights?: BenchmarkWeights | null): boolean {
   if (!weights) return false;
-  const values = ACTIVE_BENCHMARK_KEYS.map((k) => Math.max(0, weights[k] ?? 0));
-  const first = values[0];
-  if (first <= 0) return true;
-  return values.some((v) => Math.abs(v - first) > 0.001);
+  const total = getTotalBenchmarkWeight(weights);
+  if (total <= 0) return true;
+  const defaultTotal = getTotalBenchmarkWeight(DEFAULT_BENCHMARK_WEIGHTS);
+  return ACTIVE_BENCHMARK_KEYS.some((k) => {
+    const normCur = Math.max(0, weights[k] ?? 0) / total;
+    const normDef = Math.max(0, DEFAULT_BENCHMARK_WEIGHTS[k] ?? 0) / defaultTotal;
+    return Math.abs(normCur - normDef) > 0.001;
+  });
 }
 
 export function getNormalizedWeights(weights: BenchmarkWeights): Record<ActiveBenchmarkKey, number> {

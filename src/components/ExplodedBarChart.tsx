@@ -509,7 +509,10 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
   };
 
   const hoveredModel = hoveredIndex !== null ? models[hoveredIndex] : null;
-  const displayedModel = currentExplosionMode === 'off' ? hoveredModel : (hoveredModel || persistentModel);
+  const resolvedPersistentModel = persistentModel
+    ? models.find((m) => m.id === persistentModel.id) ?? persistentModel
+    : null;
+  const displayedModel = currentExplosionMode === 'off' ? hoveredModel : (hoveredModel || resolvedPersistentModel);
   const displayedSegment = currentExplosionMode === 'off' ? null : (hoveredSegment || persistentSegment);
 
   // Grid tick lines matching active axis bounds (step 10 when Integrity starts >= 30, step 20 otherwise)

@@ -1949,6 +1949,7 @@ export interface ImputationColumnFormatSpec {
   headerRows1Based?: number[];
   addBoldConditionalRule?: boolean;
   skipRawFormatting?: boolean;
+  skipImpHeaderFormatting?: boolean;
 }
 
 /**
@@ -2051,30 +2052,37 @@ export async function applyImputationColumnFormatting(
       });
     }
 
-    // 4. Bold header rows (e.g. row 2 and history header row 35)
-    for (const hRow of spec.headerRows1Based ?? [2]) {
-      if (hRow < 1) continue;
-      for (const colIdx of [spec.impCol0Based, spec.rawCol0Based]) {
-        requests.push({
-          repeatCell: {
-            range: {
-              sheetId,
-              startRowIndex: hRow - 1,
-              endRowIndex: hRow,
-              startColumnIndex: colIdx,
-              endColumnIndex: colIdx + 1,
-            },
-            cell: {
-              userEnteredFormat: {
-                textFormat: { bold: true },
+    // 4. Bold header rows ONLY for newly created columns (never touch existing column headers)
+    const headerCols: number[] = [];
+    if (!spec.skipImpHeaderFormatting) headerCols.push(spec.impCol0Based);
+    if (!spec.skipRawFormatting) headerCols.push(spec.rawCol0Based);
+    if (headerCols.length > 0) {
+      for (const hRow of spec.headerRows1Based ?? [2]) {
+        if (hRow < 1) continue;
+        for (const colIdx of headerCols) {
+          requests.push({
+            repeatCell: {
+              range: {
+                sheetId,
+                startRowIndex: hRow - 1,
+                endRowIndex: hRow,
+                startColumnIndex: colIdx,
+                endColumnIndex: colIdx + 1,
               },
+              cell: {
+                userEnteredFormat: {
+                  textFormat: { bold: true },
+                },
+              },
+              fields: 'userEnteredFormat.textFormat.bold',
             },
-            fields: 'userEnteredFormat.textFormat.bold',
-          },
-        });
+          });
+        }
       }
     }
   }
+
+  if (requests.length === 0) return;
 
   const batchUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
     spreadsheetId

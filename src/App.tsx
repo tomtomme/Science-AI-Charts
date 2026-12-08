@@ -12,6 +12,7 @@ import {
   DEFAULT_CORRELATION_REGRESSION_INDEX,
 } from './data/regressionOptions';
 import { DEFAULT_TIMELINE_LAB_LEVELS } from './data/labLevels';
+import type { CorrelationDataSource } from './utils/correlationUtils';
 import { Language } from './utils/i18n';
 import { ExplodedBarChart } from './components/ExplodedBarChart';
 import { SearchBar } from './components/SearchBar';
@@ -285,6 +286,8 @@ export default function App() {
   const [timelineSelectedLabLevels, setTimelineSelectedLabLevels] = useState<string[]>(
     DEFAULT_TIMELINE_LAB_LEVELS
   );
+  const [timelineDataSource, setTimelineDataSource] =
+    useState<CorrelationDataSource>('imputed');
 
   // Correlations view state
   const [correlationsRegressionIndex, setCorrelationsRegressionIndex] = useState<number>(
@@ -292,6 +295,8 @@ export default function App() {
   );
   const [correlationsPolyDegree, setCorrelationsPolyDegree] = useState<number>(2);
   const [correlationsLoessSpan, setCorrelationsLoessSpan] = useState<number>(50);
+  const [correlationsDataSource, setCorrelationsDataSource] =
+    useState<CorrelationDataSource>('imputed');
 
   // Ecosystem / Lab matrix view state
   const [labActiveGroup, setLabActiveGroup] = useState<LabGroup>('top10');
@@ -740,9 +745,11 @@ export default function App() {
       setTimelineLoessSpan(50);
       setTimelineMultiLevel(true);
       setTimelineSelectedLabLevels(DEFAULT_TIMELINE_LAB_LEVELS);
+      setTimelineDataSource('imputed');
       setCorrelationsRegressionIndex(DEFAULT_CORRELATION_REGRESSION_INDEX);
       setCorrelationsPolyDegree(2);
       setCorrelationsLoessSpan(50);
+      setCorrelationsDataSource('imputed');
       setLabActiveGroup('top10');
       setShowLabAdvanced(false);
       setLabActiveAdvancedFiltersCount(0);
@@ -901,12 +908,16 @@ export default function App() {
         onTimelinePolyDegreeChange={setTimelinePolyDegree}
         timelineLoessSpan={timelineLoessSpan}
         onTimelineLoessSpanChange={setTimelineLoessSpan}
+        timelineDataSource={timelineDataSource}
+        onTimelineDataSourceChange={setTimelineDataSource}
         correlationsRegressionIndex={correlationsRegressionIndex}
         onCorrelationsRegressionIndexChange={setCorrelationsRegressionIndex}
         correlationsPolyDegree={correlationsPolyDegree}
         onCorrelationsPolyDegreeChange={setCorrelationsPolyDegree}
         correlationsLoessSpan={correlationsLoessSpan}
         onCorrelationsLoessSpanChange={setCorrelationsLoessSpan}
+        correlationsDataSource={correlationsDataSource}
+        onCorrelationsDataSourceChange={setCorrelationsDataSource}
         compareChartMode={compareChartMode}
         onCompareChartModeChange={setCompareChartMode}
         labActiveGroup={labActiveGroup}
@@ -988,6 +999,8 @@ export default function App() {
                     onMultiLevelEnabledChange={setTimelineMultiLevel}
                     selectedLabLevels={timelineSelectedLabLevels}
                     onSelectedLabLevelsChange={setTimelineSelectedLabLevels}
+                    dataSource={timelineDataSource}
+                    onDataSourceChange={setTimelineDataSource}
                     hideHeaderControls={true}
                     row33Meta={syncAuth.loadedData.headerMeta?.row33}
                   />
@@ -1052,6 +1065,8 @@ export default function App() {
                     onPolyDegreeChange={setCorrelationsPolyDegree}
                     loessSpan={correlationsLoessSpan}
                     onLoessSpanChange={setCorrelationsLoessSpan}
+                    dataSource={correlationsDataSource}
+                    onDataSourceChange={setCorrelationsDataSource}
                     hideHeaderControls={true}
                   />
                 </Suspense>

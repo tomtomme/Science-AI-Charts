@@ -1756,7 +1756,26 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
         : null;
     const isBlind = valZ === 0 || valZRaw === 0;
 
-    // Benchmark raw scores
+    // Parse dedicated un-imputed Raw columns (only when distinct from main display columns)
+    const parseRawCol = (rawColIdx: number | undefined, mainColIdx: number): number | null =>
+      rawColIdx !== undefined && rawColIdx !== mainColIdx ? parseNum(row[rawColIdx]) : null;
+
+    const valDRaw = parseRawCol(layout.colActCodeReasonRaw, layout.colActCodeReason);
+    const valERaw = parseRawCol(layout.colNonHallucinationRaw, layout.colNonHallucination);
+    const valFRaw = parseRawCol(layout.colScienceKnowledgeRaw, layout.colScienceKnowledge);
+    const valGRawSheet = parseRawCol(layout.colIntegrityRaw, layout.colIntegrity);
+    // Raw Integrity-Bench lives on [-300, +100]; linear rescale (x + 300) / 4 maps onto [0, 100]
+    const valGRaw =
+      valGRawSheet !== null
+        ? Math.round(Math.min(100, Math.max(0, (valGRawSheet + 300) / 4)) * 10) / 10
+        : null;
+    const valHRaw = parseRawCol(layout.colMedReasoningRaw, layout.colMedReasoning);
+    const valIRaw = parseRawCol(layout.colExcelAgentRaw, layout.colExcelAgent);
+    const valJRaw = parseRawCol(layout.colTrickQuestionsRaw, layout.colTrickQuestions);
+    const valKRaw = parseRawCol(layout.colEconLegalRaw, layout.colEconLegal);
+    const valXRaw = parseRawCol(layout.colTrickOldRaw, layout.colTrickOld);
+
+    // Benchmark scores (main columns including imputed values)
     const rawScores: RawBenchmarkScores = {
       actCodeReason: valD,
       nonHallucination: valE,
@@ -1768,6 +1787,20 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
       econLegal: valK,
       trickQuestionsOld: valX,
       visionPlotOld: valZ,
+    };
+
+    // Un-imputed measured scores from dedicated Raw columns
+    const unimputedScores: RawBenchmarkScores = {
+      actCodeReason: valDRaw,
+      nonHallucination: valERaw,
+      scienceKnowledge: valFRaw,
+      integrity: valGRaw,
+      medReasoning: valHRaw,
+      excelAgent: valIRaw,
+      trickQuestions: valJRaw,
+      econLegal: valKRaw,
+      trickQuestionsOld: valXRaw,
+      visionPlotOld: valZRaw,
     };
 
     // Transformed benchmark values (0-100 scale)
@@ -1784,14 +1817,14 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
       tD !== null && tE !== null && tF !== null && tG !== null &&
       tH !== null && tI !== null && tJ !== null && tK !== null;
 
-    // Dynamically calculate NEW score from all 8 active benchmarks (Col D through K, with pre-rescaled Integrity in Col G)
+    // Dynamically calculate NEW score from all 8 active benchmarks (0.5x IQ & Vals, 1.0x other 6 -> / 7)
     const scoreNewCalculated = hasAll8
-      ? Math.round((tD! + tE! + tF! + tG! + tH! + tI! + tJ! + tK!) / 8)
+      ? Math.round((0.5 * tD! + tE! + tF! + tG! + tH! + tI! + tJ! + 0.5 * tK!) / 7)
       : null;
 
-    // Dynamically calculate Worst Case score (7-benchmark average multiplied by non-hallucination rate)
+    // Dynamically calculate Worst Case score (weighted 7-benchmark capacity average / 6 multiplied by non-hallucination rate)
     const scoreWorstCaseCalculated = hasAll8
-      ? Math.round((((tD! + tF! + tG! + tH! + tI! + tJ! + tK!) / 7) * tE!) / 100)
+      ? Math.round((((0.5 * tD! + tF! + tG! + tH! + tI! + tJ! + 0.5 * tK!) / 6) * tE!) / 100)
       : null;
 
     const scoreNewReported = parseNum(row[layout.colNewScore]);
@@ -1985,6 +2018,7 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
       hasConcreteReleaseDate,
       releaseText: cleanedCreator,
       rawScores,
+      unimputedScores,
       hasAll8Benchmarks: hasAll8,
       breakdown,
       score: activeScore,
@@ -2036,12 +2070,12 @@ export function createModelBreakdown(
   }
 
   // mode === 'new' or 'worstCase'
-  // When values in columns H (Diagnostics) or K (Vals.ai) change in the CSV,
-  // each segment is recalculated proportionally from its raw value and scaled to targetScore.
+  // Standard weights: 0.5x for IQ (actCodeReason) & Vals (econLegal), 1.0x for the other 6 (total = 7).
   const rawContributions = BENCHMARK_COMPONENTS.map((comp) => {
     const raw = rawScores[comp.key] ?? 0;
     const transformed = comp.transform(raw);
-    const pts = transformed / 8;
+    const stdWeight = comp.key === 'actCodeReason' || comp.key === 'econLegal' ? 0.5 : 1;
+    const pts = (transformed * stdWeight) / 7;
     return { comp, raw, transformed, pts };
   });
 

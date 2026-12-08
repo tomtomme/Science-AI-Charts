@@ -289,10 +289,30 @@ function findHistoryRowBounds(
   let seenFirstReleased = false;
   for (let r = rawStartRow - 1; r < rows.length; r++) {
     const row = rows[r] || [];
-    const name =
-      (row[layout.colModelName] || '').trim() ||
-      (layout.colAaModelName !== undefined ? (row[layout.colAaModelName] || '').trim() : '') ||
-      (row[layout.colNameLabel] || '').trim();
+    const modelNameCell = (row[layout.colModelName] || '').trim();
+    const aaNameCell =
+      layout.colAaModelName !== undefined ? (row[layout.colAaModelName] || '').trim() : '';
+    const nameLabelCell = (row[layout.colNameLabel] || '').trim();
+    const creatorYearCell = (row[layout.colCreatorYear] || '').trim();
+
+    // Stop cleanly before bottom footer / summary statistics rows (e.g. "Sources & Notes", "min"/"mean"/"median"/"max"/"count")
+    if (seenFirstReleased) {
+      const creatorLow = creatorYearCell.toLowerCase();
+      const firstScoreLow = (row[layout.colActCodeReason] || '').trim().toLowerCase();
+      const isBottomSourcesFooter =
+        creatorLow.includes('sources & notes') ||
+        creatorLow === 'how to read this' ||
+        firstScoreLow.startsWith('aa-intel');
+      const isSummaryStatRow =
+        !modelNameCell &&
+        !aaNameCell &&
+        /^(min|mean|median|max|count|avg|average|sum|std|stdev|sd)$/i.test(nameLabelCell);
+      if (isBottomSourcesFooter || isSummaryStatRow) {
+        break;
+      }
+    }
+
+    const name = modelNameCell || aaNameCell || nameLabelCell;
     if (!name) continue;
     const low = name.toLowerCase();
     if (low === 'model name & version' || low === 'history' || low.includes('expectations')) continue;
@@ -1626,6 +1646,113 @@ export function planImputationColumnsSetup(
   };
 }
 
+export type ImputationFormulaDiffStatus =
+  | 'missing_column'
+  | 'formula_error'
+  | 'formula_changed'
+  | 'up_to_date';
+
+export interface ImputationLiveCheckResult {
+  statusByVar: Record<ImputationVariableKey, ImputationFormulaDiffStatus>;
+  changedKeys: ImputationVariableKey[];
+}
+
+function normalizeFormulaForDiff(formula: string): string {
+  return (formula || '')
+    .trim()
+    .replace(/\s+/g, '')
+    .toUpperCase()
+    .replace(/\+-/g, '-')
+    .replace(/--/g, '+')
+    .replace(/(\d+)\.0+(?![0-9])/g, '$1');
+}
+
+const SHEET_ERROR_TOKENS = new Set(['#ERROR!', '#NAME?', '#REF!', '#VALUE!', '#N/A', '#DIV/0!']);
+
+/**
+ * Compares the live Google Sheet formulas in each Imp column against the checker's current
+ * imputation formulas so the UI can pre-select ONLY variables with new/changed formulas,
+ * missing columns, or formula errors.
+ */
+export async function checkLiveImputationFormulaUpdates(params: {
+  spreadsheetId: string;
+  sheetTitle: string;
+  accessToken: string;
+  rawRows: string[][];
+  layout?: SheetColumnLayout;
+}): Promise<ImputationLiveCheckResult> {
+  const { spreadsheetId, sheetTitle, accessToken, rawRows, layout } = params;
+  const effectiveLayout = layout ?? detectSheetColumns(rawRows);
+  const { minHistoryRow, modelRowNumbers } = findHistoryRowBounds(rawRows, effectiveLayout);
+  const liveFormulas = await fetchSheetValues(spreadsheetId, sheetTitle, accessToken, 'FORMULA');
+  const integrityEb = fitIntegrityEmpiricalBayes(rawRows, effectiveLayout, modelRowNumbers);
+
+  const sampleRows: number[] = [];
+  if (modelRowNumbers.length > 0) {
+    sampleRows.push(modelRowNumbers[0]);
+    const midIdx = Math.floor(modelRowNumbers.length / 2);
+    if (midIdx > 0 && midIdx < modelRowNumbers.length - 1) {
+      sampleRows.push(modelRowNumbers[midIdx]);
+    }
+    if (modelRowNumbers.length > 1) {
+      sampleRows.push(modelRowNumbers[modelRowNumbers.length - 1]);
+    }
+  }
+
+  const statusByVar = {} as Record<ImputationVariableKey, ImputationFormulaDiffStatus>;
+  const changedKeys: ImputationVariableKey[] = [];
+
+  for (const spec of IMPUTATION_VARIABLE_SPECS) {
+    const impCol = spec.getImpCol(effectiveLayout);
+    const rawCol = spec.getRawCol(effectiveLayout);
+    if (impCol === undefined || rawCol === undefined) {
+      statusByVar[spec.key] = 'missing_column';
+      changedKeys.push(spec.key);
+      continue;
+    }
+
+    let hasErr = false;
+    for (const rowNum of modelRowNumbers) {
+      const val = (rawRows[rowNum - 1]?.[impCol] || '').trim().toUpperCase();
+      if (SHEET_ERROR_TOKENS.has(val)) {
+        hasErr = true;
+        break;
+      }
+    }
+    if (hasErr) {
+      statusByVar[spec.key] = 'formula_error';
+      changedKeys.push(spec.key);
+      continue;
+    }
+
+    let differs = false;
+    for (const rowNum of sampleRows) {
+      const expectedFormula = spec.defaultWriteFormula
+        ? buildImputationFormulaForRow(spec.key, rowNum, effectiveLayout, {
+            integrityEb,
+            minHistoryRow,
+          })
+        : spec.key === 'integrity'
+        ? buildIntegrityRawRescaleFormula(rawCol, rowNum)
+        : buildRawPassthroughFormula(rawCol, rowNum);
+      const actualCell = liveFormulas[rowNum - 1]?.[impCol] ?? '';
+      if (normalizeFormulaForDiff(actualCell) !== normalizeFormulaForDiff(expectedFormula)) {
+        differs = true;
+        break;
+      }
+    }
+
+    if (differs) {
+      statusByVar[spec.key] = 'formula_changed';
+      changedKeys.push(spec.key);
+    } else {
+      statusByVar[spec.key] = 'up_to_date';
+    }
+  }
+
+  return { statusByVar, changedKeys };
+}
+
 export interface ImputationSetupExecutionResult {
   insertedColumnsCount: number;
   updatedVariablesCount: number;
@@ -1705,14 +1832,33 @@ export async function executeImputationColumnsSetup(params: {
       break;
     }
   }
-  const histHeaderRow1Based = Math.max(sourcesRow1Based + 1, minHistoryRow - 1);
+  let histHeaderRow1Based = -1;
+  for (let r = sourcesRow1Based; r < Math.min(freshGrid.rows.length, minHistoryRow - 1); r++) {
+    const row = freshGrid.rows[r] || [];
+    const nameCell = (row[preLayout.colModelName] || '').trim().toLowerCase();
+    const labelCell = (row[preLayout.colNameLabel] || '').trim().toLowerCase();
+    const creatorCell = (row[preLayout.colCreatorYear] || '').trim().toLowerCase();
+    if (
+      nameCell === 'model name & version' ||
+      labelCell === 'model name & version' ||
+      creatorCell === 'full ai timeline' ||
+      creatorCell === 'history'
+    ) {
+      histHeaderRow1Based = r + 1;
+      break;
+    }
+  }
 
   // Snapshot confirmed measured values per selected variable BEFORE column insertion shifts indices.
-  // If a dedicated Raw column already exists, preserve it untouched (do not overwrite curated Raw cells).
+  // If dedicated Imp or Raw columns already exist, preserve their headers (and curated Raw values) untouched.
   const rawValuesByVar = new Map<ImputationVariableKey, Map<number, number>>();
+  const preExistingImpKeys = new Set<ImputationVariableKey>();
   const preExistingRawKeys = new Set<ImputationVariableKey>();
   for (const spec of selectedSpecs) {
     const primaryCol = spec.getPrimaryCol(preLayout);
+    if (spec.getImpCol(preLayout) !== undefined) {
+      preExistingImpKeys.add(spec.key);
+    }
     const existingRawCol = spec.getRawCol(preLayout);
     if (existingRawCol !== undefined) {
       preExistingRawKeys.add(spec.key);
@@ -1930,18 +2076,22 @@ export async function executeImputationColumnsSetup(params: {
     if (impCol === undefined || rawCol === undefined) continue;
 
     const writeFormula = selection[spec.key]?.writeFormula ?? spec.defaultWriteFormula;
+    const preserveExistingImp = preExistingImpKeys.has(spec.key);
     const preserveExistingRaw = preExistingRawKeys.has(spec.key);
     const rawMap = rawValuesByVar.get(spec.key) ?? new Map<number, number>();
 
-    // Row 2 header, Sources row, History header row
-    cellBlocks.push(
-      { startRow0Based: 1, startCol0Based: impCol, rows: [[spec.impHeader]] },
-      {
-        startRow0Based: sourcesRow1Based - 1,
-        startCol0Based: impCol,
-        rows: [[writeFormula ? 'Imputation (Test)' : 'Raw-Spiegelung (Test)']],
-      }
-    );
+    // Only write header / title cells (Row 2, Sources row, real History header row) when newly creating a column.
+    // Updating existing Imp columns writes ONLY the formulas (no title overwrites in Row 2 / Row 33 / Row 35-36).
+    if (!preserveExistingImp) {
+      cellBlocks.push(
+        { startRow0Based: 1, startCol0Based: impCol, rows: [[spec.impHeader]] },
+        {
+          startRow0Based: sourcesRow1Based - 1,
+          startCol0Based: impCol,
+          rows: [[writeFormula ? 'Imputation (Test)' : 'Raw-Spiegelung (Test)']],
+        }
+      );
+    }
     if (!preserveExistingRaw) {
       cellBlocks.push(
         { startRow0Based: 1, startCol0Based: rawCol, rows: [[spec.rawHeader]] },
@@ -1953,11 +2103,13 @@ export async function executeImputationColumnsSetup(params: {
       );
     }
     if (histHeaderRow1Based > sourcesRow1Based && histHeaderRow1Based < minHistoryRow) {
-      cellBlocks.push({
-        startRow0Based: histHeaderRow1Based - 1,
-        startCol0Based: impCol,
-        rows: [[spec.impHeader]],
-      });
+      if (!preserveExistingImp) {
+        cellBlocks.push({
+          startRow0Based: histHeaderRow1Based - 1,
+          startCol0Based: impCol,
+          rows: [[spec.impHeader]],
+        });
+      }
       if (!preserveExistingRaw) {
         cellBlocks.push({
           startRow0Based: histHeaderRow1Based - 1,
@@ -2016,10 +2168,15 @@ export async function executeImputationColumnsSetup(params: {
       });
     }
 
-    const headerRows = [2];
-    if (histHeaderRow1Based > sourcesRow1Based && histHeaderRow1Based < minHistoryRow) {
-      headerRows.push(histHeaderRow1Based);
-    }
+    const headerRows =
+      !preserveExistingImp || !preserveExistingRaw
+        ? [
+            2,
+            ...(histHeaderRow1Based > sourcesRow1Based && histHeaderRow1Based < minHistoryRow
+              ? [histHeaderRow1Based]
+              : []),
+          ]
+        : [];
     formatSpecs.push({
       impCol0Based: impCol,
       rawCol0Based: rawCol,
@@ -2029,6 +2186,7 @@ export async function executeImputationColumnsSetup(params: {
       headerRows1Based: headerRows,
       addBoldConditionalRule: false,
       skipRawFormatting: preserveExistingRaw,
+      skipImpHeaderFormatting: preserveExistingImp,
     });
   }
 

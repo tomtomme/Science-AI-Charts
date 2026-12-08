@@ -1,5 +1,5 @@
 import React from 'react';
-import { Minus, Plus, TrendingUp } from 'lucide-react';
+import { Minus, Plus } from 'lucide-react';
 import { RegressionOption } from '../data/regressionOptions';
 import { Language } from '../utils/i18n';
 import { Tooltip } from './Tooltip';
@@ -27,8 +27,6 @@ export const RegressionModelControls: React.FC<RegressionModelControlsProps> = (
   onPolyDegreeChange,
   loessSpan,
   onLoessSpanChange,
-  iconColorClass = 'text-rose-500',
-  sliderAccentClass = 'accent-rose-500',
   formula,
 }) => {
   const activeRegression = options[regressionIndex] || options[0];
@@ -105,12 +103,6 @@ export const RegressionModelControls: React.FC<RegressionModelControlsProps> = (
         }
       >
         <div className="flex items-center gap-1 xl:gap-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-1.5 py-1 min-h-[34px] w-full sm:w-auto min-w-0 max-w-full cursor-pointer">
-          <span className="text-xs font-mono font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap shrink-0 flex items-center gap-1">
-            <TrendingUp className={`w-3.5 h-3.5 ${iconColorClass}`} />
-            <span className="hidden min-[440px]:inline sm:hidden xl:inline">
-              {lang === 'de' ? 'Modell:' : 'Model:'}
-            </span>
-          </span>
           <button
             type="button"
             onClick={(e) => {

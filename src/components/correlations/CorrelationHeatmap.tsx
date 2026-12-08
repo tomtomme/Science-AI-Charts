@@ -4,6 +4,7 @@ import { ModelRecord } from '../../types';
 import { Tooltip } from '../Tooltip';
 import {
   CORRELATION_DIMENSIONS,
+  CorrelationDataSource,
   calculatePearson,
   calculateSpearman,
   formatCorrelationDecimal,
@@ -22,6 +23,7 @@ import {
 export interface CorrelationHeatmapProps {
   allModels: ModelRecord[];
   scope: 'all' | 'frontier';
+  dataSource: CorrelationDataSource;
   frontierPointIds: Set<string>;
   metric: 'pearson' | 'spearman';
   onToggleMetric: () => void;
@@ -34,6 +36,7 @@ export interface CorrelationHeatmapProps {
 export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
   allModels,
   scope,
+  dataSource,
   frontierPointIds,
   metric,
   onToggleMetric,
@@ -126,8 +129,8 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
       heatmapDims.map((colDim, cIdx) => {
         const pairs: Array<{ x: number; y: number }> = [];
         for (const m of scopedModels) {
-          const vx = colDim.getValue(m);
-          const vy = rowDim.getValue(m);
+          const vx = colDim.getValue(m, dataSource);
+          const vy = rowDim.getValue(m, dataSource);
           if (typeof vx === 'number' && !isNaN(vx) && typeof vy === 'number' && !isNaN(vy)) {
             pairs.push({ x: vx, y: vy });
           }
@@ -162,7 +165,7 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
         };
       })
     );
-  }, [scopedModels, heatmapDims]);
+  }, [scopedModels, heatmapDims, dataSource]);
 
   const hoveredData = hoveredCell ? matrix[hoveredCell.rowIdx]?.[hoveredCell.colIdx] : null;
   const hoveredRowDim = hoveredCell ? heatmapDims[hoveredCell.rowIdx] : null;
@@ -173,7 +176,11 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
       {/* Header matching SingleCorrelationPlot */}
       <div className="flex flex-wrap items-center justify-between gap-1 sm:gap-2 px-2 sm:px-3.5 py-2 border-b border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40 rounded-t-2xl">
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-          {/* R / Rho Switch styled identically to X ⇄ Y switch */}
+          {headerToggle}
+        </div>
+
+        {/* Right group: R / Rho Switch + Diverging Color Scale Legend */}
+        <div className="flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-mono shrink-0">
           <Tooltip
             content={
               metric === 'pearson'
@@ -184,7 +191,7 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
                   ? 'Aktiv: Spearmans Rho (Rangfolge). Klicken für Pearson r.'
                   : 'Active: Spearman Rho (rank). Click for Pearson r.'
             }
-            align="left"
+            align="right"
             width="w-60"
           >
             <button
@@ -203,14 +210,6 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
             </button>
           </Tooltip>
 
-          {headerToggle}
-        </div>
-
-        {/* Diverging Color Scale Legend (-0.2 Red -> +0.4 White -> +1.0 Blue) */}
-        <div className="flex items-center gap-1 sm:gap-2 text-[11px] sm:text-xs font-mono shrink-0">
-          <span className="text-xs font-bold text-slate-700 dark:text-slate-200 hidden sm:inline">
-            {metric === 'pearson' ? 'Pearson r' : 'Spearman Rho'}
-          </span>
           <div className="flex items-center gap-1 sm:gap-1.5 bg-white dark:bg-slate-950 px-1 sm:px-2 py-0.5 rounded-lg border border-slate-200 dark:border-slate-800 whitespace-nowrap shrink-0">
             <span className="text-[11px] sm:text-xs font-bold text-red-700 dark:text-red-400">
               {lang === 'de' ? '-0,2' : '-0.2'}
@@ -364,7 +363,7 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
                                   backgroundColor: bg,
                                   color: text,
                                 }}
-                                className={`aspect-square w-full flex items-center justify-center rounded-[3px] border border-slate-300/80 dark:border-slate-700/70 cursor-pointer hover:scale-110 hover:z-20 text-xs font-mono font-bold leading-none tabular-nums tracking-tighter transition-transform duration-100 ${
+                                className={`aspect-square w-full flex items-center justify-center rounded-[3px] border border-slate-300/80 dark:border-slate-700/70 cursor-pointer hover:scale-110 hover:z-20 text-[13px] sm:text-sm font-mono font-bold leading-none tabular-nums tracking-tighter transition-transform duration-100 ${
                                   isHovered ? 'ring-2 ring-slate-900 dark:ring-white z-20 scale-110' : ''
                                 }`}
                               >
@@ -386,8 +385,8 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
         <div className="mt-2 pt-1.5 border-t border-slate-200 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-slate-700 dark:text-slate-300">
           <span>
             {lang === 'de'
-              ? `Basis: ${scopedModels.length} Modelle (${scope === 'frontier' ? 'Pioniere' : 'Alle'})`
-              : `Sample: ${scopedModels.length} models (${scope === 'frontier' ? 'Pioneers' : 'All'})`}
+              ? `Basis: ${scopedModels.length} Modelle (${scope === 'frontier' ? 'Pioniere' : 'Alle'}${dataSource === 'raw' ? ' · Rohwerte' : ''})`
+              : `Sample: ${scopedModels.length} models (${scope === 'frontier' ? 'Pioneers' : 'All'}${dataSource === 'raw' ? ' · Raw' : ''})`}
           </span>
           {loadedPairNotice ? (
             <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
