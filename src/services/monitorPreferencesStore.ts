@@ -3,8 +3,8 @@ import firebaseConfig from '../../firebase-applet-config.json';
 import { firebaseApp, firebaseAuth } from './googleAuthService';
 import type { ManualRowMapping } from '../types/integrityMonitor';
 
-export type MonitorKey = 'gdpx' | 'vals' | 'simplebench' | 'integrity' | 'aa';
-export type LocalMonitorKey = MonitorKey | 'freeapi';
+export type MonitorKey = 'gdpx' | 'vals' | 'simplebench' | 'integrity' | 'aa' | 'freeapi';
+export type LocalMonitorKey = MonitorKey;
 
 export interface MonitorPreferencesState {
   ignoredIds: string[];
@@ -113,6 +113,7 @@ export function toMonitorKey(label: string): MonitorKey {
   if (norm === 'simplebench') return 'simplebench';
   if (norm === 'integrity' || norm === 'integrity-bench') return 'integrity';
   if (norm === 'aa' || norm === 'artificial analysis') return 'aa';
+  if (norm === 'free api' || norm === 'freeapi') return 'freeapi';
   throw new Error(`Unsupported monitor label: ${label}`);
 }
 

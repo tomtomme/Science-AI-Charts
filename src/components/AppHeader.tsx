@@ -1,8 +1,15 @@
 import React from 'react';
-import { BookOpen, MapPin, Moon, Sliders, Sun } from 'lucide-react';
+import { BookOpen, Coins, MapPin, Moon, Sliders, Sun } from 'lucide-react';
 import { ModelEra, ModelScope } from '../types';
 import { CsvHeaderMetadata } from '../utils/csvParser';
 import { AutoThemeResult, formatGeoCoords, GeoCoords, ThemePreference } from '../hooks/useAutoTheme';
+import { PricingCheckReport } from '../types/pricingMonitor';
+import { AaCheckReport } from '../types/aaMonitor';
+import { GdpxCheckReport } from '../types/gdpxMonitor';
+import { ValsCheckReport } from '../types/valsMonitor';
+import { SimpleBenchCheckReport } from '../types/simpleBenchMonitor';
+import { IntegrityCheckReport } from '../types/integrityMonitor';
+import { FreeApiCheckReport } from '../types/freeApiMonitor';
 import { Language, TRANSLATIONS } from '../utils/i18n';
 import { Tooltip } from './Tooltip';
 
@@ -28,6 +35,24 @@ interface AppHeaderProps {
   locationStatus: string | null;
   onSelectTheme: (mode: ThemePreference) => void;
   onRequestGeoLocation: (e?: React.MouseEvent) => void;
+  onOpenCheckerModal: () => void;
+  totalAlerts: number;
+  isAnyMonitorChecking: boolean;
+  allSyncedOk: boolean;
+  pricingReport: PricingCheckReport | null;
+  isPricingDiffValidForSheet: boolean;
+  aaReport: AaCheckReport | null;
+  isAaDiffValidForSheet: boolean;
+  gdpxReport: GdpxCheckReport | null;
+  isGdpxDiffValidForSheet: boolean;
+  valsReport: ValsCheckReport | null;
+  isValsDiffValidForSheet: boolean;
+  simpleBenchReport: SimpleBenchCheckReport | null;
+  isSimpleBenchDiffValidForSheet: boolean;
+  integrityReport: IntegrityCheckReport | null;
+  isIntegrityDiffValidForSheet: boolean;
+  freeApiReport: FreeApiCheckReport | null;
+  isFreeApiDiffValidForSheet: boolean;
 }
 
 export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
@@ -52,8 +77,65 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
   locationStatus,
   onSelectTheme,
   onRequestGeoLocation,
+  onOpenCheckerModal,
+  totalAlerts,
+  isAnyMonitorChecking,
+  allSyncedOk,
+  pricingReport,
+  isPricingDiffValidForSheet,
+  aaReport,
+  isAaDiffValidForSheet,
+  gdpxReport,
+  isGdpxDiffValidForSheet,
+  valsReport,
+  isValsDiffValidForSheet,
+  simpleBenchReport,
+  isSimpleBenchDiffValidForSheet,
+  integrityReport,
+  isIntegrityDiffValidForSheet,
+  freeApiReport,
+  isFreeApiDiffValidForSheet,
 }) => {
   const t = TRANSLATIONS[lang];
+
+  const monitorRows = [
+    {
+      label: lang === 'de' ? 'Preise' : 'Plans',
+      valid: isPricingDiffValidForSheet && Boolean(pricingReport),
+      count: (pricingReport?.changedCount ?? 0) + (pricingReport?.missingCount ?? 0),
+    },
+    {
+      label: 'AA (6)',
+      valid: isAaDiffValidForSheet && Boolean(aaReport),
+      count: aaReport?.actionableCount ?? 0,
+    },
+    {
+      label: 'GDPx',
+      valid: isGdpxDiffValidForSheet && Boolean(gdpxReport),
+      count: gdpxReport?.actionableCount ?? 0,
+    },
+    {
+      label: 'Vals',
+      valid: isValsDiffValidForSheet && Boolean(valsReport),
+      count: valsReport?.actionableCount ?? 0,
+    },
+    {
+      label: 'SimpleBench',
+      valid: isSimpleBenchDiffValidForSheet && Boolean(simpleBenchReport),
+      count: simpleBenchReport?.actionableCount ?? 0,
+    },
+    {
+      label: 'Integrity',
+      valid: isIntegrityDiffValidForSheet && Boolean(integrityReport),
+      count: integrityReport?.actionableCount ?? 0,
+    },
+    {
+      label: 'Free API',
+      valid: isFreeApiDiffValidForSheet && Boolean(freeApiReport),
+      count: freeApiReport?.actionableCount ?? 0,
+    },
+  ];
+  const hasAnyValidMonitor = monitorRows.some((row) => row.valid);
 
   const eraButtons: Array<{
     era: ModelEra;
@@ -139,8 +221,85 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
           </Tooltip>
         </div>
 
-        {/* Era Scope, Weighting, Glossary, Language & Theme Controls */}
+        {/* Prices / Costs, Era Scope, Weighting, Glossary, Language & Theme Controls */}
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-1 md:gap-1.5 lg:gap-2 text-xs sm:text-[11px] lg:text-xs font-mono shrink-0 self-start sm:self-center sm:justify-end">
+          {/* Prices / Costs & Live Monitor Modal Trigger (placed directly left of Past/Present/Future) */}
+          <Tooltip
+            title={lang === 'de' ? 'Preise / Kosten' : 'Prices / Costs'}
+            badge={
+              isAnyMonitorChecking
+                ? lang === 'de'
+                  ? 'Prüfe…'
+                  : 'Checking…'
+                : totalAlerts > 0
+                ? `${totalAlerts} Diff`
+                : allSyncedOk
+                ? 'OK'
+                : lang === 'de'
+                ? 'Abos & API'
+                : 'Plans & API'
+            }
+            content={
+              <div className="space-y-1.5 text-[11px]">
+                <p className="text-slate-200 font-sans leading-snug">
+                  {lang === 'de'
+                    ? 'Monatsabos, API-Preise pro 1 Mio. Token sowie versteckte Kosten (Energie, Umwelt, Daten & Datenschutz).'
+                    : 'Monthly plans, API prices per 1M tokens, plus hidden costs (energy, environment, data & privacy).'}
+                </p>
+                {hasAnyValidMonitor && (
+                  <div className="pt-1 border-t border-slate-700/70 space-y-0.5 font-mono tabular-nums">
+                    {monitorRows.map((row) => (
+                      <div key={row.label} className="flex items-center justify-between gap-3">
+                        <span className="text-slate-300">{row.label}</span>
+                        {!row.valid ? (
+                          <span className="text-slate-500">—</span>
+                        ) : row.count > 0 ? (
+                          <span className="text-amber-400 font-bold">{row.count} Diff</span>
+                        ) : (
+                          <span className="text-emerald-400 font-semibold">OK</span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            }
+            position="bottom"
+            align="center"
+            width="w-60"
+          >
+            <button
+              type="button"
+              onClick={onOpenCheckerModal}
+              className={`relative inline-flex items-center gap-1 lg:gap-1.5 px-1.5 md:px-2 lg:px-2.5 py-1 rounded-lg text-xs sm:text-[11px] lg:text-xs font-mono font-bold transition-colors cursor-pointer border shrink-0 whitespace-nowrap ${
+                totalAlerts > 0
+                  ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/60'
+                  : 'bg-slate-100 dark:bg-slate-800/90 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700/80'
+              }`}
+              aria-label={
+                lang === 'de'
+                  ? 'Preise, Kosten und Daten-Prüfer öffnen'
+                  : 'Open prices, costs and data checker'
+              }
+            >
+              <Coins
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  isAnyMonitorChecking
+                    ? 'animate-pulse text-blue-500'
+                    : totalAlerts > 0
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : 'text-amber-600 dark:text-amber-400'
+                }`}
+              />
+              <span>{lang === 'de' ? 'Preise / Kosten' : 'Prices / Costs'}</span>
+              {totalAlerts > 0 && (
+                <span className="min-w-[17px] h-[17px] px-1 rounded-full text-[10px] leading-[17px] text-center font-mono font-bold tabular-nums bg-amber-600 text-white">
+                  {totalAlerts}
+                </span>
+              )}
+            </button>
+          </Tooltip>
+
           {/* Global Past / Present / Future Multi-Select Toggle (drives all applicable tabs; greyed out on Ecosystem) */}
           <div
             className={`flex items-center gap-0.5 rounded-lg p-0.5 shrink-0 border transition-opacity ${

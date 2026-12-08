@@ -115,9 +115,11 @@ export async function fetchWeeklySheetTranslations(
 }
 
 const LAB_TIERS_EN_CACHE_KEY = 'science_iq_lab_tiers_en_cache_v1';
+const LAB_TIERS_EN_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 
 interface LabTiersEnLocalCache {
   fingerprint: string;
+  cachedAt: string;
   translations: Record<string, string>;
 }
 
@@ -185,7 +187,9 @@ export async function fetchLabTiersEnTranslations(
       const raw = window.localStorage.getItem(LAB_TIERS_EN_CACHE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as LabTiersEnLocalCache;
-        if (parsed?.fingerprint === fingerprint && parsed.translations) {
+        const ts = parsed?.cachedAt ? new Date(parsed.cachedAt).getTime() : NaN;
+        const isFresh = Number.isFinite(ts) && Date.now() - ts < LAB_TIERS_EN_TTL_MS;
+        if (isFresh && parsed?.fingerprint === fingerprint && parsed.translations) {
           return parsed.translations;
         }
       }
@@ -219,6 +223,7 @@ export async function fetchLabTiersEnTranslations(
           LAB_TIERS_EN_CACHE_KEY,
           JSON.stringify({
             fingerprint,
+            cachedAt: new Date().toISOString(),
             translations: data.translations,
           } satisfies LabTiersEnLocalCache)
         );

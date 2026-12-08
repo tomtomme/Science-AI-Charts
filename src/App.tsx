@@ -28,6 +28,9 @@ import { useBenchmarkFilters } from './hooks/useBenchmarkFilters';
 import { useAllMonitors } from './hooks/useAllMonitors';
 import { AppErrorBoundary, CHUNK_RELOAD_GUARD_KEY } from './components/AppErrorBoundary';
 import { getPreferredScrollBehavior } from './utils/dateUtils';
+import { runClientCacheMaintenance } from './utils/clientCacheMaintenance';
+
+runClientCacheMaintenance();
 
 export type { ThemePreference, GeoCoords, AutoThemeResult } from './hooks/useAutoTheme';
 export { getSolarDayNight, computeAutoTheme } from './hooks/useAutoTheme';
@@ -80,6 +83,11 @@ const CompareView = lazyWithRetry(() =>
 );
 const PricingMonitorModal = lazyWithRetry(() =>
   import('./components/PricingMonitorModal').then((m) => ({ default: m.PricingMonitorModal }))
+);
+const ImputationMethodologyModal = lazyWithRetry(() =>
+  import('./components/ImputationMethodologyModal').then((m) => ({
+    default: m.ImputationMethodologyModal,
+  }))
 );
 
 const LANGUAGE_STORAGE_KEY = 'science_iq_language';
@@ -304,6 +312,9 @@ export default function App() {
   const [labActiveAdvancedFiltersCount, setLabActiveAdvancedFiltersCount] = useState<number>(0);
   const [hasVisitedLabsTab, setHasVisitedLabsTab] = useState<boolean>(false);
   const [labResetSignal, setLabResetSignal] = useState<number>(0);
+  const [isImputationModalOpen, setIsImputationModalOpen] = useState<boolean>(false);
+  const handleOpenImputationMethodology = useCallback(() => setIsImputationModalOpen(true), []);
+  const handleCloseImputationMethodology = useCallback(() => setIsImputationModalOpen(false), []);
 
   useEffect(() => {
     if (activeTab === 'labs') {
@@ -854,6 +865,24 @@ export default function App() {
         locationStatus={theme.locationStatus}
         onSelectTheme={theme.handleSelectTheme}
         onRequestGeoLocation={theme.requestGeoLocation}
+        onOpenCheckerModal={handleOpenCheckerModal}
+        totalAlerts={monitors.totalAlerts}
+        isAnyMonitorChecking={monitors.isAnyMonitorChecking}
+        allSyncedOk={monitors.allSyncedOk}
+        pricingReport={monitors.pricingReport}
+        isPricingDiffValidForSheet={monitors.isPricingDiffValidForSheet}
+        aaReport={monitors.aaReport}
+        isAaDiffValidForSheet={monitors.isAaDiffValidForSheet}
+        gdpxReport={monitors.gdpxReport}
+        isGdpxDiffValidForSheet={monitors.isGdpxDiffValidForSheet}
+        valsReport={monitors.valsReport}
+        isValsDiffValidForSheet={monitors.isValsDiffValidForSheet}
+        simpleBenchReport={monitors.simpleBenchReport}
+        isSimpleBenchDiffValidForSheet={monitors.isSimpleBenchDiffValidForSheet}
+        integrityReport={monitors.integrityReport}
+        isIntegrityDiffValidForSheet={monitors.isIntegrityDiffValidForSheet}
+        freeApiReport={monitors.freeApiReport}
+        isFreeApiDiffValidForSheet={monitors.isFreeApiDiffValidForSheet}
       />
 
       {/* Personalized Benchmark Weighting Panel (positioned globally above all tabs) */}
@@ -887,6 +916,7 @@ export default function App() {
         onHoverCategory={filters.setCategoryInfoComp}
         onScrollToParagraph={scrollToParagraph}
         onNavigateToGlossaryTerm={navigateToGlossaryTerm}
+        onOpenImputationMethodology={handleOpenImputationMethodology}
         searchFilter={filters.searchFilter}
         onClearSearchFilter={handleClearSearchFilter}
         scoreMode={filters.scoreMode}
@@ -1008,7 +1038,11 @@ export default function App() {
               </AppErrorBoundary>
 
               <div className="w-full pb-2">
-                <CsvNotesSection appLang={lang} notesMeta={syncAuth.loadedData.notesMeta} />
+                <CsvNotesSection
+                  appLang={lang}
+                  notesMeta={syncAuth.loadedData.notesMeta}
+                  onOpenImputationMethodology={handleOpenImputationMethodology}
+                />
               </div>
             </div>
           ) : benchmarkView === 'correlations' ? (
@@ -1073,7 +1107,11 @@ export default function App() {
               </AppErrorBoundary>
 
               <div className="w-full pb-2">
-                <CsvNotesSection appLang={lang} notesMeta={syncAuth.loadedData.notesMeta} />
+                <CsvNotesSection
+                  appLang={lang}
+                  notesMeta={syncAuth.loadedData.notesMeta}
+                  onOpenImputationMethodology={handleOpenImputationMethodology}
+                />
               </div>
             </div>
           ) : benchmarkView === 'compare' ? (
@@ -1132,7 +1170,11 @@ export default function App() {
               </AppErrorBoundary>
 
               <div className="w-full pb-2">
-                <CsvNotesSection appLang={lang} notesMeta={syncAuth.loadedData.notesMeta} />
+                <CsvNotesSection
+                  appLang={lang}
+                  notesMeta={syncAuth.loadedData.notesMeta}
+                  onOpenImputationMethodology={handleOpenImputationMethodology}
+                />
               </div>
             </div>
           ) : (
@@ -1189,7 +1231,11 @@ export default function App() {
               </AppErrorBoundary>
 
               <div className="w-full pt-0 pb-2">
-                <CsvNotesSection appLang={lang} notesMeta={syncAuth.loadedData.notesMeta} />
+                <CsvNotesSection
+                  appLang={lang}
+                  notesMeta={syncAuth.loadedData.notesMeta}
+                  onOpenImputationMethodology={handleOpenImputationMethodology}
+                />
               </div>
             </div>
           )
@@ -1241,7 +1287,7 @@ export default function App() {
         )}
       </main>
 
-      {/* App Footer with Sync, Unified Checker, Cell O1 Attribution & Repo Links */}
+      {/* App Footer with Sync, Cell O1 Attribution & Repo Links */}
       <AppFooter
         lang={lang}
         loadedData={syncAuth.loadedData}
@@ -1250,24 +1296,6 @@ export default function App() {
         syncWarning={syncAuth.syncWarning}
         onSync={handleFooterSync}
         activeSpreadsheetId={syncAuth.activeSpreadsheetId}
-        onOpenCheckerModal={handleOpenCheckerModal}
-        totalAlerts={monitors.totalAlerts}
-        isAnyMonitorChecking={monitors.isAnyMonitorChecking}
-        allSyncedOk={monitors.allSyncedOk}
-        pricingReport={monitors.pricingReport}
-        isPricingDiffValidForSheet={monitors.isPricingDiffValidForSheet}
-        aaReport={monitors.aaReport}
-        isAaDiffValidForSheet={monitors.isAaDiffValidForSheet}
-        gdpxReport={monitors.gdpxReport}
-        isGdpxDiffValidForSheet={monitors.isGdpxDiffValidForSheet}
-        valsReport={monitors.valsReport}
-        isValsDiffValidForSheet={monitors.isValsDiffValidForSheet}
-        simpleBenchReport={monitors.simpleBenchReport}
-        isSimpleBenchDiffValidForSheet={monitors.isSimpleBenchDiffValidForSheet}
-        integrityReport={monitors.integrityReport}
-        isIntegrityDiffValidForSheet={monitors.isIntegrityDiffValidForSheet}
-        freeApiReport={monitors.freeApiReport}
-        isFreeApiDiffValidForSheet={monitors.isFreeApiDiffValidForSheet}
       />
 
       {/* Unified Plans, Pricing, AA (6), GDPx, Vals, SimpleBench, Integrity & Free-API Monitor Modal */}
@@ -1356,6 +1384,24 @@ export default function App() {
               }
               isSheetsConnected={syncAuth.isSheetsConnected}
               apiAvailable={monitors.apiAvailable}
+              onOpenImputationMethodology={handleOpenImputationMethodology}
+            />
+          </Suspense>
+        </AppErrorBoundary>
+      )}
+
+      {/* Imputation Logic, MAP Formulas & Composite Weighting Modal */}
+      {isImputationModalOpen && (
+        <AppErrorBoundary
+          lang={lang}
+          variant="modal"
+          onReset={handleCloseImputationMethodology}
+        >
+          <Suspense fallback={null}>
+            <ImputationMethodologyModal
+              isOpen={isImputationModalOpen}
+              onClose={handleCloseImputationMethodology}
+              lang={lang}
             />
           </Suspense>
         </AppErrorBoundary>

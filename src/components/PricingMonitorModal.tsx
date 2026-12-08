@@ -77,6 +77,7 @@ import {
   formatMonitorTimestamp,
 } from './monitor/monitorTypes';
 import { PlansOverviewGrid } from './monitor/PlansOverviewGrid';
+import { ApiTokenPricingSection } from './monitor/ApiTokenPricingSection';
 import { PricingDiffSection } from './monitor/PricingDiffSection';
 import {
   BenchmarkDiffRowViewModel,
@@ -95,6 +96,7 @@ import { SheetWriteConfirmDialog } from './monitor/SheetWriteConfirmDialog';
 import { MissingLabsSection } from './monitor/MissingLabsSection';
 import { FutureRumorsSection } from './monitor/FutureRumorsSection';
 import { ImputationSetupSection } from './monitor/ImputationSetupSection';
+import { SheetNotesDiffSection } from './monitor/SheetNotesDiffSection';
 import { FreeApiCheckReport, FreeApiDiffItem } from '../types/freeApiMonitor';
 import { resolveFreeApiSheetColumns } from '../services/freeApiMonitorService';
 import {
@@ -198,6 +200,7 @@ interface PricingMonitorModalProps {
   onRefreshFromSheets: (spreadsheetIdOverride?: string) => Promise<void>;
   isSheetsConnected: boolean;
   apiAvailable?: boolean;
+  onOpenImputationMethodology?: () => void;
 }
 
 export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
@@ -280,6 +283,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
   onRefreshFromSheets,
   isSheetsConnected,
   apiAvailable = true,
+  onOpenImputationMethodology,
 }) => {
   const modalDialogRef = useRef<HTMLDivElement>(null);
   const [selectedPriceIds, setSelectedPriceIds] = useState<Record<string, boolean>>({});
@@ -2681,7 +2685,13 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
               id="pricing-monitor-modal-title"
               className="text-sm font-bold text-slate-900 dark:text-white whitespace-nowrap"
             >
-              {lang === 'de' ? 'Prüfer' : 'Checker'}
+              {showBackendControls
+                ? lang === 'de'
+                  ? 'Preise / Kosten & Prüfer'
+                  : 'Prices / Costs & Checker'
+                : lang === 'de'
+                ? 'Preise / Kosten'
+                : 'Prices / Costs'}
             </h2>
             <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
               · {formatMonitorTimestamp(displayedTimestamp, lang)}
@@ -2799,6 +2809,13 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
             lang={lang}
             displayedLabs={displayedLabs}
             displayedSources={displayedSources}
+            defaultExpanded={isStaticPublicView}
+          />
+
+          <ApiTokenPricingSection
+            lang={lang}
+            serverItems={report?.apiTokenPrices}
+            serverCheckedAt={report?.apiTokenPricesCheckedAt}
             defaultExpanded={isStaticPublicView}
           />
 
@@ -3236,6 +3253,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                 onSheetsAuthExpired={onSheetsAuthExpired}
                 onWriteSuccess={handleChildWriteSuccess}
                 onWriteError={handleChildWriteError}
+                onOpenMethodology={onOpenImputationMethodology}
               />
             )}
 
@@ -3268,6 +3286,21 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                 isSheetsConnected={isSheetsConnected}
                 onRefreshFromSheets={onRefreshFromSheets}
                 onSheetsAuthExpired={onSheetsAuthExpired}
+                onWriteSuccess={handleChildWriteSuccess}
+                onWriteError={handleChildWriteError}
+              />
+            )}
+
+            {showBackendControls && (
+              <SheetNotesDiffSection
+                lang={lang}
+                rawRows={loadedData.rawRows}
+                columnLayout={loadedData.columnLayout}
+                activeSpreadsheetId={activeSpreadsheetId}
+                activeSheetTitle={loadedData.activeSheetTitle}
+                accessToken={accessToken}
+                isSheetsConnected={isSheetsConnected}
+                onRefreshFromSheets={onRefreshFromSheets}
                 onWriteSuccess={handleChildWriteSuccess}
                 onWriteError={handleChildWriteError}
               />

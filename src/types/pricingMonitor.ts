@@ -48,11 +48,32 @@ export interface GroundingSource {
   uri: string;
 }
 
+export type ApiTokenLabGroup = 'core6' | 'extended';
+export type ApiTokenTier = 'flagship' | 'balanced' | 'fast';
+
+export interface ApiTokenPriceItem {
+  id: string;
+  openRouterId: string;
+  lab: string;
+  labDisplay: string;
+  group: ApiTokenLabGroup;
+  modelName: string;
+  tier: ApiTokenTier;
+  inputPer1M: number;
+  outputPer1M: number;
+  blendedPer1M: number;
+  contextLength: number | null;
+  consoleUrl: string;
+  releasedAt?: string;
+}
+
 export interface PricingCheckReport {
   checkedAt: string;
   nextCheckDueAt: string;
   trigger: 'manual' | 'daily_auto';
   labs: LabPlanInfo[];
+  apiTokenPrices?: ApiTokenPriceItem[];
+  apiTokenPricesCheckedAt?: string;
   diffs: PricingDiffItem[];
   changedCount: number;
   missingCount: number;

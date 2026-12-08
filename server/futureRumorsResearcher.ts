@@ -571,7 +571,6 @@ export async function researchFutureRumoredModels(
       : '(No direct RSS/JSON feed hits returned; rely heavily on Google Search grounding across TestingCatalog, Hacker News, r/LocalLLaMA, r/singularity, LMArena, The Information, Bloomberg, SemiAnalysis, GitHub PRs, Hugging Face, and AI YouTube news.)';
 
   const todayIso = new Date().toISOString().slice(0, 10);
-  const modelNameUsed = 'gemini-4-hydrogen';
 
   const ai = new GoogleGenAI({
     apiKey: getGeminiApiKey(),
@@ -646,28 +645,61 @@ Return ONLY valid JSON (no markdown commentary outside the JSON) matching this e
   ]
 }`;
 
-  const response = await ai.models.generateContent({
-    model: modelNameUsed,
-    contents: prompt,
-    config: {
-      tools: [{ googleSearch: {} }],
-    },
-  });
+  let rawText = '';
+  let modelNameUsed = 'gemini-3.1-flash-lite';
+  const attemptErrors: string[] = [];
 
-  const rawText = response.text || '';
+  // Policy: NEVER use Google Search Grounding (no paid Search Grounding subscription).
+  // Synthesize strictly from the live RSS/HN/Reddit/TestingCatalog/GitHub feeds fetched above
+  // using free-tier Gemini JSON output (`gemini-3.1-flash-lite` -> `gemini-4-hydrogen`).
+  const freeTierModels = ['gemini-3.1-flash-lite', 'gemini-4-hydrogen'] as const;
+  for (const fbModel of freeTierModels) {
+    try {
+      const fbResponse = await ai.models.generateContent({
+        model: fbModel,
+        contents: `${prompt}\n\nNOTE: Rely strictly on the ${liveSnippets.length} LIVE FEED SIGNALS above plus verified current 2026/2027 frontier lab roadmaps, and ONLY use real verifiable URLs from the live feed snippets or official lab domains.`,
+        config: {
+          responseMimeType: 'application/json',
+        },
+      });
+      const fbText = fbResponse.text || '';
+      if (fbText.trim()) {
+        rawText = fbText;
+        modelNameUsed = `${fbModel} (live feeds)`;
+        break;
+      }
+    } catch (fbErr) {
+      const fbMsg = fbErr instanceof Error ? fbErr.message : String(fbErr || '');
+      attemptErrors.push(`${fbModel}: ${fbMsg}`);
+    }
+  }
 
-  // Extract Google Search grounding sources
-  const groundingChunks =
-    response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
+  if (!rawText.trim()) {
+    const combined = attemptErrors.join(' | ');
+    if (/429|RESOURCE_EXHAUSTED|quota/i.test(combined)) {
+      throw new Error(
+        'Gemini API Quota vorübergehend ausgeschöpft (HTTP 429). Bitte in ein paar Minuten erneut versuchen.'
+      );
+    }
+    if (/503|UNAVAILABLE|overloaded|high demand/i.test(combined)) {
+      throw new Error(
+        'Gemini API aktuell überlastet (HTTP 503). Bitte gleich erneut versuchen.'
+      );
+    }
+    throw new Error(
+      attemptErrors[0] || 'Future rumors research returned an empty response.'
+    );
+  }
+
+  // Expose top live feed URLs as verified sources (no paid Google Search Grounding used)
   const groundingSources: FutureRumorsGroundingSource[] = [];
   const seenGroundingUrls = new Set<string>();
-  for (const chunk of groundingChunks) {
-    const uri = chunk?.web?.uri;
-    const title = chunk?.web?.title;
+  for (const snippet of liveSnippets.slice(0, 12)) {
+    const uri = snippet.url;
     if (typeof uri === 'string' && /^https?:\/\//i.test(uri) && !seenGroundingUrls.has(uri)) {
       seenGroundingUrls.add(uri);
       groundingSources.push({
-        title: typeof title === 'string' && title.trim() ? title.trim() : uri,
+        title: `${snippet.sourceId}: ${snippet.title}`.slice(0, 120),
         url: uri,
       });
     }

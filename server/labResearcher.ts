@@ -349,28 +349,19 @@ Valid enum values:
 Input labs:
 ${labsListText}`;
 
+  // Policy: NEVER use Google Search Grounding (no paid subscription; free-tier JSON only).
   const attempts: Array<{
     model: string;
-    useSearch: boolean;
     thinkingLevel?: ThinkingLevel;
     timeoutMs: number;
     delayMs: number;
   }> = [
-    { model: 'gemini-3.1-flash-lite', useSearch: true, timeoutMs: 25000, delayMs: 0 },
+    { model: 'gemini-3.1-flash-lite', timeoutMs: 20000, delayMs: 0 },
     {
       model: 'gemini-4-hydrogen',
-      useSearch: true,
-      thinkingLevel: ThinkingLevel.LOW,
-      timeoutMs: 30000,
-      delayMs: 1000,
-    },
-    { model: 'gemini-3.1-flash-lite', useSearch: false, timeoutMs: 20000, delayMs: 1200 },
-    {
-      model: 'gemini-4-hydrogen',
-      useSearch: false,
       thinkingLevel: ThinkingLevel.LOW,
       timeoutMs: 25000,
-      delayMs: 1800,
+      delayMs: 1200,
     },
   ];
 
@@ -395,20 +386,13 @@ ${labsListText}`;
         ai.models.generateContent({
           model: attempt.model,
           contents: prompt,
-          config: attempt.useSearch
-            ? {
-                tools: [{ googleSearch: {} }],
-                ...(attempt.thinkingLevel
-                  ? { thinkingConfig: { thinkingLevel: attempt.thinkingLevel } }
-                  : {}),
-              }
-            : {
-                responseMimeType: 'application/json',
-                responseSchema: RESPONSE_SCHEMA,
-                ...(attempt.thinkingLevel
-                  ? { thinkingConfig: { thinkingLevel: attempt.thinkingLevel } }
-                  : {}),
-              },
+          config: {
+            responseMimeType: 'application/json',
+            responseSchema: RESPONSE_SCHEMA,
+            ...(attempt.thinkingLevel
+              ? { thinkingConfig: { thinkingLevel: attempt.thinkingLevel } }
+              : {}),
+          },
         }),
         timeoutPromise,
       ]);

@@ -7,6 +7,7 @@ import {
   Columns,
   Loader2,
   ShieldCheck,
+  Sigma,
   Sparkles,
 } from 'lucide-react';
 import { useModalDialog } from '../../hooks/useModalDialog';
@@ -47,6 +48,7 @@ interface ImputationSetupSectionProps {
   onSheetsAuthExpired?: () => void;
   onWriteSuccess: (message: string) => void;
   onWriteError: (message: string) => void;
+  onOpenMethodology?: () => void;
 }
 
 const buildDefaultSelection = (
@@ -84,6 +86,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
     onSheetsAuthExpired,
     onWriteSuccess,
     onWriteError,
+    onOpenMethodology,
   }) => {
     const [selection, setSelection] = useState<ImputationSelectionMap>(() =>
       buildDefaultSelection(columnLayout)
@@ -165,9 +168,6 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
       [liveFormulaStatus, liveCompositeStatus]
     );
 
-    const [repairCompositeScores, setRepairCompositeScores] = useState<boolean>(
-      () => !allReady || formulaErrorCount > 0
-    );
     const [isExpanded, setIsExpanded] = useState<boolean>(
       () => !allReady || formulaErrorCount > 0
     );
@@ -251,9 +251,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
     const totalSelectedFormulaCols = selectedPreviews.length + selectedCompositeCount;
 
     const canExecute = Boolean(
-      isSheetsConnected &&
-        accessToken &&
-        (totalSelectedFormulaCols > 0 || repairCompositeScores)
+      isSheetsConnected && accessToken && totalSelectedFormulaCols > 0
     );
     const actionButtonLabel =
       plan.totalNewColumns > 0
@@ -269,8 +267,8 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
           ? 'Update 1 MAP Formula…'
           : `Update ${totalSelectedFormulaCols} MAP Formulas…`
         : lang === 'de'
-        ? 'Formeln aktualisieren…'
-        : 'Update Formulas…';
+        ? 'Alle Formeln aktuell'
+        : 'All Formulas Up to Date';
 
     useModalDialog(showConfirmDialog, () => !isExecuting && setShowConfirmDialog(false), {
       disableEscape: isExecuting,
@@ -302,7 +300,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
     };
 
     const handleConfirmExecute = async () => {
-      if (!accessToken || (totalSelectedFormulaCols === 0 && !repairCompositeScores)) return;
+      if (!accessToken || totalSelectedFormulaCols === 0) return;
       setIsExecuting(true);
       try {
         const res = await executeImputationColumnsSetup({
@@ -313,27 +311,30 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
           selection,
           compositeScoreSelection: compositeSelection,
           reports: reportsBundle,
-          repairCompositeScores,
+          repairCompositeScores: false,
         });
 
         setShowConfirmDialog(false);
         hasManualSelectionRef.current = false;
-        const scoreSuffixDe =
-          res.repairedScoreFormulasCount > 0
-            ? `, ${res.repairedScoreFormulasCount} Score-Formeln (OLD: ${res.repairedScoreBreakdown.old}, NEW: ${res.repairedScoreBreakdown.new}, Worst Case: ${res.repairedScoreBreakdown.worstCase}) bereinigt`
-            : '';
-        const scoreSuffixEn =
-          res.repairedScoreFormulasCount > 0
-            ? `, ${res.repairedScoreFormulasCount} score formulas cleaned (OLD: ${res.repairedScoreBreakdown.old}, NEW: ${res.repairedScoreBreakdown.new}, Worst Case: ${res.repairedScoreBreakdown.worstCase})`
-            : '';
+        setSelection((prev) => {
+          const cleared = { ...prev };
+          for (const spec of IMPUTATION_VARIABLE_SPECS) {
+            cleared[spec.key] = {
+              enabled: false,
+              writeFormula: prev[spec.key]?.writeFormula ?? spec.defaultWriteFormula,
+            };
+          }
+          return cleared;
+        });
+        setCompositeSelection({ finalScore: false, worstCase: false });
         const newColsDe =
           res.insertedColumnsCount > 0 ? `${res.insertedColumnsCount} neue Spalte(n), ` : '';
         const newColsEn =
           res.insertedColumnsCount > 0 ? `${res.insertedColumnsCount} new column(s), ` : '';
         onWriteSuccess(
           lang === 'de'
-            ? `Formeln aktualisiert: ${newColsDe}${res.formulaCellsWrittenCount} MAP-Array-Formel(n) in Z.${plan.anchorRow} geschrieben (Z.${plan.anchorRow}–${plan.lastHistoryRow} automatisch)${scoreSuffixDe}.`
-            : `Formulas updated: ${newColsEn}${res.formulaCellsWrittenCount} MAP array formula(s) written at R${plan.anchorRow} (auto-spilling R${plan.anchorRow}–${plan.lastHistoryRow})${scoreSuffixEn}.`
+            ? `Formeln aktualisiert: ${newColsDe}${res.formulaCellsWrittenCount} MAP-Array-Formel(n) in Z.${plan.anchorRow} geschrieben (Z.${plan.anchorRow}–${plan.lastHistoryRow} automatisch).`
+            : `Formulas updated: ${newColsEn}${res.formulaCellsWrittenCount} MAP array formula(s) written at R${plan.anchorRow} (auto-spilling R${plan.anchorRow}–${plan.lastHistoryRow}).`
         );
         await onRefreshFromSheets(activeSpreadsheetId);
         setFormulaCheckVersion((v) => v + 1);
@@ -432,6 +433,21 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
           </button>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            {onOpenMethodology && (
+              <button
+                type="button"
+                onClick={onOpenMethodology}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-sans font-semibold text-[11px] transition-colors cursor-pointer"
+                title={
+                  lang === 'de'
+                    ? 'Imputationslogik, Koeffizienten & Formeln im Detail erklären'
+                    : 'Explain imputation logic, coefficients & formulas in detail'
+                }
+              >
+                <Sigma className="w-3 h-3 text-indigo-600 dark:text-indigo-400" />
+                <span>{lang === 'de' ? 'Formeln erklären' : 'Explain Formulas'}</span>
+              </button>
+            )}
             {plan.totalNewColumns > 0 && (
               <span className="px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/60 text-indigo-800 dark:text-indigo-200 font-mono text-[11px] font-bold">
                 +{plan.totalNewColumns} {lang === 'de' ? 'Spalten' : 'Cols'}
@@ -446,16 +462,24 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                   ? lang === 'de'
                     ? 'Bitte oben rechts mit Google anmelden'
                     : 'Please sign in with Google at the top right'
+                  : totalSelectedFormulaCols === 0
+                  ? lang === 'de'
+                    ? 'Keine offenen Formel-Änderungen ausgewählt'
+                    : 'No pending formula updates selected'
                   : undefined
               }
-              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-white font-sans font-bold text-[11px] shadow-2xs transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
-                formulaErrorCount > 0
-                  ? 'bg-amber-600 hover:bg-amber-700 disabled:bg-amber-400'
-                  : 'bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400'
+              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md font-sans font-bold text-[11px] shadow-2xs transition-colors ${
+                !canExecute
+                  ? 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 cursor-not-allowed'
+                  : formulaErrorCount > 0
+                  ? 'bg-amber-600 hover:bg-amber-700 text-white cursor-pointer disabled:opacity-50'
+                  : 'bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer disabled:opacity-50'
               }`}
             >
               {isExecuting ? (
                 <Loader2 className="w-3 h-3 animate-spin" />
+              ) : !canExecute && totalSelectedFormulaCols === 0 ? (
+                <CheckCircle2 className="w-3 h-3" />
               ) : (
                 <Sparkles className="w-3 h-3" />
               )}
@@ -728,19 +752,15 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60">
-              <label className="flex items-center gap-2 text-[11px] text-slate-700 dark:text-slate-300 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={repairCompositeScores}
-                  onChange={(e) => setRepairCompositeScores(e.target.checked)}
-                  className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
-                />
-                <span>
-                  {lang === 'de'
-                    ? 'Auch OLD-, NEW- & Worst-Case-Formeln prüfen (schließt Imp/Raw-Testspalten aus Summenbereichen aus)'
-                    : 'Also check OLD, NEW & Worst Case formulas (excludes Imp/Raw test columns from aggregate ranges)'}
-                </span>
-              </label>
+              <span className="text-[11px] text-slate-600 dark:text-slate-400">
+                {totalSelectedFormulaCols > 0
+                  ? lang === 'de'
+                    ? `${totalSelectedFormulaCols} Spalte(n) zum Schreiben ausgewählt`
+                    : `${totalSelectedFormulaCols} column(s) selected to update`
+                  : lang === 'de'
+                  ? 'Alle MAP-Formeln im Sheet stimmen mit dem aktuellen Stand überein.'
+                  : 'All MAP formulas in the sheet match the current definitions.'}
+              </span>
 
               <button
                 type="button"
@@ -751,16 +771,24 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                     ? lang === 'de'
                       ? 'Bitte oben rechts mit Google anmelden'
                       : 'Please sign in with Google at the top right'
+                    : totalSelectedFormulaCols === 0
+                    ? lang === 'de'
+                      ? 'Keine offenen Formel-Änderungen ausgewählt'
+                      : 'No pending formula updates selected'
                     : undefined
                 }
-                className={`inline-flex items-center gap-1 px-3 py-1 rounded-md text-white font-sans font-bold text-[11px] shadow-2xs transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed shrink-0 ${
-                  formulaErrorCount > 0
-                    ? 'bg-amber-600 hover:bg-amber-700 disabled:bg-amber-400'
-                    : 'bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400'
+                className={`inline-flex items-center gap-1 px-3 py-1 rounded-md font-sans font-bold text-[11px] shadow-2xs transition-colors shrink-0 ${
+                  !canExecute
+                    ? 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 cursor-not-allowed'
+                    : formulaErrorCount > 0
+                    ? 'bg-amber-600 hover:bg-amber-700 text-white cursor-pointer disabled:opacity-50'
+                    : 'bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer disabled:opacity-50'
                 }`}
               >
                 {isExecuting ? (
                   <Loader2 className="w-3 h-3 animate-spin" />
+                ) : !canExecute && totalSelectedFormulaCols === 0 ? (
+                  <CheckCircle2 className="w-3 h-3" />
                 ) : (
                   <Sparkles className="w-3 h-3" />
                 )}
@@ -905,16 +933,8 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
 
                 <p className="text-[11px] text-slate-600 dark:text-slate-400">
                   {lang === 'de'
-                    ? `Ankerzeile: Z.${plan.anchorRow}, automatischer Auslaufbereich: Z.${plan.anchorRow}–${plan.lastHistoryRow} (Statistikzeilen ab Z.${plan.lastHistoryRow + 1} bleiben unberührt). Alle MAP-Formeln werden locale-sicher (de_DE & en_US) geschrieben.${
-                        repairCompositeScores
-                          ? ' Zusätzlich werden übrige Score-Formeln auf eingeschlossene Imp/Raw-Spalten geprüft.'
-                          : ''
-                      }`
-                    : `Anchor row: R${plan.anchorRow}, auto-spilling range: R${plan.anchorRow}–${plan.lastHistoryRow} (summary rows from R${plan.lastHistoryRow + 1} remain untouched). All MAP formulas are written locale-safely (de_DE & en_US).${
-                        repairCompositeScores
-                          ? ' Remaining composite score formulas are also checked to exclude Imp/Raw columns.'
-                          : ''
-                      }`}
+                    ? `Ankerzeile: Z.${plan.anchorRow}, automatischer Auslaufbereich: Z.${plan.anchorRow}–${plan.lastHistoryRow} (Statistikzeilen ab Z.${plan.lastHistoryRow + 1} bleiben unberührt). Alle MAP-Formeln werden locale-sicher (de_DE & en_US) geschrieben.`
+                    : `Anchor row: R${plan.anchorRow}, auto-spilling range: R${plan.anchorRow}–${plan.lastHistoryRow} (summary rows from R${plan.lastHistoryRow + 1} remain untouched). All MAP formulas are written locale-safely (de_DE & en_US).`}
                 </p>
               </div>
 

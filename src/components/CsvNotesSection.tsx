@@ -2,12 +2,13 @@ import React, { useMemo } from 'react';
 import { CSV_NOTES_DATA } from '../data/csvNotesData';
 import { Language } from '../utils/i18n';
 import { CsvNotesMetadata, CsvParagraph } from '../types';
-import { ExternalLink, Lightbulb, Table2 } from 'lucide-react';
+import { ExternalLink, Lightbulb, Sigma, Table2 } from 'lucide-react';
 import { toSafeHttpUrl } from '../utils/urlSafety';
 
 interface CsvNotesSectionProps {
   appLang: Language;
   notesMeta?: CsvNotesMetadata;
+  onOpenImputationMethodology?: () => void;
 }
 
 /**
@@ -18,18 +19,23 @@ function renderTextWithLinks(text: string) {
   const parts = text.split(urlRegex);
   return parts.map((part, i) => {
     if (part.match(urlRegex)) {
-      const href = part.startsWith('http') ? part : `https://${part}`;
+      const trailingMatch = part.match(/[.;:!?]+$/);
+      const trailing = trailingMatch ? trailingMatch[0] : '';
+      const cleanUrl = trailing ? part.slice(0, -trailing.length) : part;
+      const href = cleanUrl.startsWith('http') ? cleanUrl : `https://${cleanUrl}`;
       return (
-        <a
-          key={i}
-          href={href}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-black dark:text-white hover:text-slate-700 dark:hover:text-slate-200 underline decoration-slate-500 dark:decoration-slate-500 hover:decoration-black dark:hover:decoration-white font-mono inline-flex items-center gap-0.5 break-all font-semibold underline-offset-2 text-xs"
-        >
-          <span>{part}</span>
-          <ExternalLink className="w-2 h-2 shrink-0 inline ml-0.5 opacity-80" />
-        </a>
+        <React.Fragment key={i}>
+          <a
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-black dark:text-white hover:text-slate-700 dark:hover:text-slate-200 underline decoration-slate-500 dark:decoration-slate-500 hover:decoration-black dark:hover:decoration-white font-mono inline-flex items-center gap-0.5 break-all font-semibold underline-offset-2 text-xs"
+          >
+            <span>{cleanUrl}</span>
+            <ExternalLink className="w-2 h-2 shrink-0 inline ml-0.5 opacity-80" />
+          </a>
+          {trailing}
+        </React.Fragment>
       );
     }
     return part;
@@ -49,8 +55,16 @@ function getBenchmarkHeadingColor(heading?: string): string {
   // 2. Non-Hallu-Rate (Col E)
   if (clean.includes('non-hallu') || clean.includes('non-hallucination') || clean.includes('faktentreue')) return '#10B981';
 
-  // 3. Science Knowledge (Col F)
-  if (clean.includes('science knowledge') || clean.includes('faktenwissen') || clean.includes('omniscience')) return '#3B82F6';
+  // 3. Scientific Knowledge (Col F)
+  if (
+    clean.includes('science knowledge') ||
+    clean.includes('scientific knowledge') ||
+    clean.includes('wissenschaftswissen') ||
+    clean.includes('faktenwissen') ||
+    clean.includes('omniscience')
+  ) {
+    return '#3B82F6';
+  }
 
   // 4. Integrity / Anti-Arrogance (Col G) & retired Plot Reading / MMMU-Pro (Col Z)
   if (
@@ -68,19 +82,36 @@ function getBenchmarkHeadingColor(heading?: string): string {
   // 5. Diagnostics (Col H)
   if (clean.includes('diagnostic') || clean.includes('diagnostik') || clean.includes('medical') || clean.includes('mlcr')) return '#F43F5E';
 
-  // 6. Excel Analyst (Col I)
-  if (clean.includes('excel analyst') || clean.includes('excel agent') || clean === 'excel') return '#06B6D4';
+  // 6. Data Analysis / Excel Analyst (Col I)
+  if (
+    clean.includes('data analysis') ||
+    clean.includes('datenanalyse') ||
+    clean.includes('excel analyst') ||
+    clean.includes('excel agent') ||
+    clean === 'excel'
+  ) {
+    return '#06B6D4';
+  }
 
   // 7. Experimenting & Engineering / GDPx (Col J, formerly (3D) Trick Questions)
   if (clean.includes('experimenting') || clean.includes('engineering') || clean.includes('agentic') || clean.includes('gdpx') || clean.includes('trick questions') || clean.includes('trickfragen') || clean.includes('simplebench') || clean.includes('(3d)')) return '#6366F1';
 
-  // 8. Real Econ & Legal Work (Col K)
-  if (clean.includes('real econ') || clean.includes('econ & legal') || clean.includes('wirtschaft') || clean.includes('vals')) return '#EA580C';
+  // 8. Economic & Legal Work / Vals (Col K)
+  if (
+    clean.includes('real econ') ||
+    clean.includes('econ & legal') ||
+    clean.includes('economic & legal') ||
+    clean.includes('economic and legal') ||
+    clean.includes('wirtschaft') ||
+    clean.includes('vals')
+  ) {
+    return '#EA580C';
+  }
 
-  // Sub-headings under Chatbot Ranking (App Past/Present/Future + Sheet Current/History)
+  // Sub-headings under Chatbot Ranking (App Past/Present/Future + Sheet Current/History/Full Timeline)
   if (clean === 'past' || clean.startsWith('past') || clean === 'vergangenheit' || clean.startsWith('vergangenheit')) return '#475569';
   if (clean === 'present' || clean.startsWith('present') || clean === 'gegenwart' || clean.startsWith('gegenwart') || clean === 'current' || clean.startsWith('current') || clean === 'aktuell' || clean.startsWith('aktuell')) return '#2563EB';
-  if (clean === 'future' || clean.startsWith('future') || clean === 'zukunft' || clean.startsWith('zukunft') || clean === 'history' || clean.startsWith('history') || clean === 'verlauf' || clean.startsWith('verlauf') || clean === 'historie') return '#7C3AED';
+  if (clean === 'future' || clean.startsWith('future') || clean === 'zukunft' || clean.startsWith('zukunft') || clean === 'history' || clean.startsWith('history') || clean === 'verlauf' || clean.startsWith('verlauf') || clean === 'historie' || clean.includes('full timeline') || clean.includes('gesamthistorie')) return '#7C3AED';
 
   // Final scores & other sub-headings
   if (clean === 'old' || clean.startsWith('old') || clean === 'alt' || clean.startsWith('alt ') || clean.includes('spalte l') || clean.includes('column l')) return '#D97706';
@@ -105,12 +136,13 @@ export function getParagraphAnchorId(heading?: string): string | undefined {
   if (h === 'past' || h.startsWith('past') || h === 'vergangenheit' || h.startsWith('vergangenheit')) return 'note-past';
   if (h === 'present' || h.startsWith('present') || h === 'gegenwart' || h.startsWith('gegenwart') || h === 'current' || h.startsWith('current') || h === 'aktuell' || h.startsWith('aktuell')) return 'note-current';
   if (h === 'future' || h.startsWith('future') || h === 'zukunft' || h.startsWith('zukunft')) return 'note-future';
-  if (h === 'history' || h.startsWith('history') || h === 'verlauf' || h.startsWith('verlauf') || h === 'historie') return 'note-history';
+  if (h === 'history' || h.startsWith('history') || h === 'verlauf' || h.startsWith('verlauf') || h === 'historie' || h.includes('full timeline') || h.includes('gesamthistorie')) return 'note-history';
 
   // Major section: Benchmarks explainer ("The different benchmarks which result in the Final Scores")
   if (
     (h.includes('different benchmarks') || h.includes('verschiedenen benchmarks') || h.includes('result in the')) &&
     !h.includes('comprise') &&
+    !h.includes('composed') &&
     !h.includes('zusammensetzen')
   ) {
     return 'categories-section';
@@ -122,8 +154,18 @@ export function getParagraphAnchorId(heading?: string): string | undefined {
   // Cat 2: Non-Hallu-Rate (Col E)
   if (h.includes('spalte e') || h.includes('column e') || h.includes('non-hallu') || h.includes('non-hallucination') || h.includes('faktentreue')) return 'note-col-e';
 
-  // Cat 3: Science Knowledge (Col F)
-  if (h.includes('spalte f') || h.includes('column f') || h.includes('science knowledge') || h.includes('omniscience') || h.includes('faktenwissen')) return 'note-col-f';
+  // Cat 3: Scientific Knowledge (Col F)
+  if (
+    h.includes('spalte f') ||
+    h.includes('column f') ||
+    h.includes('science knowledge') ||
+    h.includes('scientific knowledge') ||
+    h.includes('wissenschaftswissen') ||
+    h.includes('omniscience') ||
+    h.includes('faktenwissen')
+  ) {
+    return 'note-col-f';
+  }
 
   // Cat 4: Integrity / Anti-Arrogance (Col G)
   if (
@@ -140,16 +182,35 @@ export function getParagraphAnchorId(heading?: string): string | undefined {
   // Cat 5: Diagnostics (Col H)
   if (h.includes('spalte h') || h.includes('column h') || h.includes('diagnostic') || h.includes('diagnostik') || h.includes('medical') || h.includes('mlcr')) return 'note-col-h';
 
-  // Cat 6: Excel Analyst (Col I)
-  if (h.includes('spalte i') || h.includes('column i') || h.includes('excel')) return 'note-col-i';
+  // Cat 6: Data Analysis / Excel Analyst (Col I)
+  if (
+    h.includes('spalte i') ||
+    h.includes('column i') ||
+    h.includes('data analysis') ||
+    h.includes('datenanalyse') ||
+    h.includes('excel')
+  ) {
+    return 'note-col-i';
+  }
 
   // Cat 7: Experimenting & Engineering (formerly Agentic Work / GDPx) (Col J)
   if (h.includes('spalte j') || h.includes('column j') || h.includes('experimenting') || h.includes('engineering') || h.includes('agentic') || h.includes('gdpx')) return 'note-col-j';
 
-  // Cat 8: Real Econ & Legal Work (Col K)
-  if (h.includes('spalte k') || h.includes('column k') || h.includes('real econ') || h.includes('econ & legal') || h.includes('vals') || h.includes('wirtschaft')) return 'note-col-k';
+  // Cat 8: Economic & Legal Work (Col K)
+  if (
+    h.includes('spalte k') ||
+    h.includes('column k') ||
+    h.includes('real econ') ||
+    h.includes('econ & legal') ||
+    h.includes('economic & legal') ||
+    h.includes('economic and legal') ||
+    h.includes('vals') ||
+    h.includes('wirtschaft')
+  ) {
+    return 'note-col-k';
+  }
 
-  // SimpleBench (historical Benchmark / Col Y, located right under Real Econ & Legal Work)
+  // SimpleBench (historical Benchmark / Col Y, located right under Economic & Legal Work)
   if (h.includes('simplebench') || h.includes('trick questions') || h.includes('trickfragen') || h.includes('(3d)')) return 'note-col-simplebench';
 
   // Plot Reading / MMMU-Pro (historical Benchmark / Col Z, located right under SimpleBench)
@@ -158,7 +219,7 @@ export function getParagraphAnchorId(heading?: string): string | undefined {
   // Major section: Final Scores explainer ("The Final Scores which are comprised of the different benchmarks")
   if (
     (h.includes('final scores') || h.includes('final score') || h.includes('finale scores') || h.includes('gesamtwerte')) &&
-    (h.includes('comprise') || h.includes('comprised') || h.includes('zusammensetzen') || (!h.includes('old') && !h.includes('new') && !h.includes('worst')))
+    (h.includes('comprise') || h.includes('comprised') || h.includes('composed') || h.includes('zusammensetzen') || (!h.includes('old') && !h.includes('new') && !h.includes('worst')))
   ) {
     return 'final-scores-section';
   }
@@ -233,7 +294,7 @@ export function parseSection1Text(rawText: string): CsvParagraph[] {
   }
 
   // 3. Explicit known benchmark keywords (EN + DE)
-  const benchmarkKeywordsRegex = /(?:^|\r?\n|[.!?):]\s*|\bquestions\s+|\bFragen\s+)(?:-+\s*)?(IQ|Non-Hallu(?:cination)?-Rate(?:\s+in\s+%)?|Faktentreue(?:\s*\([^)]+\))?|Science Knowledge|Faktenwissen(?:\s*\([^)]+\))?|Integrity(?:\s*\/\s*Anti[- ]Arrogance)?|Integrität(?:\s*\/\s*Anti[- ]Arroganz)?|Plot Reading(?:\s*\(MMMU-Pro\))?|Diagrammanalyse(?:\s*\([^)]+\))?|MMMU-Pro|Diagnostics?|Diagnostik|Excel[\s-]Analyst|Experimenting(?:\s*&\s*Engineering)?|Agentic(?:\s+Work)?|GDPx|Simple-?Bench(?:\.[a-z]+)?|\(3D\)\s*Trick Questions|Trickfragen|Real Econ\s*&\s*Legal\s*Work|Wirtschaft\s*&\s*Recht)\s*([:=])(?!\/\/)\s*/giu;
+  const benchmarkKeywordsRegex = /(?:^|\r?\n|[.!?):]\s*|\bquestions\s+|\bFragen\s+)(?:-+\s*)?(IQ|Non-Hallu(?:cination)?-Rate(?:\s+in\s+%)?|Faktentreue(?:\s*\([^)]+\))?|Scien(?:ce|tific) Knowledge|Wissenschaftswissen|Faktenwissen(?:\s*\([^)]+\))?|Integrity(?:\s*[\/&]\s*(?:Anti[- ]Arrogance|Honesty))?|Integrität(?:\s*[\/&]\s*(?:Anti[- ]Arroganz|Ehrlichkeit))?|Plot Reading(?:\s*\(MMMU-Pro\))?|Diagrammanalyse(?:\s*\([^)]+\))?|MMMU-Pro|Diagnostics?|Diagnostik|Data Analysis|Datenanalyse|Excel[\s-]Analyst|Experimenting(?:\s*&\s*Engineering)?|Agentic(?:\s+Work)?|GDPx|Simple-?Bench(?:\.[a-z]+)?|\(3D\)\s*Trick Questions|Trickfragen|(?:Real\s+)?Econ(?:omic)?\s*&\s*Legal\s*Work|Wirtschaft\s*&\s*Recht)\s*([:=])(?!\/\/)\s*/giu;
   while ((match = benchmarkKeywordsRegex.exec(rawText)) !== null) {
     const dashOffset = match[0].indexOf('-');
     const headingOffset = match[0].indexOf(match[1]);
@@ -247,7 +308,7 @@ export function parseSection1Text(rawText: string): CsvParagraph[] {
   }
 
   // 4. General bullets starting with '-' followed by single-line label with ':' or '=' (never spanning newlines, never splitting UTF-16 emojis like 🌐-Weltkugel-Symbol)
-  const bulletRegex = /(?:^|\r?\n|[.!?):]\s+)\s*-+\s*([A-ZÄÖÜ(][A-Za-zÄÖÜäöüß0-9().&'"\/% –—-]{0,64}?)([:=])(?!\/\/)\s*/gu;
+  const bulletRegex = /(?:^|\r?\n|[.!?):]\s+)\s*-+\s*([A-ZÄÖÜ(][A-Za-zÄÖÜäöüß0-9(),.&'"\/% –—-]{0,64}?)([:=])(?!\/\/)\s*/gu;
   while ((match = bulletRegex.exec(rawText)) !== null) {
     const dashOffset = match[0].indexOf('-');
     const heading = match[1].trim();
@@ -601,7 +662,7 @@ function getBilingualSection2Paragraphs(
   });
 }
 
-export const CsvNotesSection: React.FC<CsvNotesSectionProps> = React.memo(({ appLang, notesMeta }) => {
+export const CsvNotesSection: React.FC<CsvNotesSectionProps> = React.memo(({ appLang, notesMeta, onOpenImputationMethodology }) => {
   const { columnsGuide, practicalGuide } = CSV_NOTES_DATA;
   const isDe = appLang === 'de';
 
@@ -748,11 +809,23 @@ export const CsvNotesSection: React.FC<CsvNotesSectionProps> = React.memo(({ app
         {/* Bereich 1: How to read this (Titel aus Zelle B34, Inhalt aus Zelle C34) */}
         <div className="flex flex-col bg-slate-50/70 dark:bg-slate-950/40 border border-slate-200/90 dark:border-slate-800 rounded-xl p-3 sm:p-4 shadow-2xs">
           {/* Header Bereich 1 */}
-          <div className="flex items-center gap-2 pb-1.5 mb-1.5">
-            <Table2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight">
-              {title1}
-            </h3>
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 mb-1.5">
+            <div className="flex items-center gap-2 min-w-0">
+              <Table2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight">
+                {title1}
+              </h3>
+            </div>
+            {onOpenImputationMethodology && (
+              <button
+                type="button"
+                onClick={onOpenImputationMethodology}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-indigo-200 dark:border-indigo-800/80 bg-indigo-50/80 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 font-mono text-[11px] font-bold transition-colors cursor-pointer shrink-0"
+              >
+                <Sigma className="w-3.5 h-3.5 shrink-0" />
+                <span>{isDe ? 'Imputation & Formeln' : 'Imputation & Formulas'}</span>
+              </button>
+            )}
           </div>
 
           {/* Inhalt Bereich 1 (1:1 Text strukturiert mit Banderolen & Aufzählungs-Badges) */}

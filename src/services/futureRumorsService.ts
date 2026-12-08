@@ -228,14 +228,14 @@ export async function writeFutureRumorsToSheet(
     colIdx: number;
     pattern: string;
   }> = [
-    { key: 'iq', colIdx: layout.colActCodeReason, pattern: '0.0' },
-    { key: 'nonHallucination', colIdx: layout.colNonHallucination, pattern: '0.0' },
-    { key: 'scienceKnowledge', colIdx: layout.colScienceKnowledge, pattern: '0.0' },
-    { key: 'integrity', colIdx: layout.colIntegrity, pattern: '0.0' },
-    { key: 'diagnostics', colIdx: layout.colMedReasoning, pattern: '0.0' },
-    { key: 'excelAnalyst', colIdx: layout.colExcelAgent, pattern: '0.0' },
-    { key: 'gdpx', colIdx: layout.colTrickQuestions, pattern: '0.0' },
-    { key: 'vals', colIdx: layout.colEconLegal, pattern: '0.00' },
+    { key: 'iq', colIdx: layout.colActCodeReasonRaw ?? layout.colActCodeReason, pattern: '0.0' },
+    { key: 'nonHallucination', colIdx: layout.colNonHallucinationRaw ?? layout.colNonHallucination, pattern: '0.0' },
+    { key: 'scienceKnowledge', colIdx: layout.colScienceKnowledgeRaw ?? layout.colScienceKnowledge, pattern: '0.0' },
+    { key: 'integrity', colIdx: layout.colIntegrityRaw ?? layout.colIntegrity, pattern: '0.0' },
+    { key: 'diagnostics', colIdx: layout.colMedReasoningRaw ?? layout.colMedReasoning, pattern: '0.0' },
+    { key: 'excelAnalyst', colIdx: layout.colExcelAgentRaw ?? layout.colExcelAgent, pattern: '0.0' },
+    { key: 'gdpx', colIdx: layout.colTrickQuestionsRaw ?? layout.colTrickQuestions, pattern: '0.0' },
+    { key: 'vals', colIdx: layout.colEconLegalRaw ?? layout.colEconLegal, pattern: '0.00' },
   ];
 
   const cellUpdates: CellUpdateSpec[] = [];

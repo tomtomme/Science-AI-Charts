@@ -12,7 +12,14 @@ import type {
   PricingDiffItem,
   PricingMonitorStatusResponse,
 } from '../src/types/pricingMonitor.ts';
-import { DEFAULT_LAB_PLANS } from '../src/data/pricingPlansFallback.ts';
+import {
+  DEFAULT_API_TOKEN_PRICES,
+  DEFAULT_API_TOKEN_SNAPSHOT_DATE,
+  DEFAULT_LAB_PLANS,
+} from '../src/data/pricingPlansFallback.ts';
+import {
+  fetchLiveApiTokenPricesFromOpenRouter,
+} from '../src/utils/openRouterTokenPricing.ts';
 import {
   roundCurrencyString,
   roundCurrencyTokensInText,
@@ -22,7 +29,7 @@ import {
   isStarterSubscriptionFreeModel,
 } from '../src/utils/starterPlanPricing.ts';
 
-const CACHE_FILE_PATH = path.join(os.tmpdir(), 'science-iq-pricing-monitor-cache-v12.json');
+const CACHE_FILE_PATH = path.join(os.tmpdir(), 'science-iq-pricing-monitor-cache-v15.json');
 const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const GEMINI_OVERLOAD_COOLDOWN_MS = 30 * 60 * 1000; // 30 min on 503
 const GEMINI_QUOTA_COOLDOWN_MS = 6 * 60 * 60 * 1000; // 6 h on 429 / free-tier search restriction
@@ -492,12 +499,13 @@ function buildLiveLabPlansFromPages(pages: OfficialPageFetchResult[]): {
 
   const finalClaudeProLowUsd = claudeProAnnualUsd ?? 17;
   const finalClaudeProHighUsd = claudeProMonthlyUsd ?? 20;
-  const finalClaudeProLowEur = scaleEurFromUsd(finalClaudeProLowUsd, 17, 15);
-  const finalClaudeProHighEur = scaleEurFromUsd(finalClaudeProHighUsd, 20, 18);
+  // Germany consumer prices incl. 19% VAT (Anthropic shows net 15€/18€ & 90€/180€ before checkout VAT)
+  const finalClaudeProLowEur = scaleEurFromUsd(finalClaudeProLowUsd, 17, 18);
+  const finalClaudeProHighEur = scaleEurFromUsd(finalClaudeProHighUsd, 20, 21);
   const finalClaudeMaxUsd = claudeMaxUsd ?? 100;
   const finalClaudeUltraUsd = claudeUltraUsd ?? 200;
-  const finalClaudeMaxEur = scaleEurFromUsd(finalClaudeMaxUsd, 100, 90);
-  const finalClaudeUltraEur = scaleEurFromUsd(finalClaudeUltraUsd, 200, 180);
+  const finalClaudeMaxEur = scaleEurFromUsd(finalClaudeMaxUsd, 100, 107);
+  const finalClaudeUltraEur = scaleEurFromUsd(finalClaudeUltraUsd, 200, 214);
 
   // --- 3. Google (Direct US + DE HTML extraction) ---
   const googleUsText = byKey.get('google_us')?.text || '';
@@ -574,6 +582,9 @@ function buildLiveLabPlansFromPages(pages: OfficialPageFetchResult[]): {
   const finalMetaOnePremEur = scaleEurFromUsd(finalMetaOnePremUsd, 20, 23);
   const finalMusePowerUsd = musePowerUsd ?? 20;
   const finalMuseMaxUsd = museMaxUsd ?? 100;
+  const finalMusePowerEurLow = scaleEurFromUsd(finalMusePowerUsd, 20, 17);
+  const finalMusePowerEurHigh = scaleEurFromUsd(finalMusePowerUsd, 20, 21);
+  const finalMuseMaxEur = scaleEurFromUsd(finalMuseMaxUsd, 100, 100);
 
   // --- 5 & 6. SpaceXSI & Moonshot (SPA baseline — always queued for optional Gemini Search verification) ---
   const xaiAndMoonshotDefaults = DEFAULT_LAB_PLANS.filter(
@@ -684,17 +695,20 @@ function buildLiveLabPlansFromPages(pages: OfficialPageFetchResult[]): {
       planName: 'Muse Power',
       tierKey: 'pro',
       usMonthly: `$${finalMusePowerUsd}`,
-      deMonthly: 'US only',
-      billingNotes: 'muse.ai browser agent, 500M tok/wk',
-      sourceUrl: 'https://en.wikipedia.org/wiki/Meta_Muse',
+      deMonthly:
+        finalMusePowerEurLow === finalMusePowerEurHigh
+          ? `${finalMusePowerEurHigh}€`
+          : `${finalMusePowerEurLow}-${finalMusePowerEurHigh}€`,
+      billingNotes: 'muse.ai agent (DE/EU seit 07.12.2026), 500M tok/wk',
+      sourceUrl: 'https://about.fb.com/news/2026/09/introducing-muse-personal-ai-agent/',
     },
     {
       lab: 'Meta',
       planName: 'Muse Maximum',
       tierKey: 'ultra',
       usMonthly: `$${finalMuseMaxUsd}`,
-      deMonthly: 'US only',
-      billingNotes: 'muse.ai highest limits, Muse Wonder Full',
+      deMonthly: `${finalMuseMaxEur}€`,
+      billingNotes: 'muse.ai highest limits (DE/EU seit 07.12.2026), Muse Wonder Full',
       sourceUrl: 'https://en.wikipedia.org/wiki/Meta_Muse',
     },
     ...xaiAndMoonshotDefaults,
@@ -767,9 +781,8 @@ function buildFallbackPrompt(params: {
   targetLabs: MonitoredLab[];
   fetchedPages: OfficialPageFetchResult[];
   currentPlans: LabPlanInfo[];
-  useSearch: boolean;
 }): string {
-  const { targetLabs, fetchedPages, currentPlans, useSearch } = params;
+  const { targetLabs, fetchedPages, currentPlans } = params;
   const todayIso = new Date().toISOString().slice(0, 10);
   const relevantExcerpts = fetchedPages
     .filter((p) => targetLabs.includes(p.lab))
@@ -786,12 +799,8 @@ function buildFallbackPrompt(params: {
       deMonthly: p.deMonthly,
     }));
 
-  const modeInstruction = useSearch
-    ? `Use Google Search grounding and the fetched page text below to verify CURRENT consumer browser-chat subscription prices in BOTH United States (USD "$") and Germany (EUR "€" incl. VAT, or "US only" if unavailable in DE) ONLY for these AI labs: ${targetLabs.join(', ')}.`
-    : `Extract CURRENT consumer browser-chat subscription prices STRICTLY from the live fetched official page excerpts below (no web search available) for these AI labs: ${targetLabs.join(', ')}. If a regional currency (DE vs US) is not explicitly printed in the excerpt, keep the corresponding baseline value unless the other currency's price changed.`;
-
   return `Today's date is ${todayIso}.
-${modeInstruction}
+Extract CURRENT consumer browser-chat subscription prices STRICTLY from the live fetched official page excerpts below (no web search available) for these AI labs: ${targetLabs.join(', ')}. If a regional currency (DE vs US) is not explicitly printed in the excerpt, keep the corresponding baseline value unless the other currency's price changed.
 Audience: non-coder browser-chat users (exclude developer CLI tools like Muse Code and exclude Business/Enterprise seats).
 
 Formatting rules:
@@ -822,17 +831,16 @@ Return ONLY valid JSON (no markdown fences or commentary):
 }
 
 /**
- * Multi-tier non-blocking Gemini fallback for unresolved labs:
- * - Tier 2a: Gemini + Google Search Grounding (covers JS SPAs like xAI/Moonshot + redesigned pages when Search Grounding is enabled)
- * - Tier 2b (Free-Tier safe, NO Search Grounding): gemini-3.1-flash-lite -> gemini-4-hydrogen with JSON output,
- *   parsing the live fetched HTML text for any redesigned official page (OpenAI/Anthropic/Google/Meta) without requiring Search Grounding.
- * Never throws or blocks the primary check on 503/429/free-tier search limits/missing key.
+ * Non-blocking free-tier Gemini HTML parser for redesigned official pricing pages.
+ * Policy: NEVER uses Google Search Grounding (no paid Search Grounding subscription).
+ * Uses `gemini-3.1-flash-lite` -> `gemini-4-hydrogen` with JSON output strictly over
+ * live fetched HTML text. Never throws or blocks on 503/429/missing key.
  */
 async function fetchUnresolvedLabsViaGeminiFallback(
   unresolvedLabs: MonitoredLab[],
   fetchedPages: OfficialPageFetchResult[],
   currentPlans: LabPlanInfo[],
-  prevSearchCooldownUntil: string | null,
+  _prevSearchCooldownUntil: string | null,
   prevHtmlLlmCooldownUntil: string | null
 ): Promise<GeminiFallbackResult> {
   const result: GeminiFallbackResult = {
@@ -840,7 +848,7 @@ async function fetchUnresolvedLabsViaGeminiFallback(
     searchVerifiedLabs: new Set(),
     htmlLlmVerifiedLabs: new Set(),
     sources: [],
-    nextSearchCooldownUntil: prevSearchCooldownUntil,
+    nextSearchCooldownUntil: null,
     nextHtmlLlmCooldownUntil: prevHtmlLlmCooldownUntil,
   };
 
@@ -852,92 +860,13 @@ async function fetchUnresolvedLabsViaGeminiFallback(
     if (/timed out/i.test(raw)) return 'timeout';
     if (/503|UNAVAILABLE|high demand|overloaded/i.test(raw)) return '503 high demand';
     if (/429|RESOURCE_EXHAUSTED|quota/i.test(raw)) return '429 quota limit';
-    if (/403|400|billing|permission|grounding|search/i.test(raw)) return 'unavailable on current tier';
+    if (/403|400|billing|permission/i.test(raw)) return 'unavailable on current tier';
     return 'request unsuccessful';
   };
 
   const remainingLabs = new Set<MonitoredLab>(unresolvedLabs);
-  let tier2aHitOverload = false;
 
-  // --- Tier 2a: Optional Google Search Grounding (covers SPAs like xAI/Moonshot + redesigned pages) ---
-  if (!isCooldownActive(result.nextSearchCooldownUntil)) {
-    const searchPrompt = buildFallbackPrompt({
-      targetLabs: Array.from(remainingLabs),
-      fetchedPages,
-      currentPlans,
-      useSearch: true,
-    });
-    let searchTimer: ReturnType<typeof setTimeout> | undefined;
-    const timeoutPromise = new Promise<never>((_, reject) => {
-      searchTimer = setTimeout(
-        () => reject(new Error('Gemini Search fallback timed out (18s).')),
-        18000
-      );
-    });
-
-    try {
-      const response = await Promise.race([
-        ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
-          contents: searchPrompt,
-          config: {
-            tools: [{ googleSearch: {} }],
-            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          },
-        }),
-        timeoutPromise,
-      ]);
-
-      const rawText = response.text ?? '';
-      if (rawText.trim()) {
-        const parsedMap = parseValidatedPlansFromGeminiJson(rawText, remainingLabs);
-        for (const [lab, plans] of parsedMap.entries()) {
-          if (plans.length > 0) {
-            result.plansByLab.set(lab, plans);
-            result.searchVerifiedLabs.add(lab);
-            remainingLabs.delete(lab);
-          }
-        }
-        result.nextSearchCooldownUntil = null;
-
-        const groundingChunks =
-          (response.candidates?.[0]?.groundingMetadata?.groundingChunks as
-            | Array<{ web?: { uri?: string; title?: string } }>
-            | undefined) || [];
-        for (const chunk of groundingChunks) {
-          const uri = chunk?.web?.uri;
-          const title = chunk?.web?.title;
-          if (uri && uri.startsWith('http')) {
-            result.sources.push({ title: title || uri, uri });
-          }
-        }
-      }
-    } catch (err) {
-      const raw = err instanceof Error ? err.message : String(err || '');
-      const isQuotaOrFreeTierRestriction =
-        raw.includes('429') ||
-        raw.includes('403') ||
-        raw.includes('400') ||
-        raw.includes('RESOURCE_EXHAUSTED') ||
-        /quota|grounding|search|billing|permission/i.test(raw);
-      const isTransientOverload =
-        raw.includes('503') ||
-        raw.includes('UNAVAILABLE') ||
-        /high demand|overloaded|timed out/i.test(raw);
-      tier2aHitOverload = isTransientOverload;
-      console.info(
-        `[PricingMonitor] Tier 2a (Search Grounding) deferred to cooldown (${summarizeGeminiFailure(raw)}).`
-      );
-      const cooldownMs = isQuotaOrFreeTierRestriction
-        ? GEMINI_QUOTA_COOLDOWN_MS
-        : GEMINI_OVERLOAD_COOLDOWN_MS;
-      result.nextSearchCooldownUntil = new Date(Date.now() + cooldownMs).toISOString();
-    } finally {
-      if (searchTimer) clearTimeout(searchTimer);
-    }
-  }
-
-  // --- Tier 2b: Free-Tier Fallback WITHOUT Search Grounding (parses live fetched HTML of redesigned pages) ---
+  // Free-Tier HTML-LLM Fallback WITHOUT Search Grounding (parses live fetched HTML of redesigned pages)
   // Only run on labs where we actually fetched live official HTML text (never guess SPA prices from training data).
   const htmlFallbackLabs = Array.from(remainingLabs).filter((lab) =>
     fetchedPages.some((p) => p.lab === lab && p.text.length >= 200)
@@ -948,23 +877,23 @@ async function fetchUnresolvedLabsViaGeminiFallback(
       targetLabs: htmlFallbackLabs,
       fetchedPages,
       currentPlans,
-      useSearch: false,
     });
     const htmlLabSet = new Set<MonitoredLab>(htmlFallbackLabs);
 
-    // Prefer fast non-thinking gemini-3.1-flash-lite first for HTML-to-JSON extraction.
-    // Skip repeating gemini-4-hydrogen if Tier 2a just hit transient 503 overload.
     const freeTierAttempts: Array<{
       model: string;
       thinkingLevel?: ThinkingLevel;
       timeoutMs: number;
       delayBeforeMs?: number;
-    }> = tier2aHitOverload
-      ? [{ model: 'gemini-3.1-flash-lite', timeoutMs: 15000 }]
-      : [
-          { model: 'gemini-3.1-flash-lite', timeoutMs: 15000 },
-          { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW, timeoutMs: 18000, delayBeforeMs: 800 },
-        ];
+    }> = [
+      { model: 'gemini-3.1-flash-lite', timeoutMs: 15000 },
+      {
+        model: 'gemini-4-hydrogen',
+        thinkingLevel: ThinkingLevel.LOW,
+        timeoutMs: 18000,
+        delayBeforeMs: 800,
+      },
+    ];
 
     let htmlSucceeded = false;
     let lastHtmlErr = '';
@@ -1031,7 +960,7 @@ async function fetchUnresolvedLabsViaGeminiFallback(
         lastHtmlErr.includes('RESOURCE_EXHAUSTED') ||
         lastHtmlErr.toLowerCase().includes('quota');
       console.info(
-        `[PricingMonitor] Tier 2b (no search) deferred to cooldown (${attemptSummaries.join(', ')}).`
+        `[PricingMonitor] HTML-LLM fallback deferred to cooldown (${attemptSummaries.join(', ')}).`
       );
       const cooldownMs = isQuota ? GEMINI_QUOTA_COOLDOWN_MS : GEMINI_OVERLOAD_COOLDOWN_MS;
       result.nextHtmlLlmCooldownUntil = new Date(Date.now() + cooldownMs).toISOString();
@@ -1082,18 +1011,18 @@ function matchPaidModelToPlan(
       const plan = findPlan('Anthropic', /\bmax\b/i);
       return {
         planName: plan?.planName || 'Claude Max/Ultra',
-        liveDe: plan?.deMonthly || '90-180€',
+        liveDe: plan?.deMonthly || '107-214€',
         liveUs: plan?.usMonthly || '$100-200',
-        reason: 'Claude Max/Ultra (live geprüft)',
+        reason: 'Claude Max/Ultra (live geprüft, DE inkl. 19% MwSt.)',
         sourceUrl: plan?.sourceUrl,
       };
     }
     const plan = findPlan('Anthropic', /\bpro\b/i);
     return {
       planName: plan?.planName || 'Claude Pro',
-      liveDe: plan?.deMonthly || '15-18€',
+      liveDe: plan?.deMonthly || '18-21€',
       liveUs: plan?.usMonthly || '$17-20',
-      reason: 'Claude Pro (live geprüft)',
+      reason: 'Claude Pro (live geprüft, DE inkl. 19% MwSt.)',
       sourceUrl: plan?.sourceUrl,
     };
   }
@@ -1121,21 +1050,22 @@ function matchPaidModelToPlan(
 
   if (lab === 'Meta') {
     if (/\bwonder\s+full\b/i.test(nameLow)) {
+      const currentDe = (m.priceDeMonthly || '').trim();
       const currentUs = (m.priceUsMonthly || '').trim();
       return {
         planName: 'Muse Code Power (CLI only)',
-        liveDe: 'US only',
+        liveDe: hasCustomPricingComment(currentDe) ? currentDe : '50€',
         liveUs: hasCustomPricingComment(currentUs) ? currentUs : '$50',
-        reason: 'CLI-only $50 (kein Browser-Chat)',
+        reason: 'CLI-only $50 / 50€ (kein Browser-Chat)',
         sourceUrl: 'https://dev.meta.ai/models/muse-wonder',
       };
     }
     const plan = findPlan('Meta', /muse\s+power/i);
     return {
       planName: plan?.planName || 'Muse Power',
-      liveDe: plan?.deMonthly || 'US only',
+      liveDe: plan?.deMonthly || '17-21€',
       liveUs: plan?.usMonthly || '$20',
-      reason: 'muse.ai Power $20 (DE: US only)',
+      reason: 'Muse Power (DE/EU seit 07.12.2026 verfügbar)',
       sourceUrl: plan?.sourceUrl,
     };
   }
@@ -1183,7 +1113,9 @@ interface ModelPricingLine {
  * Classifies a monitored-lab model into its consumer subscription family line so we can
  * detect when a newer release replaces an older model in the same subscription tier
  * (e.g. Gemini 4 Neon replacing Gemini 4 Argon, GPT-6.2 Sol replacing GPT-6.1 Sol,
- * Muse Wonder replacing Muse Spark 1.3, Claude Fable 5.2 replacing Fable 5.1).
+ * Muse Spark 1.3 replacing Muse Spark 1.2, Claude Fable 5.2 replacing Fable 5.1).
+ * Note: Muse Wonder and Muse Spark are distinct parallel model lines (Wonder does NOT
+ * supersede Spark 1.3; Spark 1.3 remains active until Spark 1.4+ releases).
  * Returns null for free/open-weight lines that do not carry a consumer subscription price.
  */
 function classifyModelPricingLine(
@@ -1226,8 +1158,11 @@ function classifyModelPricingLine(
     if (/\bwonder\s+full\b/i.test(nameLow)) {
       return { lineKey: 'Meta:MuseCodePower', kind: 'paid' };
     }
-    if (/\bmuse\s+(?:wonder|spark)\b/i.test(nameLow)) {
-      return { lineKey: 'Meta:MusePower', kind: 'paid' };
+    if (/\bmuse\s+wonder\b/i.test(nameLow)) {
+      return { lineKey: 'Meta:MuseWonder', kind: 'paid' };
+    }
+    if (/\bmuse\s+spark\b/i.test(nameLow)) {
+      return { lineKey: 'Meta:MuseSpark', kind: 'paid' };
     }
     return null;
   }
@@ -1356,8 +1291,11 @@ export async function runPricingCheck(options?: {
 
       const cacheBefore = await readCache();
 
-      // Stage 1: Direct HTTP scrape & deterministic extraction (instant, free, zero LLM)
-      const directFetchedPages = await fetchOfficialPricingPages();
+      // Stage 1: Direct HTTP scrape & deterministic extraction + live Top-12 API token pricing (instant, free, zero LLM)
+      const [directFetchedPages, liveTokenPricing] = await Promise.all([
+        fetchOfficialPricingPages(),
+        fetchLiveApiTokenPricesFromOpenRouter(7500).catch(() => null),
+      ]);
       const {
         labs: directLabs,
         directVerifiedLabs,
@@ -1521,6 +1459,13 @@ export async function runPricingCheck(options?: {
           combinedSources.push(s);
         }
       }
+      if (liveTokenPricing && !seenSourceUris.has('https://openrouter.ai/models')) {
+        seenSourceUris.add('https://openrouter.ai/models');
+        combinedSources.push({
+          title: 'OpenRouter: Live API Token Pricing Catalog',
+          uri: 'https://openrouter.ai/models',
+        });
+      }
 
       const directCount = directVerifiedLabs.size;
       const searchCount = searchVerifiedLabs.size;
@@ -1563,6 +1508,17 @@ export async function runPricingCheck(options?: {
           : `All prices up to date (${sourceNoteEn}).`;
 
       const now = new Date();
+      const apiTokenPrices =
+        liveTokenPricing?.items && liveTokenPricing.items.length > 0
+          ? liveTokenPricing.items
+          : cacheBefore.report?.apiTokenPrices && cacheBefore.report.apiTokenPrices.length > 0
+          ? cacheBefore.report.apiTokenPrices
+          : DEFAULT_API_TOKEN_PRICES;
+      const apiTokenPricesCheckedAt =
+        liveTokenPricing?.checkedAt ||
+        cacheBefore.report?.apiTokenPricesCheckedAt ||
+        DEFAULT_API_TOKEN_SNAPSHOT_DATE;
+
       const report: PricingCheckReport = {
         checkedAt: now.toISOString(),
         nextCheckDueAt: new Date(now.getTime() + CHECK_INTERVAL_MS).toISOString(),
@@ -1575,6 +1531,8 @@ export async function runPricingCheck(options?: {
         summaryDe,
         summaryEn,
         sources: combinedSources,
+        apiTokenPrices,
+        apiTokenPricesCheckedAt,
       };
 
       await writeCache({

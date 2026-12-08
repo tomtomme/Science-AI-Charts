@@ -541,10 +541,14 @@ async function createAppServer() {
           typeof req.body?.targetCount === 'number'
             ? Math.max(5, Math.min(12, Math.round(req.body.targetCount)))
             : 10;
+        const labTrajectories = Array.isArray(req.body?.labTrajectories)
+          ? req.body.labTrajectories.slice(0, 32)
+          : undefined;
 
         const report = await researchFutureRumoredModels({
           existingModelNames,
           existingExpectationsNote,
+          labTrajectories,
           targetCount,
         });
         res.json({ report });
@@ -794,6 +798,10 @@ async function createAppServer() {
 
   httpServer.listen(port, '0.0.0.0', () => {
     console.log(`Server listening on http://0.0.0.0:${port}`);
+    // Automatically purge orphaned/expired/corrupt tmpdir caches on startup and every 12h
+    import('./server/utils/cacheMaintenance.ts')
+      .then(({ startServerCacheMaintenance }) => startServerCacheMaintenance())
+      .catch((err) => console.warn('Could not start cache maintenance:', err));
     // Defer importing weeklySnapshot (and rawCsvFallback) until after startup settles
     const initTimer = setTimeout(() => {
       import('./server/weeklySnapshot.ts')

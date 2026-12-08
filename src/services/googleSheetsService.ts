@@ -460,12 +460,16 @@ export interface CellUpdateSpec {
 }
 
 /**
- * Atomically updates one or more specific cells in the Google Sheet using USER_ENTERED parsing.
+ * Atomically updates one or more specific cells in the Google Sheet.
+ * Pass `valueInputOption = 'RAW'` when writing multi-line plain text (e.g. documentation
+ * cells starting with `- `) so Sheets never treats leading dashes as formulas while
+ * preserving all existing cell-level formatting (`userEnteredFormat`).
  */
 export async function batchUpdateSheetCells(
   spreadsheetId: string,
   updates: CellUpdateSpec[],
-  accessToken: string
+  accessToken: string,
+  valueInputOption: 'USER_ENTERED' | 'RAW' = 'USER_ENTERED'
 ): Promise<{ totalUpdatedCells: number }> {
   if (updates.length === 0) {
     return { totalUpdatedCells: 0 };
@@ -482,7 +486,7 @@ export async function batchUpdateSheetCells(
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      valueInputOption: 'USER_ENTERED',
+      valueInputOption,
       data: updates.map((u) => ({
         range: u.range,
         majorDimension: 'ROWS',

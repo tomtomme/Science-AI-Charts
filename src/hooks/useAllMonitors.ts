@@ -91,13 +91,13 @@ export function useAllMonitors({
   const doesReportMatchLiveSheet = useCallback(
     (report: PricingCheckReport, allModels: ModelRecord[]): boolean => {
       const liveSnapshots = extractMonitoredModelSnapshots(allModels, minHistoryRow);
-      if (liveSnapshots.length === 0 || report.diffs.length !== liveSnapshots.length) {
+      if (liveSnapshots.length === 0 || report.diffs.length === 0) {
         return false;
       }
       const liveById = new Map(liveSnapshots.map((m) => [m.id, m]));
       for (const diff of report.diffs) {
         const live = liveById.get(diff.modelId);
-        if (!live) return false;
+        if (!live || live.sheetRowNumber !== diff.sheetRowNumber) return false;
         if (roundCurrencyString(live.priceDeMonthly || '') !== roundCurrencyString(diff.currentDe || '')) {
           return false;
         }
@@ -567,7 +567,7 @@ export function useAllMonitors({
     hasLoadedModels,
     isModalOpen,
     dailyAutoCheckEnabled,
-    useFirestore: false,
+    useFirestore: true,
     localMonitorKey: 'freeapi',
   });
 

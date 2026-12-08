@@ -8,6 +8,7 @@ import {
   ExternalLink,
   GitCompare,
   Radar,
+  Sigma,
   SlidersHorizontal,
   TrendingUp,
 } from 'lucide-react';
@@ -39,6 +40,7 @@ interface TabControlBarProps {
   onHoverCategory: (comp: BenchmarkComponent | null) => void;
   onScrollToParagraph: (targetId: string) => void;
   onNavigateToGlossaryTerm: (termId?: string) => void;
+  onOpenImputationMethodology?: () => void;
 
   // BarChart controls
   searchFilter: string;
@@ -107,6 +109,7 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
   onHoverCategory,
   onScrollToParagraph,
   onNavigateToGlossaryTerm,
+  onOpenImputationMethodology,
   searchFilter,
   onClearSearchFilter,
   scoreMode,
@@ -557,7 +560,7 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
               />
 
               <div
-                className="grid grid-cols-2 sm:flex sm:items-center w-full sm:w-auto bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg p-0.5 font-mono shrink-0"
+                className="grid grid-cols-[1fr_1fr_auto] sm:flex sm:items-center w-full sm:w-auto bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg p-0.5 font-mono shrink-0"
                 role="group"
                 aria-label={
                   lang === 'de'
@@ -609,6 +612,31 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                     {lang === 'de' ? 'Rohwerte' : 'Raw'}
                   </button>
                 </Tooltip>
+                {onOpenImputationMethodology && (
+                  <Tooltip
+                    title={lang === 'de' ? 'Imputationslogik & Formeln' : 'Imputation Logic & Formulas'}
+                    content={
+                      lang === 'de'
+                        ? 'Alle 10 Imputationsformeln, LOOCV-Kennzahlen, Labor-Offsets & Score-Gewichtung im Detail anzeigen.'
+                        : 'Inspect all 10 imputation formulas, LOOCV metrics, lab offsets & composite score weighting.'
+                    }
+                    align="left"
+                    width="w-64"
+                  >
+                    <button
+                      type="button"
+                      onClick={onOpenImputationMethodology}
+                      aria-label={
+                        lang === 'de'
+                          ? 'Imputationslogik und Formeln erklären'
+                          : 'Explain imputation logic and formulas'
+                      }
+                      className="inline-flex items-center justify-center px-1.5 py-1.5 sm:py-1 rounded text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100/80 dark:hover:bg-indigo-950/70 transition-colors cursor-pointer"
+                    >
+                      <Sigma className="w-3.5 h-3.5" />
+                    </button>
+                  </Tooltip>
+                )}
               </div>
 
               <RegressionModelControls
@@ -630,7 +658,7 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
           {activeTab === 'benchmark' && benchmarkView === 'correlations' && (
             <div className="flex flex-wrap items-center gap-1.5 lg:gap-1 xl:gap-2 w-full lg:w-auto min-w-0 max-w-full">
               <div
-                className="grid grid-cols-2 sm:flex sm:items-center w-full sm:w-auto bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg p-0.5 font-mono shrink-0"
+                className="grid grid-cols-[1fr_1fr_auto] sm:flex sm:items-center w-full sm:w-auto bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg p-0.5 font-mono shrink-0"
                 role="group"
                 aria-label={
                   lang === 'de'
@@ -682,6 +710,31 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                     {lang === 'de' ? 'Rohwerte' : 'Raw'}
                   </button>
                 </Tooltip>
+                {onOpenImputationMethodology && (
+                  <Tooltip
+                    title={lang === 'de' ? 'Imputationslogik & Formeln' : 'Imputation Logic & Formulas'}
+                    content={
+                      lang === 'de'
+                        ? 'Alle 10 Imputationsformeln, LOOCV-Kennzahlen, Labor-Offsets & Score-Gewichtung im Detail anzeigen.'
+                        : 'Inspect all 10 imputation formulas, LOOCV metrics, lab offsets & composite score weighting.'
+                    }
+                    align="left"
+                    width="w-64"
+                  >
+                    <button
+                      type="button"
+                      onClick={onOpenImputationMethodology}
+                      aria-label={
+                        lang === 'de'
+                          ? 'Imputationslogik und Formeln erklären'
+                          : 'Explain imputation logic and formulas'
+                      }
+                      className="inline-flex items-center justify-center px-1.5 py-1.5 sm:py-1 rounded text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100/80 dark:hover:bg-indigo-950/70 transition-colors cursor-pointer"
+                    >
+                      <Sigma className="w-3.5 h-3.5" />
+                    </button>
+                  </Tooltip>
+                )}
               </div>
 
               <RegressionModelControls
