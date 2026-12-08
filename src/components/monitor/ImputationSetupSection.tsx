@@ -403,7 +403,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
             )}
             <h3 className="text-xs font-bold text-slate-900 dark:text-white whitespace-nowrap">
               {lang === 'de'
-                ? 'Imputations- & Final-Score-Formeln (MAP-Array)'
+                ? 'Imputations- & Final-Punktzahl-Formeln (MAP-Array)'
                 : 'Imputation & Final Score Formulas (MAP Array)'}
             </h3>
             <span className="text-[11px] font-mono text-slate-600 dark:text-slate-400 truncate">
@@ -622,7 +622,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                         className="py-1 px-2 text-[10px] font-mono font-bold uppercase tracking-wide text-indigo-800 dark:text-indigo-300"
                       >
                         {lang === 'de'
-                          ? 'Gesamtscores (Standardgewichtung: 0,5× IQ & Vals · 1,0× übrige 6 · MAP-Array)'
+                          ? 'Gesamtpunktzahlen (Standardgewichtung: 0,5× IQ & Vals · 1,0× übrige 6 · MAP-Array)'
                           : 'Composite Scores (Default weighting: 0.5× IQ & Vals · 1.0× other 6 · MAP Array)'}
                       </td>
                     </tr>
@@ -649,7 +649,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                             {plan.finalScoreColLetter}
                           </span>
                           <span className="font-semibold text-slate-900 dark:text-white">
-                            {lang === 'de' ? 'Final Score (Gesamtscore)' : 'Final Score'}
+                            {lang === 'de' ? 'Finale Punktzahl' : 'Final Score'}
                           </span>
                         </div>
                         <div className="mt-0.5">
@@ -678,7 +678,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                         </div>
                       </td>
                       <td className="py-1.5 px-2 align-middle font-mono text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                        {lang === 'de' ? '8 Live-Spalten' : '8 live cols'}
+                        {lang === 'de' ? '8 aktive Spalten' : '8 live cols'}
                       </td>
                       <td className="py-1.5 px-2 align-middle whitespace-nowrap">
                         <span className="px-2 py-0.5 rounded text-[11px] font-semibold border border-indigo-300 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-200">
@@ -709,7 +709,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                             {plan.worstCaseColLetter}
                           </span>
                           <span className="font-semibold text-slate-900 dark:text-white">
-                            {lang === 'de' ? 'Worst Case Score' : 'Worst Case Score'}
+                            {lang === 'de' ? 'Worst-Case-Punktzahl' : 'Worst Case Score'}
                           </span>
                         </div>
                         <div className="mt-0.5">
@@ -738,7 +738,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                         </div>
                       </td>
                       <td className="py-1.5 px-2 align-middle font-mono text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                        {lang === 'de' ? '8 Live-Spalten' : '8 live cols'}
+                        {lang === 'de' ? '8 aktive Spalten' : '8 live cols'}
                       </td>
                       <td className="py-1.5 px-2 align-middle whitespace-nowrap">
                         <span className="px-2 py-0.5 rounded text-[11px] font-semibold border border-indigo-300 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-200">
@@ -904,7 +904,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                           {plan.finalScoreColLetter}
                         </span>
                         <span className="font-semibold text-slate-900 dark:text-white">
-                          {lang === 'de' ? 'Final Score (Gesamtscore)' : 'Final Score'}
+                          {lang === 'de' ? 'Finale Punktzahl' : 'Final Score'}
                         </span>
                       </div>
                       <div className="font-mono text-[11px] text-indigo-700 dark:text-indigo-300">
@@ -919,7 +919,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                           {plan.worstCaseColLetter}
                         </span>
                         <span className="font-semibold text-slate-900 dark:text-white">
-                          Worst Case Score
+                          {lang === 'de' ? 'Worst-Case-Punktzahl' : 'Worst Case Score'}
                         </span>
                       </div>
                       <div className="font-mono text-[11px] text-indigo-700 dark:text-indigo-300">

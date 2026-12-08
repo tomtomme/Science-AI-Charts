@@ -15,6 +15,7 @@ import {
   createMonitorRuntime,
   fetchTextWithTimeout,
   formatExactScore,
+  haveCompatibleModelVariants,
   matchCompanyName,
   reserveManualMappings,
 } from './utils/monitorBase.ts';
@@ -271,19 +272,7 @@ function normalizeValsModelName(raw: string): ParsedValsModelName {
 }
 
 function haveCompatibleVariants(a: ParsedValsModelName, b: ParsedValsModelName): boolean {
-  if (a.paramTokens.length > 0 && b.paramTokens.length > 0) {
-    const sameParams =
-      a.paramTokens.length === b.paramTokens.length &&
-      a.paramTokens.every((p, idx) => b.paramTokens[idx] === p);
-    if (!sameParams) return false;
-  }
-
-  for (const tok of STRICT_VARIANT_TOKENS) {
-    if (a.variantTokens.has(tok) !== b.variantTokens.has(tok)) {
-      return false;
-    }
-  }
-  return true;
+  return haveCompatibleModelVariants(a, b, STRICT_VARIANT_TOKENS);
 }
 
 function scoreValsSheetCandidate(

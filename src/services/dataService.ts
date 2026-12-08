@@ -17,14 +17,7 @@ import {
   parseCsvRows,
   CsvHeaderMetadata,
 } from '../utils/csvParser';
-import {
-  DEFAULT_SPREADSHEET_ID,
-  MAIN_SHEET_GID,
-  fetchSpreadsheetMetadata,
-  fetchSheetGridWithFormatting,
-  resolveSheetTab,
-  GoogleSheetsApiError,
-} from './googleSheetsService';
+import { DEFAULT_SPREADSHEET_ID, MAIN_SHEET_GID } from '../data/sheetConstants';
 
 export type LoadedDataSource = 'sheets_api' | 'csv' | 'fallback';
 
@@ -156,55 +149,66 @@ export async function loadModelsData(options: LoadModelsOptions = {}): Promise<L
 
   if (accessToken) {
     try {
-      const meta = await fetchSpreadsheetMetadata(spreadsheetId, accessToken);
-      const tab = resolveSheetTab(meta, sheetGid);
-      const { rows, boldMask, cellO1Links } = await fetchSheetGridWithFormatting(
-        spreadsheetId,
-        tab.title,
-        accessToken
-      );
+      const {
+        fetchSpreadsheetMetadata,
+        fetchSheetGridWithFormatting,
+        resolveSheetTab,
+        GoogleSheetsApiError,
+      } = await import('./googleSheetsService');
+      try {
+        const meta = await fetchSpreadsheetMetadata(spreadsheetId, accessToken);
+        const tab = resolveSheetTab(meta, sheetGid);
+        const { rows, boldMask, cellO1Links } = await fetchSheetGridWithFormatting(
+          spreadsheetId,
+          tab.title,
+          accessToken
+        );
 
-      const allModels = parseAllModelsFromRows(rows);
-      const newModels = buildScoreDatasetFromAll(allModels, 'new');
-      const worstCaseModels = buildScoreDatasetFromAll(allModels, 'worstCase');
-      const sheetFileDate = extractSheetDateFromRows(rows);
-      const headerMeta = extractHeaderMetadataFromRows(rows, cellO1Links);
-      const notesMeta = extractCsvNotesMetadataFromRows(rows);
-      const structure = findSheetStructuralRows(rows);
-      const columnLayout = detectSheetColumns(rows);
+        const allModels = parseAllModelsFromRows(rows);
+        const newModels = buildScoreDatasetFromAll(allModels, 'new');
+        const worstCaseModels = buildScoreDatasetFromAll(allModels, 'worstCase');
+        const sheetFileDate = extractSheetDateFromRows(rows);
+        const headerMeta = extractHeaderMetadataFromRows(rows, cellO1Links);
+        const notesMeta = extractCsvNotesMetadataFromRows(rows);
+        const structure = findSheetStructuralRows(rows);
+        const columnLayout = detectSheetColumns(rows);
 
-      if (newModels.length === 0 && worstCaseModels.length === 0 && allModels.length === 0) {
-        throw new Error(`No model records found in sheet "${tab.title}".`);
+        if (newModels.length === 0 && worstCaseModels.length === 0 && allModels.length === 0) {
+          throw new Error(`No model records found in sheet "${tab.title}".`);
+        }
+
+        return {
+          models: newModels,
+          allModels,
+          newModels,
+          worstCaseModels,
+          sheetFileDate,
+          sheetHeaderDate: null,
+          lastSyncedAt: now,
+          isLive: true,
+          dataSource: 'sheets_api',
+          spreadsheetId: meta.spreadsheetId,
+          spreadsheetTitle: meta.title,
+          activeSheetId: tab.sheetId,
+          activeSheetTitle: tab.title,
+          historyStartRow: structure.historyStartRow,
+          sourcesNotesRow: structure.sourcesNotesRow,
+          notesRow: structure.notesRow,
+          rawRows: rows,
+          boldMask,
+          columnLayout,
+          error: null,
+          headerMeta,
+          notesMeta,
+        };
+      } catch (err) {
+        sheetsAuthError = err instanceof GoogleSheetsApiError && err.isAuthError;
+        sheetsApiError = err instanceof Error ? err.message : 'Google Sheets API error';
+        console.warn('Google Sheets API load failed, falling back to live public CSV:', err);
       }
-
-      return {
-        models: newModels,
-        allModels,
-        newModels,
-        worstCaseModels,
-        sheetFileDate,
-        sheetHeaderDate: null,
-        lastSyncedAt: now,
-        isLive: true,
-        dataSource: 'sheets_api',
-        spreadsheetId: meta.spreadsheetId,
-        spreadsheetTitle: meta.title,
-        activeSheetId: tab.sheetId,
-        activeSheetTitle: tab.title,
-        historyStartRow: structure.historyStartRow,
-        sourcesNotesRow: structure.sourcesNotesRow,
-        notesRow: structure.notesRow,
-        rawRows: rows,
-        boldMask,
-        columnLayout,
-        error: null,
-        headerMeta,
-        notesMeta,
-      };
-    } catch (err) {
-      sheetsAuthError = err instanceof GoogleSheetsApiError && err.isAuthError;
-      sheetsApiError = err instanceof Error ? err.message : 'Google Sheets API error';
-      console.warn('Google Sheets API load failed, falling back to live public CSV:', err);
+    } catch (importErr) {
+      sheetsApiError = importErr instanceof Error ? importErr.message : 'Google Sheets API error';
+      console.warn('Google Sheets API module load failed, falling back to live public CSV:', importErr);
     }
   }
 

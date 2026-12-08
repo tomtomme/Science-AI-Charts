@@ -894,7 +894,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
         <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
           <div className="px-3 py-1.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 text-[11px] text-slate-600 dark:text-slate-400">
             {lang === 'de'
-              ? `Berücksichtigt nur veröffentlichte, gebenchmarkte Modelle ab 2025 (unveröffentlichte Gerüchte ohne Veröffentlichungsdatum in Spalte ${colReleaseLetter} werden ignoriert). Zuordnungseinträge werden alphabetisch in ${lookupRangeLabel} einsortiert.`
+              ? `Berücksichtigt nur veröffentlichte, getestete Modelle ab 2025 (unveröffentlichte Gerüchte ohne Veröffentlichungsdatum in Spalte ${colReleaseLetter} werden ignoriert). Zuordnungseinträge werden alphabetisch in ${lookupRangeLabel} einsortiert.`
               : `Includes only released, benchmarked models from 2025 onward (unreleased rumors without a release date in Col ${colReleaseLetter} are ignored). Lookup entries are sorted alphabetically into ${lookupRangeLabel}.`}
           </div>
 

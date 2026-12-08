@@ -331,7 +331,12 @@ export default function App() {
     onSignedOutRef.current();
   }, []);
 
-  const syncAuth = useSheetSyncAndAuth(handleSignedOutCallback);
+  const shouldLoadLabs =
+    activeTab === 'labs' ||
+    hasVisitedLabsTab ||
+    benchmarkView === 'compare' ||
+    isPricingModalOpen;
+  const syncAuth = useSheetSyncAndAuth(handleSignedOutCallback, shouldLoadLabs);
 
   // When custom benchmark weights are modified or applied, ensure Timeline also switches
   // from historical 'old' mode to 'new' so custom weights apply across every tab.
@@ -982,7 +987,7 @@ export default function App() {
                       <span>
                         {isFutureOnlyWithoutScores
                           ? lang === 'de'
-                            ? 'Zukunfts-Modelle besitzen noch keine geschätzten Release-Daten/Scores – Historie zeigt ersatzweise Gegenwart (Top 30).'
+                            ? 'Zukunfts-Modelle besitzen noch keine geschätzten Erscheinungsdaten/Punktzahlen – Historie zeigt ersatzweise Gegenwart (Top 30).'
                             : 'Future rumored models have no estimated release dates/scores yet — History shows Present (Top 30) as fallback.'
                           : lang === 'de'
                           ? `Ohne Vergangenheit aktiv (${globalScopedReleasedModels.length} Modelle) – für den gesamten historischen Verlauf oben „Vergangenheit“ zuschalten.`
@@ -1066,7 +1071,7 @@ export default function App() {
                       <span>
                         {isFutureOnlyWithoutScores
                           ? lang === 'de'
-                            ? 'Zukunfts-Modelle besitzen noch keine geschätzten Benchmark-Scores – Analyse zeigt ersatzweise Gegenwart (Top 30).'
+                            ? 'Zukunfts-Modelle besitzen noch keine geschätzten Benchmark-Punktzahlen – Analyse zeigt ersatzweise Gegenwart (Top 30).'
                             : 'Future rumored models have no estimated benchmark scores yet — Analysis shows Present (Top 30) as fallback.'
                           : lang === 'de'
                           ? `Ohne Vergangenheit aktiv (${globalScopedReleasedModels.length} Modelle) – für Korrelationen über alle Modelle oben „Vergangenheit“ zuschalten.`
@@ -1134,7 +1139,7 @@ export default function App() {
                     <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg border text-xs font-mono bg-violet-50/70 dark:bg-violet-950/30 border-violet-200 dark:border-violet-800/70 text-slate-700 dark:text-slate-200">
                       <span>
                         {lang === 'de'
-                          ? 'Zukunfts-Modelle besitzen noch keine geschätzten Benchmark-Scores – der Vergleich zeigt ersatzweise Gegenwart (Top 30).'
+                          ? 'Zukunfts-Modelle besitzen noch keine geschätzten Benchmark-Punktzahlen – der Vergleich zeigt ersatzweise Gegenwart (Top 30).'
                           : 'Future rumored models have no estimated benchmark scores yet — Compare shows Present (Top 30) as fallback.'}
                       </span>
                       <button

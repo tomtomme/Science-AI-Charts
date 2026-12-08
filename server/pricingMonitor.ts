@@ -1,8 +1,15 @@
-import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { GoogleGenAI, ThinkingLevel } from '@google/genai';
-import { writeFileAtomic } from './utils/atomicFileWrite.ts';
+import { ThinkingLevel } from '@google/genai';
+import {
+  extractJsonObject as extractJsonObjectShared,
+  getOptionalGeminiClient,
+} from './utils/geminiPolicy.ts';
+import {
+  isTimestampDue,
+  readJsonCacheFile,
+  writeJsonCacheFile,
+} from './utils/monitorBase.ts';
 import type {
   LabPlanInfo,
   ModelPricingSnapshot,
@@ -62,41 +69,21 @@ interface GeminiFallbackResult {
 let inMemoryCache: PersistedMonitorCache | null = null;
 let inFlightCheck: Promise<PricingCheckReport> | null = null;
 
-function getOptionalGeminiClient(): GoogleGenAI | null {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
-    return null;
-  }
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
-}
-
 async function readCache(): Promise<PersistedMonitorCache> {
   if (inMemoryCache) {
     return inMemoryCache;
   }
 
-  try {
-    const raw = await fs.readFile(CACHE_FILE_PATH, 'utf-8');
-    const parsed = JSON.parse(raw) as PersistedMonitorCache;
-    if (parsed && typeof parsed === 'object') {
-      inMemoryCache = {
-        report: parsed.report ?? null,
-        lastError: parsed.lastError ?? null,
-        cooldownUntil: parsed.cooldownUntil ?? null,
-        searchGroundingCooldownUntil: parsed.searchGroundingCooldownUntil ?? null,
-        htmlLlmCooldownUntil: parsed.htmlLlmCooldownUntil ?? null,
-      };
-      return inMemoryCache;
-    }
-  } catch {
-    // Cache file may not exist yet
+  const parsed = await readJsonCacheFile<PersistedMonitorCache>(CACHE_FILE_PATH);
+  if (parsed) {
+    inMemoryCache = {
+      report: parsed.report ?? null,
+      lastError: parsed.lastError ?? null,
+      cooldownUntil: parsed.cooldownUntil ?? null,
+      searchGroundingCooldownUntil: parsed.searchGroundingCooldownUntil ?? null,
+      htmlLlmCooldownUntil: parsed.htmlLlmCooldownUntil ?? null,
+    };
+    return inMemoryCache;
   }
 
   inMemoryCache = {
@@ -111,11 +98,7 @@ async function readCache(): Promise<PersistedMonitorCache> {
 
 async function writeCache(cache: PersistedMonitorCache): Promise<void> {
   inMemoryCache = cache;
-  try {
-    await writeFileAtomic(CACHE_FILE_PATH, JSON.stringify(cache, null, 2));
-  } catch (err) {
-    console.warn('Could not persist pricing monitor cache to temp dir:', err);
-  }
+  await writeJsonCacheFile(CACHE_FILE_PATH, cache, 'pricing monitor cache');
 }
 
 export function isCooldownActive(cooldownUntil?: string | null): boolean {
@@ -129,10 +112,7 @@ export function isReportDue(
   cooldownUntil?: string | null
 ): boolean {
   if (isCooldownActive(cooldownUntil)) return false;
-  if (!report?.checkedAt) return true;
-  const checkedMs = new Date(report.checkedAt).getTime();
-  if (!Number.isFinite(checkedMs)) return true;
-  return Date.now() - checkedMs >= CHECK_INTERVAL_MS;
+  return isTimestampDue(report?.checkedAt);
 }
 
 export async function getPricingMonitorStatus(): Promise<PricingMonitorStatusResponse> {
@@ -292,22 +272,11 @@ function stripHtml(html: string): string {
 }
 
 function extractJsonObject(text: string): Record<string, unknown> {
-  const cleaned = text
-    .replace(/^```json\s*/i, '')
-    .replace(/^```\s*/i, '')
-    .replace(/\s*```$/i, '')
-    .trim();
-
-  try {
-    return JSON.parse(cleaned) as Record<string, unknown>;
-  } catch {
-    const firstBrace = cleaned.indexOf('{');
-    const lastBrace = cleaned.lastIndexOf('}');
-    if (firstBrace >= 0 && lastBrace > firstBrace) {
-      return JSON.parse(cleaned.slice(firstBrace, lastBrace + 1)) as Record<string, unknown>;
-    }
+  const parsed = extractJsonObjectShared(text);
+  if (!parsed) {
     throw new Error('Could not parse structured JSON from Gemini fallback response.');
   }
+  return parsed;
 }
 
 async function fetchOfficialPricingPages(): Promise<OfficialPageFetchResult[]> {

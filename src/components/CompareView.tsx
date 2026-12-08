@@ -977,7 +977,7 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
                       <span>100%</span>
                     </div>
                     <div className="w-16 sm:w-[72px] text-right text-xs font-mono font-semibold text-slate-800 dark:text-slate-200 shrink-0">
-                      Score
+                      {lang === 'de' ? 'Punktzahl' : 'Score'}
                     </div>
                   </div>
                 </div>

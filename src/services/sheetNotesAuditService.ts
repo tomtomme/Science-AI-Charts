@@ -244,6 +244,16 @@ function auditHowToReadText(
   let next = current.replace(/\r\n/g, '\n');
   const reasons: SheetNoteChangeReason[] = [];
 
+  // 0. Present bullet: rename "sorted by NEW Score" -> "sorted by Final Score"
+  if (/sorted by NEW Score\b/i.test(next)) {
+    next = next.replace(/sorted by NEW Score\b/gi, 'sorted by Final Score');
+    reasons.push({
+      id: 'how-present-final-score',
+      labelDe: '„sorted by NEW Score“ → „sorted by Final Score“ angepasst',
+      labelEn: 'Rename "sorted by NEW Score" to "sorted by Final Score"',
+    });
+  }
+
   // 1. Present bullet: clarify API pay-per-token billing & rare monthly-plan API exceptions
   if (
     next.includes('API keys usually cost extra.') &&
@@ -255,7 +265,7 @@ function auditHowToReadText(
     );
     reasons.push({
       id: 'how-api-tokens',
-      labelDe: 'Hinweis auf Pay-per-Token-Abrechnung & Plan-Übersicht ergänzt',
+      labelDe: 'Hinweis auf Token-Abrechnung & Tarif-Übersicht ergänzt',
       labelEn: 'Clarify API pay-per-token billing & point to pricing overview',
     });
   }
@@ -273,22 +283,37 @@ function auditHowToReadText(
     });
   }
 
-  // 3. NEW score weighting: update outdated 13.1% equal-weight description to 0.5x IQ & Vals (/7 -> 14.3% Non-Hallu)
+  // 3. Final Score (formerly NEW) weighting: rename NEW -> Final Score & update outdated 13.1% equal-weight description to 0.5x IQ & Vals (/7 -> 14.3% Non-Hallu)
   const oldNewPattern =
     /- NEW: Averages all benchmarks detailed above except SimpleBench and MMMU-Pro, as those two are saturated\.([^\n]*?)The non-hallucination-rate weight is 13\.1%\./;
   if (oldNewPattern.test(next)) {
     next = next.replace(
       oldNewPattern,
-      '- NEW: Weighted average of all 8 active benchmarks above (excluding the saturated SimpleBench and MMMU-Pro). IQ (AA-II v5) and Economic & Legal Work (Vals v2.2) each carry 0.5× weight to avoid double-counting broad meta-indices, while the 6 domain benchmarks carry 1.0× each (total weight = 7).$1The direct non-hallucination-rate weight is 14.3% (1/7), and together with Integrity & Honesty (1/7), truthfulness accounts for 28.6%.'
+      '- Final Score: Weighted average of all 8 active benchmarks above (excluding the saturated SimpleBench and MMMU-Pro). IQ (AA-II v5) and Economic & Legal Work (Vals v2.2) each carry 0.5× weight to avoid double-counting broad meta-indices, while the 6 domain benchmarks carry 1.0× each (total weight = 7).$1The direct non-hallucination-rate weight is 14.3% (1/7), and together with Integrity & Honesty (1/7), truthfulness accounts for 28.6%.'
     );
     reasons.push({
       id: 'how-new-weights',
-      labelDe: 'NEW-Score aktualisiert: 0,5× für IQ & Vals (/7), Non-Hallu 14,3 % statt 13,1 %',
-      labelEn: 'Update NEW score: 0.5× weight for IQ & Vals (/7), Non-Hallu 14.3% instead of 13.1%',
+      labelDe: 'Finale Punktzahl aktualisiert (statt „NEW“): 0,5× für IQ & Vals (/7), Non-Hallu 14,3 % statt 13,1 %',
+      labelEn: 'Update Final Score (was "NEW"): 0.5× weight for IQ & Vals (/7), Non-Hallu 14.3% instead of 13.1%',
+    });
+  } else if (/- NEW:\s+Weighted average of all 8 active benchmarks/i.test(next)) {
+    next = next.replace(
+      /- NEW:(\s+Weighted average of all 8 active benchmarks)/i,
+      '- Final Score:$1'
+    );
+    reasons.push({
+      id: 'how-rename-final-score',
+      labelDe: 'Bezeichnung „NEW“ → „Final Score“ angepasst',
+      labelEn: 'Rename "NEW" label to "Final Score"',
     });
   }
 
-  // 4. Worst-Case wording: reflect weighted 6-unit denominator
+  // 4. Worst-Case wording: update NEW score reference -> Final Score & reflect weighted 6-unit denominator
+  let worstCaseUpdated = false;
+  if (/Same as the NEW score,/i.test(next)) {
+    next = next.replace(/Same as the NEW score,/gi, 'Same as the Final Score,');
+    worstCaseUpdated = true;
+  }
   if (
     next.includes('given by the average of the seven capability benchmarks.') &&
     !next.includes('weighted average')
@@ -297,10 +322,13 @@ function auditHowToReadText(
       'given by the average of the seven capability benchmarks.',
       'given by the weighted average of the seven capability benchmarks (with IQ and Vals weighted at 0.5× each, total weight = 6).'
     );
+    worstCaseUpdated = true;
+  }
+  if (worstCaseUpdated) {
     reasons.push({
       id: 'how-worst-case',
-      labelDe: 'Worst-Case-Beschreibung an 0,5×-Gewichtung (Nenner 6) angepasst',
-      labelEn: 'Align Worst-Case description with 0.5× IQ & Vals weighting (denominator 6)',
+      labelDe: 'Worst-Case-Beschreibung angepasst („Final Score“ statt „NEW“ & 0,5×-Gewichtung, Nenner 6)',
+      labelEn: 'Update Worst-Case wording ("Final Score" instead of "NEW" & 0.5× IQ/Vals weighting, denominator 6)',
     });
   }
 

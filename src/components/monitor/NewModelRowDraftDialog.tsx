@@ -147,7 +147,7 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
               <p className="text-xs text-slate-700 dark:text-slate-300 mt-0.5">
                 {tierLabel} · {populatedBenchCount}/10 Benchmarks
                 {lang === 'de'
-                  ? ` · Einfügen direkt unterhalb der Zukunftsliste (oberhalb des jüngsten Releases) · Tabellen-Formeln werden automatisch geklont.`
+                  ? ` · Einfügen direkt unterhalb der Zukunftsliste (oberhalb der jüngsten Veröffentlichung) · Tabellen-Formeln werden automatisch geklont.`
                   : ` · Inserts directly below the Future list (above the newest release) · Sheet formulas are cloned automatically.`}
               </p>
             </div>

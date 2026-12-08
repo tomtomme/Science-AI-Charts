@@ -64,7 +64,7 @@ const FORMULA_ENTRIES: FormulaEntry[] = [
       'If the new IQ test is missing, we convert from the older IQ test version—like translating grades between grading scales.',
     chainDe: [
       '1. Gemessen: IQ Raw (AA Intelligence Index v5)',
-      '2. Fallback (IQ old): clamp(1,63 + 0,07 × IQ_old + 0,015 × IQ_old², 1..95)',
+      '2. Ausweichstufe (IQ old): clamp(1,63 + 0,07 × IQ_old + 0,015 × IQ_old², 1..95)',
     ],
     chainEn: [
       '1. Measured: IQ Raw (AA Intelligence Index v5)',
@@ -90,7 +90,7 @@ const FORMULA_ENTRIES: FormulaEntry[] = [
       'Honesty is never guessed from IQ—smart bots can still fabricate. Only the earlier version of the exact same honesty test may substitute.',
     chainDe: [
       '1. Gemessen: Non-Hallu Raw (v1.1)',
-      '2. Fallback (Non-Hallu old): clamp(0,3 + 1,032 × NH_old, 0..100)',
+      '2. Ausweichstufe (Non-Hallu old): clamp(0,3 + 1,032 × NH_old, 0..100)',
     ],
     chainEn: [
       '1. Measured: Non-Hallu Raw (v1.1)',
@@ -139,7 +139,7 @@ const FORMULA_ENTRIES: FormulaEntry[] = [
     statsDe: 'n = 39 · LOOCV R² = 0,67 · MAE 2,4 (mit GDPx: r = 0,78 auf n = 16)',
     statsEn: 'n = 39 · LOOCV R² = 0.67 · MAE 2.4 (with GDPx: r = 0.78 on n = 16)',
     summaryDe:
-      'Dreistufiges Modell: (a) Rohwert-Reskalierung (Raw + 300)/4, (b) Lab- & Ära-Ridge-BLUP + GDPx-Restsignal für Modelle mit gemessenem GDPx Raw, (c) Basis-Ridge-BLUP aus Lab-Offset + Ära + Blind-Indikator.',
+      'Dreistufiges Modell: (a) Rohwert-Reskalierung (Raw + 300)/4, (b) Labor- & Ära-Ridge-BLUP + GDPx-Restsignal für Modelle mit gemessenem GDPx Raw, (c) Basis-Ridge-BLUP aus Labor-Zuschlag + Ära + Textmodell-Indikator.',
     summaryEn:
       'Three-tier model: (a) raw rescaling (Raw + 300)/4, (b) lab & era Ridge-BLUP + GDPx residual signal for models with measured GDPx Raw, (c) baseline Ridge-BLUP from lab offset + era + blind indicator.',
     simpleDe:
@@ -171,7 +171,7 @@ const FORMULA_ENTRIES: FormulaEntry[] = [
     statsDe: 'n = 66 · LOOCV R² = 0,68 · MAE 5,0',
     statsEn: 'n = 66 · LOOCV R² = 0.68 · MAE 5.0',
     summaryDe:
-      'Bivariate Regression aus IQ Raw und Scientific Knowledge Raw; Fallbacks auf IQ Raw bzw. IQ old + Science old.',
+      'Bivariate Regression aus IQ Raw und Scientific Knowledge Raw; Ausweichstufen auf IQ Raw bzw. IQ old + Science old.',
     summaryEn:
       'Bivariate regression from IQ Raw and Scientific Knowledge Raw; fallbacks to IQ Raw or IQ old + Science old.',
     simpleDe:
@@ -231,7 +231,7 @@ const FORMULA_ENTRIES: FormulaEntry[] = [
     statsDe: 'n = 19 · LOOCV R² = 0,80 · MAE 1,9',
     statsEn: 'n = 19 · LOOCV R² = 0.80 · MAE 1.9',
     summaryDe:
-      'Hinged-Linear-Modell mit Schwelle bei IQ Raw ≈ 24 (darunter 0 %), plus Zusatzgewicht auf Scientific Knowledge Raw.',
+      'Stückweise lineares Schwellenmodell ab IQ Raw ≈ 24 (darunter 0 %), plus Zusatzgewicht auf Scientific Knowledge Raw.',
     summaryEn:
       'Hinged linear model with a threshold around IQ Raw ≈ 24 (0% below), plus Scientific Knowledge Raw.',
     simpleDe:
@@ -299,7 +299,7 @@ const FORMULA_ENTRIES: FormulaEntry[] = [
     statsDe: 'n = 48 · LOOCV R² = 0,78 · MAE 7,4',
     statsEn: 'n = 48 · LOOCV R² = 0.78 · MAE 7.4',
     summaryDe:
-      'Archivierter Benchmark (nur OLD-Score & Historie). Logarithmische Kalibrierung über IQ Raw oder IQ old.',
+      'Archivierter Benchmark (nur Alte Punktzahl & Historie). Logarithmische Kalibrierung über IQ Raw oder IQ old.',
     summaryEn:
       'Archived benchmark (OLD score & History only). Logarithmic calibration from IQ Raw or IQ old.',
     simpleDe:
@@ -327,7 +327,7 @@ const FORMULA_ENTRIES: FormulaEntry[] = [
     statsDe: 'n = 83 · LOOCV R² = 0,88 · MAE 4,3',
     statsEn: 'n = 83 · LOOCV R² = 0.88 · MAE 4.3',
     summaryDe:
-      'Archivierter Vision-Benchmark (nur OLD-Score & Historie). Text-only-Modelle (🕶️) erhalten 0 % statt einer Schätzung.',
+      'Archivierter Bild-/Diagramm-Benchmark (nur Alte Punktzahl & Historie). Reine Textmodelle (🕶️) erhalten 0 % statt einer Schätzung.',
     summaryEn:
       'Archived vision benchmark (OLD score & History only). Text-only models (🕶️) receive 0% instead of an estimate.',
     simpleDe:
@@ -449,8 +449,8 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
                   ? 'Anschauliche Einführung ohne Statistik-Jargon (Psychologie 1. Semester)'
                   : 'Intuitive introduction without statistical jargon (Psych 101)'
                 : isDe
-                ? 'Methodik der Fehlwertschätzung, MAP-Array-Formeln und NEW-Score-Gewichtung'
-                : 'Missing-data estimation, MAP array formulas, and NEW score weighting'}
+                ? 'Methodik der Fehlwertschätzung, MAP-Array-Formeln und Gewichtung der Finalen Punktzahl'
+                : 'Missing-data estimation, MAP array formulas, and Final Score weighting'}
             </p>
           </div>
           <button
@@ -523,7 +523,7 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
               {
                 id: 'eb' as ModalTab,
                 icon: ShieldCheck,
-                labelDe: 'Integrity & Lab-Offsets',
+                labelDe: 'Integrität & Labor-Zuschläge',
                 labelEn: 'Integrity & Lab Offsets',
               },
             ].map((tab) => {
@@ -612,7 +612,7 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
                     </div>
                     <p className="text-slate-700 dark:text-slate-300">
                       {isDe
-                        ? 'Im Tooltip siehst du sofort, wie viele der 8 Prüfungen echt gemessen wurden (z. B. 7/8 gemessen vs. 3/8) – und in der Ansicht kannst du jederzeit auf reine Rohdaten umschalten.'
+                        ? 'Im Infokasten siehst du sofort, wie viele der 8 Prüfungen echt gemessen wurden (z. B. 7/8 gemessen vs. 3/8) – und in der Ansicht kannst du jederzeit auf reine Rohdaten umschalten.'
                         : 'Tooltips show immediately how many of the 8 exams were actually measured (e.g. 7/8 vs. 3/8)—and you can switch to Raw-only mode anytime.'}
                     </p>
                   </div>
@@ -683,7 +683,7 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
               <section className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/30 space-y-1.5">
                 <div className="text-xs font-bold text-slate-900 dark:text-white">
                   {isDe
-                    ? 'Und was sind „Labor-Zuschläge“ (Lab-Offsets) bei Integrität?'
+                    ? 'Und was sind „Labor-Zuschläge“ bei Integrität?'
                     : 'And what are “Lab Offsets” for Integrity?'}
                 </div>
                 <p className="text-slate-700 dark:text-slate-300">
@@ -759,11 +759,11 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
                   </div>
                   <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-1">
                     <div className="text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                      {isDe ? '3. Live-Spalte' : '3. Live Column'}
+                      {isDe ? '3. Aktive Spalte' : '3. Live Column'}
                     </div>
                     <p className="text-slate-600 dark:text-slate-400">
                       {isDe
-                        ? 'Eingangswert für Diagramme und Final Scores. Im App-Umschalter lässt sich jederzeit zwischen Live- und Raw-Werten wechseln.'
+                        ? 'Eingangswert für Diagramme und Finale Punktzahlen. Im App-Umschalter lässt sich jederzeit zwischen aktiven Werten und Rohwerten wechseln.'
                         : 'Active input for charts and composite scores. The app toggle switches between live (imputed) and raw-only views at any time.'}
                     </p>
                   </div>
@@ -781,8 +781,8 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
                   <Scale className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <span>
                     {isDe
-                      ? 'Standardgewichtung (NEW & Worst-Case)'
-                      : 'Default Weighting (NEW & Worst-Case)'}
+                      ? 'Standardgewichtung (Finale Punktzahl & Worst-Case)'
+                      : 'Default Weighting (Final Score & Worst-Case)'}
                   </span>
                 </h3>
                 <p>
@@ -794,7 +794,7 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 font-mono text-[11px] leading-relaxed tabular-nums">
                     <div className="font-sans font-semibold text-slate-900 dark:text-white mb-1">
-                      NEW Score (Gewichtssumme = 7)
+                      {isDe ? 'Finale Punktzahl (Gewichtssumme = 7)' : 'Final Score (weight sum = 7)'}
                     </div>
                     <div className="text-slate-700 dark:text-slate-300">
                       (0,5·IQ + NonHallu + Sci + Integ + Diag + Data + GDPx + 0,5·Vals) / 7
@@ -802,7 +802,7 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
                   </div>
                   <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 font-mono text-[11px] leading-relaxed tabular-nums">
                     <div className="font-sans font-semibold text-slate-900 dark:text-white mb-1">
-                      Worst-Case Score (Gewichtssumme = 6)
+                      {isDe ? 'Worst-Case-Punktzahl (Gewichtssumme = 6)' : 'Worst-Case Score (weight sum = 6)'}
                     </div>
                     <div className="text-slate-700 dark:text-slate-300">
                       [(0,5·IQ + Sci + Integ + Diag + Data + GDPx + 0,5·Vals) / 6] × (NonHallu / 100)
@@ -840,7 +840,7 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
                       {isDe ? 'Messabdeckung' : 'Coverage'}
                     </div>
                     <div className="font-bold text-slate-900 dark:text-white">
-                      {isDe ? 'Im Tooltip (X/8)' : 'In tooltip (X/8)'}
+                      {isDe ? 'In Kurzinfo (X/8)' : 'In tooltip (X/8)'}
                     </div>
                   </div>
                 </div>
@@ -852,13 +852,13 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
             <>
               <div className="text-[12px] text-slate-600 dark:text-slate-400">
                 {isDe
-                  ? 'Validierung per Leave-One-Out-Kreuzvalidierung (LOOCV) auf gemessenen Rohwerten. Die Fallback-Kaskade bricht beim ersten verfügbaren Roh-Prädiktor ab.'
+                  ? 'Validierung per Leave-One-Out-Kreuzvalidierung (LOOCV) auf gemessenen Rohwerten. Die Ausweich-Kaskade bricht beim ersten verfügbaren Roh-Prädiktor ab.'
                   : 'Validated via leave-one-out cross-validation (LOOCV) on measured raw scores. Each fallback cascade stops at the first available raw predictor.'}
               </div>
 
               <div className="space-y-2">
                 <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  {isDe ? 'Aktive 8 Benchmarks (NEW & Worst-Case)' : 'Active 8 Benchmarks (NEW & Worst-Case)'}
+                  {isDe ? 'Aktive 8 Benchmarks (Finale Punktzahl & Worst-Case)' : 'Active 8 Benchmarks (Final Score & Worst-Case)'}
                 </h3>
                 {activeFormulas.map((entry) => {
                   const isExpanded = Boolean(expandedFormulaIds[entry.id]);
@@ -998,7 +998,7 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
                       : '69.7% (standard branch) or 67.1% in the GDPx branch.'}
                   </li>
                   <li>
-                    <strong>{isDe ? 'Lab-Offset (Ridge-BLUP):' : 'Lab offset (Ridge-BLUP):'}</strong>{' '}
+                    <strong>{isDe ? 'Labor-Zuschlag (Ridge-BLUP):' : 'Lab offset (Ridge-BLUP):'}</strong>{' '}
                     {isDe
                       ? 'Abweichung je Anbieter, geschrumpft über n / (n + λ). Kleine Stichproben (n = 1–2) werden Richtung 0 regularisiert.'
                       : 'Per-lab deviation shrunk via n / (n + λ). Small samples (n = 1–2) regularize toward 0.'}
@@ -1006,13 +1006,13 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
                   <li>
                     <strong>{isDe ? 'Ära & Modalität:' : 'Era & modality:'}</strong>{' '}
                     {isDe
-                      ? '−5,2 Pkt. für Veröffentlichungen vor 2026; −5,9 Pkt. für Text-only-Modelle (🕶️).'
+                      ? '−5,2 Pkt. für Veröffentlichungen vor 2026; −5,9 Pkt. für reine Textmodelle (🕶️).'
                       : '−5.2 pts for pre-2026 releases; −5.9 pts for text-only models (🕶️).'}
                   </li>
                   <li>
                     <strong>{isDe ? 'GDPx-Restsignal:' : 'GDPx residual signal:'}</strong>{' '}
                     {isDe
-                      ? '+0,40 × (GDPx_Raw − 8,5), nur aktiv bei gemessenem GDPx Raw (Restkorrelation r = 0,78 auf n = 16 nach Kontrolle von Lab + Ära).'
+                      ? '+0,40 × (GDPx_Raw − 8,5), nur aktiv bei gemessenem GDPx Raw (Restkorrelation r = 0,78 auf n = 16 nach Kontrolle von Labor + Ära).'
                       : '+0.40 × (GDPx_Raw − 8.5), active only for measured GDPx Raw (residual r = 0.78 on n = 16 after controlling for lab + era).'}
                   </li>
                 </ul>
@@ -1020,14 +1020,14 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
 
               <section className="space-y-2">
                 <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  {isDe ? 'Aktuelle Lab-Offsets (n = 39 Messungen)' : 'Current Lab Offsets (n = 39 Measurements)'}
+                  {isDe ? 'Aktuelle Labor-Zuschläge (n = 39 Messungen)' : 'Current Lab Offsets (n = 39 Measurements)'}
                 </h3>
                 <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
                   <table className="w-full text-left border-collapse">
                     <thead>
                       <tr className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
                         <th className="py-2 px-3 font-semibold">{isDe ? 'Labor' : 'Lab'}</th>
-                        <th className="py-2 px-3 font-semibold text-right">Offset</th>
+                        <th className="py-2 px-3 font-semibold text-right">{isDe ? 'Zuschlag' : 'Offset'}</th>
                         <th className="py-2 px-3 font-semibold text-right">n</th>
                         <th className="py-2 px-3 font-semibold">{isDe ? 'Einordnung' : 'Interpretation'}</th>
                       </tr>
@@ -1064,7 +1064,7 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
                   {isDe
-                    ? 'Nicht gelistete Labore erhalten Offset 0,0 (Rückfall auf den Gesamtmittelwert).'
+                    ? 'Nicht gelistete Labore erhalten Zuschlag 0,0 (Rückfall auf den Gesamtmittelwert).'
                     : 'Unlisted labs default to offset 0.0 (fallback to the grand mean).'}
                 </p>
               </section>
@@ -1076,7 +1076,7 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
         <div className="px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 flex items-center justify-between gap-3 shrink-0">
           <span className="text-[11px] text-slate-500 dark:text-slate-400">
             {isDe
-              ? 'Alle Formeln lassen sich im Checker → Imputations-Prüfer direkt mit dem Google Sheet abgleichen.'
+              ? 'Alle Formeln lassen sich unter „Preise / Kosten“ → Imputations-Prüfer direkt mit dem Google Sheet abgleichen.'
               : 'All formulas can be verified and synced with Google Sheets via Checker → Imputation Audit.'}
           </span>
           <button

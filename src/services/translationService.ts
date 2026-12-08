@@ -5,6 +5,7 @@ import labTiersTranslationSnapshot from '../data/labTiersTranslationSnapshot.jso
 import storylinesTranslationSnapshot from '../data/storylinesTranslationSnapshot.json';
 import { isGitHubPagesHost } from './pricingMonitorService';
 import { buildAuthJsonHeaders } from './monitorApiClient';
+import { fetchWithTimeout as baseFetchWithTimeout } from '../utils/fetchWithTimeout';
 
 export interface WeeklyTranslationRequest {
   a1: string;
@@ -57,19 +58,11 @@ export function getBundledSheetTranslation(): WeeklyTranslationApiResponse | nul
 
 const TRANSLATION_FETCH_TIMEOUT_MS = 15000;
 
-async function fetchWithTimeout(
+const fetchWithTimeout = (
   url: string,
   init: RequestInit,
   timeoutMs = TRANSLATION_FETCH_TIMEOUT_MS
-): Promise<Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, { ...init, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
-  }
-}
+): Promise<Response> => baseFetchWithTimeout(url, init, timeoutMs);
 
 export async function fetchWeeklySheetTranslations(
   headerMeta: CsvHeaderMetadata,

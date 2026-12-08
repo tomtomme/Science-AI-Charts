@@ -1,13 +1,8 @@
 import { LabEntry } from '../types';
 import { parseCsvRows } from '../utils/csvParser';
 import { DIRECT_EXPORT_LAB_CSV_URL, FALLBACK_LAB_ENTRIES, RAW_LAB_CSV_URL } from '../data/rawLabCsvFallback';
-import {
-  DEFAULT_SPREADSHEET_ID,
-  LABS_SHEET_GID,
-  fetchSpreadsheetMetadata,
-  fetchSheetGridWithFormatting,
-  resolveSheetTab,
-} from './googleSheetsService';
+export { FALLBACK_LAB_ENTRIES };
+import { DEFAULT_SPREADSHEET_ID, LABS_SHEET_GID } from '../data/sheetConstants';
 
 const flagMap: Record<string, string> = {
   'america (us)': '🇺🇸',
@@ -561,6 +556,11 @@ export async function fetchLiveLabEntries(options?: {
   // 1. Authenticated Google Sheets API v4 with includeGridData=true (reads live values + cell green formatting)
   if (accessToken) {
     try {
+      const {
+        fetchSpreadsheetMetadata,
+        fetchSheetGridWithFormatting,
+        resolveSheetTab,
+      } = await import('./googleSheetsService');
       const meta = await fetchSpreadsheetMetadata(spreadsheetId, accessToken);
       const tab = meta.sheets.find((s) => s.sheetId === LABS_SHEET_GID) || resolveSheetTab(meta, LABS_SHEET_GID);
       const grid = await fetchSheetGridWithFormatting(spreadsheetId, tab.title, accessToken, {

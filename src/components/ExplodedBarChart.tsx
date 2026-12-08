@@ -324,11 +324,11 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
     const isDe = lang === 'de';
     if (scoreMode === 'worstCase') {
       return {
-        name: 'Worst-Case',
+        name: isDe ? 'Worst-Case-Punktzahl' : 'Worst-Case',
         color: '#F43F5E', // Rose
-        badgeLabel: isDe ? 'Straf-Score' : 'Penalty Score',
+        badgeLabel: isDe ? 'Straf-Punktzahl' : 'Penalty Score',
         description: isDe
-          ? 'Worst-Case-Score: Der 7-Benchmark-Durchschnitt wird mit der Nicht-Halluzinations-Rate multipliziert. Bestraft unzuverlässige und fabulierende Modelle drastisch.'
+          ? 'Worst-Case-Punktzahl: Der 7-Benchmark-Durchschnitt wird mit der Nicht-Halluzinations-Rate multipliziert. Bestraft unzuverlässige und fabulierende Modelle drastisch.'
           : 'Worst-case penalty score: 7-benchmark average multiplied by non-hallucination rate. Heavily penalizes fabricating models.',
         targetId: 'note-col-n',
       };
@@ -336,17 +336,17 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
     // Default: 'new'
     if (isCustomWeighted) {
       return {
-        name: isDe ? 'Neuer Score (Personalisiert)' : 'NEW Score (Personalized)',
+        name: isDe ? 'Finale Punktzahl (Personalisiert)' : 'Final Score (Personalized)',
         color: '#10B981', // Emerald
         badgeLabel: isDe ? '8 Benchmarks (Gewichtet)' : '8 Benchmarks (Weighted)',
         description: isDe
-          ? 'Personalisierter Gesamt-Score mit Ihren individuellen Faktor-Gewichtungen in Echtzeit.'
-          : 'Personalized total score recalculated in real time using your custom factor weights.',
+          ? 'Personalisierte Finale Punktzahl mit Ihren individuellen Faktor-Gewichtungen in Echtzeit.'
+          : 'Personalized Final Score recalculated in real time using your custom factor weights.',
         targetId: 'note-col-m',
       };
     }
     return {
-      name: isDe ? 'Neuer Score' : 'NEW Score',
+      name: isDe ? 'Finale Punktzahl' : 'Final Score',
       color: '#10B981', // Emerald
       badgeLabel: '8 Benchmarks',
       description: isDe

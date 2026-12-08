@@ -1,3 +1,5 @@
+import { GoogleGenAI } from '@google/genai';
+
 /**
  * PERMANENT GEMINI API POLICY FOR SCIENCE-AI-CHARTS
  * =================================================
@@ -25,3 +27,73 @@ export const FREE_TIER_GEMINI_MODELS = [
 ] as const;
 
 export type FreeTierGeminiModel = (typeof FREE_TIER_GEMINI_MODELS)[number];
+
+/**
+ * Returns the configured Gemini API key or throws a descriptive error.
+ */
+export function getGeminiApiKey(): string {
+  const key = (process.env.GEMINI_API_KEY || '').trim();
+  if (!key || key === 'MY_GEMINI_API_KEY') {
+    throw new Error('GEMINI_API_KEY is not configured on the server.');
+  }
+  return key;
+}
+
+/**
+ * Returns a configured GoogleGenAI client or null when GEMINI_API_KEY is not configured.
+ */
+export function getOptionalGeminiClient(): GoogleGenAI | null {
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+    return null;
+  }
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+}
+
+/**
+ * Extracts and parses a JSON object from raw LLM text (with or without markdown fences).
+ * Returns null if no valid JSON object can be extracted.
+ */
+export function extractJsonObject(raw: string): Record<string, unknown> | null {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return null;
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = fenced ? fenced[1].trim() : trimmed;
+  try {
+    const direct = JSON.parse(candidate);
+    if (direct && typeof direct === 'object' && !Array.isArray(direct)) {
+      return direct as Record<string, unknown>;
+    }
+  } catch {
+    // Fall through to brace slicing
+  }
+  const start = candidate.indexOf('{');
+  const end = candidate.lastIndexOf('}');
+  if (start === -1 || end === -1 || end <= start) return null;
+  try {
+    const parsed = JSON.parse(candidate.slice(start, end + 1));
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Validates that a candidate URL uses http(s) and contains no whitespace or angle-bracket injection.
+ */
+export function sanitizeHttpUrl(raw: unknown, fallbackUrl = ''): string {
+  const s = String(raw || '').trim();
+  if (/^https?:\/\/[^\s<>"]+$/i.test(s)) {
+    return s;
+  }
+  return fallbackUrl;
+}

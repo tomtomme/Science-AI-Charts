@@ -1156,44 +1156,6 @@ function buildImputationCoreExpr(
   }
 }
 
-export function buildImputationFormulaForRow(
-  key: ImputationVariableKey,
-  row1Based: number,
-  layout: SheetColumnLayout,
-  options?: RowPredictorAvailability
-): string {
-  const ref = (colIdx: number | undefined): string | null =>
-    typeof colIdx === 'number' && colIdx >= 0 ? `${columnIndexToA1(colIdx)}${row1Based}` : null;
-
-  const refs: ImputationCoreRefs = {
-    iqRaw: ref(layout.colActCodeReasonRaw ?? layout.colActCodeReason),
-    iqLive: ref(layout.colActCodeReason),
-    nhRaw: ref(layout.colNonHallucinationRaw ?? layout.colNonHallucination),
-    sciRaw: ref(layout.colScienceKnowledgeRaw ?? layout.colScienceKnowledge),
-    integrityRaw: ref(layout.colIntegrityRaw ?? layout.colIntegrity),
-    diagRaw: ref(layout.colMedReasoningRaw ?? layout.colMedReasoning),
-    daRaw: ref(layout.colExcelAgentRaw ?? layout.colExcelAgent),
-    gdpxRaw: ref(layout.colTrickQuestionsRaw ?? layout.colTrickQuestions),
-    gdpxRawStrict:
-      layout.colTrickQuestionsRaw !== undefined &&
-      layout.colTrickQuestionsRaw !== layout.colTrickQuestions
-        ? ref(layout.colTrickQuestionsRaw)
-        : null,
-    valsRaw: ref(layout.colEconLegalRaw ?? layout.colEconLegal),
-    trickOldRaw: ref(layout.colTrickOldRaw),
-    mmmuOldRaw: ref(layout.colMmmuProOldRaw),
-    mmmuLive: ref(layout.colMmmuProOld),
-    creatorCell: ref(layout.colModelCreator),
-    releaseCell: ref(layout.colReleaseDate),
-    iqOld: options?.useIqOld !== false ? ref(layout.colIqOld) : null,
-    nhOld: options?.useNonHalluOld !== false ? ref(layout.colNonHalluOld) : null,
-    sciOld: options?.useScienceOld !== false ? ref(layout.colScienceOld) : null,
-    valsV21: options?.useValsV21 !== false ? ref(layout.colValsV21) : null,
-    valsV2: options?.useValsV2 !== false ? ref(layout.colValsV2) : null,
-  };
-
-  return `=${buildImputationCoreExpr(key, refs, layout, options)}`;
-}
 
 /**
  * Helper to construct a spilling Google Sheets `=MAP(...)` formula over `startRow1Based:endRow1Based`.
@@ -1396,15 +1358,6 @@ export function buildImputationArrayFormula(
   });
 }
 
-export function buildRawPassthroughFormula(rawCol0Based: number, row1Based: number): string {
-  const cell = `${columnIndexToA1(rawCol0Based)}${row1Based}`;
-  return `=IF(ISNUMBER(${cell}),${cell},"")`;
-}
-
-export function buildIntegrityRawRescaleFormula(rawCol0Based: number, row1Based: number): string {
-  const cell = `${columnIndexToA1(rawCol0Based)}${row1Based}`;
-  return `=IF(ISNUMBER(${cell}),ROUND(MIN(100,MAX(0,(${cell}+300)/4)),1),"")`;
-}
 
 export function buildRawPassthroughArrayFormula(
   rawCol0Based: number,

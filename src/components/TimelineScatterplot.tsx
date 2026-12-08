@@ -670,7 +670,9 @@ const TimelineChartCanvas = memo<TimelineChartCanvasProps>(function TimelineChar
                     ? 'Prognose'
                     : 'Forecast'
                   : selectedCategoryIndex === 0
-                  ? 'Score'
+                  ? svgProps.lang === 'de'
+                    ? 'Punktzahl'
+                    : 'Score'
                   : svgProps.lang === 'de'
                   ? 'Wert'
                   : 'Value'}
@@ -1401,12 +1403,12 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
       return {
         title: worstCaseLabel,
         badge: renderSyncedBadge(
-          item?.text || (lang === 'de' ? 'Straf-Score' : 'Penalty Score'),
+          item?.text || (lang === 'de' ? 'Straf-Punktzahl' : 'Penalty Score'),
           item?.sourceUrl || '#note-col-n'
         ),
         desc:
           lang === 'de'
-            ? 'Worst-Case-Score: Der 7-Benchmark-Durchschnitt wird mit der Nicht-Halluzinations-Rate multipliziert. Bestraft unzuverlässige und fabulierende Modelle drastisch.'
+            ? 'Worst-Case-Punktzahl: Der 7-Benchmark-Durchschnitt wird mit der Nicht-Halluzinations-Rate multipliziert. Bestraft unzuverlässige und fabulierende Modelle drastisch.'
             : 'Worst-case penalty score: 7-benchmark average multiplied by non-hallucination rate. Heavily penalizes fabricating models.',
       };
     }
@@ -1874,6 +1876,11 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
               content={(() => {
                 const total = renderedDots.length;
                 const activeCount = renderedDots.reduce((acc, d) => acc + (d.isDimmed ? 0 : 1), 0);
+                if (dataSource === 'raw' && selectedCategoryIndex === 0) {
+                  return lang === 'de'
+                    ? `${total} Modelle mit vollständigen Rohwerten in allen 8 aktiven Benchmarks (8/8 gemessen). Teilmittel ohne z. B. GDPx oder Integrität würden den Gesamtschnitt um bis zu ±9 Punkte verzerren. Für größere Rohdaten-Stichproben oben einen einzelnen Benchmark wählen.`
+                    : `${total} models with complete raw measurements across all 8 active benchmarks (8/8 measured). Partial averages omitting e.g. GDPx or Integrity would bias the composite score by up to ±9 points. Pick a single benchmark above for larger raw sample sizes.`;
+                }
                 const sourceSuffix =
                   dataSource === 'raw'
                     ? lang === 'de'
@@ -1890,10 +1897,15 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                   : `${total} plotted models in the history chart${sourceSuffix}`;
               })()}
               align="left"
-              width="w-60"
+              width={dataSource === 'raw' && selectedCategoryIndex === 0 ? 'w-72' : 'w-60'}
             >
-              <span className="inline-flex items-center px-1.5 sm:px-2 py-0.5 rounded-lg border font-mono text-[11px] sm:text-xs font-bold tabular-nums whitespace-nowrap shrink-0 bg-slate-100/90 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200">
-                n = {renderedDots.length}
+              <span className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded-lg border font-mono text-[11px] sm:text-xs font-bold tabular-nums whitespace-nowrap shrink-0 bg-slate-100/90 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200">
+                <span>n = {renderedDots.length}</span>
+                {dataSource === 'raw' && selectedCategoryIndex === 0 && (
+                  <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-400">
+                    ({lang === 'de' ? '8/8 gemessen' : '8/8 measured'})
+                  </span>
+                )}
               </span>
             </Tooltip>
             {!hideHeaderControls && timelineScope === 'frontier' && (

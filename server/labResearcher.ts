@@ -1,4 +1,5 @@
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import { getGeminiApiKey } from './utils/geminiPolicy.ts';
 
 export type EcosystemInsertGroup = 'contender' | 'small' | 'tweakers';
 export type EcosystemSizeTier =
@@ -33,14 +34,6 @@ export interface ResearchedLabDraft {
   modelLabel: string;
   notes: string;
   basedOn: string;
-}
-
-function getGeminiApiKey(): string {
-  const key = (process.env.GEMINI_API_KEY || '').trim();
-  if (!key || key === 'MY_GEMINI_API_KEY') {
-    throw new Error('GEMINI_API_KEY is not configured on the server.');
-  }
-  return key;
 }
 
 const VALID_GROUPS = new Set<EcosystemInsertGroup>(['contender', 'small', 'tweakers']);

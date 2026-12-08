@@ -177,15 +177,6 @@ export const DEFAULT_LAB_PLANS: LabPlanInfo[] = [
   }
 ];
 
-export const MONITORED_LAB_ORDER: MonitoredLab[] = [
-  'OpenAI',
-  'Anthropic',
-  'Google',
-  'Meta',
-  'SpaceXSI',
-  'Moonshot',
-];
-
 export function matchMonitoredLabKey(creatorOrId: string): MonitoredLab | null {
   const low = (creatorOrId || '').toLowerCase();
   if (low.includes('openai')) return 'OpenAI';

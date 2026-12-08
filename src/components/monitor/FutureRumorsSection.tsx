@@ -198,7 +198,7 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
         setConfirmingWrite(false);
         onWriteSuccess(
           isDe
-            ? `${selectedModels.length} Zukunfts-Prognosen (inkl. geschätztem Datum, 8 Scores & Lavendel-Markierung) in Zeilen ${res.insertedStartRow}–${res.insertedEndRow} eingefügt.`
+            ? `${selectedModels.length} Zukunfts-Prognosen (inkl. geschätztem Datum, 8 Punktzahlen & Lavendel-Markierung) in Zeilen ${res.insertedStartRow}–${res.insertedEndRow} eingefügt.`
             : `Inserted ${selectedModels.length} future forecasts (estimated date, 8 scores & lavender highlight) into rows ${res.insertedStartRow}–${res.insertedEndRow}.`
         );
         if (onRefreshFromSheets) {
@@ -262,7 +262,7 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-violet-700 dark:group-hover:text-violet-300 transition-colors">
                   {isDe
-                    ? 'Zukunfts-Modelle & Score-Prognosen (Gerüchteküche · Top 10)'
+                    ? 'Zukunfts-Modelle & Punktzahl-Prognosen (Gerüchteküche · Top 10)'
                     : 'Future Models & Score Forecasts (Rumor Mill · Top 10)'}
                 </span>
                 <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-violet-100 dark:bg-violet-900/50 text-violet-700 dark:text-violet-300">
@@ -272,7 +272,7 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
               </div>
               <p className="text-[11px] text-slate-600 dark:text-slate-400 truncate">
                 {isDe
-                  ? `Recherchiert 10 unveröffentlichte Modelle inkl. geschätztem Release-Datum & 8 Score-Prognosen → Einfügen ab Zeile ${firstReleasedHistoryRow}`
+                  ? `Recherchiert 10 unveröffentlichte Modelle inkl. geschätztem Erscheinungsdatum & 8 Punktzahl-Prognosen → Einfügen ab Zeile ${firstReleasedHistoryRow}`
                   : `Researches 10 unreleased models with estimated release dates & 8 score forecasts → Insert above row ${firstReleasedHistoryRow}`}
               </p>
             </div>
@@ -494,9 +494,9 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
                                 onChange={(e) =>
                                   handleFieldChange(item.id, 'estimatedReleaseDate', e.target.value)
                                 }
-                                title={isDe ? 'Geschätztes Release-Datum' : 'Estimated release date'}
+                                title={isDe ? 'Geschätztes Erscheinungsdatum' : 'Estimated release date'}
                                 className="px-1.5 py-0.5 text-[11px] font-mono bg-violet-50 dark:bg-violet-950/40 border border-violet-200 dark:border-violet-800 rounded text-violet-800 dark:text-violet-200"
-                                aria-label={isDe ? 'Geschätztes Release-Datum' : 'Estimated release date'}
+                                aria-label={isDe ? 'Geschätztes Erscheinungsdatum' : 'Estimated release date'}
                               />
                               <input
                                 type="text"
@@ -514,11 +514,11 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
                                     item.forecastBasis
                                       ? `${isDe ? 'Prognose-Basis' : 'Forecast basis'}: ${item.forecastBasis}`
                                       : isDe
-                                      ? 'Prognostizierter NEW-Score'
-                                      : 'Projected NEW Score'
+                                      ? 'Prognostizierte Finale Punktzahl'
+                                      : 'Projected Final Score'
                                   }
                                 >
-                                  ~{item.estimatedNewScore.toFixed(1)} NEW
+                                  ~{item.estimatedNewScore.toFixed(1)} Final
                                 </span>
                               )}
                               {renderConfidenceBadge(item.confidence)}
@@ -605,13 +605,13 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
                         <div>
                           <div className="font-bold">
                             {isDe
-                              ? `${selectedModels.length} Zukunfts-Prognosen oberhalb des jüngsten Releases (Zeile ${firstReleasedHistoryRow}) schreiben?`
+                              ? `${selectedModels.length} Zukunfts-Prognosen oberhalb der jüngsten Veröffentlichung (Zeile ${firstReleasedHistoryRow}) schreiben?`
                               : `Write ${selectedModels.length} future forecasts above newest release (row ${firstReleasedHistoryRow})?`}
                           </div>
                           <div className="text-[11px] opacity-85">
                             {isDe
-                              ? 'Schreibt geschätztes Datum, 8 geschätzte Scores (kursiv, nicht fett), Logo-/NEW-/Worst-Case-Formeln & hebt die Zeilen sanft lavendel-silber hervor. Chat-/API-Links bleiben leer (Top 30 bleibt geschützt); Quellen-Link steht in der Storyline.'
-                              : 'Writes estimated date, 8 estimated scores (italic, non-bold), Logo/NEW/Worst-Case formulas & tints rows soft lavender-silver. Chat/API links stay blank (Top 30 stays protected); source link is stored in Storyline.'}
+                              ? 'Schreibt geschätztes Datum, 8 geschätzte Punktzahlen (kursiv, nicht fett), Logo-/Final-/Worst-Case-Formeln & hebt die Zeilen sanft lavendel-silber hervor. Chat-/API-Links bleiben leer (Top 30 bleibt geschützt); Quellen-Link steht in der Storyline.'
+                              : 'Writes estimated date, 8 estimated scores (italic, non-bold), Logo/Final/Worst-Case formulas & tints rows soft lavender-silver. Chat/API links stay blank (Top 30 stays protected); source link is stored in Storyline.'}
                           </div>
                         </div>
                       </div>
@@ -658,7 +658,7 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
                         <Save className="w-3.5 h-3.5" />
                         <span>
                           {isDe
-                            ? `${selectedModels.length} Zukunfts-Prognosen oberhalb des jüngsten Releases einfügen`
+                            ? `${selectedModels.length} Zukunfts-Prognosen oberhalb der jüngsten Veröffentlichung einfügen`
                             : `Insert ${selectedModels.length} Future Forecasts Above Newest Release`}
                         </span>
                       </button>
@@ -667,7 +667,7 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
                 ) : (
                   <div className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 rounded px-2.5 py-1.5">
                     {isDe
-                      ? 'Zum Einfügen der Zeilen oben im Checker mit Google Sheets verbinden.'
+                      ? 'Zum Einfügen der Zeilen oben im Prüfer mit Google Sheets verbinden.'
                       : 'Connect to Google Sheets at the top of the Checker to insert these rows.'}
                   </div>
                 )}
@@ -677,7 +677,7 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
             {!report && !isResearching && !researchError && (
               <div className="text-[11px] text-slate-600 dark:text-slate-400">
                 {isDe
-                  ? 'Klicke auf „Gerüchte recherchieren“, um die Top 10 unveröffentlichten Frontier-Modelle aus TestingCatalog, Hacker News, Reddit (r/LocalLLaMA, r/singularity), LMArena, GitHub-PRs (vLLM/LiteLLM/transformers), The Information, Bloomberg, SemiAnalysis, Hugging Face & KI-YouTube-Quellen zu sammeln.'
+                  ? 'Klicke auf „Gerüchte recherchieren“, um die Top 10 unveröffentlichten Spitzenmodelle aus TestingCatalog, Hacker News, Reddit (r/LocalLLaMA, r/singularity), LMArena, GitHub-PRs (vLLM/LiteLLM/transformers), The Information, Bloomberg, SemiAnalysis, Hugging Face & KI-YouTube-Quellen zu sammeln.'
                   : 'Click "Research Rumors" to gather the Top 10 unreleased frontier models across TestingCatalog, Hacker News, Reddit, LMArena, GitHub PRs, insider press, SemiAnalysis, Hugging Face & AI YouTube.'}
               </div>
             )}

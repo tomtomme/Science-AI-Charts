@@ -5,9 +5,13 @@ const SHEETS_API_TIMEOUT_MS = 25_000;
 const sheetsFetch = (url: string, init?: RequestInit): Promise<Response> =>
   fetchWithTimeout(url, init, SHEETS_API_TIMEOUT_MS);
 
-export const DEFAULT_SPREADSHEET_ID = '1Meep9uT4Q2qRWaBM1Bwu4ZnYNB0J51ib-hP1OsOOCuI';
-export const MAIN_SHEET_GID = 170267419;
-export const LABS_SHEET_GID = 355721692;
+import {
+  DEFAULT_SPREADSHEET_ID,
+  MAIN_SHEET_GID,
+  LABS_SHEET_GID,
+} from '../data/sheetConstants';
+
+export { DEFAULT_SPREADSHEET_ID, MAIN_SHEET_GID, LABS_SHEET_GID };
 
 export interface SheetTabInfo {
   sheetId: number;
@@ -394,26 +398,6 @@ export async function fetchSheetGridWithFormatting(
   return { rows, greenMask, boldMask, cellO1Links };
 }
 
-/**
- * Reads raw formulas/values for a specific 1-based row (Columns A..AB) to detect and protect formulas before editing.
- */
-export async function fetchRowFormulas(
-  spreadsheetId: string,
-  sheetTitle: string,
-  rowNumber1Based: number,
-  accessToken: string,
-  endColLetter = 'AZ'
-): Promise<string[]> {
-  const rows = await fetchMultiRowFormulas(
-    spreadsheetId,
-    sheetTitle,
-    rowNumber1Based,
-    rowNumber1Based,
-    accessToken,
-    endColLetter
-  );
-  return rows[0] || [];
-}
 
 /**
  * Reads raw formulas/values across a contiguous range of 1-based rows (Columns A..endColLetter)
@@ -563,120 +547,6 @@ export async function ensureSheetColumnCount(
   }
 }
 
-/**
- * Inserts a new column at a 0-based index (e.g. index 20 = Column U right after Column T)
- * and then populates specific cell updates inside that newly created column.
- */
-export async function insertColumnAndWriteCells(
-  spreadsheetId: string,
-  sheetId: number,
-  insertColIndex0Based: number,
-  updates: CellUpdateSpec[],
-  accessToken: string
-): Promise<{ totalUpdatedCells: number }> {
-  const batchUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
-    spreadsheetId
-  )}:batchUpdate`;
-
-  const insertRes = await sheetsFetch(batchUrl, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      requests: [
-        {
-          insertDimension: {
-            range: {
-              sheetId,
-              dimension: 'COLUMNS',
-              startIndex: insertColIndex0Based,
-              endIndex: insertColIndex0Based + 1,
-            },
-            inheritFromBefore: true,
-          },
-        },
-      ],
-    }),
-  });
-
-  if (!insertRes.ok) {
-    throw await parseApiError(
-      insertRes,
-      `Failed to insert column ${columnIndexToA1(insertColIndex0Based)}`
-    );
-  }
-
-  return batchUpdateSheetCells(spreadsheetId, updates, accessToken);
-}
-
-/**
- * Inserts a new row at a 1-based row position (inside the History section, above Sources & Notes)
- * and writes its cell values cleanly via Google Sheets API v4.
- */
-export async function insertModelRowInSheet(
-  spreadsheetId: string,
-  sheetId: number,
-  sheetTitle: string,
-  insertAtRow1Based: number,
-  rowValues: (string | number)[],
-  accessToken: string
-): Promise<void> {
-  const batchUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
-    spreadsheetId
-  )}:batchUpdate`;
-
-  const insertRes = await sheetsFetch(batchUrl, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      requests: [
-        {
-          insertDimension: {
-            range: {
-              sheetId,
-              dimension: 'ROWS',
-              startIndex: insertAtRow1Based - 1,
-              endIndex: insertAtRow1Based,
-            },
-            inheritFromBefore: true,
-          },
-        },
-      ],
-    }),
-  });
-
-  if (!insertRes.ok) {
-    throw await parseApiError(insertRes, `Failed to insert new row at row ${insertAtRow1Based}`);
-  }
-
-  const endColLetter = columnIndexToA1(Math.max(0, rowValues.length - 1));
-  const targetRange = `${quoteSheetTitle(sheetTitle)}!A${insertAtRow1Based}:${endColLetter}${insertAtRow1Based}`;
-  const putUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
-    spreadsheetId
-  )}/values/${encodeURIComponent(targetRange)}?valueInputOption=USER_ENTERED`;
-
-  const writeRes = await sheetsFetch(putUrl, {
-    method: 'PUT',
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      range: targetRange,
-      majorDimension: 'ROWS',
-      values: [rowValues],
-    }),
-  });
-
-  if (!writeRes.ok) {
-    throw await parseApiError(writeRes, `Row ${insertAtRow1Based} was inserted, but writing cell values failed`);
-  }
-}
 
 export interface CellBoldSpec {
   row1Based: number;
@@ -1817,52 +1687,6 @@ export async function insertColumnsBatch(
   }
 }
 
-export interface RangeMatrixUpdateSpec {
-  range: string; // Full A1 range, e.g. "'Tab'!E36:E285"
-  values: (string | number)[][];
-}
-
-/**
- * Atomically updates multiple rectangular ranges (e.g. full columns of formulas or raw values)
- * in a single values:batchUpdate call with USER_ENTERED parsing.
- */
-export async function batchUpdateSheetRanges(
-  spreadsheetId: string,
-  ranges: RangeMatrixUpdateSpec[],
-  accessToken: string
-): Promise<{ totalUpdatedCells: number }> {
-  const valid = ranges.filter((r) => r.values.length > 0);
-  if (valid.length === 0) return { totalUpdatedCells: 0 };
-
-  const url = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
-    spreadsheetId
-  )}/values:batchUpdate`;
-
-  const res = await sheetsFetch(url, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      valueInputOption: 'USER_ENTERED',
-      data: valid.map((r) => ({
-        range: r.range,
-        majorDimension: 'ROWS',
-        values: r.values,
-      })),
-    }),
-  });
-
-  if (!res.ok) {
-    throw await parseApiError(res, 'Failed to write range updates to Google Sheet');
-  }
-
-  const data = await res.json();
-  return {
-    totalUpdatedCells: Number(data.totalUpdatedCells ?? 0),
-  };
-}
 
 export interface GridRangeCellBlock {
   startRow0Based: number;

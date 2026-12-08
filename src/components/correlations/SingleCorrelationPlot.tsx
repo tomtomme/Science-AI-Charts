@@ -565,13 +565,20 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
         {/* Right group: Plotted Point Count Badge + R / Rho Switch + Active Correlation Value */}
         <div className="flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs shrink-0">
           <Tooltip
-            content={
-              lang === 'de'
+            content={(() => {
+              const usesRawComposite =
+                dataSource === 'raw' && (xAxisDimIndex <= 1 || yAxisDimIndex <= 1);
+              if (usesRawComposite) {
+                return lang === 'de'
+                  ? `${activePoints.length} Modelle mit vollständigen Rohwerten in allen 8 aktiven Benchmarks (8/8 gemessen${scope === 'frontier' ? ', nur Pioniere' : ''}). Teilmittel ohne fehlende Tests würden den Gesamtschnitt systematisch verzerren.`
+                  : `${activePoints.length} models with complete raw measurements across all 8 active benchmarks (8/8 measured${scope === 'frontier' ? ', pioneers only' : ''}). Partial averages would bias the composite score.`;
+              }
+              return lang === 'de'
                 ? `${activePoints.length} dargestellte Modelle (${dataSource === 'raw' ? 'nur gemessene Rohwerte' : 'inkl. imputierter Werte'}${scope === 'frontier' ? ', nur Pioniere' : ''})`
-                : `${activePoints.length} plotted models (${dataSource === 'raw' ? 'measured raw values only' : 'including imputed values'}${scope === 'frontier' ? ', pioneers only' : ''})`
-            }
+                : `${activePoints.length} plotted models (${dataSource === 'raw' ? 'measured raw values only' : 'including imputed values'}${scope === 'frontier' ? ', pioneers only' : ''})`;
+            })()}
             align="right"
-            width="w-60"
+            width={dataSource === 'raw' && (xAxisDimIndex <= 1 || yAxisDimIndex <= 1) ? 'w-72' : 'w-60'}
           >
             <span className="inline-flex items-center px-1.5 sm:px-2 py-0.5 rounded-lg border font-mono text-[11px] sm:text-xs font-bold tabular-nums whitespace-nowrap shrink-0 bg-slate-100/90 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200">
               n = {activePoints.length}
@@ -863,7 +870,7 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
                     className="inline-flex items-center px-1 py-0.5 bg-slate-800 text-slate-300 border border-slate-600/80 rounded shrink-0"
                     title={
                       lang === 'de'
-                        ? 'Kein Bild-Input (MMMU-Pro = 0)'
+                        ? 'Keine Bildeingabe (MMMU-Pro = 0)'
                         : 'No image input (MMMU-Pro = 0)'
                     }
                   >

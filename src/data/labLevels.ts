@@ -181,8 +181,6 @@ export const TIMELINE_MAIN_LAB_LEVELS: TimelineLabLevel[] = [
   },
 ];
 
-export const ALPHABETICAL_FAMILIES: string[] = TIMELINE_MAIN_LAB_LEVELS.map((l) => l.label);
-
 export const DEFAULT_TIMELINE_LAB_LEVELS: string[] = ['ChatGPT', 'Claude', 'Gemini'];
 
 /**

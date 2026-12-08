@@ -1,4 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
+import { getGeminiApiKey, sanitizeHttpUrl } from './utils/geminiPolicy.ts';
+import { fetchWithTimeout as baseFetchWithTimeout } from '../src/utils/fetchWithTimeout.ts';
 import type {
   FutureRumorConfidence,
   FutureRumorModel,
@@ -102,34 +104,23 @@ interface LiveRumorSnippet {
 const RUMOR_KEYWORD_REGEX =
   /\b(leak|leaked|rumor|rumour|upcoming|unreleased|stealth|codename|spotted|mystery|arena|gpt-?7|gpt-?6\.?[3-9]|claude\s*(?:6|5\.?[3-9]|opus|sonnet|fable)|gemini\s*(?:5|4\.?[5-9])|deepseek\s*(?:r2|v4|v5|v3\.5)|grok\s*(?:5|4\.5)|llama\s*(?:5|4\.5)|qwen\s*(?:5|4\.5)|mistral\s*(?:4|5|large\s*4)|kimi\s*(?:k3|v4)|glm-?[56]|minimax\s*(?:m5|v5)|seed\s*(?:3|2\.5)|nemotron\s*4|next-gen|preview|teaser|roadmap|training)\b/i;
 
-function getGeminiApiKey(): string {
-  const key = (process.env.GEMINI_API_KEY || '').trim();
-  if (!key || key === 'MY_GEMINI_API_KEY') {
-    throw new Error('GEMINI_API_KEY is not configured on the server.');
-  }
-  return key;
-}
-
 async function fetchWithTimeout(
   url: string,
   init: RequestInit = {},
   timeoutMs = 4500
 ): Promise<Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, {
+  return baseFetchWithTimeout(
+    url,
+    {
       ...init,
-      signal: controller.signal,
       headers: {
         'User-Agent': 'AIScienceBenchmark-RumorTracker/1.0 (+https://github.com)',
         Accept: 'application/json, application/xml, text/xml, text/plain, */*',
         ...(init.headers || {}),
       },
-    });
-  } finally {
-    clearTimeout(timer);
-  }
+    },
+    timeoutMs
+  );
 }
 
 async function fetchHackerNewsSnippets(): Promise<LiveRumorSnippet[]> {
@@ -400,14 +391,6 @@ function sanitizeConfidence(raw: unknown): FutureRumorConfidence {
   if (v === 'high' || v === 'hoch') return 'high';
   if (v === 'medium' || v === 'mittel') return 'medium';
   return 'speculative';
-}
-
-function sanitizeHttpUrl(raw: unknown, fallbackUrl: string): string {
-  const s = String(raw || '').trim();
-  if (/^https?:\/\/[^\s<>"]+$/i.test(s)) {
-    return s;
-  }
-  return fallbackUrl;
 }
 
 function clampNumber(val: unknown, min: number, max: number, decimals = 1): number | null {

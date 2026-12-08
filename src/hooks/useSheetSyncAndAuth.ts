@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { User } from 'firebase/auth';
+import type { User } from 'firebase/auth';
 import { LabEntry } from '../types';
 import { FALLBACK_CSV_CONTENT } from '../data/rawCsvFallback';
-import { FALLBACK_LAB_ENTRIES } from '../data/rawLabCsvFallback';
+import { DEFAULT_SPREADSHEET_ID } from '../data/sheetConstants';
 import {
   buildScoreDatasetFromAll,
   extractSheetDateFromRows,
@@ -13,7 +13,6 @@ import {
   detectSheetColumns,
 } from '../utils/csvParser';
 import { LoadedDatasets, loadModelsData } from '../services/dataService';
-import { fetchLiveLabEntries } from '../services/labDataService';
 import {
   fetchWeeklySheetTranslations,
   fetchWeeklyStorylineTranslations,
@@ -22,7 +21,6 @@ import {
 } from '../services/translationService';
 import { registerDynamicStorylineTranslations } from '../utils/storylineHelper';
 import { initGoogleAuth, googleSignIn, googleSignOut, clearAccessToken } from '../services/googleAuthService';
-import { DEFAULT_SPREADSHEET_ID } from '../services/googleSheetsService';
 
 const SYNC_INTERVAL_SECONDS = 3600;
 
@@ -67,7 +65,7 @@ function applySheetTranslation(
   };
 }
 
-export function useSheetSyncAndAuth(onSignedOut?: () => void) {
+export function useSheetSyncAndAuth(onSignedOut?: () => void, shouldLoadLabs = false) {
   const [loadedData, setLoadedData] = useState<LoadedDatasets>(() => {
     const fallbackRows = parseCsvRows(FALLBACK_CSV_CONTENT);
     const allModels = parseAllModelsFromRows(fallbackRows);
@@ -91,7 +89,7 @@ export function useSheetSyncAndAuth(onSignedOut?: () => void) {
     );
   });
 
-  const [labs, setLabs] = useState<LabEntry[]>(FALLBACK_LAB_ENTRIES);
+  const [labs, setLabs] = useState<LabEntry[]>([]);
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(new Date());
   const [syncWarning, setSyncWarning] = useState<string | null>(null);
@@ -102,14 +100,38 @@ export function useSheetSyncAndAuth(onSignedOut?: () => void) {
   const [signInError, setSignInError] = useState<string | null>(null);
   const [activeSpreadsheetId] = useState<string>(DEFAULT_SPREADSHEET_ID);
   const syncSeqRef = useRef<number>(0);
+  const labsLoadedOnceRef = useRef<boolean>(false);
+  const shouldLoadLabsRef = useRef<boolean>(shouldLoadLabs);
+  shouldLoadLabsRef.current = shouldLoadLabs;
 
   const isSheetsConnected =
     Boolean(oauthAccessToken) && loadedData.dataSource === 'sheets_api';
+
+  const loadLabsLazily = useCallback(
+    async (
+      effectiveToken: string | null | undefined,
+      effectiveSpreadsheetId: string,
+      forceRefresh: boolean
+    ) => {
+      const labMod = await import('../services/labDataService');
+      if (!labsLoadedOnceRef.current) {
+        labsLoadedOnceRef.current = true;
+        setLabs((prev) => (prev.length > 0 ? prev : labMod.FALLBACK_LAB_ENTRIES));
+      }
+      return labMod.fetchLiveLabEntries({
+        accessToken: effectiveToken,
+        spreadsheetId: effectiveSpreadsheetId,
+        forceRefresh,
+      });
+    },
+    []
+  );
 
   const refreshData = useCallback(
     async (tokenOverride?: string | null, spreadsheetIdOverride?: string, forceRefresh = false) => {
       const effectiveToken = tokenOverride !== undefined ? tokenOverride : oauthAccessToken;
       const effectiveSpreadsheetId = spreadsheetIdOverride || activeSpreadsheetId;
+      const includeLabs = shouldLoadLabsRef.current || labsLoadedOnceRef.current;
       const seq = ++syncSeqRef.current;
       setIsSyncing(true);
       try {
@@ -119,11 +141,9 @@ export function useSheetSyncAndAuth(onSignedOut?: () => void) {
             spreadsheetId: effectiveSpreadsheetId,
             forceRefresh,
           }),
-          fetchLiveLabEntries({
-            accessToken: effectiveToken,
-            spreadsheetId: effectiveSpreadsheetId,
-            forceRefresh,
-          }),
+          includeLabs
+            ? loadLabsLazily(effectiveToken, effectiveSpreadsheetId, forceRefresh)
+            : Promise.resolve(null),
         ]);
 
         if (seq !== syncSeqRef.current) return;
@@ -173,11 +193,13 @@ export function useSheetSyncAndAuth(onSignedOut?: () => void) {
 
         if (labsSettled.status === 'fulfilled') {
           const labRes = labsSettled.value;
-          if (labRes.entries && labRes.entries.length > 0) {
-            setLabs(labRes.entries);
-          }
-          if (!labRes.isLive && modelsSettled.status === 'fulfilled' && modelsSettled.value.isLive) {
-            warnings.push('Ökosystem-Daten nutzen lokalen Stand');
+          if (labRes) {
+            if (labRes.entries && labRes.entries.length > 0) {
+              setLabs(labRes.entries);
+            }
+            if (!labRes.isLive && modelsSettled.status === 'fulfilled' && modelsSettled.value.isLive) {
+              warnings.push('Ökosystem-Daten nutzen lokalen Stand');
+            }
           }
         } else {
           console.warn('Lab ecosystem sync failed:', labsSettled.reason);
@@ -199,8 +221,26 @@ export function useSheetSyncAndAuth(onSignedOut?: () => void) {
         }
       }
     },
-    [oauthAccessToken, activeSpreadsheetId]
+    [oauthAccessToken, activeSpreadsheetId, loadLabsLazily]
   );
+
+  // Lazily load & fetch Lab Ecosystem entries on first visit to Ecosystem/Compare/Checker
+  useEffect(() => {
+    if (!shouldLoadLabs || labsLoadedOnceRef.current) return;
+    let cancelled = false;
+    void loadLabsLazily(oauthAccessToken, activeSpreadsheetId, false)
+      .then((labRes) => {
+        if (!cancelled && labRes?.entries && labRes.entries.length > 0) {
+          setLabs(labRes.entries);
+        }
+      })
+      .catch((err) => {
+        console.warn('Lazy lab ecosystem sync failed:', err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [shouldLoadLabs, oauthAccessToken, activeSpreadsheetId, loadLabsLazily]);
 
   useEffect(() => {
     const unsubscribe = initGoogleAuth(

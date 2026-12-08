@@ -1,7 +1,10 @@
 import type { Firestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
-import { firebaseApp, firebaseAuth } from './googleAuthService';
+import { getCurrentFirebaseUser, getFirebaseApp } from './googleAuthService';
 import type { ManualRowMapping } from '../types/integrityMonitor';
+import { sanitizeIgnoredIds, sanitizeManualMappings } from '../utils/monitorPrefSanitizer';
+
+export { sanitizeIgnoredIds, sanitizeManualMappings };
 
 export type MonitorKey = 'gdpx' | 'vals' | 'simplebench' | 'integrity' | 'aa' | 'freeapi';
 export type LocalMonitorKey = MonitorKey;
@@ -44,7 +47,7 @@ export function handleFirestoreError(
   operationType: OperationType,
   path: string | null
 ): never {
-  const currentUser = firebaseAuth.currentUser;
+  const currentUser = getCurrentFirebaseUser();
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
@@ -84,7 +87,10 @@ let hasTestedFirestoreConnection = false;
  */
 async function getFirestoreRuntime(): Promise<FirestoreRuntime> {
   if (!firestoreRuntimePromise) {
-    firestoreRuntimePromise = import('firebase/firestore').then((sdk) => {
+    firestoreRuntimePromise = Promise.all([
+      import('firebase/firestore'),
+      getFirebaseApp(),
+    ]).then(([sdk, firebaseApp]) => {
       const db = firebaseConfig.firestoreDatabaseId
         ? sdk.getFirestore(firebaseApp, firebaseConfig.firestoreDatabaseId)
         : sdk.getFirestore(firebaseApp);
@@ -117,58 +123,6 @@ export function toMonitorKey(label: string): MonitorKey {
   throw new Error(`Unsupported monitor label: ${label}`);
 }
 
-const MAX_PREF_STRING_LEN = 160;
-const MAX_PREF_ENTRIES = 500;
-const MAX_SHEET_ROW_NUMBER = 50_000;
-
-export function sanitizeIgnoredIds(raw: unknown): string[] {
-  if (!Array.isArray(raw)) return [];
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const item of raw) {
-    const clean = String(item || '').trim();
-    if (clean && clean.length <= MAX_PREF_STRING_LEN && !seen.has(clean)) {
-      seen.add(clean);
-      out.push(clean);
-      if (out.length >= MAX_PREF_ENTRIES) break;
-    }
-  }
-  return out;
-}
-
-export function sanitizeManualMappings(raw: unknown): Record<string, ManualRowMapping> {
-  const out: Record<string, ManualRowMapping> = {};
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
-  for (const [rawKey, value] of Object.entries(raw as Record<string, unknown>)) {
-    const key = String(rawKey || '').trim().slice(0, MAX_PREF_STRING_LEN);
-    if (!key) continue;
-    if (value && typeof value === 'object') {
-      const rec = value as Partial<ManualRowMapping>;
-      if (
-        typeof rec.sheetRowNumber === 'number' &&
-        Number.isInteger(rec.sheetRowNumber) &&
-        rec.sheetRowNumber >= 2 &&
-        rec.sheetRowNumber <= MAX_SHEET_ROW_NUMBER
-      ) {
-        const matchedModelId =
-          typeof rec.matchedModelId === 'string'
-            ? rec.matchedModelId.trim().slice(0, MAX_PREF_STRING_LEN)
-            : '';
-        const matchedDisplayName =
-          typeof rec.matchedDisplayName === 'string'
-            ? rec.matchedDisplayName.trim().slice(0, MAX_PREF_STRING_LEN)
-            : '';
-        out[key] = {
-          sheetRowNumber: rec.sheetRowNumber,
-          ...(matchedModelId ? { matchedModelId } : {}),
-          ...(matchedDisplayName ? { matchedDisplayName } : {}),
-        };
-        if (Object.keys(out).length >= MAX_PREF_ENTRIES) break;
-      }
-    }
-  }
-  return out;
-}
 
 export function sanitizeMonitorPreferences(
   prefs: Partial<MonitorPreferencesState> | null | undefined

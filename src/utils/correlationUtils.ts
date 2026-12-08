@@ -88,10 +88,10 @@ export const CORRELATION_DIMENSIONS: CorrelationDimension[] = [
   {
     id: 'new_score',
     index: 0,
-    nameDe: 'Neuer Gesamt-Score (8 Benchmarks)',
-    nameEn: 'New Overall Score (8 Benchmarks)',
-    shortDe: 'Score (Neu)',
-    shortEn: 'Score (New)',
+    nameDe: 'Finale Punktzahl (8 Benchmarks)',
+    nameEn: 'Final Score (8 Benchmarks)',
+    shortDe: 'Finale Punktzahl',
+    shortEn: 'Final Score',
     color: '#059669', // Emerald
     bgColor: '#ecfdf5',
     targetId: 'note-col-m',
@@ -107,7 +107,7 @@ export const CORRELATION_DIMENSIONS: CorrelationDimension[] = [
   {
     id: 'worst_case',
     index: 1,
-    nameDe: 'Worst-Case Score (Konservativ)',
+    nameDe: 'Worst-Case-Punktzahl (Konservativ)',
     nameEn: 'Worst-Case Score (Conservative)',
     shortDe: 'Worst Case',
     shortEn: 'Worst Case',

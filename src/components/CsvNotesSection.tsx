@@ -218,17 +218,61 @@ export function getParagraphAnchorId(heading?: string): string | undefined {
 
   // Major section: Final Scores explainer ("The Final Scores which are comprised of the different benchmarks")
   if (
-    (h.includes('final scores') || h.includes('final score') || h.includes('finale scores') || h.includes('gesamtwerte')) &&
-    (h.includes('comprise') || h.includes('comprised') || h.includes('composed') || h.includes('zusammensetzen') || (!h.includes('old') && !h.includes('new') && !h.includes('worst')))
+    (h.includes('final scores') ||
+      h.includes('finale scores') ||
+      h.includes('finalen scores') ||
+      h.includes('finale punktzahlen') ||
+      h.includes('finalen punktzahlen') ||
+      h.includes('gesamtwerte')) &&
+    !h.includes('result in') &&
+    !h.includes('führen') &&
+    !h.includes('ergeben') &&
+    (h.includes('comprise') ||
+      h.includes('comprised') ||
+      h.includes('composed') ||
+      h.includes('zusammensetzen') ||
+      (!h.includes('old') && !h.includes('new') && !h.includes('worst')))
   ) {
     return 'final-scores-section';
   }
 
   // Final Score OLD (Col L)
-  if (h.includes('spalte l') || h.includes('column l') || h.includes('score old') || h === 'old' || h.startsWith('old ') || h.startsWith('old:') || h === 'alt' || h.startsWith('alt ') || h.startsWith('alt:')) return 'note-col-l';
+  if (
+    h.includes('spalte l') ||
+    h.includes('column l') ||
+    h.includes('score old') ||
+    h === 'old' ||
+    h.startsWith('old ') ||
+    h.startsWith('old:') ||
+    h === 'alt' ||
+    h.startsWith('alt ') ||
+    h.startsWith('alt:') ||
+    h === 'alte punktzahl' ||
+    h.startsWith('alte punktzahl:')
+  ) {
+    return 'note-col-l';
+  }
 
-  // Final Score NEW (Col M)
-  if (h.includes('spalte m') || h.includes('column m') || h.includes('score new') || h === 'new' || h.startsWith('new ') || h.startsWith('new:') || h === 'neu' || h.startsWith('neu ') || h.startsWith('neu:')) return 'note-col-m';
+  // Final Score (Col M, formerly NEW)
+  if (
+    h.includes('spalte m') ||
+    h.includes('column m') ||
+    h.includes('score new') ||
+    h === 'new' ||
+    h.startsWith('new ') ||
+    h.startsWith('new:') ||
+    h === 'neu' ||
+    h.startsWith('neu ') ||
+    h.startsWith('neu:') ||
+    h === 'final score' ||
+    h.startsWith('final score:') ||
+    h === 'finale punktzahl' ||
+    h.startsWith('finale punktzahl:') ||
+    h === 'gesamt-score' ||
+    h.startsWith('gesamt-score:')
+  ) {
+    return 'note-col-m';
+  }
 
   // Worst-Case (Col N)
   if (h.includes('spalte n') || h.includes('column n') || h.includes('worst-case') || h.includes('worst case') || h.startsWith('worst')) return 'note-col-n';
@@ -717,17 +761,17 @@ export const CsvNotesSection: React.FC<CsvNotesSectionProps> = React.memo(({ app
       ? [
           {
             heading: 'Vergangenheit',
-            text: 'umfasst alle bereits veröffentlichten Modelle außerhalb der aktuellen Top 30 – inklusive älterer Generationen, abgelöster Zwischenversionen und reiner Text-Modelle (ab Zeile 36 im Google Sheet). Über den globalen Schalter oben im Header lässt sich „Vergangenheit“ einzeln oder kombiniert zuschalten, um historische Entwicklungen, Vergleiche und Korrelationen über den gesamten Zeitraum zu analysieren.',
+            text: 'umfasst alle bereits veröffentlichten Modelle außerhalb der aktuellen Top 30 – inklusive älterer Generationen, abgelöster Zwischenversionen und reiner Text-Modelle (ab Zeile 36 im Google Sheet). Über den globalen Schalter oben in der Kopfzeile lässt sich „Vergangenheit“ einzeln oder kombiniert zuschalten, um historische Entwicklungen, Vergleiche und Korrelationen über den gesamten Zeitraum zu analysieren.',
             isMajor: false,
           },
           {
             heading: 'Gegenwart',
-            text: 'zeigt als Standardansicht die aktuellen Top-30-Modelle (Zeilen 3–32 im Google Sheet). Automatisch ausgewählt nach dem höchsten NEW-Score, beschränkt auf die jeweils jüngste Version pro Modelltyp (z. B. Opus, Sonnet, Haiku) sowie maximal 4 aktuelle Modelle pro KI-Labor.',
+            text: 'zeigt als Standardansicht die aktuellen Top-30-Modelle (Zeilen 3–32 im Google Sheet). Automatisch ausgewählt nach der höchsten Finalen Punktzahl, beschränkt auf die jeweils jüngste Version pro Modelltyp (z. B. Opus, Sonnet, Haiku) sowie maximal 4 aktuelle Modelle pro KI-Labor.',
             isMajor: false,
           },
           {
             heading: 'Zukunft',
-            text: 'listet bis zu 10 potenzielle kommende Frontier-Modelle aus der KI-Gerüchteküche (im Google Sheet farblich abgesetzt direkt oberhalb des jüngsten Releases gepflegt) inklusive geschätztem Release-Datum und aus der Labor-Entwicklung prognostizierten Benchmark-Scores. In der Rangliste sind Prognose-Balken an einer pulsierenden silber-leuchtenden Umrandung (~Score) erkennbar, in der Historie als silberne Prognose-Rauten – sobald echte Messwerte vorliegen, ersetzt der Checker die Schätzungen und zeigt die Prognose-Abweichung an.',
+            text: 'listet bis zu 10 potenzielle kommende Spitzenmodelle aus der KI-Gerüchteküche (im Google Sheet farblich abgesetzt direkt oberhalb der jüngsten Veröffentlichung gepflegt) inklusive geschätztem Erscheinungsdatum und aus der Labor-Entwicklung prognostizierten Benchmark-Punktzahlen. In der Rangliste sind Prognose-Balken an einer pulsierenden silber-leuchtenden Umrandung (~Punktzahl) erkennbar, in der Historie als silberne Prognose-Rauten – sobald echte Messwerte vorliegen, ersetzt der Prüfer die Schätzungen und zeigt die Prognose-Abweichung an.',
             isMajor: false,
           },
         ]
@@ -739,7 +783,7 @@ export const CsvNotesSection: React.FC<CsvNotesSectionProps> = React.memo(({ app
           },
           {
             heading: 'Present',
-            text: 'shows the current Top 30 frontier models by default (rows 3–32 in the Google Sheet). Automatically ranked by NEW Score, keeping only the newest release per model tier/family (e.g., Opus, Sonnet, Haiku) and capped at a maximum of 4 models per AI lab.',
+            text: 'shows the current Top 30 frontier models by default (rows 3–32 in the Google Sheet). Automatically ranked by Final Score, keeping only the newest release per model tier/family (e.g., Opus, Sonnet, Haiku) and capped at a maximum of 4 models per AI lab.',
             isMajor: false,
           },
           {
@@ -783,9 +827,14 @@ export const CsvNotesSection: React.FC<CsvNotesSectionProps> = React.memo(({ app
       (x) =>
         x.isMajor &&
         !x.heading?.toLowerCase().includes('result in the') &&
+        !x.heading?.toLowerCase().includes('führen') &&
+        !x.heading?.toLowerCase().includes('ergeben') &&
         (x.heading?.toLowerCase().includes('final scores') ||
           x.heading?.toLowerCase().trim() === 'final score' ||
-          x.heading?.toLowerCase().trim() === 'finale scores')
+          x.heading?.toLowerCase().includes('finale scores') ||
+          x.heading?.toLowerCase().includes('finalen scores') ||
+          x.heading?.toLowerCase().includes('finale punktzahlen') ||
+          x.heading?.toLowerCase().includes('finalen punktzahlen'))
     );
 
     return { paragraphs1: p1, paragraphs2: p2, hasActualFinalScoresMajor: hasFinalScoresMajor };
@@ -838,8 +887,13 @@ export const CsvNotesSection: React.FC<CsvNotesSectionProps> = React.memo(({ app
                 p.isMajor &&
                 (cleanHeading.includes('final score') ||
                  cleanHeading.includes('final scores') ||
-                 cleanHeading.includes('finale scores')) &&
-                !cleanHeading.includes('result in the');
+                 cleanHeading.includes('finale scores') ||
+                 cleanHeading.includes('finalen scores') ||
+                 cleanHeading.includes('finale punktzahlen') ||
+                 cleanHeading.includes('finalen punktzahlen')) &&
+                !cleanHeading.includes('result in the') &&
+                !cleanHeading.includes('führen') &&
+                !cleanHeading.includes('ergeben');
 
               const isCategoriesHeading =
                 p.isMajor &&
@@ -858,6 +912,8 @@ export const CsvNotesSection: React.FC<CsvNotesSectionProps> = React.memo(({ app
                 (p.heading === 'Column L' ||
                  p.heading === 'Spalte L' ||
                  p.heading === 'OLD' ||
+                 p.heading === 'ALT' ||
+                 cleanHeading === 'alte punktzahl' ||
                  cleanHeading === 'final score old');
 
               const isFinalScoresAnchor = isFinalScoresHeading || (!hasActualFinalScoresMajor && isFirstScoreParagraph);

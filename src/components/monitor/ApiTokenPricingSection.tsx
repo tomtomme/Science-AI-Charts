@@ -185,7 +185,7 @@ export const ApiTokenPricingSection: React.FC<ApiTokenPricingSectionProps> = Rea
         const msg = err instanceof Error ? err.message : '';
         setRefreshError(
           isDe
-            ? `Live-Abruf fehlgeschlagen (${msg || 'Netzwerkfehler'}). Es werden die zuletzt gespeicherten Preise angezeigt.`
+            ? `Aktualisierung fehlgeschlagen (${msg || 'Netzwerkfehler'}). Es werden die zuletzt gespeicherten Preise angezeigt.`
             : `Live refresh failed (${msg || 'network error'}). Showing cached snapshot prices.`
         );
       } finally {
@@ -228,7 +228,7 @@ export const ApiTokenPricingSection: React.FC<ApiTokenPricingSectionProps> = Rea
             disabled={isRefreshing}
             title={
               isDe
-                ? 'Aktuelle USD-Tokenpreise direkt live von OpenRouter abrufen'
+                ? 'Aktuelle USD-Tokenpreise direkt von OpenRouter abrufen'
                 : 'Fetch current USD token prices live from OpenRouter'
             }
             className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer disabled:opacity-55 shrink-0"
@@ -240,7 +240,7 @@ export const ApiTokenPricingSection: React.FC<ApiTokenPricingSectionProps> = Rea
                   ? 'Lade…'
                   : 'Loading…'
                 : isDe
-                ? 'Live aktualisieren'
+                ? 'Jetzt aktualisieren'
                 : 'Refresh live'}
             </span>
           </button>
@@ -297,7 +297,7 @@ export const ApiTokenPricingSection: React.FC<ApiTokenPricingSectionProps> = Rea
 
               <span className="text-slate-500 dark:text-slate-400 font-mono text-[10px]">
                 {isDe
-                  ? 'USD pro 1 Mio. Token · Ø 3:1 = 75% Input + 25% Output'
+                  ? 'USD pro 1 Mio. Token · Ø 3:1 = 75 % Eingabe + 25 % Ausgabe'
                   : 'USD per 1M tokens · Avg 3:1 = 75% input + 25% output'}
               </span>
             </div>
@@ -324,7 +324,7 @@ export const ApiTokenPricingSection: React.FC<ApiTokenPricingSectionProps> = Rea
                               : ''
                           }`}
                         >
-                          <span>Input / 1M</span>
+                          <span>{isDe ? 'Eingabe / 1 Mio.' : 'Input / 1M'}</span>
                           <ArrowUpDown className="w-3 h-3 opacity-70" />
                         </button>
                       </th>
@@ -338,7 +338,7 @@ export const ApiTokenPricingSection: React.FC<ApiTokenPricingSectionProps> = Rea
                               : ''
                           }`}
                         >
-                          <span>Output / 1M</span>
+                          <span>{isDe ? 'Ausgabe / 1 Mio.' : 'Output / 1M'}</span>
                           <ArrowUpDown className="w-3 h-3 opacity-70" />
                         </button>
                       </th>
@@ -353,7 +353,7 @@ export const ApiTokenPricingSection: React.FC<ApiTokenPricingSectionProps> = Rea
                           }`}
                           title={
                             isDe
-                              ? 'Typischer Mischpreis bei 3:1 Input-zu-Output-Verhältnis'
+                              ? 'Typischer Mischpreis bei 3:1 Eingabe-zu-Ausgabe-Verhältnis'
                               : 'Typical blended price at a 3:1 input-to-output ratio'
                           }
                         >
@@ -438,8 +438,8 @@ export const ApiTokenPricingSection: React.FC<ApiTokenPricingSectionProps> = Rea
               {isDe ? (
                 <>
                   1 Mio. Token entsprechen ca. 750.000 Wörtern (~1.500 Buchseiten). Interne
-                  Denk-/Reasoning-Token zählen bei Reasoning-Modellen als Output-Token. Alle Preise
-                  in USD netto via{' '}
+                  Denkschritte zählen bei Denkmodellen als Ausgabetoken. Alle Preise in USD netto
+                  via{' '}
                   <a
                     href="https://openrouter.ai/models"
                     target="_blank"
@@ -449,7 +449,7 @@ export const ApiTokenPricingSection: React.FC<ApiTokenPricingSectionProps> = Rea
                     OpenRouter-Katalog
                   </a>{' '}
                   (Klick auf ein Labor öffnet die offizielle API-Preisseite; Aktualisierung erfolgt
-                  automatisch mit dem Prüfer oder jederzeit per „Live aktualisieren“).
+                  automatisch mit dem Prüfer oder jederzeit per „Jetzt aktualisieren“).
                 </>
               ) : (
                 <>

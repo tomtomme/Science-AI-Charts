@@ -44,6 +44,49 @@ import {
 } from '../services/freeApiMonitorService';
 import { useBenchmarkMonitor } from './useBenchmarkMonitor';
 
+interface SingleColSnapshotBase {
+  id: string;
+  sheetRowNumber: number;
+  displayName: string;
+}
+
+interface SingleColDiffBase {
+  matchedModelId: string | null;
+  sheetRowNumber: number | null;
+  matchedDisplayName: string | null;
+}
+
+function doesSingleColReportMatchLive<
+  TSnap extends SingleColSnapshotBase,
+  TReport extends { diffs: SingleColDiffBase[] }
+>(
+  report: TReport,
+  liveSnapshots: TSnap[],
+  getLiveScore: (snap: TSnap) => number | null,
+  getLiveBold: (snap: TSnap) => boolean | null,
+  getDiffScore: (diff: TReport['diffs'][number]) => number | null,
+  getDiffBold: (diff: TReport['diffs'][number]) => boolean | null,
+  extraCheck?: (report: TReport) => boolean
+): boolean {
+  if (liveSnapshots.length === 0 || report.diffs.length === 0) return false;
+  if (extraCheck && !extraCheck(report)) return false;
+  const liveById = new Map(liveSnapshots.map((m) => [m.id, m]));
+  for (const diff of report.diffs) {
+    if (!diff.matchedModelId) continue;
+    const live = liveById.get(diff.matchedModelId);
+    if (
+      !live ||
+      getLiveScore(live) !== getDiffScore(diff) ||
+      getLiveBold(live) !== getDiffBold(diff) ||
+      (diff.sheetRowNumber !== null && live.sheetRowNumber !== diff.sheetRowNumber) ||
+      (diff.matchedDisplayName && live.displayName !== diff.matchedDisplayName)
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 interface UseAllMonitorsParams {
   loadedData: LoadedDatasets;
   authUser: User | null;
@@ -166,6 +209,10 @@ export function useAllMonitors({
   }, [isSheetsConnected]);
 
   useEffect(() => {
+    // Skip background status polling on initial load for anonymous visitors until they open the modal
+    if (!authUser?.uid && !isModalOpen) {
+      return;
+    }
     let cancelled = false;
     (async () => {
       const status = await checkPricingMonitorStatus();
@@ -321,31 +368,16 @@ export function useAllMonitors({
     [loadedData.allModels, loadedData.rawRows, loadedData.boldMask, gdpxColIdx, minHistoryRow, hasSeparateGdpxRaw]
   );
   const doesGdpxMatch = useCallback(
-    (report: GdpxCheckReport) => {
-      const liveSnapshots = extractGdpx();
-      if (
-        liveSnapshots.length === 0 ||
-        report.diffs.length === 0 ||
-        typeof report.overwriteEstimateCount !== 'number'
-      ) {
-        return false;
-      }
-      const liveById = new Map(liveSnapshots.map((m) => [m.id, m]));
-      for (const diff of report.diffs) {
-        if (!diff.matchedModelId) continue;
-        const live = liveById.get(diff.matchedModelId);
-        if (
-          !live ||
-          live.colJ !== diff.currentColJ ||
-          live.colJIsBold !== diff.currentColJIsBold ||
-          (diff.sheetRowNumber !== null && live.sheetRowNumber !== diff.sheetRowNumber) ||
-          (diff.matchedDisplayName && live.displayName !== diff.matchedDisplayName)
-        ) {
-          return false;
-        }
-      }
-      return true;
-    },
+    (report: GdpxCheckReport) =>
+      doesSingleColReportMatchLive(
+        report,
+        extractGdpx(),
+        (s) => s.colJ,
+        (s) => s.colJIsBold,
+        (d) => d.currentColJ,
+        (d) => d.currentColJIsBold,
+        (r) => typeof r.overwriteEstimateCount === 'number'
+      ),
     [extractGdpx]
   );
 
@@ -382,34 +414,18 @@ export function useAllMonitors({
     ]
   );
   const doesIntegrityMatch = useCallback(
-    (report: IntegrityCheckReport) => {
-      const liveSnapshots = extractIntegrity();
-      if (
-        liveSnapshots.length === 0 ||
-        report.diffs.length === 0 ||
-        typeof report.overwriteEstimateCount !== 'number'
-      ) {
-        return false;
-      }
-      if (Boolean(report.diffs[0]?.isRescaled) !== isIntegrityRescaled) {
-        return false;
-      }
-      const liveById = new Map(liveSnapshots.map((m) => [m.id, m]));
-      for (const diff of report.diffs) {
-        if (!diff.matchedModelId) continue;
-        const live = liveById.get(diff.matchedModelId);
-        if (
-          !live ||
-          live.colAN !== diff.currentColAN ||
-          live.colANIsBold !== diff.currentColANIsBold ||
-          (diff.sheetRowNumber !== null && live.sheetRowNumber !== diff.sheetRowNumber) ||
-          (diff.matchedDisplayName && live.displayName !== diff.matchedDisplayName)
-        ) {
-          return false;
-        }
-      }
-      return true;
-    },
+    (report: IntegrityCheckReport) =>
+      doesSingleColReportMatchLive(
+        report,
+        extractIntegrity(),
+        (s) => s.colAN,
+        (s) => s.colANIsBold,
+        (d) => d.currentColAN,
+        (d) => d.currentColANIsBold,
+        (r) =>
+          typeof r.overwriteEstimateCount === 'number' &&
+          Boolean(r.diffs[0]?.isRescaled) === isIntegrityRescaled
+      ),
     [extractIntegrity, isIntegrityRescaled]
   );
 
@@ -439,25 +455,15 @@ export function useAllMonitors({
     [loadedData.allModels, loadedData.rawRows, loadedData.boldMask, valsColIdx, minHistoryRow, hasSeparateValsRaw]
   );
   const doesValsMatch = useCallback(
-    (report: ValsCheckReport) => {
-      const liveSnapshots = extractVals();
-      if (liveSnapshots.length === 0 || report.diffs.length === 0) return false;
-      const liveById = new Map(liveSnapshots.map((m) => [m.id, m]));
-      for (const diff of report.diffs) {
-        if (!diff.matchedModelId) continue;
-        const live = liveById.get(diff.matchedModelId);
-        if (
-          !live ||
-          live.colK !== diff.currentColK ||
-          live.colKIsBold !== diff.currentColKIsBold ||
-          (diff.sheetRowNumber !== null && live.sheetRowNumber !== diff.sheetRowNumber) ||
-          (diff.matchedDisplayName && live.displayName !== diff.matchedDisplayName)
-        ) {
-          return false;
-        }
-      }
-      return true;
-    },
+    (report: ValsCheckReport) =>
+      doesSingleColReportMatchLive(
+        report,
+        extractVals(),
+        (s) => s.colK,
+        (s) => s.colKIsBold,
+        (d) => d.currentColK,
+        (d) => d.currentColKIsBold
+      ),
     [extractVals]
   );
 
@@ -486,25 +492,15 @@ export function useAllMonitors({
     [loadedData.allModels, loadedData.rawRows, loadedData.boldMask, simpleBenchColIdx, minHistoryRow]
   );
   const doesSimpleBenchMatch = useCallback(
-    (report: SimpleBenchCheckReport) => {
-      const liveSnapshots = extractSimpleBench();
-      if (liveSnapshots.length === 0 || report.diffs.length === 0) return false;
-      const liveById = new Map(liveSnapshots.map((m) => [m.id, m]));
-      for (const diff of report.diffs) {
-        if (!diff.matchedModelId) continue;
-        const live = liveById.get(diff.matchedModelId);
-        if (
-          !live ||
-          live.colY !== diff.currentColY ||
-          live.colYIsBold !== diff.currentColYIsBold ||
-          (diff.sheetRowNumber !== null && live.sheetRowNumber !== diff.sheetRowNumber) ||
-          (diff.matchedDisplayName && live.displayName !== diff.matchedDisplayName)
-        ) {
-          return false;
-        }
-      }
-      return true;
-    },
+    (report: SimpleBenchCheckReport) =>
+      doesSingleColReportMatchLive(
+        report,
+        extractSimpleBench(),
+        (s) => s.colY,
+        (s) => s.colYIsBold,
+        (d) => d.currentColY,
+        (d) => d.currentColYIsBold
+      ),
     [extractSimpleBench]
   );
 

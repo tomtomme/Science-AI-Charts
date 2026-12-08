@@ -12,7 +12,7 @@ import {
   Briefcase,
   HelpCircle,
 } from 'lucide-react';
-import { User } from 'firebase/auth';
+import type { User } from 'firebase/auth';
 import { useModalDialog } from '../hooks/useModalDialog';
 import { LabEntry } from '../types';
 import { LoadedDatasets } from '../services/dataService';
@@ -76,6 +76,7 @@ import {
   formatExactScore,
   formatMonitorTimestamp,
 } from './monitor/monitorTypes';
+import { BillingAndHiddenCostsSection } from './monitor/BillingAndHiddenCostsSection';
 import { PlansOverviewGrid } from './monitor/PlansOverviewGrid';
 import { ApiTokenPricingSection } from './monitor/ApiTokenPricingSection';
 import { PricingDiffSection } from './monitor/PricingDiffSection';
@@ -201,6 +202,132 @@ interface PricingMonitorModalProps {
   isSheetsConnected: boolean;
   apiAvailable?: boolean;
   onOpenImputationMethodology?: () => void;
+}
+
+interface SingleColViewData<TDiff> {
+  rows: Array<BenchmarkDiffRowViewModel<TDiff>>;
+  ignored: Array<{ id: string; name: string }>;
+  mapped: Array<{
+    id: string;
+    sourceName: string;
+    sheetRowNumber: number;
+    matchedDisplayName?: string;
+  }>;
+}
+
+function buildSingleColViewData<
+  TDiff extends {
+    rank: number;
+    status: BenchmarkDiffRowViewModel<TDiff>['status'];
+    liveScore: number;
+    scoreDecimals?: number;
+  }
+>(
+  report: { diffs: TDiff[]; manualMappings?: Record<string, ManualRowMapping> } | null | undefined,
+  getId: (d: TDiff) => string,
+  getName: (d: TDiff) => string,
+  sheetRowByNumber: Map<number, { displayName: string }>,
+  getIsSiteNew?: (d: TDiff) => boolean | undefined
+): SingleColViewData<TDiff> {
+  if (!report) return { rows: [], ignored: [], mapped: [] };
+  const rows: Array<BenchmarkDiffRowViewModel<TDiff>> = [];
+  const ignored: Array<{ id: string; name: string }> = [];
+  const byId = new Map<string, string>();
+
+  for (const d of report.diffs) {
+    const id = getId(d);
+    const name = getName(d);
+    byId.set(id, name);
+    if (d.status === 'ignored') {
+      ignored.push({ id, name });
+    } else if (d.status !== 'unchanged') {
+      rows.push({
+        id,
+        name,
+        rank: d.rank,
+        ...(getIsSiteNew ? { isSiteNew: getIsSiteNew(d) } : {}),
+        status: d.status,
+        liveScore: d.liveScore,
+        scoreDecimals: d.scoreDecimals,
+        raw: d,
+      });
+    }
+  }
+
+  const mapped = Object.entries(report.manualMappings ?? {}).map(([id, m]) => ({
+    id,
+    sourceName: byId.get(id) || id,
+    sheetRowNumber: m.sheetRowNumber,
+    matchedDisplayName:
+      m.matchedDisplayName || sheetRowByNumber.get(m.sheetRowNumber)?.displayName,
+  }));
+
+  return { rows, ignored, mapped };
+}
+
+function resolveSingleColTarget(params: {
+  sourceId: string;
+  sourceName: string;
+  defaultRow: number | null;
+  defaultDisplayName: string | null;
+  defaultScore: number | null;
+  defaultIsBold: boolean | null;
+  overrides: Record<string, number>;
+  minHistoryRow: number;
+  allowNewRowInsert: boolean;
+  colIdx: number;
+  rawByRow: Map<number, number | null>;
+  sheetRowByNumber: Map<number, { displayName: string }>;
+  boldMask?: boolean[][];
+}): ResolvedBenchmarkTarget {
+  const overrideRow = params.overrides[params.sourceId];
+  if (params.allowNewRowInsert && overrideRow === INSERT_NEW_ROW_OPTION_VALUE) {
+    return {
+      sheetRowNumber: null,
+      isNewRowInsert: true,
+      matchedDisplayName: params.sourceName,
+      currentScore: null,
+      currentIsBold: null,
+    };
+  }
+  if (typeof overrideRow === 'number' && overrideRow >= params.minHistoryRow) {
+    const sheetModel = params.sheetRowByNumber.get(overrideRow);
+    const maskCell = params.boldMask?.[overrideRow - 1]?.[params.colIdx];
+    return {
+      sheetRowNumber: overrideRow,
+      ...(params.allowNewRowInsert ? { isNewRowInsert: false } : {}),
+      matchedDisplayName: sheetModel?.displayName || `Row ${overrideRow}`,
+      currentScore: params.rawByRow.get(overrideRow) ?? null,
+      currentIsBold: typeof maskCell === 'boolean' ? maskCell : null,
+    };
+  }
+  return {
+    sheetRowNumber: params.defaultRow,
+    ...(params.allowNewRowInsert ? { isNewRowInsert: false } : {}),
+    matchedDisplayName: params.defaultDisplayName,
+    currentScore: params.defaultScore,
+    currentIsBold: params.defaultIsBold,
+  };
+}
+
+function filterSelectedSingleColItems<TDiff>(
+  rows: Array<BenchmarkDiffRowViewModel<TDiff>>,
+  selectedIds: Record<string, boolean>,
+  manualRowOverrides: Record<string, number>,
+  resolveTarget: (item: TDiff, overrides: Record<string, number>) => ResolvedBenchmarkTarget,
+  minHistoryRow: number,
+  allowNewRowInsert: boolean
+): TDiff[] {
+  return rows
+    .filter((row) => {
+      if (!selectedIds[row.id]) return false;
+      const target = resolveTarget(row.raw, manualRowOverrides);
+      return (
+        (allowNewRowInsert && Boolean(target.isNewRowInsert)) ||
+        (typeof target.sheetRowNumber === 'number' && target.sheetRowNumber >= minHistoryRow)
+      );
+    })
+    .map((row) => row.raw);
 }
 
 export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
@@ -885,272 +1012,145 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
   );
 
   // --- View-model adapters for the 4 single-column benchmark monitors ---
-  const gdpxRows = useMemo((): Array<BenchmarkDiffRowViewModel<GdpxDiffItem>> => {
-    if (!effectiveGdpxDiffReport) return [];
-    return effectiveGdpxDiffReport.diffs
-      .filter((d) => d.status !== 'unchanged' && d.status !== 'ignored')
-      .map((d) => ({
-        id: d.gdpxId,
-        name: d.gdpxName,
-        rank: d.rank,
-        status: d.status,
-        liveScore: d.liveScore,
-        scoreDecimals: d.scoreDecimals,
-        raw: d,
-      }));
-  }, [effectiveGdpxDiffReport]);
-
-  const gdpxIgnored = useMemo(
+  const {
+    rows: gdpxRows,
+    ignored: gdpxIgnored,
+    mapped: gdpxMapped,
+  } = useMemo(
     () =>
-      (effectiveGdpxDiffReport?.diffs ?? [])
-        .filter((d) => d.status === 'ignored')
-        .map((d) => ({ id: d.gdpxId, name: d.gdpxName })),
-    [effectiveGdpxDiffReport]
+      buildSingleColViewData(
+        effectiveGdpxDiffReport,
+        (d) => d.gdpxId,
+        (d) => d.gdpxName,
+        sheetRowByNumber
+      ),
+    [effectiveGdpxDiffReport, sheetRowByNumber]
   );
 
-  const gdpxMapped = useMemo(() => {
-    const mappings = effectiveGdpxDiffReport?.manualMappings ?? {};
-    const byId = new Map((effectiveGdpxDiffReport?.diffs ?? []).map((d) => [d.gdpxId, d.gdpxName]));
-    return Object.entries(mappings).map(([id, m]) => ({
-      id,
-      sourceName: byId.get(id) || id,
-      sheetRowNumber: m.sheetRowNumber,
-      matchedDisplayName: m.matchedDisplayName || sheetRowByNumber.get(m.sheetRowNumber)?.displayName,
-    }));
-  }, [effectiveGdpxDiffReport, sheetRowByNumber]);
-
-  const valsRows = useMemo((): Array<BenchmarkDiffRowViewModel<ValsDiffItem>> => {
-    if (!effectiveValsDiffReport) return [];
-    return effectiveValsDiffReport.diffs
-      .filter((d) => d.status !== 'unchanged' && d.status !== 'ignored')
-      .map((d) => ({
-        id: d.valsId,
-        name: d.valsName,
-        rank: d.rank,
-        status: d.status,
-        liveScore: d.liveScore,
-        scoreDecimals: d.scoreDecimals,
-        raw: d,
-      }));
-  }, [effectiveValsDiffReport]);
-
-  const valsIgnored = useMemo(
+  const {
+    rows: valsRows,
+    ignored: valsIgnored,
+    mapped: valsMapped,
+  } = useMemo(
     () =>
-      (effectiveValsDiffReport?.diffs ?? [])
-        .filter((d) => d.status === 'ignored')
-        .map((d) => ({ id: d.valsId, name: d.valsName })),
-    [effectiveValsDiffReport]
+      buildSingleColViewData(
+        effectiveValsDiffReport,
+        (d) => d.valsId,
+        (d) => d.valsName,
+        sheetRowByNumber
+      ),
+    [effectiveValsDiffReport, sheetRowByNumber]
   );
 
-  const valsMapped = useMemo(() => {
-    const mappings = effectiveValsDiffReport?.manualMappings ?? {};
-    const byId = new Map((effectiveValsDiffReport?.diffs ?? []).map((d) => [d.valsId, d.valsName]));
-    return Object.entries(mappings).map(([id, m]) => ({
-      id,
-      sourceName: byId.get(id) || id,
-      sheetRowNumber: m.sheetRowNumber,
-      matchedDisplayName: m.matchedDisplayName || sheetRowByNumber.get(m.sheetRowNumber)?.displayName,
-    }));
-  }, [effectiveValsDiffReport, sheetRowByNumber]);
-
-  const simpleBenchRows = useMemo((): Array<BenchmarkDiffRowViewModel<SimpleBenchDiffItem>> => {
-    if (!effectiveSimpleBenchDiffReport) return [];
-    return effectiveSimpleBenchDiffReport.diffs
-      .filter((d) => d.status !== 'unchanged' && d.status !== 'ignored')
-      .map((d) => ({
-        id: d.simpleBenchId,
-        name: d.simpleBenchName,
-        rank: d.rank,
-        status: d.status,
-        liveScore: d.liveScore,
-        scoreDecimals: d.scoreDecimals,
-        raw: d,
-      }));
-  }, [effectiveSimpleBenchDiffReport]);
-
-  const simpleBenchIgnored = useMemo(
+  const {
+    rows: simpleBenchRows,
+    ignored: simpleBenchIgnored,
+    mapped: simpleBenchMapped,
+  } = useMemo(
     () =>
-      (effectiveSimpleBenchDiffReport?.diffs ?? [])
-        .filter((d) => d.status === 'ignored')
-        .map((d) => ({ id: d.simpleBenchId, name: d.simpleBenchName })),
-    [effectiveSimpleBenchDiffReport]
+      buildSingleColViewData(
+        effectiveSimpleBenchDiffReport,
+        (d) => d.simpleBenchId,
+        (d) => d.simpleBenchName,
+        sheetRowByNumber
+      ),
+    [effectiveSimpleBenchDiffReport, sheetRowByNumber]
   );
 
-  const simpleBenchMapped = useMemo(() => {
-    const mappings = effectiveSimpleBenchDiffReport?.manualMappings ?? {};
-    const byId = new Map(
-      (effectiveSimpleBenchDiffReport?.diffs ?? []).map((d) => [d.simpleBenchId, d.simpleBenchName])
-    );
-    return Object.entries(mappings).map(([id, m]) => ({
-      id,
-      sourceName: byId.get(id) || id,
-      sheetRowNumber: m.sheetRowNumber,
-      matchedDisplayName: m.matchedDisplayName || sheetRowByNumber.get(m.sheetRowNumber)?.displayName,
-    }));
-  }, [effectiveSimpleBenchDiffReport, sheetRowByNumber]);
-
-  const integrityRows = useMemo((): Array<BenchmarkDiffRowViewModel<IntegrityDiffItem>> => {
-    if (!effectiveIntegrityDiffReport) return [];
-    return effectiveIntegrityDiffReport.diffs
-      .filter((d) => d.status !== 'unchanged' && d.status !== 'ignored')
-      .map((d) => ({
-        id: d.integrityId,
-        name: d.integrityName,
-        rank: d.rank,
-        isSiteNew: d.isSiteNew,
-        status: d.status,
-        liveScore: d.liveScore,
-        scoreDecimals: d.scoreDecimals,
-        raw: d,
-      }));
-  }, [effectiveIntegrityDiffReport]);
-
-  const integrityIgnored = useMemo(
+  const {
+    rows: integrityRows,
+    ignored: integrityIgnored,
+    mapped: integrityMapped,
+  } = useMemo(
     () =>
-      (effectiveIntegrityDiffReport?.diffs ?? [])
-        .filter((d) => d.status === 'ignored')
-        .map((d) => ({ id: d.integrityId, name: d.integrityName })),
-    [effectiveIntegrityDiffReport]
+      buildSingleColViewData(
+        effectiveIntegrityDiffReport,
+        (d) => d.integrityId,
+        (d) => d.integrityName,
+        sheetRowByNumber,
+        (d) => d.isSiteNew
+      ),
+    [effectiveIntegrityDiffReport, sheetRowByNumber]
   );
-
-  const integrityMapped = useMemo(() => {
-    const mappings = effectiveIntegrityDiffReport?.manualMappings ?? {};
-    const byId = new Map(
-      (effectiveIntegrityDiffReport?.diffs ?? []).map((d) => [d.integrityId, d.integrityName])
-    );
-    return Object.entries(mappings).map(([id, m]) => ({
-      id,
-      sourceName: byId.get(id) || id,
-      sheetRowNumber: m.sheetRowNumber,
-      matchedDisplayName: m.matchedDisplayName || sheetRowByNumber.get(m.sheetRowNumber)?.displayName,
-    }));
-  }, [effectiveIntegrityDiffReport, sheetRowByNumber]);
 
   // --- Selection & manual override hooks ---
   const resolveGdpxTarget = useCallback(
-    (
-      item: GdpxDiffItem,
-      overrides: Record<string, number>
-    ): ResolvedBenchmarkTarget => {
-      const overrideRow = overrides[item.gdpxId];
-      if (typeof overrideRow === 'number' && overrideRow >= minHistoryRow) {
-        const sheetModel = sheetRowByNumber.get(overrideRow);
-        const maskCell = loadedData.boldMask?.[overrideRow - 1]?.[gdpxColIdx];
-        return {
-          sheetRowNumber: overrideRow,
-          matchedDisplayName: sheetModel?.displayName || `Row ${overrideRow}`,
-          currentScore: gdpxRawByRow.get(overrideRow) ?? null,
-          currentIsBold: typeof maskCell === 'boolean' ? maskCell : null,
-        };
-      }
-      return {
-        sheetRowNumber: item.sheetRowNumber,
-        matchedDisplayName: item.matchedDisplayName,
-        currentScore: item.currentColJ,
-        currentIsBold: item.currentColJIsBold,
-      };
-    },
+    (item: GdpxDiffItem, overrides: Record<string, number>): ResolvedBenchmarkTarget =>
+      resolveSingleColTarget({
+        sourceId: item.gdpxId,
+        sourceName: item.gdpxName,
+        defaultRow: item.sheetRowNumber,
+        defaultDisplayName: item.matchedDisplayName,
+        defaultScore: item.currentColJ,
+        defaultIsBold: item.currentColJIsBold,
+        overrides,
+        minHistoryRow,
+        allowNewRowInsert: false,
+        colIdx: gdpxColIdx,
+        rawByRow: gdpxRawByRow,
+        sheetRowByNumber,
+        boldMask: loadedData.boldMask,
+      }),
     [sheetRowByNumber, gdpxRawByRow, loadedData.boldMask, gdpxColIdx, minHistoryRow]
   );
 
   const resolveValsTarget = useCallback(
-    (
-      item: ValsDiffItem,
-      overrides: Record<string, number>
-    ): ResolvedBenchmarkTarget => {
-      const overrideRow = overrides[item.valsId];
-      if (overrideRow === INSERT_NEW_ROW_OPTION_VALUE) {
-        return {
-          sheetRowNumber: null,
-          isNewRowInsert: true,
-          matchedDisplayName: item.valsName,
-          currentScore: null,
-          currentIsBold: null,
-        };
-      }
-      if (typeof overrideRow === 'number' && overrideRow >= minHistoryRow) {
-        const sheetModel = sheetRowByNumber.get(overrideRow);
-        const maskCell = loadedData.boldMask?.[overrideRow - 1]?.[valsColIdx];
-        return {
-          sheetRowNumber: overrideRow,
-          isNewRowInsert: false,
-          matchedDisplayName: sheetModel?.displayName || `Row ${overrideRow}`,
-          currentScore: valsRawByRow.get(overrideRow) ?? null,
-          currentIsBold: typeof maskCell === 'boolean' ? maskCell : null,
-        };
-      }
-      return {
-        sheetRowNumber: item.sheetRowNumber,
-        isNewRowInsert: false,
-        matchedDisplayName: item.matchedDisplayName,
-        currentScore: item.currentColK,
-        currentIsBold: item.currentColKIsBold,
-      };
-    },
+    (item: ValsDiffItem, overrides: Record<string, number>): ResolvedBenchmarkTarget =>
+      resolveSingleColTarget({
+        sourceId: item.valsId,
+        sourceName: item.valsName,
+        defaultRow: item.sheetRowNumber,
+        defaultDisplayName: item.matchedDisplayName,
+        defaultScore: item.currentColK,
+        defaultIsBold: item.currentColKIsBold,
+        overrides,
+        minHistoryRow,
+        allowNewRowInsert: true,
+        colIdx: valsColIdx,
+        rawByRow: valsRawByRow,
+        sheetRowByNumber,
+        boldMask: loadedData.boldMask,
+      }),
     [sheetRowByNumber, valsRawByRow, loadedData.boldMask, valsColIdx, minHistoryRow]
   );
 
   const resolveSimpleBenchTarget = useCallback(
-    (
-      item: SimpleBenchDiffItem,
-      overrides: Record<string, number>
-    ): ResolvedBenchmarkTarget => {
-      const overrideRow = overrides[item.simpleBenchId];
-      if (overrideRow === INSERT_NEW_ROW_OPTION_VALUE) {
-        return {
-          sheetRowNumber: null,
-          isNewRowInsert: true,
-          matchedDisplayName: item.simpleBenchName,
-          currentScore: null,
-          currentIsBold: null,
-        };
-      }
-      if (typeof overrideRow === 'number' && overrideRow >= minHistoryRow) {
-        const sheetModel = sheetRowByNumber.get(overrideRow);
-        const currentVal = simpleBenchRawByRow.get(overrideRow) ?? null;
-        const maskCell = loadedData.boldMask?.[overrideRow - 1]?.[simpleBenchColIdx];
-        return {
-          sheetRowNumber: overrideRow,
-          isNewRowInsert: false,
-          matchedDisplayName: sheetModel?.displayName || `Row ${overrideRow}`,
-          currentScore: currentVal,
-          currentIsBold: typeof maskCell === 'boolean' ? maskCell : null,
-        };
-      }
-      return {
-        sheetRowNumber: item.sheetRowNumber,
-        isNewRowInsert: false,
-        matchedDisplayName: item.matchedDisplayName,
-        currentScore: item.currentColY,
-        currentIsBold: item.currentColYIsBold,
-      };
-    },
+    (item: SimpleBenchDiffItem, overrides: Record<string, number>): ResolvedBenchmarkTarget =>
+      resolveSingleColTarget({
+        sourceId: item.simpleBenchId,
+        sourceName: item.simpleBenchName,
+        defaultRow: item.sheetRowNumber,
+        defaultDisplayName: item.matchedDisplayName,
+        defaultScore: item.currentColY,
+        defaultIsBold: item.currentColYIsBold,
+        overrides,
+        minHistoryRow,
+        allowNewRowInsert: true,
+        colIdx: simpleBenchColIdx,
+        rawByRow: simpleBenchRawByRow,
+        sheetRowByNumber,
+        boldMask: loadedData.boldMask,
+      }),
     [sheetRowByNumber, simpleBenchRawByRow, loadedData.boldMask, simpleBenchColIdx, minHistoryRow]
   );
 
   const resolveIntegrityTarget = useCallback(
-    (
-      item: IntegrityDiffItem,
-      overrides: Record<string, number>
-    ): ResolvedBenchmarkTarget => {
-      const overrideRow = overrides[item.integrityId];
-      if (typeof overrideRow === 'number' && overrideRow >= minHistoryRow) {
-        const sheetModel = sheetRowByNumber.get(overrideRow);
-        const maskCell = loadedData.boldMask?.[overrideRow - 1]?.[integrityColIdx];
-        return {
-          sheetRowNumber: overrideRow,
-          matchedDisplayName: sheetModel?.displayName || `Row ${overrideRow}`,
-          currentScore: integrityColByRow.get(overrideRow) ?? null,
-          currentIsBold: typeof maskCell === 'boolean' ? maskCell : null,
-        };
-      }
-      return {
-        sheetRowNumber: item.sheetRowNumber,
-        matchedDisplayName: item.matchedDisplayName,
-        currentScore: item.currentColAN,
-        currentIsBold: item.currentColANIsBold,
-      };
-    },
+    (item: IntegrityDiffItem, overrides: Record<string, number>): ResolvedBenchmarkTarget =>
+      resolveSingleColTarget({
+        sourceId: item.integrityId,
+        sourceName: item.integrityName,
+        defaultRow: item.sheetRowNumber,
+        defaultDisplayName: item.matchedDisplayName,
+        defaultScore: item.currentColAN,
+        defaultIsBold: item.currentColANIsBold,
+        overrides,
+        minHistoryRow,
+        allowNewRowInsert: false,
+        colIdx: integrityColIdx,
+        rawByRow: integrityColByRow,
+        sheetRowByNumber,
+        boldMask: loadedData.boldMask,
+      }),
     [sheetRowByNumber, integrityColByRow, loadedData.boldMask, integrityColIdx, minHistoryRow]
   );
 
@@ -1215,55 +1215,53 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
 
   const selectedGdpxItems = useMemo(
     () =>
-      gdpxRows
-        .map((r) => r.raw)
-        .filter((item) => {
-          if (!gdpxSel.selectedIds[item.gdpxId]) return false;
-          const target = resolveGdpxTarget(item, gdpxSel.manualRowOverrides);
-          return typeof target.sheetRowNumber === 'number' && target.sheetRowNumber >= minHistoryRow;
-        }),
+      filterSelectedSingleColItems(
+        gdpxRows,
+        gdpxSel.selectedIds,
+        gdpxSel.manualRowOverrides,
+        resolveGdpxTarget,
+        minHistoryRow,
+        false
+      ),
     [gdpxRows, gdpxSel.selectedIds, gdpxSel.manualRowOverrides, resolveGdpxTarget, minHistoryRow]
   );
 
   const selectedValsItems = useMemo(
     () =>
-      valsRows
-        .map((r) => r.raw)
-        .filter((item) => {
-          if (!valsSel.selectedIds[item.valsId]) return false;
-          const target = resolveValsTarget(item, valsSel.manualRowOverrides);
-          return (
-            target.isNewRowInsert ||
-            (typeof target.sheetRowNumber === 'number' && target.sheetRowNumber >= minHistoryRow)
-          );
-        }),
+      filterSelectedSingleColItems(
+        valsRows,
+        valsSel.selectedIds,
+        valsSel.manualRowOverrides,
+        resolveValsTarget,
+        minHistoryRow,
+        true
+      ),
     [valsRows, valsSel.selectedIds, valsSel.manualRowOverrides, resolveValsTarget, minHistoryRow]
   );
 
   const selectedSimpleBenchItems = useMemo(
     () =>
-      simpleBenchRows
-        .map((r) => r.raw)
-        .filter((item) => {
-          if (!sbSel.selectedIds[item.simpleBenchId]) return false;
-          const target = resolveSimpleBenchTarget(item, sbSel.manualRowOverrides);
-          return (
-            target.isNewRowInsert ||
-            (typeof target.sheetRowNumber === 'number' && target.sheetRowNumber >= minHistoryRow)
-          );
-        }),
+      filterSelectedSingleColItems(
+        simpleBenchRows,
+        sbSel.selectedIds,
+        sbSel.manualRowOverrides,
+        resolveSimpleBenchTarget,
+        minHistoryRow,
+        true
+      ),
     [simpleBenchRows, sbSel.selectedIds, sbSel.manualRowOverrides, resolveSimpleBenchTarget, minHistoryRow]
   );
 
   const selectedIntegrityItems = useMemo(
     () =>
-      integrityRows
-        .map((r) => r.raw)
-        .filter((item) => {
-          if (!intSel.selectedIds[item.integrityId]) return false;
-          const target = resolveIntegrityTarget(item, intSel.manualRowOverrides);
-          return typeof target.sheetRowNumber === 'number' && target.sheetRowNumber >= minHistoryRow;
-        }),
+      filterSelectedSingleColItems(
+        integrityRows,
+        intSel.selectedIds,
+        intSel.manualRowOverrides,
+        resolveIntegrityTarget,
+        minHistoryRow,
+        false
+      ),
     [integrityRows, intSel.selectedIds, intSel.manualRowOverrides, resolveIntegrityTarget, minHistoryRow]
   );
 
@@ -2804,6 +2802,8 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
               <span>{writeSuccess}</span>
             </div>
           )}
+
+          <BillingAndHiddenCostsSection lang={lang} />
 
           <PlansOverviewGrid
             lang={lang}

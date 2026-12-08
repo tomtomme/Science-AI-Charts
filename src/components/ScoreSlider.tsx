@@ -246,12 +246,12 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
       return {
         title: worstCaseLabel,
         badge: renderSyncedBadge(
-          item?.text || (lang === 'de' ? 'Straf-Score' : 'Penalty Score'),
+          item?.text || (lang === 'de' ? 'Straf-Punktzahl' : 'Penalty Score'),
           item?.sourceUrl || '#note-col-n'
         ),
         desc:
           lang === 'de'
-            ? 'Worst-Case-Score: Der 7-Benchmark-Durchschnitt wird mit der Nicht-Halluzinations-Rate multipliziert. Bestraft unzuverlässige und fabulierende Modelle drastisch.'
+            ? 'Worst-Case-Punktzahl: Der 7-Benchmark-Durchschnitt wird mit der Nicht-Halluzinations-Rate multipliziert. Bestraft unzuverlässige und fabulierende Modelle drastisch.'
             : 'Worst-case penalty score: 7-benchmark average multiplied by non-hallucination rate. Heavily penalizes fabricating models.',
       };
     }
@@ -289,7 +289,7 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
           handleUnifiedStep(-1);
         }}
         disabled={unifiedSliderValue <= 0}
-        aria-label={lang === 'de' ? 'Vorheriges Score-Kriterium' : 'Previous score criterion'}
+        aria-label={lang === 'de' ? 'Vorheriges Punktzahl-Kriterium' : 'Previous score criterion'}
         className="w-7 h-7 min-[560px]:w-6 min-[560px]:h-6 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 disabled:opacity-30 cursor-pointer shrink-0 transition-colors"
       >
         <Minus className="w-3.5 h-3.5 min-[560px]:w-3 min-[560px]:h-3" />
@@ -345,7 +345,7 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
           handleUnifiedStep(1);
         }}
         disabled={unifiedSliderValue >= maxVal}
-        aria-label={lang === 'de' ? 'Nächstes Score-Kriterium' : 'Next score criterion'}
+        aria-label={lang === 'de' ? 'Nächstes Punktzahl-Kriterium' : 'Next score criterion'}
         className="w-7 h-7 min-[560px]:w-6 min-[560px]:h-6 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 disabled:opacity-30 cursor-pointer shrink-0 transition-colors"
       >
         <Plus className="w-3.5 h-3.5 min-[560px]:w-3 min-[560px]:h-3" />

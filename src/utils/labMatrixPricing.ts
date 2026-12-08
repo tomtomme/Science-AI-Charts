@@ -64,21 +64,6 @@ export function cleanSheetPriceValue(raw: string | undefined): string | null {
   return rounded;
 }
 
-export function formatPlanShortLabel(plan: LabPlanInfo, lang: 'de' | 'en'): string {
-  const rawPrice =
-    (lang === 'de' ? plan.deMonthly : plan.usMonthly) ||
-    (lang === 'de' ? plan.usMonthly : plan.deMonthly) ||
-    '';
-  const rounded = rawPrice ? roundCurrencyString(rawPrice) : '';
-  const price = rounded && !isZeroPriceString(rounded) ? rounded : '';
-  const name = plan.planName
-    .replace(/^(ChatGPT|Claude|Google AI|Grok|Kimi)\s+/i, '')
-    .replace(/^Meta AI\s+/i, 'meta.ai ')
-    .replace(/^Meta One\s+/i, 'One ')
-    .trim();
-  return price ? `${name} ${price}` : name;
-}
-
 export function extractTierModelTokens(modelVal: string): string[] {
   const withoutParens = modelVal.replace(/[()]/g, ' ');
   return withoutParens

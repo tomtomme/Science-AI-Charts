@@ -15,7 +15,7 @@ export const BENCHMARK_COMPONENTS: BenchmarkComponent[] = [
   {
     id: 'actCodeReason',
     key: 'actCodeReason',
-    nameDe: 'IQ-Score',
+    nameDe: 'IQ-Punktzahl',
     nameEn: 'IQ Score',
     sourceName: 'AA-II v5.x',
     sourceUrl: 'https://artificialanalysis.ai/methodology/intelligence-benchmarking',
@@ -134,7 +134,7 @@ export const BENCHMARK_COMPONENTS: BenchmarkComponent[] = [
     color: '#EA580C', // Orange
     darkColor: '#C2410C',
     lightBg: 'bg-orange-500/10 text-orange-400 border-orange-500/30',
-    descriptionDe: 'Vals.ai Benchmark: Tausende Aufgaben in Finanzen (Excel), Coding und Rechtsarbeit. Prüft mehrstufige quantitative Workflows und strukturierte Datensätze.',
+    descriptionDe: 'Vals.ai Benchmark: Tausende Aufgaben in Finanzen (Excel), Programmieren und Rechtsarbeit. Prüft mehrstufige quantitative Arbeitsabläufe und strukturierte Datensätze.',
     descriptionEn: 'Vals.ai Benchmark: Solves multi-step quantitative workflows across finance (Excel), programming, and legal analysis with structured statistical environments.',
     formulaDesc: '0.5 × Score / 7',
     weightPct: 7.14,
@@ -157,7 +157,7 @@ export const RETIRED_TIMELINE_BENCHMARKS: BenchmarkComponent[] = [
     color: '#6366F1',
     darkColor: '#4F46E5',
     lightBg: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/30',
-    descriptionDe: 'SimpleBench Fangfragen (umskaliert: 1,2 × (Score − 16,67)). Verfügbar im Zeitreihen-, Vergleichs- und Korrelations-Tab.',
+    descriptionDe: 'SimpleBench Fangfragen (umskaliert: 1,2 × (Punktzahl − 16,67)). Verfügbar im Zeitreihen-, Vergleichs- und Korrelations-Tab.',
     descriptionEn: 'SimpleBench trick questions (rescaled: 1.2 × (Score − 16.67)). Available in Timeline, Compare & Correlations.',
     formulaDesc: '1.2 × (Score − 16.67)',
     weightPct: 0,
@@ -173,7 +173,7 @@ export const RETIRED_TIMELINE_BENCHMARKS: BenchmarkComponent[] = [
     color: '#F59E0B',
     darkColor: '#D97706',
     lightBg: 'bg-amber-500/10 text-amber-400 border-amber-500/30',
-    descriptionDe: 'Historischer MMMU-Pro Bild-/Plot-Score in % (umskaliert: 1,4085 × (Score − 29)). Ehemaliges Kriterium #4, verfügbar im Zeitreihen-, Vergleichs- und Korrelations-Tab.',
+    descriptionDe: 'Historische MMMU-Pro Bild-/Diagramm-Punktzahl in % (umskaliert: 1,4085 × (Punktzahl − 29)). Ehemaliges Kriterium #4, verfügbar im Zeitreihen-, Vergleichs- und Korrelations-Tab.',
     descriptionEn: 'Historical MMMU-Pro visual plot & chart reading score in % (rescaled: 1.4085 × (Score − 29)). Formerly Criterion #4, preserved for Timeline, Compare & Correlations.',
     formulaDesc: '1.4085 × (Score − 29)',
     weightPct: 0,
@@ -204,8 +204,9 @@ export function getBenchmarkCategoryLabel(
     return compFallback?.nameEn || raw;
   }
 
-  // German: if already translated via weekly AI sync of Row 2, preserve directly
+  // German: if already translated via weekly AI sync of Row 2, normalize legacy "IQ-Score" and preserve directly
   if (isPreTranslatedDe && raw && raw !== '-' && !raw.startsWith('Col ') && !isInternalOldKey) {
+    if (lower === 'iq-score' || lower === 'iq score') return 'IQ-Punktzahl';
     return raw;
   }
 
@@ -240,7 +241,7 @@ export function getBenchmarkCategoryLabel(
   }
 
   // German: translate standard score labels into German
-  if (lower.includes('iq') || lower.includes('aa-ii')) return 'IQ-Score';
+  if (lower.includes('iq') || lower.includes('aa-ii')) return 'IQ-Punktzahl';
   if (lower.includes('non-hallu') || lower.includes('faktentreue')) return 'Faktentreue';
   if (lower.includes('science knowledge') || lower.includes('scientific knowledge') || lower.includes('faktenwissen') || lower.includes('omniscience')) return 'Faktenwissen';
   if (lower.includes('integrity') || lower.includes('honesty') || lower.includes('anti-arrog') || lower.includes('anti arrog') || lower.includes('integrität')) return 'Integrität & Ehrlichkeit';
@@ -271,17 +272,31 @@ export function getCompositeScoreLabel(
   const raw = (rawCsvName || '').replace(/\s+/g, ' ').trim();
   if (!raw) return fallbackLabel;
 
+  const lower = raw.toLowerCase();
+
   if (lang === 'en') {
+    if (lower === 'new' || lower === 'new score') return 'Final Score';
     return raw;
   }
+
+  // Normalize German labels even when pre-translated (guards against stale cached "Gesamt-Score" / "Neuer Score")
+  if (
+    lower === 'new' ||
+    lower === 'new score' ||
+    lower === 'final' ||
+    lower === 'final score' ||
+    lower === 'neuer score' ||
+    lower === 'gesamt-score' ||
+    lower === 'gesamtscore' ||
+    lower === 'finale punktzahl'
+  ) {
+    return 'Finale Punktzahl';
+  }
+  if (lower.includes('worst')) return 'Worst-Case-Punktzahl';
 
   if (isPreTranslatedDe) {
     return raw;
   }
 
-  const lower = raw.toLowerCase();
-  if (lower === 'new' || lower === 'new score') return 'Gesamt-Score';
-  if (lower === 'final' || lower === 'final score') return 'Gesamt-Score';
-  if (lower.includes('worst')) return 'Worst-Case-Score';
   return raw;
 }

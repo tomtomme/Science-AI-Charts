@@ -593,11 +593,11 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                 <Tooltip
                   content={
                     lang === 'de'
-                      ? 'Nur direkt gemessene Rohwerte (Raw-Spalten ohne Imputation)'
-                      : 'Directly measured raw values only (un-imputed Raw columns)'
+                      ? 'Nur direkt gemessene Rohwerte ohne Imputation. Für Finale Punktzahl & Worst-Case zählen nur vollständige Fälle (8/8 Benchmarks gemessen), um Verzerrungen durch fehlende Tests zu vermeiden.'
+                      : 'Directly measured raw values only (no imputation). Final & Worst-Case scores include complete 8/8 cases only to prevent bias from missing tests.'
                   }
                   align="left"
-                  width="w-64"
+                  width="w-72"
                 >
                   <button
                     type="button"
@@ -617,7 +617,7 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                     title={lang === 'de' ? 'Imputationslogik & Formeln' : 'Imputation Logic & Formulas'}
                     content={
                       lang === 'de'
-                        ? 'Alle 10 Imputationsformeln, LOOCV-Kennzahlen, Labor-Offsets & Score-Gewichtung im Detail anzeigen.'
+                        ? 'Alle 10 Imputationsformeln, LOOCV-Kennzahlen, Labor-Zuschläge & Punktzahl-Gewichtung im Detail anzeigen.'
                         : 'Inspect all 10 imputation formulas, LOOCV metrics, lab offsets & composite score weighting.'
                     }
                     align="left"
@@ -691,11 +691,11 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                 <Tooltip
                   content={
                     lang === 'de'
-                      ? 'Nur direkt gemessene Rohwerte (Raw-Spalten ohne Imputation)'
-                      : 'Directly measured raw values only (un-imputed Raw columns)'
+                      ? 'Nur direkt gemessene Rohwerte ohne Imputation. Für Finale Punktzahl & Worst-Case zählen nur vollständige Fälle (8/8 Benchmarks gemessen), um Verzerrungen durch fehlende Tests zu vermeiden.'
+                      : 'Directly measured raw values only (no imputation). Final & Worst-Case scores include complete 8/8 cases only to prevent bias from missing tests.'
                   }
                   align="left"
-                  width="w-64"
+                  width="w-72"
                 >
                   <button
                     type="button"
@@ -715,7 +715,7 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                     title={lang === 'de' ? 'Imputationslogik & Formeln' : 'Imputation Logic & Formulas'}
                     content={
                       lang === 'de'
-                        ? 'Alle 10 Imputationsformeln, LOOCV-Kennzahlen, Labor-Offsets & Score-Gewichtung im Detail anzeigen.'
+                        ? 'Alle 10 Imputationsformeln, LOOCV-Kennzahlen, Labor-Zuschläge & Punktzahl-Gewichtung im Detail anzeigen.'
                         : 'Inspect all 10 imputation formulas, LOOCV metrics, lab offsets & composite score weighting.'
                     }
                     align="left"
@@ -792,7 +792,7 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                 className="grid grid-cols-2 sm:flex sm:items-center w-full sm:w-auto bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg p-0.5 min-w-0 max-w-full"
                 role="group"
                 aria-label={
-                  lang === 'de' ? 'Score-Modus für Vergleich' : 'Comparison score mode'
+                  lang === 'de' ? 'Punktzahl-Modus für Vergleich' : 'Comparison score mode'
                 }
               >
                 {(['new', 'worstCase'] as ScoreMode[]).map((mode) => {

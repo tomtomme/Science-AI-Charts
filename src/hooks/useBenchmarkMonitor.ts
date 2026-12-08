@@ -376,6 +376,8 @@ export function useBenchmarkMonitor<
 
   useEffect(() => {
     if (!prefsReady) return;
+    // Skip 6 background monitor status requests on initial load for anonymous visitors
+    if (!authUid && !isModalOpen) return;
 
     let cancelled = false;
     (async () => {

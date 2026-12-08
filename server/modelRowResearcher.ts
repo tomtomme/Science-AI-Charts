@@ -1,4 +1,9 @@
-import { GoogleGenAI, Type } from '@google/genai';
+import { Type } from '@google/genai';
+import {
+  extractJsonObject,
+  getOptionalGeminiClient as getGeminiClient,
+  sanitizeHttpUrl,
+} from './utils/geminiPolicy.ts';
 import type {
   AaLeaderboardModel,
   ModelResearchRequest,
@@ -92,13 +97,6 @@ function findBestNamedMatch<T>(
   return [...pool].sort((a, b) => getScoreRank(b) - getScoreRank(a))[0];
 }
 
-function sanitizeHttpUrl(raw: unknown): string {
-  const s = String(raw || '').trim();
-  if (!s) return '';
-  if (/^https?:\/\/[^\s]+$/i.test(s)) return s;
-  return '';
-}
-
 function sanitizeChatLink(raw: unknown): string {
   const s = String(raw || '').trim();
   const low = s.toLowerCase();
@@ -175,34 +173,6 @@ function sanitizeIsoDate(raw: unknown, fallback: string): string {
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
   if (/^\d{4}-\d{2}$/.test(s)) return `${s}-01`;
   return fallback;
-}
-
-function extractJsonObject(raw: string): Record<string, unknown> | null {
-  const trimmed = (raw || '').trim();
-  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const candidate = fenced ? fenced[1].trim() : trimmed;
-  const start = candidate.indexOf('{');
-  const end = candidate.lastIndexOf('}');
-  if (start === -1 || end === -1 || end <= start) return null;
-  try {
-    const parsed = JSON.parse(candidate.slice(start, end + 1));
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
-  } catch {
-    return null;
-  }
-}
-
-function getGeminiClient(): GoogleGenAI | null {
-  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') return null;
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
 }
 
 function cleanCanonicalModelName(rawName: string): string {

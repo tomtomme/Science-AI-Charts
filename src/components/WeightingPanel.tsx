@@ -57,14 +57,14 @@ export const WeightingPanel: React.FC<WeightingPanelProps> = React.memo(({
             </h2>
             {customActive && (
               <span className="text-xs font-mono text-slate-600 dark:text-slate-400 tabular-nums">
-                {isDe ? '· Aktiv auf Neuem Score' : '· Active on New Score'}
+                {isDe ? '· Aktiv auf Finaler Punktzahl' : '· Active on Final Score'}
               </span>
             )}
           </div>
           <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5 leading-snug">
             {isDe
-              ? 'Gewichten Sie die 8 Faktoren von 0 % bis 100 %. Der Neue Score berechnet sich in Echtzeit neu und sortiert die Rangliste automatisch um.'
-              : 'Weight each of the 8 factors from 0% to 100%. The New Score recalculates in real time and smoothly re-sorts the ranking.'}
+              ? 'Gewichten Sie die 8 Faktoren von 0 % bis 100 %. Die Finale Punktzahl berechnet sich in Echtzeit neu und sortiert die Rangliste automatisch um.'
+              : 'Weight each of the 8 factors from 0% to 100%. The Final Score recalculates in real time and smoothly re-sorts the ranking.'}
           </p>
         </div>
 
@@ -109,7 +109,7 @@ export const WeightingPanel: React.FC<WeightingPanelProps> = React.memo(({
         <div className="mt-3 px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200 flex items-center justify-between gap-2">
           <span>
             {isDe
-              ? 'Alle 8 Faktoren stehen auf 0 %. Erhöhen Sie mindestens einen Regler über 0 %, um einen gewichteten Score zu berechnen.'
+              ? 'Alle 8 Faktoren stehen auf 0 %. Erhöhen Sie mindestens einen Regler über 0 %, um eine gewichtete Punktzahl zu berechnen.'
               : 'All 8 factors are at 0%. Increase at least one slider above 0% to compute a weighted score.'}
           </span>
           <button

@@ -1,4 +1,5 @@
 import { Language } from '../../utils/i18n';
+import { formatExactScore as formatExactScoreBase } from '../../utils/monitorPrefSanitizer';
 
 export const IGNORE_OPTION_VALUE = '__IGNORE__';
 export const INSERT_NEW_ROW_OPTION_VALUE = -1;
@@ -49,14 +50,7 @@ export function formatExactScore(
   minDecimals = 0
 ): string {
   if (typeof val !== 'number' || !Number.isFinite(val)) return '—';
-  let str = String(val);
-  if (minDecimals > 0) {
-    const dot = str.indexOf('.');
-    const curDec = dot !== -1 ? str.length - dot - 1 : 0;
-    if (curDec < minDecimals) {
-      str = val.toFixed(minDecimals);
-    }
-  }
+  const str = formatExactScoreBase(val, minDecimals);
   return lang === 'de' ? str.replace('.', ',') : str;
 }
 

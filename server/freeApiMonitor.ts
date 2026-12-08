@@ -1,5 +1,4 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type { ManualRowMapping } from '../src/types/integrityMonitor.ts';
@@ -19,7 +18,6 @@ import {
   findBestFreeApiCatalogMatch,
   hasOfficialLabFreeApiTier,
 } from './freeApiCatalog.ts';
-import { writeFileAtomic } from './utils/atomicFileWrite.ts';
 import {
   FREE_JASP_API_TAG,
   syncStorylineFreeJaspTag,
@@ -28,9 +26,11 @@ import {
   CHECK_INTERVAL_MS,
   isTimestampDue,
   matchCompanyName,
+  readJsonCacheFile,
   reserveManualMappings,
   sanitizeIgnoredIds,
   sanitizeManualMappings,
+  writeJsonCacheFile,
 } from './utils/monitorBase.ts';
 
 const CACHE_FILE_PATH = path.join(os.tmpdir(), 'science-iq-free-api-monitor-cache-v1.json');
@@ -782,35 +782,30 @@ function summarizeFreeApiReport(
 
 async function readCache(): Promise<PersistedFreeApiCache> {
   if (inMemoryCache) return inMemoryCache;
-  try {
-    const raw = await fs.readFile(CACHE_FILE_PATH, 'utf-8');
-    const parsed = JSON.parse(raw) as Partial<PersistedFreeApiCache>;
-    if (parsed && typeof parsed === 'object') {
-      const sanitizedIgnored = sanitizeIgnoredIds(parsed.ignoredIds);
-      const sanitizedMappings = sanitizeManualMappings(parsed.manualMappings);
-      inMemoryCache = {
-        report: parsed.report
-          ? {
-              ...parsed.report,
-              ignoredIds: sanitizedIgnored,
-              manualMappings: sanitizedMappings,
-            }
-          : null,
-        lastCatalog: parsed.lastCatalog ?? null,
-        previousCatalogEntries: Array.isArray(parsed.previousCatalogEntries)
-          ? parsed.previousCatalogEntries
-          : [],
-        recentlyRemoved: Array.isArray(parsed.recentlyRemoved)
-          ? parsed.recentlyRemoved.slice(0, MAX_RECENTLY_REMOVED)
-          : [],
-        ignoredIds: sanitizedIgnored,
-        manualMappings: sanitizedMappings,
-        lastError: parsed.lastError ?? null,
-      };
-      return inMemoryCache;
-    }
-  } catch {
-    // Cache does not exist yet
+  const parsed = await readJsonCacheFile<Partial<PersistedFreeApiCache>>(CACHE_FILE_PATH);
+  if (parsed) {
+    const sanitizedIgnored = sanitizeIgnoredIds(parsed.ignoredIds);
+    const sanitizedMappings = sanitizeManualMappings(parsed.manualMappings);
+    inMemoryCache = {
+      report: parsed.report
+        ? {
+            ...parsed.report,
+            ignoredIds: sanitizedIgnored,
+            manualMappings: sanitizedMappings,
+          }
+        : null,
+      lastCatalog: parsed.lastCatalog ?? null,
+      previousCatalogEntries: Array.isArray(parsed.previousCatalogEntries)
+        ? parsed.previousCatalogEntries
+        : [],
+      recentlyRemoved: Array.isArray(parsed.recentlyRemoved)
+        ? parsed.recentlyRemoved.slice(0, MAX_RECENTLY_REMOVED)
+        : [],
+      ignoredIds: sanitizedIgnored,
+      manualMappings: sanitizedMappings,
+      lastError: parsed.lastError ?? null,
+    };
+    return inMemoryCache;
   }
   inMemoryCache = {
     report: null,
@@ -826,11 +821,7 @@ async function readCache(): Promise<PersistedFreeApiCache> {
 
 async function writeCache(cache: PersistedFreeApiCache): Promise<void> {
   inMemoryCache = cache;
-  try {
-    await writeFileAtomic(CACHE_FILE_PATH, JSON.stringify(cache, null, 2));
-  } catch (err) {
-    console.warn('Could not persist Free-API monitor cache to temp dir:', err);
-  }
+  await writeJsonCacheFile(CACHE_FILE_PATH, cache, 'Free-API monitor cache');
 }
 
 export async function getFreeApiMonitorStatus(): Promise<FreeApiMonitorStatusResponse> {

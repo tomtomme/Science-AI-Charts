@@ -323,7 +323,7 @@ export const FreeApiDiffSection: React.FC<FreeApiDiffSectionProps> = React.memo(
               <History className="w-3.5 h-3.5" />
               <span>
                 {lang === 'de'
-                  ? 'Kürzlich weggefallene Free-API-Angebote (seit letztem Snapshot):'
+                  ? 'Kürzlich weggefallene Gratis-API-Angebote (seit letztem Stand):'
                   : 'Recently removed free API offers (since previous snapshot):'}
               </span>
             </div>

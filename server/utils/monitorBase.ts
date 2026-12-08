@@ -1,7 +1,14 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import type { ManualRowMapping } from '../../src/types/integrityMonitor.ts';
+import {
+  sanitizeIgnoredIds,
+  sanitizeManualMappings,
+  formatExactScore,
+} from '../../src/utils/monitorPrefSanitizer.ts';
 import { writeFileAtomic } from './atomicFileWrite.ts';
+
+export { sanitizeIgnoredIds, sanitizeManualMappings, formatExactScore };
 
 export const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 export const SCORE_DIFF_THRESHOLD = 1e-4;
@@ -44,53 +51,49 @@ export interface MonitorDiffCounts {
   summaryEn: string;
 }
 
-export function sanitizeIgnoredIds(raw: unknown): string[] {
-  if (!Array.isArray(raw)) return [];
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const item of raw) {
-    const clean = String(item || '').trim();
-    if (clean && clean.length <= 160 && !seen.has(clean)) {
-      seen.add(clean);
-      out.push(clean);
-      if (out.length >= 500) break;
+export async function readJsonCacheFile<T>(filePath: string): Promise<T | null> {
+  try {
+    const raw = await fs.readFile(filePath, 'utf-8');
+    const parsed = JSON.parse(raw) as T;
+    if (parsed && typeof parsed === 'object') {
+      return parsed;
     }
+  } catch {
+    // Cache file may not exist or be unreadable yet
   }
-  return out;
+  return null;
 }
 
-const FORBIDDEN_MAP_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+export async function writeJsonCacheFile(
+  filePath: string,
+  payload: unknown,
+  label = 'cache'
+): Promise<void> {
+  try {
+    await writeFileAtomic(filePath, JSON.stringify(payload, null, 2));
+  } catch (err) {
+    console.warn(`Could not persist ${label}:`, err);
+  }
+}
 
-export function sanitizeManualMappings(raw: unknown): Record<string, ManualRowMapping> {
-  const out: Record<string, ManualRowMapping> = Object.create(null);
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
-  for (const [rawKey, v] of Object.entries(raw as Record<string, unknown>)) {
-    const k = String(rawKey || '').trim().slice(0, 160);
-    if (!k || FORBIDDEN_MAP_KEYS.has(k)) continue;
-    if (v && typeof v === 'object' && !Array.isArray(v)) {
-      const rec = v as Partial<ManualRowMapping>;
-      if (
-        typeof rec.sheetRowNumber === 'number' &&
-        Number.isInteger(rec.sheetRowNumber) &&
-        rec.sheetRowNumber >= 2 &&
-        rec.sheetRowNumber <= 100_000
-      ) {
-        const cleanModelId =
-          typeof rec.matchedModelId === 'string' ? rec.matchedModelId.trim().slice(0, 160) : '';
-        const cleanDisplayName =
-          typeof rec.matchedDisplayName === 'string'
-            ? rec.matchedDisplayName.trim().slice(0, 160)
-            : '';
-        out[k] = {
-          sheetRowNumber: rec.sheetRowNumber,
-          ...(cleanModelId ? { matchedModelId: cleanModelId } : {}),
-          ...(cleanDisplayName ? { matchedDisplayName: cleanDisplayName } : {}),
-        };
-        if (Object.keys(out).length >= 500) break;
-      }
+export function haveCompatibleModelVariants(
+  a: { paramTokens: string[]; variantTokens: Set<string> },
+  b: { paramTokens: string[]; variantTokens: Set<string> },
+  strictVariantTokens: readonly string[]
+): boolean {
+  if (a.paramTokens.length > 0 && b.paramTokens.length > 0) {
+    const sameParams =
+      a.paramTokens.length === b.paramTokens.length &&
+      a.paramTokens.every((p, idx) => b.paramTokens[idx] === p);
+    if (!sameParams) return false;
+  }
+
+  for (const tok of strictVariantTokens) {
+    if (a.variantTokens.has(tok) !== b.variantTokens.has(tok)) {
+      return false;
     }
   }
-  return out;
+  return true;
 }
 
 export function isTimestampDue(checkedAt?: string | null): boolean {
@@ -98,18 +101,6 @@ export function isTimestampDue(checkedAt?: string | null): boolean {
   const checkedMs = new Date(checkedAt).getTime();
   if (!Number.isFinite(checkedMs)) return true;
   return Date.now() - checkedMs >= CHECK_INTERVAL_MS;
-}
-
-export function formatExactScore(val: number, minDecimals?: number): string {
-  const str = String(val);
-  if (typeof minDecimals === 'number' && minDecimals > 0) {
-    const dot = str.indexOf('.');
-    const curDec = dot !== -1 ? str.length - dot - 1 : 0;
-    if (curDec < minDecimals) {
-      return val.toFixed(minDecimals);
-    }
-  }
-  return str;
 }
 
 export async function fetchTextWithTimeout(
