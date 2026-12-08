@@ -514,6 +514,15 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
     : null;
   const displayedModel = currentExplosionMode === 'off' ? hoveredModel : (hoveredModel || resolvedPersistentModel);
   const displayedSegment = currentExplosionMode === 'off' ? null : (hoveredSegment || persistentSegment);
+  const hasRawCoverageInDataset = useMemo(
+    () =>
+      models.some(
+        (m) =>
+          m.unimputedScores &&
+          BENCHMARK_COMPONENTS.some((c) => typeof m.unimputedScores?.[c.key] === 'number')
+      ),
+    [models]
+  );
 
   // Grid tick lines matching active axis bounds (step 10 when Integrity starts >= 30, step 20 otherwise)
   const yTicks = useMemo(() => {
@@ -2806,6 +2815,120 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                   );
                 })()}
 
+                {/* Measurement coverage indicator (X/8 gemessen vs. imputiert) */}
+                {activeCategoryIndex === 0 &&
+                  hasRawCoverageInDataset &&
+                  !displayedModel.isFuture &&
+                  displayedModel.unimputedScores &&
+                  (() => {
+                    const u = displayedModel.unimputedScores;
+                    const items = BENCHMARK_COMPONENTS.map((comp, idx) => ({
+                      comp,
+                      label: getBenchmarkCategoryLabel(categoryNames?.[idx], lang, comp, isPreTranslatedCategoryNames),
+                      isMeasured: typeof u[comp.key] === 'number' && !isNaN(u[comp.key] as number),
+                    }));
+                    const measuredCount = items.filter((it) => it.isMeasured).length;
+                    const badgeClasses =
+                      measuredCount >= 6
+                        ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-50/90 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/70'
+                        : measuredCount >= 4
+                        ? 'text-slate-700 dark:text-slate-300 bg-slate-100/90 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700'
+                        : 'text-amber-800 dark:text-amber-300 bg-amber-50/90 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/70';
+
+                    return (
+                      <>
+                        <span aria-hidden="true" className="text-slate-300 dark:text-slate-600 select-none shrink-0 mx-0.5 leading-5">
+                          ·
+                        </span>
+                        <Tooltip
+                          title={
+                            lang === 'de'
+                              ? `Messabdeckung: ${measuredCount}/8 Benchmarks`
+                              : `Measurement coverage: ${measuredCount}/8 benchmarks`
+                          }
+                          badge={
+                            lang === 'de'
+                              ? `${8 - measuredCount} imputiert`
+                              : `${8 - measuredCount} imputed`
+                          }
+                          position="top"
+                          align="left"
+                          width="w-72"
+                          content={
+                            <div className="space-y-1">
+                              {items.map((it) => (
+                                <div key={it.comp.id} className="flex items-center justify-between gap-2 text-[11px]">
+                                  <span className="flex items-center gap-1.5 truncate">
+                                    <span
+                                      className="w-2 h-2 rounded-full shrink-0"
+                                      style={{ backgroundColor: it.comp.color }}
+                                    />
+                                    <span className="truncate">{it.label}</span>
+                                  </span>
+                                  <span
+                                    className={`font-mono font-semibold shrink-0 ${
+                                      it.isMeasured ? 'text-emerald-400' : 'text-amber-300/90'
+                                    }`}
+                                  >
+                                    {it.isMeasured
+                                      ? lang === 'de'
+                                        ? '✓ gemessen'
+                                        : '✓ measured'
+                                      : lang === 'de'
+                                      ? '~ imputiert'
+                                      : '~ imputed'}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          }
+                          className="shrink-0 items-baseline"
+                        >
+                          <span
+                            className={`inline-flex items-center px-1.5 py-0 rounded border font-mono text-[11px] font-semibold tabular-nums leading-4 cursor-help whitespace-nowrap ${badgeClasses}`}
+                          >
+                            {measuredCount}/8 {lang === 'de' ? 'gemessen' : 'measured'}
+                          </span>
+                        </Tooltip>
+                      </>
+                    );
+                  })()}
+
+                {/* Single-category measured vs. imputed indicator when explosion is off */}
+                {activeCategoryIndex >= 1 &&
+                  !displayedSegment &&
+                  hasRawCoverageInDataset &&
+                  !displayedModel.isFuture &&
+                  displayedModel.unimputedScores &&
+                  activeComp &&
+                  (() => {
+                    const isMeasured =
+                      typeof displayedModel.unimputedScores?.[activeComp.key] === 'number' &&
+                      !isNaN(displayedModel.unimputedScores[activeComp.key] as number);
+                    return (
+                      <>
+                        <span aria-hidden="true" className="text-slate-300 dark:text-slate-600 select-none shrink-0 mx-0.5 leading-5">
+                          ·
+                        </span>
+                        <span
+                          className={`inline-flex items-center px-1.5 py-0 rounded border font-mono text-[11px] font-semibold leading-4 whitespace-nowrap ${
+                            isMeasured
+                              ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-50/90 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/70'
+                              : 'text-amber-800 dark:text-amber-300 bg-amber-50/90 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/70'
+                          }`}
+                        >
+                          {isMeasured
+                            ? lang === 'de'
+                              ? 'gemessen'
+                              : 'measured'
+                            : lang === 'de'
+                            ? 'imputiert'
+                            : 'imputed'}
+                        </span>
+                      </>
+                    );
+                  })()}
+
                 {/* Active Benchmark Segment Breakdown (full explanation in popup tooltip) */}
                 {displayedSegment && (
                   <>
@@ -2847,6 +2970,31 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                             ? `+${formatDec(displayedSegment.points, 1)} ${t.points}`
                             : formatRawCategoryScore(displayedSegment.comp, displayedSegment.raw, lang)}
                         </span>
+                        {hasRawCoverageInDataset &&
+                          !displayedModel.isFuture &&
+                          displayedModel.unimputedScores &&
+                          (() => {
+                            const isMeasured =
+                              typeof displayedModel.unimputedScores?.[displayedSegment.comp.key] === 'number' &&
+                              !isNaN(displayedModel.unimputedScores[displayedSegment.comp.key] as number);
+                            return (
+                              <span
+                                className={`ml-1.5 inline-flex items-center px-1 py-0 rounded border font-mono text-[10px] font-semibold leading-4 align-[1px] ${
+                                  isMeasured
+                                    ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-50/90 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/70'
+                                    : 'text-amber-800 dark:text-amber-300 bg-amber-50/90 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/70'
+                                }`}
+                              >
+                                {isMeasured
+                                  ? lang === 'de'
+                                    ? 'gemessen'
+                                    : 'measured'
+                                  : lang === 'de'
+                                  ? 'imputiert'
+                                  : 'imputed'}
+                              </span>
+                            );
+                          })()}
                       </button>
                     </Tooltip>
                   </>

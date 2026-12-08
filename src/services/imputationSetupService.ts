@@ -114,8 +114,8 @@ export const IMPUTATION_VARIABLE_SPECS: ImputationVariableSpec[] = [
     sourceLabelRaw: 'Integrity-Bench.com (Raw -300..+100)',
     numberFormatPattern: '0.0',
     decimals: 1,
-    loocvSummaryDe: 'n=49 · LOOCV R²=0,84 · MAE 5,1 (Era + rel. Frontier-IQ + Blind + Labor-EB k=2)',
-    loocvSummaryEn: 'n=49 · LOOCV R²=0.84 · MAE 5.1 (Era + rel. Frontier-IQ + Blind + Lab EB k=2)',
+    loocvSummaryDe: 'n=49 · LOOCV R²=0,87 · MAE 4,4 (Era + rel. IQ + Blind + GDPx Raw + Labor-EB k=2)',
+    loocvSummaryEn: 'n=49 · LOOCV R²=0.87 · MAE 4.4 (Era + rel. IQ + Blind + GDPx Raw + Lab EB k=2)',
     qualityTier: 'good',
     defaultWriteFormula: true,
     getPrimaryCol: (l) => l.colIntegrity,
@@ -260,13 +260,23 @@ export interface ImputationVariablePreview {
   totalHistoryModels: number;
 }
 
+export type CompositeScoreUpdateKey = 'finalScore' | 'worstCase';
+
+export interface CompositeScoreSelection {
+  finalScore: boolean;
+  worstCase: boolean;
+}
+
 export interface ImputationSetupPlanSummary {
   previews: ImputationVariablePreview[];
   totalNewColumns: number;
   totalRawCellsToWrite: number;
   totalFormulaCellsToWrite: number;
+  anchorRow: number;
   minHistoryRow: number;
   lastHistoryRow: number;
+  finalScoreColLetter?: string;
+  worstCaseColLetter?: string;
 }
 
 function parseSheetNumericValue(raw: string | undefined): number | null {
@@ -346,6 +356,65 @@ function findHistoryRowBounds(
   const lastHistoryRow =
     modelRowNumbers.length > 0 ? modelRowNumbers[modelRowNumbers.length - 1] : minHistoryRow;
   return { minHistoryRow, lastHistoryRow, modelRowNumbers };
+}
+
+function findHistoryHeaderRows(
+  rows: string[][],
+  layout: SheetColumnLayout,
+  minHistoryRow: number
+): { sourcesRow1Based: number; histHeaderRow1Based: number; anchorRow: number } {
+  let sourcesRow1Based = 33;
+  for (let r = 0; r < Math.min(60, rows.length); r++) {
+    const rowText = (rows[r] || []).slice(0, 6).join(' ').toLowerCase();
+    if (
+      rowText.includes('sources & notes') ||
+      (rowText.includes('current') && rowText.includes('history')) ||
+      (rowText.includes('present') && rowText.includes('timeline'))
+    ) {
+      sourcesRow1Based = r + 1;
+      break;
+    }
+  }
+  let histHeaderRow1Based = -1;
+  for (let r = sourcesRow1Based; r < Math.min(rows.length, minHistoryRow - 1); r++) {
+    const row = rows[r] || [];
+    const nameCell = (row[layout.colModelName] || '').trim().toLowerCase();
+    const labelCell = (row[layout.colNameLabel] || '').trim().toLowerCase();
+    const creatorCell = (row[layout.colCreatorYear] || '').trim().toLowerCase();
+    if (
+      nameCell === 'model name & version' ||
+      labelCell === 'model name & version' ||
+      creatorCell === 'full ai timeline' ||
+      creatorCell === 'history'
+    ) {
+      histHeaderRow1Based = r + 1;
+      break;
+    }
+  }
+  const anchorRow =
+    histHeaderRow1Based > sourcesRow1Based && histHeaderRow1Based < minHistoryRow
+      ? histHeaderRow1Based
+      : minHistoryRow;
+  return { sourcesRow1Based, histHeaderRow1Based, anchorRow };
+}
+
+function escapeSheetsStringLiteral(text: string): string {
+  return text.replace(/"/g, '""');
+}
+
+function resolveAnchorHeaderLabel(
+  rows: string[][] | undefined,
+  anchorRow1Based: number,
+  col0Based: number | undefined,
+  fallback: string
+): string {
+  if (rows && col0Based !== undefined && col0Based >= 0 && anchorRow1Based >= 1) {
+    const raw = (rows[anchorRow1Based - 1]?.[col0Based] || '').trim();
+    if (raw && !raw.startsWith('=') && !SHEET_ERROR_TOKENS.has(raw.toUpperCase())) {
+      return raw;
+    }
+  }
+  return fallback;
 }
 
 function extractLiveScoresByVariable(
@@ -430,26 +499,30 @@ export interface IntegrityEmpiricalBayesParams {
   intercept: number;
   betaRelIq: number;
   betaBlind: number;
+  betaLogGdpx: number;
+  meanLogGdpx: number;
   preMean: number;
   creatorOffsets: Array<[string, number]>;
 }
 
 const DEFAULT_INTEGRITY_EB_PARAMS: IntegrityEmpiricalBayesParams = {
-  intercept: 59.8,
-  betaRelIq: 16.39,
-  betaBlind: -29.95,
+  intercept: 64.9,
+  betaRelIq: 10.15,
+  betaBlind: -31.44,
+  betaLogGdpx: 6.56,
+  meanLogGdpx: 1.89,
   preMean: 14.6,
   creatorOffsets: [
-    ['meta', 7.2],
-    ['alibaba', 4.9],
-    ['anthropic', 2.8],
-    ['spacexsi', 2.2],
+    ['meta', 5.8],
+    ['alibaba', 4.6],
+    ['anthropic', 2.4],
+    ['spacexsi', 2.0],
     ['deepseek', 0.2],
     ['kimi', 0.2],
-    ['thinking machines', -2.5],
+    ['thinking machines', -1.8],
     ['openai', -2.6],
-    ['google', -6.1],
-    ['z ai', -6.2],
+    ['google', -5.4],
+    ['z ai', -5.8],
   ],
 };
 
@@ -549,8 +622,18 @@ function fitIntegrityEmpiricalBayes(
   const mmmuLiveCol = layout.colMmmuProOld;
   const mmmuRawCol =
     layout.colMmmuProOldRaw !== layout.colMmmuProOld ? layout.colMmmuProOldRaw : undefined;
+  const gdpxRawCol =
+    layout.colTrickQuestionsRaw !== undefined && layout.colTrickQuestionsRaw !== layout.colTrickQuestions
+      ? layout.colTrickQuestionsRaw
+      : undefined;
 
-  const postValues: Array<{ creator: string; y: number; relIq: number; isBlind: number }> = [];
+  const postValues: Array<{
+    creator: string;
+    y: number;
+    relIq: number;
+    isBlind: number;
+    gdpxRaw: number | null;
+  }> = [];
   const preValues: number[] = [];
 
   for (const rowNum of modelRowNumbers) {
@@ -575,7 +658,10 @@ function fitIntegrityEmpiricalBayes(
       const mmmuRawVal = mmmuRawCol !== undefined && mmmuRawCol >= 0 ? parseSheetNumericValue(row[mmmuRawCol]) : null;
       const mmmuLiveVal = mmmuLiveCol >= 0 ? parseSheetNumericValue(row[mmmuLiveCol]) : null;
       const isBlind = mmmuRawVal === 0 || mmmuLiveVal === 0 ? 1 : 0;
-      postValues.push({ creator, y, relIq, isBlind });
+      const gdpxVal =
+        gdpxRawCol !== undefined && gdpxRawCol >= 0 ? parseSheetNumericValue(row[gdpxRawCol]) : null;
+      const gdpxRaw = gdpxVal !== null && gdpxVal > 0 ? gdpxVal : null;
+      postValues.push({ creator, y, relIq, isBlind, gdpxRaw });
     }
   }
 
@@ -589,39 +675,52 @@ function fitIntegrityEmpiricalBayes(
       : DEFAULT_INTEGRITY_EB_PARAMS.preMean;
 
   const hasBlindObs = postValues.some((p) => p.isBlind === 1);
+  const gdpxLogValues = postValues
+    .filter((p) => p.gdpxRaw !== null)
+    .map((p) => Math.log(Math.max(0.5, p.gdpxRaw!)));
+  const hasGdpxObs = gdpxLogValues.length >= 6;
+  const meanLogGdpxRaw = hasGdpxObs
+    ? gdpxLogValues.reduce((sum, v) => sum + v, 0) / gdpxLogValues.length
+    : DEFAULT_INTEGRITY_EB_PARAMS.meanLogGdpx;
+
   const k = 2;
   const creatorU = new Map<string, number>();
   let interceptRaw = DEFAULT_INTEGRITY_EB_PARAMS.intercept;
   let betaRelIqRaw = DEFAULT_INTEGRITY_EB_PARAMS.betaRelIq;
   let betaBlindRaw = hasBlindObs ? DEFAULT_INTEGRITY_EB_PARAMS.betaBlind : 0;
+  let betaLogGdpxRaw = hasGdpxObs ? DEFAULT_INTEGRITY_EB_PARAMS.betaLogGdpx : 0;
 
   // Iterative alternating mixed-effects (BLUP / EB shrinkage k=2)
+  // Centered log(GDPx Raw) term is 0 whenever GDPx Raw is absent so models without GDPx remain unbiased.
   for (let iter = 0; iter < 30; iter++) {
     const yAdj = postValues.map((item) => item.y - (creatorU.get(item.creator) ?? 0));
-    if (hasBlindObs) {
-      const beta = solveSmallRidgeOls(
-        postValues.map((item) => [item.relIq, item.isBlind]),
-        yAdj,
-        1e-4
-      );
-      interceptRaw = beta[0];
-      betaRelIqRaw = beta[1];
-      betaBlindRaw = beta[2];
-    } else {
-      const beta = solveSmallRidgeOls(
-        postValues.map((item) => [item.relIq]),
-        yAdj,
-        1e-4
-      );
-      interceptRaw = beta[0];
-      betaRelIqRaw = beta[1];
-      betaBlindRaw = 0;
-    }
+    const features = postValues.map((item) => {
+      const f: number[] = [item.relIq];
+      if (hasBlindObs) f.push(item.isBlind);
+      if (hasGdpxObs) {
+        f.push(item.gdpxRaw !== null ? Math.log(Math.max(0.5, item.gdpxRaw)) - meanLogGdpxRaw : 0);
+      }
+      return f;
+    });
+    const beta = solveSmallRidgeOls(features, yAdj, 1e-4);
+    let idx = 0;
+    interceptRaw = beta[idx++];
+    betaRelIqRaw = beta[idx++];
+    betaBlindRaw = hasBlindObs ? beta[idx++] : 0;
+    betaLogGdpxRaw = hasGdpxObs ? beta[idx++] : 0;
 
     const resByCreator = new Map<string, number[]>();
     for (const item of postValues) {
       if (!item.creator) continue;
-      const fixedPred = interceptRaw + betaRelIqRaw * item.relIq + betaBlindRaw * item.isBlind;
+      const gdpxCentered =
+        hasGdpxObs && item.gdpxRaw !== null
+          ? Math.log(Math.max(0.5, item.gdpxRaw)) - meanLogGdpxRaw
+          : 0;
+      const fixedPred =
+        interceptRaw +
+        betaRelIqRaw * item.relIq +
+        betaBlindRaw * item.isBlind +
+        betaLogGdpxRaw * gdpxCentered;
       const list = resByCreator.get(item.creator) ?? [];
       list.push(item.y - fixedPred);
       resByCreator.set(item.creator, list);
@@ -636,6 +735,8 @@ function fitIntegrityEmpiricalBayes(
   const intercept = Number(interceptRaw.toFixed(1));
   const betaRelIq = Number(betaRelIqRaw.toFixed(2));
   const betaBlind = Number(betaBlindRaw.toFixed(2));
+  const betaLogGdpx = Number(betaLogGdpxRaw.toFixed(2));
+  const meanLogGdpx = Number(meanLogGdpxRaw.toFixed(2));
   const creatorOffsets: Array<[string, number]> = [];
   for (const [creator, deltaRaw] of creatorU.entries()) {
     const delta = Number(deltaRaw.toFixed(1));
@@ -645,7 +746,7 @@ function fitIntegrityEmpiricalBayes(
   }
   creatorOffsets.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 
-  return { intercept, betaRelIq, betaBlind, preMean, creatorOffsets };
+  return { intercept, betaRelIq, betaBlind, betaLogGdpx, meanLogGdpx, preMean, creatorOffsets };
 }
 
 export interface RowPredictorAvailability {
@@ -656,42 +757,68 @@ export interface RowPredictorAvailability {
   useValsV2?: boolean;
   integrityEb?: IntegrityEmpiricalBayesParams;
   minHistoryRow?: number;
+  maxHistoryRow?: number;
+  headerLabel?: string;
 }
 
-export function buildImputationFormulaForRow(
+interface ImputationCoreRefs {
+  iqRaw: string | null;
+  iqLive: string | null;
+  nhRaw: string | null;
+  sciRaw: string | null;
+  integrityRaw: string | null;
+  diagRaw: string | null;
+  daRaw: string | null;
+  gdpxRaw: string | null;
+  gdpxRawStrict: string | null;
+  valsRaw: string | null;
+  trickOldRaw: string | null;
+  mmmuOldRaw: string | null;
+  mmmuLive: string | null;
+  creatorCell: string | null;
+  releaseCell: string | null;
+  iqOld: string | null;
+  nhOld: string | null;
+  sciOld: string | null;
+  valsV21: string | null;
+  valsV2: string | null;
+}
+
+function buildImputationCoreExpr(
   key: ImputationVariableKey,
-  row1Based: number,
+  refs: ImputationCoreRefs,
   layout: SheetColumnLayout,
   options?: RowPredictorAvailability
 ): string {
-  const ref = (colIdx: number | undefined): string | null =>
-    typeof colIdx === 'number' && colIdx >= 0 ? `${columnIndexToA1(colIdx)}${row1Based}` : null;
+  const {
+    iqRaw,
+    iqLive,
+    nhRaw,
+    sciRaw,
+    integrityRaw,
+    diagRaw,
+    daRaw,
+    gdpxRaw,
+    gdpxRawStrict,
+    valsRaw,
+    trickOldRaw,
+    mmmuOldRaw,
+    mmmuLive,
+    creatorCell,
+    releaseCell,
+    iqOld,
+    nhOld,
+    sciOld,
+    valsV21,
+    valsV2,
+  } = refs;
 
-  const iqRaw = ref(layout.colActCodeReasonRaw ?? layout.colActCodeReason);
-  const nhRaw = ref(layout.colNonHallucinationRaw ?? layout.colNonHallucination);
-  const sciRaw = ref(layout.colScienceKnowledgeRaw ?? layout.colScienceKnowledge);
-  const integrityRaw = ref(layout.colIntegrityRaw ?? layout.colIntegrity);
-  const diagRaw = ref(layout.colMedReasoningRaw ?? layout.colMedReasoning);
-  const daRaw = ref(layout.colExcelAgentRaw ?? layout.colExcelAgent);
-  const gdpxRaw = ref(layout.colTrickQuestionsRaw ?? layout.colTrickQuestions);
-  const valsRaw = ref(layout.colEconLegalRaw ?? layout.colEconLegal);
-  const trickOldRaw = ref(layout.colTrickOldRaw);
-  const mmmuOldRaw = ref(layout.colMmmuProOldRaw);
-  const creatorCell = ref(layout.colModelCreator);
-  const releaseCell = ref(layout.colReleaseDate);
-
-  const iqOld = options?.useIqOld !== false ? ref(layout.colIqOld) : null;
-  const nhOld = options?.useNonHalluOld !== false ? ref(layout.colNonHalluOld) : null;
-  const sciOld = options?.useScienceOld !== false ? ref(layout.colScienceOld) : null;
-  const valsV21 = options?.useValsV21 !== false ? ref(layout.colValsV21) : null;
-  const valsV2 = options?.useValsV2 !== false ? ref(layout.colValsV2) : null;
-
-  const buildChain = (branches: Array<{ cond: string; expr: string }>, fallback = '""'): string => {
+  const buildChainExpr = (branches: Array<{ cond: string; expr: string }>, fallback = '""'): string => {
     let acc = fallback;
     for (let i = branches.length - 1; i >= 0; i--) {
       acc = `IF(${branches[i].cond},${branches[i].expr},${acc})`;
     }
-    return `=${acc}`;
+    return acc;
   };
 
   const clampRound = (expr: string, minVal: number, maxVal: number, decimals: number) =>
@@ -711,7 +838,6 @@ export function buildImputationFormulaForRow(
     case 'vals': {
       // Pure official vals.ai calibration (v2.1 -> v2.2: LOOCV R²=0.963 MAE=1.70, n=23;
       // chained v2 -> v2.1 -> v2.2: R²=0.914 MAE=2.76, n=40+23).
-      // Full uniform fallback chain across every row; empty predictor cells automatically fall through via ISNUMBER.
       const branches: Array<{ cond: string; expr: string }> = [];
       if (valsRaw) branches.push({ cond: `ISNUMBER(${valsRaw})`, expr: valsRaw });
       if (valsV21) {
@@ -720,16 +846,16 @@ export function buildImputationFormulaForRow(
           expr: clampRound(`1.62+0.9926*${valsV21}`, 5, 95, 2),
         });
       }
-      if (iqRaw) {
-        branches.push({
-          cond: `AND(ISNUMBER(${iqRaw}),${iqRaw}>0)`,
-          expr: clampRound(`-26.31+23.25*LN(${iqRaw})`, 5, 95, 2),
-        });
-      }
       if (valsV2) {
         branches.push({
           cond: `ISNUMBER(${valsV2})`,
           expr: clampRound(`-5.09+1.0115*${valsV2}`, 5, 95, 2),
+        });
+      }
+      if (iqRaw) {
+        branches.push({
+          cond: `AND(ISNUMBER(${iqRaw}),${iqRaw}>0)`,
+          expr: clampRound(`-26.31+23.25*LN(${iqRaw})`, 5, 95, 2),
         });
       }
       if (iqOld) {
@@ -738,7 +864,7 @@ export function buildImputationFormulaForRow(
           expr: clampRound(`9.72+1.0219*${iqOld}`, 5, 95, 2),
         });
       }
-      return buildChain(branches);
+      return buildChainExpr(branches);
     }
 
     case 'dataAnalysis': {
@@ -762,7 +888,7 @@ export function buildImputationFormulaForRow(
           expr: clampRound(`-3.51+1.0212*${iqOld}`, 1, 95, 1),
         });
       }
-      return buildChain(branches);
+      return buildChainExpr(branches);
     }
 
     case 'gdpx': {
@@ -792,7 +918,7 @@ export function buildImputationFormulaForRow(
           expr: clampRound(`-8+0.2983*${iqOld}`, 0, 95, 1),
         });
       }
-      return buildChain(branches);
+      return buildChainExpr(branches);
     }
 
     case 'iq': {
@@ -804,7 +930,7 @@ export function buildImputationFormulaForRow(
           expr: clampRound(`1.63+0.07*${iqOld}+0.015*${iqOld}*${iqOld}`, 1, 95, 1),
         });
       }
-      return buildChain(branches);
+      return buildChainExpr(branches);
     }
 
     case 'nonHallu': {
@@ -816,7 +942,7 @@ export function buildImputationFormulaForRow(
           expr: clampRound(`0.3+1.032*${nhOld}`, 0, 100, 1),
         });
       }
-      return buildChain(branches);
+      return buildChainExpr(branches);
     }
 
     case 'science': {
@@ -846,7 +972,7 @@ export function buildImputationFormulaForRow(
           expr: clampRound(`12.9+0.735*${iqRaw}`, 0, 100, 1),
         });
       }
-      return buildChain(branches);
+      return buildChainExpr(branches);
     }
 
     case 'diagnostics': {
@@ -876,7 +1002,7 @@ export function buildImputationFormulaForRow(
           expr: clampRound(`-2.47+0.5275*${iqOld}`, 0, 95, 1),
         });
       }
-      return buildChain(branches);
+      return buildChainExpr(branches);
     }
 
     case 'trickQuestionsOld': {
@@ -913,7 +1039,7 @@ export function buildImputationFormulaForRow(
           expr: clampRound(`-32.67+27.174*LN(${iqOld})+${famOffset}`, 5, 95, 1),
         });
       }
-      return buildChain(branches);
+      return buildChainExpr(branches);
     }
 
     case 'plotReadingOld': {
@@ -957,7 +1083,7 @@ export function buildImputationFormulaForRow(
           expr: clampRound(`10.46+19.38*LN(${iqOld})+${famOffset}`, 15, 95, 1),
         });
       }
-      return buildChain(branches);
+      return buildChainExpr(branches);
     }
 
     case 'integrity': {
@@ -965,17 +1091,19 @@ export function buildImputationFormulaForRow(
       // 1) Active-model guard: ISNUMBER(IQ) so empty / unreleased rows stay blank
       // 2) Era-Split (< 2025-04-15 -> preMean)
       // 3) Post-Era mixed-effects model: intercept + betaRelIq * (IQ / MAXIFS(IQ, Date <= rowDate))
-      //    + betaBlind * (MMMU-Pro = 0) + Creator Empirical Bayes offset (k=2), refitted live on Raw values.
+      //    + betaBlind * (MMMU-Pro = 0) + betaLogGdpx * centered LN(GDPx Raw) + Creator Empirical Bayes (k=2)
       const eb = options?.integrityEb ?? DEFAULT_INTEGRITY_EB_PARAMS;
-      const iqLive = ref(layout.colActCodeReason);
-      const mmmuLive = ref(layout.colMmmuProOld);
       const startRow = Math.max(2, options?.minHistoryRow ?? layout.historyStartRow ?? 36);
+      const endRowSuffix =
+        typeof options?.maxHistoryRow === 'number' && options.maxHistoryRow >= startRow
+          ? `$${options.maxHistoryRow}`
+          : '';
       const iqColLetter = layout.colActCodeReason >= 0 ? columnIndexToA1(layout.colActCodeReason) : null;
       const relColLetter = layout.colReleaseDate >= 0 ? columnIndexToA1(layout.colReleaseDate) : null;
 
       const relIqExpr =
         iqLive && releaseCell && iqColLetter && relColLetter
-          ? `IFERROR(MIN(1,MAX(0,${iqLive}/MAXIFS($${iqColLetter}$${startRow}:$${iqColLetter},$${relColLetter}$${startRow}:$${relColLetter},"<="&${releaseCell}))),0.75)`
+          ? `IFERROR(MIN(1,MAX(0,${iqLive}/MAXIFS($${iqColLetter}$${startRow}:$${iqColLetter}${endRowSuffix},$${relColLetter}$${startRow}:$${relColLetter}${endRowSuffix},"<="&${releaseCell}))),0.75)`
           : '0.75';
 
       const blindChecks: string[] = [];
@@ -992,9 +1120,15 @@ export function buildImputationFormulaForRow(
       const blindExpr =
         blindCond && eb.betaBlind !== 0 ? `IF(${blindCond},${eb.betaBlind},0)` : '0';
 
+      const gdpxExpr =
+        gdpxRawStrict && eb.betaLogGdpx !== 0
+          ? `IF(AND(ISNUMBER(${gdpxRawStrict}),${gdpxRawStrict}>0),${eb.betaLogGdpx}*(LN(MAX(0.5,${gdpxRawStrict}))-${eb.meanLogGdpx}),0)`
+          : '0';
+
       const famOffset = buildFamilyOffsetExpr(eb.creatorOffsets);
       const postExprParts = [`${eb.intercept}`, `${eb.betaRelIq}*${relIqExpr}`];
       if (blindExpr !== '0') postExprParts.push(blindExpr);
+      if (gdpxExpr !== '0') postExprParts.push(gdpxExpr);
       if (famOffset !== '0') postExprParts.push(famOffset);
       const postFallback = clampRound(postExprParts.join('+'), 0, 100, 1);
 
@@ -1017,9 +1151,249 @@ export function buildImputationFormulaForRow(
           expr: `${eb.preMean}`,
         });
       }
-      return buildChain(branches, postFallback);
+      return buildChainExpr(branches, postFallback);
     }
   }
+}
+
+export function buildImputationFormulaForRow(
+  key: ImputationVariableKey,
+  row1Based: number,
+  layout: SheetColumnLayout,
+  options?: RowPredictorAvailability
+): string {
+  const ref = (colIdx: number | undefined): string | null =>
+    typeof colIdx === 'number' && colIdx >= 0 ? `${columnIndexToA1(colIdx)}${row1Based}` : null;
+
+  const refs: ImputationCoreRefs = {
+    iqRaw: ref(layout.colActCodeReasonRaw ?? layout.colActCodeReason),
+    iqLive: ref(layout.colActCodeReason),
+    nhRaw: ref(layout.colNonHallucinationRaw ?? layout.colNonHallucination),
+    sciRaw: ref(layout.colScienceKnowledgeRaw ?? layout.colScienceKnowledge),
+    integrityRaw: ref(layout.colIntegrityRaw ?? layout.colIntegrity),
+    diagRaw: ref(layout.colMedReasoningRaw ?? layout.colMedReasoning),
+    daRaw: ref(layout.colExcelAgentRaw ?? layout.colExcelAgent),
+    gdpxRaw: ref(layout.colTrickQuestionsRaw ?? layout.colTrickQuestions),
+    gdpxRawStrict:
+      layout.colTrickQuestionsRaw !== undefined &&
+      layout.colTrickQuestionsRaw !== layout.colTrickQuestions
+        ? ref(layout.colTrickQuestionsRaw)
+        : null,
+    valsRaw: ref(layout.colEconLegalRaw ?? layout.colEconLegal),
+    trickOldRaw: ref(layout.colTrickOldRaw),
+    mmmuOldRaw: ref(layout.colMmmuProOldRaw),
+    mmmuLive: ref(layout.colMmmuProOld),
+    creatorCell: ref(layout.colModelCreator),
+    releaseCell: ref(layout.colReleaseDate),
+    iqOld: options?.useIqOld !== false ? ref(layout.colIqOld) : null,
+    nhOld: options?.useNonHalluOld !== false ? ref(layout.colNonHalluOld) : null,
+    sciOld: options?.useScienceOld !== false ? ref(layout.colScienceOld) : null,
+    valsV21: options?.useValsV21 !== false ? ref(layout.colValsV21) : null,
+    valsV2: options?.useValsV2 !== false ? ref(layout.colValsV2) : null,
+  };
+
+  return `=${buildImputationCoreExpr(key, refs, layout, options)}`;
+}
+
+/**
+ * Helper to construct a spilling Google Sheets `=MAP(...)` formula over `startRow1Based:endRow1Based`.
+ * Automatically deduplicates column ranges, uses safe `x_*` LAMBDA parameter names (never colliding with A1 refs),
+ * optionally outputs `headerLabel` on row 1 (via `SEQUENCE(ROWS(...))`) so anchoring in the History header row
+ * automatically expands whenever new model rows are inserted directly beneath it.
+ */
+function buildSpillingMapFormula(params: {
+  startRow1Based: number;
+  endRow1Based: number;
+  headerLabel?: string;
+  guardCols?: { modelNameCol?: number; labelCol?: number };
+  buildBody: (bindCol: (colIdx: number | undefined, preferredParam: string) => string | null) => string;
+}): string {
+  const { startRow1Based, endRow1Based, headerLabel, guardCols, buildBody } = params;
+  const colToParam = new Map<number, string>();
+  const mapRanges: string[] = [];
+  const lambdaParams: string[] = [];
+
+  const bindCol = (colIdx: number | undefined, preferredParam: string): string | null => {
+    if (typeof colIdx !== 'number' || colIdx < 0) return null;
+    const existing = colToParam.get(colIdx);
+    if (existing) return existing;
+    const colLetter = columnIndexToA1(colIdx);
+    colToParam.set(colIdx, preferredParam);
+    mapRanges.push(`$${colLetter}${startRow1Based}:$${colLetter}${endRow1Based}`);
+    lambdaParams.push(preferredParam);
+    return preferredParam;
+  };
+
+  const nmParam = guardCols ? bindCol(guardCols.modelNameCol, 'x_nm') : null;
+  const lblParam = guardCols ? bindCol(guardCols.labelCol, 'x_lbl') : null;
+  let bodyExpr = buildBody(bindCol);
+
+  // Guard blank / spacer / future-rumor (🔮) rows cleanly inside the MAP body
+  const skipConds: string[] = [];
+  if (nmParam) skipConds.push(`${nmParam}=""`);
+  if (lblParam) skipConds.push(`ISNUMBER(SEARCH("🔮",${lblParam}&""))`);
+  if (skipConds.length > 0) {
+    const skipCond = skipConds.length > 1 ? `OR(${skipConds.join(',')})` : skipConds[0];
+    bodyExpr = `IF(${skipCond},"",${bodyExpr})`;
+  }
+
+  if (headerLabel !== undefined && mapRanges.length > 0) {
+    const anchorRange = mapRanges[0];
+    const safeHeader = escapeSheetsStringLiteral(headerLabel);
+    mapRanges.unshift(`SEQUENCE(ROWS(${anchorRange}))`);
+    lambdaParams.unshift('x_i');
+    bodyExpr = `IF(x_i=1,"${safeHeader}",${bodyExpr})`;
+  }
+
+  if (mapRanges.length === 0) {
+    return headerLabel !== undefined ? `="${escapeSheetsStringLiteral(headerLabel)}"` : '=""';
+  }
+
+  return `=MAP(${mapRanges.join(',')},LAMBDA(${lambdaParams.join(',')},${bodyExpr}))`;
+}
+
+/**
+ * Generates a single spilling `=MAP(...)` imputation formula covering `startRow1Based:endRow1Based`.
+ * Anchoring in Row 35 (`headerLabel` provided) means inserting any new model row inside `36..endRow`
+ * automatically expands every column range in Google Sheets without dragging formulas down.
+ */
+export function buildImputationArrayFormula(
+  key: ImputationVariableKey,
+  startRow1Based: number,
+  endRow1Based: number,
+  layout: SheetColumnLayout,
+  options?: RowPredictorAvailability
+): string {
+  return buildSpillingMapFormula({
+    startRow1Based,
+    endRow1Based,
+    headerLabel: options?.headerLabel,
+    guardCols: {
+      modelNameCol: layout.colModelName,
+      labelCol: layout.colNameLabel,
+    },
+    buildBody: (bindCol) => {
+      // Only bind columns actually referenced by the selected variable so MAP stays compact & fast
+      const need = (colIdx: number | undefined, param: string) => bindCol(colIdx, param);
+      const iqRawCol = layout.colActCodeReasonRaw ?? layout.colActCodeReason;
+      const nhRawCol = layout.colNonHallucinationRaw ?? layout.colNonHallucination;
+      const sciRawCol = layout.colScienceKnowledgeRaw ?? layout.colScienceKnowledge;
+      const intRawCol = layout.colIntegrityRaw ?? layout.colIntegrity;
+      const diagRawCol = layout.colMedReasoningRaw ?? layout.colMedReasoning;
+      const daRawCol = layout.colExcelAgentRaw ?? layout.colExcelAgent;
+      const gdpxRawCol = layout.colTrickQuestionsRaw ?? layout.colTrickQuestions;
+      const valsRawCol = layout.colEconLegalRaw ?? layout.colEconLegal;
+
+      const useIqOld = options?.useIqOld !== false;
+      const useNhOld = options?.useNonHalluOld !== false;
+      const useSciOld = options?.useScienceOld !== false;
+      const useValsV21 = options?.useValsV21 !== false;
+      const useValsV2 = options?.useValsV2 !== false;
+
+      const refs: ImputationCoreRefs = {
+        iqRaw: null,
+        iqLive: null,
+        nhRaw: null,
+        sciRaw: null,
+        integrityRaw: null,
+        diagRaw: null,
+        daRaw: null,
+        gdpxRaw: null,
+        gdpxRawStrict: null,
+        valsRaw: null,
+        trickOldRaw: null,
+        mmmuOldRaw: null,
+        mmmuLive: null,
+        creatorCell: null,
+        releaseCell: null,
+        iqOld: null,
+        nhOld: null,
+        sciOld: null,
+        valsV21: null,
+        valsV2: null,
+      };
+
+      switch (key) {
+        case 'vals':
+          refs.valsRaw = need(valsRawCol, 'x_raw');
+          if (useValsV21) refs.valsV21 = need(layout.colValsV21, 'x_v21');
+          if (useValsV2) refs.valsV2 = need(layout.colValsV2, 'x_v2');
+          refs.iqRaw = need(iqRawCol, 'x_iq');
+          if (useIqOld) refs.iqOld = need(layout.colIqOld, 'x_iq_old');
+          break;
+        case 'dataAnalysis':
+          refs.daRaw = need(daRawCol, 'x_raw');
+          refs.iqRaw = need(iqRawCol, 'x_iq');
+          if (useIqOld) refs.iqOld = need(layout.colIqOld, 'x_iq_old');
+          if (useSciOld) refs.sciOld = need(layout.colScienceOld, 'x_sci_old');
+          break;
+        case 'gdpx':
+          refs.gdpxRaw = need(gdpxRawCol, 'x_raw');
+          refs.iqRaw = need(iqRawCol, 'x_iq');
+          refs.sciRaw = need(sciRawCol, 'x_sci');
+          if (useIqOld) refs.iqOld = need(layout.colIqOld, 'x_iq_old');
+          if (useSciOld) refs.sciOld = need(layout.colScienceOld, 'x_sci_old');
+          break;
+        case 'iq':
+          refs.iqRaw = need(iqRawCol, 'x_raw');
+          if (useIqOld) refs.iqOld = need(layout.colIqOld, 'x_iq_old');
+          break;
+        case 'nonHallu':
+          refs.nhRaw = need(nhRawCol, 'x_raw');
+          if (useNhOld) refs.nhOld = need(layout.colNonHalluOld, 'x_nh_old');
+          break;
+        case 'science':
+          refs.sciRaw = need(sciRawCol, 'x_raw');
+          if (useSciOld) refs.sciOld = need(layout.colScienceOld, 'x_sci_old');
+          refs.iqRaw = need(iqRawCol, 'x_iq');
+          if (useIqOld) refs.iqOld = need(layout.colIqOld, 'x_iq_old');
+          break;
+        case 'diagnostics':
+          refs.diagRaw = need(diagRawCol, 'x_raw');
+          refs.iqRaw = need(iqRawCol, 'x_iq');
+          refs.sciRaw = need(sciRawCol, 'x_sci');
+          if (useIqOld) refs.iqOld = need(layout.colIqOld, 'x_iq_old');
+          if (useSciOld) refs.sciOld = need(layout.colScienceOld, 'x_sci_old');
+          break;
+        case 'trickQuestionsOld':
+          refs.trickOldRaw = need(layout.colTrickOldRaw, 'x_raw');
+          refs.iqRaw = need(iqRawCol, 'x_iq');
+          refs.sciRaw = need(sciRawCol, 'x_sci');
+          if (useIqOld) refs.iqOld = need(layout.colIqOld, 'x_iq_old');
+          refs.creatorCell = need(layout.colModelCreator, 'x_lab');
+          break;
+        case 'plotReadingOld':
+          refs.mmmuOldRaw = need(layout.colMmmuProOldRaw, 'x_raw');
+          refs.iqRaw = need(iqRawCol, 'x_iq');
+          refs.sciRaw = need(sciRawCol, 'x_sci');
+          refs.daRaw = need(daRawCol, 'x_da');
+          if (useIqOld) refs.iqOld = need(layout.colIqOld, 'x_iq_old');
+          if (useSciOld) refs.sciOld = need(layout.colScienceOld, 'x_sci_old');
+          refs.creatorCell = need(layout.colModelCreator, 'x_lab');
+          break;
+        case 'integrity':
+          refs.integrityRaw = need(intRawCol, 'x_raw');
+          refs.iqLive = need(layout.colActCodeReason, 'x_iq');
+          refs.releaseCell = need(layout.colReleaseDate, 'x_dt');
+          refs.mmmuOldRaw = need(layout.colMmmuProOldRaw, 'x_mmmu_r');
+          refs.mmmuLive = need(layout.colMmmuProOld, 'x_mmmu_l');
+          if (
+            layout.colTrickQuestionsRaw !== undefined &&
+            layout.colTrickQuestionsRaw !== layout.colTrickQuestions
+          ) {
+            refs.gdpxRawStrict = need(layout.colTrickQuestionsRaw, 'x_gdpx');
+          }
+          refs.creatorCell = need(layout.colModelCreator, 'x_lab');
+          break;
+      }
+
+      return buildImputationCoreExpr(key, refs, layout, {
+        ...options,
+        minHistoryRow: startRow1Based,
+        maxHistoryRow: endRow1Based,
+      });
+    },
+  });
 }
 
 export function buildRawPassthroughFormula(rawCol0Based: number, row1Based: number): string {
@@ -1030,6 +1404,112 @@ export function buildRawPassthroughFormula(rawCol0Based: number, row1Based: numb
 export function buildIntegrityRawRescaleFormula(rawCol0Based: number, row1Based: number): string {
   const cell = `${columnIndexToA1(rawCol0Based)}${row1Based}`;
   return `=IF(ISNUMBER(${cell}),ROUND(MIN(100,MAX(0,(${cell}+300)/4)),1),"")`;
+}
+
+export function buildRawPassthroughArrayFormula(
+  rawCol0Based: number,
+  startRow1Based: number,
+  endRow1Based: number,
+  layout: SheetColumnLayout,
+  headerLabel?: string
+): string {
+  return buildSpillingMapFormula({
+    startRow1Based,
+    endRow1Based,
+    headerLabel,
+    guardCols: {
+      modelNameCol: layout.colModelName,
+      labelCol: layout.colNameLabel,
+    },
+    buildBody: (bindCol) => {
+      const rawParam = bindCol(rawCol0Based, 'x_raw');
+      return rawParam ? `IF(ISNUMBER(${rawParam}),${rawParam},"")` : '""';
+    },
+  });
+}
+
+export function buildIntegrityRawRescaleArrayFormula(
+  rawCol0Based: number,
+  startRow1Based: number,
+  endRow1Based: number,
+  layout: SheetColumnLayout,
+  headerLabel?: string
+): string {
+  return buildSpillingMapFormula({
+    startRow1Based,
+    endRow1Based,
+    headerLabel,
+    guardCols: {
+      modelNameCol: layout.colModelName,
+      labelCol: layout.colNameLabel,
+    },
+    buildBody: (bindCol) => {
+      const rawParam = bindCol(rawCol0Based, 'x_raw');
+      return rawParam
+        ? `IF(ISNUMBER(${rawParam}),ROUND(MIN(100,MAX(0,(${rawParam}+300)/4)),1),"")`
+        : '""';
+    },
+  });
+}
+
+/**
+ * Generates a spilling `=MAP(...)` formula for the Final Score (`colNewScore`) using the
+ * standard weighting: 0.5× AA-II IQ + 0.5× Vals Index + 1.0× the other 6 active benchmarks (/ 7).
+ */
+export function buildFinalScoreArrayFormula(
+  startRow1Based: number,
+  endRow1Based: number,
+  layout: SheetColumnLayout,
+  headerLabel?: string
+): string {
+  return buildSpillingMapFormula({
+    startRow1Based,
+    endRow1Based,
+    headerLabel,
+    buildBody: (bindCol) => {
+      const iq = bindCol(layout.colActCodeReason, 'x_iq');
+      const nh = bindCol(layout.colNonHallucination, 'x_nh');
+      const sci = bindCol(layout.colScienceKnowledge, 'x_sci');
+      const intg = bindCol(layout.colIntegrity, 'x_int');
+      const diag = bindCol(layout.colMedReasoning, 'x_diag');
+      const da = bindCol(layout.colExcelAgent, 'x_da');
+      const gdpx = bindCol(layout.colTrickQuestions, 'x_gdpx');
+      const vals = bindCol(layout.colEconLegal, 'x_vals');
+      if (!iq || !nh || !sci || !intg || !diag || !da || !gdpx || !vals) return '""';
+      const allNum = `AND(ISNUMBER(${iq}),ISNUMBER(${nh}),ISNUMBER(${sci}),ISNUMBER(${intg}),ISNUMBER(${diag}),ISNUMBER(${da}),ISNUMBER(${gdpx}),ISNUMBER(${vals}))`;
+      return `IF(${allNum},ROUND((0.5*${iq}+${nh}+${sci}+${intg}+${diag}+${da}+${gdpx}+0.5*${vals})/7,1),"")`;
+    },
+  });
+}
+
+/**
+ * Generates a spilling `=MAP(...)` formula for the Worst Case Score (`colWorstCaseScore`) using
+ * the standard weighting: ((0.5× IQ + Science + Integrity + Diag + Data Analysis + GDPx + 0.5× Vals) / 6) × (Non-Hallu / 100).
+ */
+export function buildWorstCaseScoreArrayFormula(
+  startRow1Based: number,
+  endRow1Based: number,
+  layout: SheetColumnLayout,
+  headerLabel?: string
+): string {
+  return buildSpillingMapFormula({
+    startRow1Based,
+    endRow1Based,
+    headerLabel,
+    buildBody: (bindCol) => {
+      const iq = bindCol(layout.colActCodeReason, 'x_iq');
+      const nh = bindCol(layout.colNonHallucination, 'x_nh');
+      const sci = bindCol(layout.colScienceKnowledge, 'x_sci');
+      const intg = bindCol(layout.colIntegrity, 'x_int');
+      const diag = bindCol(layout.colMedReasoning, 'x_diag');
+      const da = bindCol(layout.colExcelAgent, 'x_da');
+      const gdpx = bindCol(layout.colTrickQuestions, 'x_gdpx');
+      const vals = bindCol(layout.colEconLegal, 'x_vals');
+      if (!iq || !nh || !sci || !intg || !diag || !da || !gdpx || !vals) return '""';
+      const allNum = `AND(ISNUMBER(${iq}),ISNUMBER(${nh}),ISNUMBER(${sci}),ISNUMBER(${intg}),ISNUMBER(${diag}),ISNUMBER(${da}),ISNUMBER(${gdpx}),ISNUMBER(${vals}))`;
+      return `IF(${allNum},ROUND(((0.5*${iq}+${sci}+${intg}+${diag}+${da}+${gdpx}+0.5*${vals})/6)*(${nh}/100),1),"")`;
+    },
+  });
 }
 
 const VARIADIC_AGGREGATE_FUNCS = new Set<string>([
@@ -1565,7 +2045,8 @@ export function planImputationColumnsSetup(
   boldMask: boolean[][] | undefined,
   layout: SheetColumnLayout | undefined,
   selection: ImputationSelectionMap,
-  reports?: LiveMonitorReportsBundle
+  reports?: LiveMonitorReportsBundle,
+  compositeScoreSelection?: CompositeScoreSelection
 ): ImputationSetupPlanSummary {
   const rows = rawRows ?? [];
   const effectiveLayout = layout ?? detectSheetColumns(rows);
@@ -1573,6 +2054,7 @@ export function planImputationColumnsSetup(
     rows,
     effectiveLayout
   );
+  const { anchorRow } = findHistoryHeaderRows(rows, effectiveLayout, minHistoryRow);
   const liveByVar = extractLiveScoresByVariable(reports);
 
   const previews: ImputationVariablePreview[] = [];
@@ -1616,7 +2098,7 @@ export function planImputationColumnsSetup(
       if (!hasRawCol) {
         totalRawCellsToWrite += boldMeasuredCount + liveMonitorExtraCount;
       }
-      totalFormulaCellsToWrite += modelRowNumbers.length;
+      totalFormulaCellsToWrite += 1;
     }
 
     previews.push({
@@ -1634,6 +2116,13 @@ export function planImputationColumnsSetup(
     });
   }
 
+  if (compositeScoreSelection?.finalScore && effectiveLayout.colNewScore >= 0) {
+    totalFormulaCellsToWrite += 1;
+  }
+  if (compositeScoreSelection?.worstCase && effectiveLayout.colWorstCaseScore >= 0) {
+    totalFormulaCellsToWrite += 1;
+  }
+
   previews.sort((a, b) => a.primaryCol0Based - b.primaryCol0Based);
 
   return {
@@ -1641,8 +2130,15 @@ export function planImputationColumnsSetup(
     totalNewColumns,
     totalRawCellsToWrite,
     totalFormulaCellsToWrite,
+    anchorRow,
     minHistoryRow,
     lastHistoryRow,
+    ...(effectiveLayout.colNewScore >= 0
+      ? { finalScoreColLetter: columnIndexToA1(effectiveLayout.colNewScore) }
+      : {}),
+    ...(effectiveLayout.colWorstCaseScore >= 0
+      ? { worstCaseColLetter: columnIndexToA1(effectiveLayout.colWorstCaseScore) }
+      : {}),
   };
 }
 
@@ -1655,6 +2151,8 @@ export type ImputationFormulaDiffStatus =
 export interface ImputationLiveCheckResult {
   statusByVar: Record<ImputationVariableKey, ImputationFormulaDiffStatus>;
   changedKeys: ImputationVariableKey[];
+  compositeScoreStatus: Record<CompositeScoreUpdateKey, ImputationFormulaDiffStatus>;
+  changedCompositeKeys: CompositeScoreUpdateKey[];
 }
 
 function normalizeFormulaForDiff(formula: string): string {
@@ -1670,9 +2168,9 @@ function normalizeFormulaForDiff(formula: string): string {
 const SHEET_ERROR_TOKENS = new Set(['#ERROR!', '#NAME?', '#REF!', '#VALUE!', '#N/A', '#DIV/0!']);
 
 /**
- * Compares the live Google Sheet formulas in each Imp column against the checker's current
- * imputation formulas so the UI can pre-select ONLY variables with new/changed formulas,
- * missing columns, or formula errors.
+ * Compares the live Google Sheet formulas in each Imp column (and Final Score / Worst Case columns)
+ * against the checker's current spilling `MAP(...)` formulas so the UI can pre-select ONLY
+ * variables/scores with new/changed formulas, missing columns, or formula errors.
  */
 export async function checkLiveImputationFormulaUpdates(params: {
   spreadsheetId: string;
@@ -1683,21 +2181,44 @@ export async function checkLiveImputationFormulaUpdates(params: {
 }): Promise<ImputationLiveCheckResult> {
   const { spreadsheetId, sheetTitle, accessToken, rawRows, layout } = params;
   const effectiveLayout = layout ?? detectSheetColumns(rawRows);
-  const { minHistoryRow, modelRowNumbers } = findHistoryRowBounds(rawRows, effectiveLayout);
+  const { minHistoryRow, lastHistoryRow, modelRowNumbers } = findHistoryRowBounds(
+    rawRows,
+    effectiveLayout
+  );
+  const { histHeaderRow1Based, anchorRow } = findHistoryHeaderRows(
+    rawRows,
+    effectiveLayout,
+    minHistoryRow
+  );
+  const hasHeaderAnchor = histHeaderRow1Based > 0 && anchorRow === histHeaderRow1Based;
   const liveFormulas = await fetchSheetValues(spreadsheetId, sheetTitle, accessToken, 'FORMULA');
   const integrityEb = fitIntegrityEmpiricalBayes(rawRows, effectiveLayout, modelRowNumbers);
 
-  const sampleRows: number[] = [];
-  if (modelRowNumbers.length > 0) {
-    sampleRows.push(modelRowNumbers[0]);
-    const midIdx = Math.floor(modelRowNumbers.length / 2);
-    if (midIdx > 0 && midIdx < modelRowNumbers.length - 1) {
-      sampleRows.push(modelRowNumbers[midIdx]);
+  const checkColumnSpillingFormula = (
+    col0Based: number,
+    expectedFormula: string
+  ): ImputationFormulaDiffStatus => {
+    for (let rowNum = anchorRow; rowNum <= lastHistoryRow; rowNum++) {
+      const val = (rawRows[rowNum - 1]?.[col0Based] || '').trim().toUpperCase();
+      if (SHEET_ERROR_TOKENS.has(val)) {
+        return 'formula_error';
+      }
     }
-    if (modelRowNumbers.length > 1) {
-      sampleRows.push(modelRowNumbers[modelRowNumbers.length - 1]);
+
+    const anchorCell = liveFormulas[anchorRow - 1]?.[col0Based] ?? '';
+    if (normalizeFormulaForDiff(anchorCell) !== normalizeFormulaForDiff(expectedFormula)) {
+      return 'formula_changed';
     }
-  }
+
+    // Ensure no legacy per-row formulas remain below the anchor cell (spilled cells return values, not '=')
+    for (let rowNum = anchorRow + 1; rowNum <= lastHistoryRow; rowNum++) {
+      const cell = (liveFormulas[rowNum - 1]?.[col0Based] ?? '').trim();
+      if (cell.startsWith('=')) {
+        return 'formula_changed';
+      }
+    }
+    return 'up_to_date';
+  };
 
   const statusByVar = {} as Record<ImputationVariableKey, ImputationFormulaDiffStatus>;
   const changedKeys: ImputationVariableKey[] = [];
@@ -1711,51 +2232,88 @@ export async function checkLiveImputationFormulaUpdates(params: {
       continue;
     }
 
-    let hasErr = false;
-    for (const rowNum of modelRowNumbers) {
-      const val = (rawRows[rowNum - 1]?.[impCol] || '').trim().toUpperCase();
-      if (SHEET_ERROR_TOKENS.has(val)) {
-        hasErr = true;
-        break;
-      }
-    }
-    if (hasErr) {
-      statusByVar[spec.key] = 'formula_error';
-      changedKeys.push(spec.key);
-      continue;
-    }
+    const headerLabel = hasHeaderAnchor
+      ? resolveAnchorHeaderLabel(rawRows, anchorRow, impCol, spec.impHeader)
+      : undefined;
 
-    let differs = false;
-    for (const rowNum of sampleRows) {
-      const expectedFormula = spec.defaultWriteFormula
-        ? buildImputationFormulaForRow(spec.key, rowNum, effectiveLayout, {
-            integrityEb,
-            minHistoryRow,
-          })
-        : spec.key === 'integrity'
-        ? buildIntegrityRawRescaleFormula(rawCol, rowNum)
-        : buildRawPassthroughFormula(rawCol, rowNum);
-      const actualCell = liveFormulas[rowNum - 1]?.[impCol] ?? '';
-      if (normalizeFormulaForDiff(actualCell) !== normalizeFormulaForDiff(expectedFormula)) {
-        differs = true;
-        break;
-      }
-    }
+    const expectedFormula = spec.defaultWriteFormula
+      ? buildImputationArrayFormula(spec.key, anchorRow, lastHistoryRow, effectiveLayout, {
+          integrityEb,
+          minHistoryRow: anchorRow,
+          maxHistoryRow: lastHistoryRow,
+          headerLabel,
+        })
+      : spec.key === 'integrity'
+      ? buildIntegrityRawRescaleArrayFormula(
+          rawCol,
+          anchorRow,
+          lastHistoryRow,
+          effectiveLayout,
+          headerLabel
+        )
+      : buildRawPassthroughArrayFormula(
+          rawCol,
+          anchorRow,
+          lastHistoryRow,
+          effectiveLayout,
+          headerLabel
+        );
 
-    if (differs) {
-      statusByVar[spec.key] = 'formula_changed';
+    const status = checkColumnSpillingFormula(impCol, expectedFormula);
+    statusByVar[spec.key] = status;
+    if (status !== 'up_to_date') {
       changedKeys.push(spec.key);
-    } else {
-      statusByVar[spec.key] = 'up_to_date';
     }
   }
 
-  return { statusByVar, changedKeys };
+  const compositeScoreStatus: Record<CompositeScoreUpdateKey, ImputationFormulaDiffStatus> = {
+    finalScore: 'missing_column',
+    worstCase: 'missing_column',
+  };
+  const changedCompositeKeys: CompositeScoreUpdateKey[] = [];
+
+  if (effectiveLayout.colNewScore >= 0) {
+    const headerLabel = hasHeaderAnchor
+      ? resolveAnchorHeaderLabel(rawRows, anchorRow, effectiveLayout.colNewScore, 'Final Score')
+      : undefined;
+    const expectedFinal = buildFinalScoreArrayFormula(
+      anchorRow,
+      lastHistoryRow,
+      effectiveLayout,
+      headerLabel
+    );
+    const st = checkColumnSpillingFormula(effectiveLayout.colNewScore, expectedFinal);
+    compositeScoreStatus.finalScore = st;
+    if (st !== 'up_to_date') changedCompositeKeys.push('finalScore');
+  }
+
+  if (effectiveLayout.colWorstCaseScore >= 0) {
+    const headerLabel = hasHeaderAnchor
+      ? resolveAnchorHeaderLabel(
+          rawRows,
+          anchorRow,
+          effectiveLayout.colWorstCaseScore,
+          'Worst Case Score'
+        )
+      : undefined;
+    const expectedWc = buildWorstCaseScoreArrayFormula(
+      anchorRow,
+      lastHistoryRow,
+      effectiveLayout,
+      headerLabel
+    );
+    const st = checkColumnSpillingFormula(effectiveLayout.colWorstCaseScore, expectedWc);
+    compositeScoreStatus.worstCase = st;
+    if (st !== 'up_to_date') changedCompositeKeys.push('worstCase');
+  }
+
+  return { statusByVar, changedKeys, compositeScoreStatus, changedCompositeKeys };
 }
 
 export interface ImputationSetupExecutionResult {
   insertedColumnsCount: number;
   updatedVariablesCount: number;
+  updatedCompositeScoresCount: number;
   rawValuesWrittenCount: number;
   formulaCellsWrittenCount: number;
   repairedScoreFormulasCount: number;
@@ -1768,14 +2326,14 @@ export interface ImputationSetupExecutionResult {
 }
 
 /**
- * Fully automates setting up Imp + Raw sidecar columns in Google Sheets:
+ * Fully automates setting up Imp + Raw sidecar columns (and optional Final Score / Worst Case MAP formulas) in Google Sheets:
  * 1. Fetches live Sheet grid + bold formatting fresh from Sheets API v4
  * 2. Inserts any missing Imp/Raw columns immediately right of each selected variable (atomic right-to-left)
  * 3. Re-computes post-insertion column indices cleanly
- * 4. Writes headers (Row 2, Sources row, History header row), confirmed Raw values (bold/live only),
- *    and uniform full-chain locale-independent Imputation formulas (`updateCells` with `formulaValue`) in one atomic batch
- * 5. Repairs OLD / NEW / Worst Case formulas so horizontal ranges never include newly inserted Imp/Raw columns
- * 6. Applies clean number formats on Imp-test columns (without re-adding bold conditional rules) and preserves Raw bolding.
+ * 4. Writes headers, confirmed Raw values (bold/live only), and single spilling `=MAP(...)` array formulas
+ *    (clearing legacy per-row cells below the anchor so Google Sheets spills cleanly without #REF!) in one atomic batch
+ * 5. Optionally updates Final Score & Worst Case Score to spilling `=MAP(...)` formulas (0.5× IQ & Vals, 1.0× rest)
+ * 6. Repairs remaining OLD / NEW / Worst Case formulas if requested and applies clean number formats.
  */
 export async function executeImputationColumnsSetup(params: {
   spreadsheetId: string;
@@ -1783,6 +2341,7 @@ export async function executeImputationColumnsSetup(params: {
   sheetTitle: string;
   accessToken: string;
   selection: ImputationSelectionMap;
+  compositeScoreSelection?: CompositeScoreSelection;
   reports?: LiveMonitorReportsBundle;
   repairCompositeScores?: boolean;
 }): Promise<ImputationSetupExecutionResult> {
@@ -1792,15 +2351,24 @@ export async function executeImputationColumnsSetup(params: {
     sheetTitle,
     accessToken,
     selection,
+    compositeScoreSelection,
     reports,
     repairCompositeScores = true,
   } = params;
 
   const selectedSpecs = IMPUTATION_VARIABLE_SPECS.filter((s) => selection[s.key]?.enabled);
-  if (selectedSpecs.length === 0 && !repairCompositeScores) {
+  const updateFinalScore = Boolean(compositeScoreSelection?.finalScore);
+  const updateWorstCase = Boolean(compositeScoreSelection?.worstCase);
+  if (
+    selectedSpecs.length === 0 &&
+    !updateFinalScore &&
+    !updateWorstCase &&
+    !repairCompositeScores
+  ) {
     return {
       insertedColumnsCount: 0,
       updatedVariablesCount: 0,
+      updatedCompositeScoresCount: 0,
       rawValuesWrittenCount: 0,
       formulaCellsWrittenCount: 0,
       repairedScoreFormulasCount: 0,
@@ -1823,31 +2391,13 @@ export async function executeImputationColumnsSetup(params: {
   const modelRowSet = new Set<number>(modelRowNumbers);
   const liveByVar = extractLiveScoresByVariable(reports);
 
-  // Locate Sources row (row 33) and History header row (row 35) dynamically
-  let sourcesRow1Based = 33;
-  for (let r = 0; r < Math.min(60, freshGrid.rows.length); r++) {
-    const rowText = (freshGrid.rows[r] || []).slice(0, 6).join(' ').toLowerCase();
-    if (rowText.includes('sources & notes') || (rowText.includes('current') && rowText.includes('history'))) {
-      sourcesRow1Based = r + 1;
-      break;
-    }
-  }
-  let histHeaderRow1Based = -1;
-  for (let r = sourcesRow1Based; r < Math.min(freshGrid.rows.length, minHistoryRow - 1); r++) {
-    const row = freshGrid.rows[r] || [];
-    const nameCell = (row[preLayout.colModelName] || '').trim().toLowerCase();
-    const labelCell = (row[preLayout.colNameLabel] || '').trim().toLowerCase();
-    const creatorCell = (row[preLayout.colCreatorYear] || '').trim().toLowerCase();
-    if (
-      nameCell === 'model name & version' ||
-      labelCell === 'model name & version' ||
-      creatorCell === 'full ai timeline' ||
-      creatorCell === 'history'
-    ) {
-      histHeaderRow1Based = r + 1;
-      break;
-    }
-  }
+  // Locate Sources row (row 33), History header row (row 35), and spilling MAP anchor row dynamically
+  const { sourcesRow1Based, histHeaderRow1Based, anchorRow } = findHistoryHeaderRows(
+    freshGrid.rows,
+    preLayout,
+    minHistoryRow
+  );
+  const hasHeaderAnchor = histHeaderRow1Based > 0 && anchorRow === histHeaderRow1Based;
 
   // Snapshot confirmed measured values per selected variable BEFORE column insertion shifts indices.
   // If dedicated Imp or Raw columns already exist, preserve their headers (and curated Raw values) untouched.
@@ -2063,12 +2613,13 @@ export async function executeImputationColumnsSetup(params: {
     if (act.addRaw) createdHeaders.push(`${spec.rawHeader} (${columnIndexToA1(finalRawCol)})`);
   }
 
-  // 4. Build locale-independent GridRangeCellBlock updates (headers + Raw values + Imp formulas)
+  // 4. Build locale-independent GridRangeCellBlock updates (headers + Raw values + spilling MAP Imp & Score formulas)
   const cellBlocks: GridRangeCellBlock[] = [];
   const formatSpecs: ImputationColumnFormatSpec[] = [];
 
   let rawValuesWrittenCount = 0;
   let formulaCellsWrittenCount = 0;
+  let updatedCompositeScoresCount = 0;
 
   for (const spec of selectedSpecs) {
     const impCol = spec.getImpCol(postLayout);
@@ -2079,9 +2630,11 @@ export async function executeImputationColumnsSetup(params: {
     const preserveExistingImp = preExistingImpKeys.has(spec.key);
     const preserveExistingRaw = preExistingRawKeys.has(spec.key);
     const rawMap = rawValuesByVar.get(spec.key) ?? new Map<number, number>();
+    const preImpCol = spec.getImpCol(preLayout);
 
-    // Only write header / title cells (Row 2, Sources row, real History header row) when newly creating a column.
-    // Updating existing Imp columns writes ONLY the formulas (no title overwrites in Row 2 / Row 33 / Row 35-36).
+    // Only write header / title cells (Row 2, Sources row, Raw history header row) when newly creating a column.
+    // Note: For Imp columns with `hasHeaderAnchor`, the spilling MAP formula itself sits in `anchorRow` (= histHeaderRow1Based)
+    // and outputs the exact header text on row 1, so we never overwrite it with a static header string.
     if (!preserveExistingImp) {
       cellBlocks.push(
         { startRow0Based: 1, startCol0Based: impCol, rows: [[spec.impHeader]] },
@@ -2103,7 +2656,7 @@ export async function executeImputationColumnsSetup(params: {
       );
     }
     if (histHeaderRow1Based > sourcesRow1Based && histHeaderRow1Based < minHistoryRow) {
-      if (!preserveExistingImp) {
+      if (!preserveExistingImp && !hasHeaderAnchor) {
         cellBlocks.push({
           startRow0Based: histHeaderRow1Based - 1,
           startCol0Based: impCol,
@@ -2119,18 +2672,14 @@ export async function executeImputationColumnsSetup(params: {
       }
     }
 
-    // History data rows (minHistoryRow..lastHistoryRow)
-    const rawColMatrix: Array<Array<string | number | null>> = [];
-    const impColMatrix: Array<Array<string | number | null>> = [];
-
-    for (let rowNum = minHistoryRow; rowNum <= lastHistoryRow; rowNum++) {
-      if (!modelRowSet.has(rowNum)) {
-        rawColMatrix.push([null]);
-        impColMatrix.push([null]);
-        continue;
-      }
-
-      if (!preserveExistingRaw) {
+    // Raw measured values (minHistoryRow..lastHistoryRow) when creating a new Raw column
+    if (!preserveExistingRaw) {
+      const rawColMatrix: Array<Array<string | number | null>> = [];
+      for (let rowNum = minHistoryRow; rowNum <= lastHistoryRow; rowNum++) {
+        if (!modelRowSet.has(rowNum)) {
+          rawColMatrix.push([null]);
+          continue;
+        }
         const measuredVal = rawMap.get(rowNum);
         if (measuredVal !== undefined) {
           rawColMatrix.push([measuredVal]);
@@ -2139,34 +2688,53 @@ export async function executeImputationColumnsSetup(params: {
           rawColMatrix.push([null]);
         }
       }
-
-      const rawFormula = writeFormula
-        ? buildImputationFormulaForRow(spec.key, rowNum, postLayout, {
-            integrityEb,
-            minHistoryRow,
-          })
-        : spec.key === 'integrity'
-        ? buildIntegrityRawRescaleFormula(rawCol, rowNum)
-        : buildRawPassthroughFormula(rawCol, rowNum);
-      const formula = localizeFormulaForLocale(rawFormula, useCommaDecimalSyntax);
-      impColMatrix.push([formula]);
-      formulaCellsWrittenCount += 1;
+      if (rawColMatrix.length > 0) {
+        cellBlocks.push({
+          startRow0Based: minHistoryRow - 1,
+          startCol0Based: rawCol,
+          rows: rawColMatrix,
+        });
+      }
     }
 
-    if (!preserveExistingRaw && rawColMatrix.length > 0) {
-      cellBlocks.push({
-        startRow0Based: minHistoryRow - 1,
-        startCol0Based: rawCol,
-        rows: rawColMatrix,
-      });
+    // Single spilling MAP formula at `anchorRow` + clear `anchorRow+1..lastHistoryRow` atomically so MAP spills with zero #REF!
+    const impHeaderLabel = hasHeaderAnchor
+      ? resolveAnchorHeaderLabel(freshGrid.rows, anchorRow, preImpCol, spec.impHeader)
+      : undefined;
+    const rawArrayFormula = writeFormula
+      ? buildImputationArrayFormula(spec.key, anchorRow, lastHistoryRow, postLayout, {
+          integrityEb,
+          minHistoryRow: anchorRow,
+          maxHistoryRow: lastHistoryRow,
+          headerLabel: impHeaderLabel,
+        })
+      : spec.key === 'integrity'
+      ? buildIntegrityRawRescaleArrayFormula(
+          rawCol,
+          anchorRow,
+          lastHistoryRow,
+          postLayout,
+          impHeaderLabel
+        )
+      : buildRawPassthroughArrayFormula(
+          rawCol,
+          anchorRow,
+          lastHistoryRow,
+          postLayout,
+          impHeaderLabel
+        );
+    const localizedArrayFormula = localizeFormulaForLocale(rawArrayFormula, useCommaDecimalSyntax);
+
+    const impColMatrix: Array<Array<string | number | null>> = [[localizedArrayFormula]];
+    for (let rowNum = anchorRow + 1; rowNum <= lastHistoryRow; rowNum++) {
+      impColMatrix.push([null]);
     }
-    if (impColMatrix.length > 0) {
-      cellBlocks.push({
-        startRow0Based: minHistoryRow - 1,
-        startCol0Based: impCol,
-        rows: impColMatrix,
-      });
-    }
+    cellBlocks.push({
+      startRow0Based: anchorRow - 1,
+      startCol0Based: impCol,
+      rows: impColMatrix,
+    });
+    formulaCellsWrittenCount += 1;
 
     const headerRows =
       !preserveExistingImp || !preserveExistingRaw
@@ -2190,8 +2758,62 @@ export async function executeImputationColumnsSetup(params: {
     });
   }
 
-  // 5. Inspect live OLD / NEW / Worst Case formulas (post-insertion), strip any swallowed Imp/Raw sidecar columns,
-  //    and ensure formulas match the spreadsheet's locale (e.g. `;` args and `,` decimals for `de_DE`).
+  // 4b. Optional spilling MAP formulas for Final Score (0.5× IQ & Vals, 1.0× rest -> /7) & Worst Case Score (/6 × Non-Hallu)
+  if (updateFinalScore && postLayout.colNewScore >= 0) {
+    const finalHeaderLabel = hasHeaderAnchor
+      ? resolveAnchorHeaderLabel(freshGrid.rows, anchorRow, preLayout.colNewScore, 'Final Score')
+      : undefined;
+    const rawFinalFormula = buildFinalScoreArrayFormula(
+      anchorRow,
+      lastHistoryRow,
+      postLayout,
+      finalHeaderLabel
+    );
+    const localizedFinal = localizeFormulaForLocale(rawFinalFormula, useCommaDecimalSyntax);
+    const finalMatrix: Array<Array<string | number | null>> = [[localizedFinal]];
+    for (let rowNum = anchorRow + 1; rowNum <= lastHistoryRow; rowNum++) {
+      finalMatrix.push([null]);
+    }
+    cellBlocks.push({
+      startRow0Based: anchorRow - 1,
+      startCol0Based: postLayout.colNewScore,
+      rows: finalMatrix,
+    });
+    formulaCellsWrittenCount += 1;
+    updatedCompositeScoresCount += 1;
+  }
+
+  if (updateWorstCase && postLayout.colWorstCaseScore >= 0) {
+    const wcHeaderLabel = hasHeaderAnchor
+      ? resolveAnchorHeaderLabel(
+          freshGrid.rows,
+          anchorRow,
+          preLayout.colWorstCaseScore,
+          'Worst Case Score'
+        )
+      : undefined;
+    const rawWcFormula = buildWorstCaseScoreArrayFormula(
+      anchorRow,
+      lastHistoryRow,
+      postLayout,
+      wcHeaderLabel
+    );
+    const localizedWc = localizeFormulaForLocale(rawWcFormula, useCommaDecimalSyntax);
+    const wcMatrix: Array<Array<string | number | null>> = [[localizedWc]];
+    for (let rowNum = anchorRow + 1; rowNum <= lastHistoryRow; rowNum++) {
+      wcMatrix.push([null]);
+    }
+    cellBlocks.push({
+      startRow0Based: anchorRow - 1,
+      startCol0Based: postLayout.colWorstCaseScore,
+      rows: wcMatrix,
+    });
+    formulaCellsWrittenCount += 1;
+    updatedCompositeScoresCount += 1;
+  }
+
+  // 5. Inspect remaining live OLD / NEW / Worst Case formulas (post-insertion), strip any swallowed Imp/Raw sidecar columns,
+  //    and ensure formulas match the spreadsheet's locale (skipping columns just upgraded to spilling MAP formulas).
   const repairedScoreBreakdown = { old: 0, new: 0, worstCase: 0 };
   let repairedScoreFormulasCount = 0;
 
@@ -2203,8 +2825,10 @@ export async function executeImputationColumnsSetup(params: {
         ...(postLayout.colOldScore !== undefined && postLayout.colOldScore >= 0
           ? [{ key: 'old' as const, colIdx: postLayout.colOldScore }]
           : []),
-        { key: 'new', colIdx: postLayout.colNewScore },
-        { key: 'worstCase', colIdx: postLayout.colWorstCaseScore },
+        ...(!updateFinalScore ? [{ key: 'new' as const, colIdx: postLayout.colNewScore }] : []),
+        ...(!updateWorstCase
+          ? [{ key: 'worstCase' as const, colIdx: postLayout.colWorstCaseScore }]
+          : []),
       ];
 
       const maxScanRowIdx = Math.max(liveFormulas.length - 1, lastHistoryRow - 1);
@@ -2262,6 +2886,7 @@ export async function executeImputationColumnsSetup(params: {
   return {
     insertedColumnsCount: totalInsertedCols,
     updatedVariablesCount: selectedSpecs.length,
+    updatedCompositeScoresCount,
     rawValuesWrittenCount,
     formulaCellsWrittenCount,
     repairedScoreFormulasCount,

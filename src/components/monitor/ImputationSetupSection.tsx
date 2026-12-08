@@ -19,6 +19,8 @@ import { Language } from '../../utils/i18n';
 import { GoogleSheetsApiError, MAIN_SHEET_GID } from '../../services/googleSheetsService';
 import {
   checkLiveImputationFormulaUpdates,
+  CompositeScoreSelection,
+  CompositeScoreUpdateKey,
   executeImputationColumnsSetup,
   IMPUTATION_VARIABLE_SPECS,
   ImputationFormulaDiffStatus,
@@ -86,8 +88,15 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
     const [selection, setSelection] = useState<ImputationSelectionMap>(() =>
       buildDefaultSelection(columnLayout)
     );
+    const [compositeSelection, setCompositeSelection] = useState<CompositeScoreSelection>({
+      finalScore: false,
+      worstCase: false,
+    });
     const [liveFormulaStatus, setLiveFormulaStatus] = useState<
       Partial<Record<ImputationVariableKey, ImputationFormulaDiffStatus>>
+    >({});
+    const [liveCompositeStatus, setLiveCompositeStatus] = useState<
+      Partial<Record<CompositeScoreUpdateKey, ImputationFormulaDiffStatus>>
     >({});
     const [isCheckingLiveFormulas, setIsCheckingLiveFormulas] = useState(false);
     const [formulaCheckVersion, setFormulaCheckVersion] = useState(0);
@@ -103,8 +112,15 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
 
     const plan = useMemo(
       () =>
-        planImputationColumnsSetup(rawRows, boldMask, columnLayout, selection, reportsBundle),
-      [rawRows, boldMask, columnLayout, selection, reportsBundle]
+        planImputationColumnsSetup(
+          rawRows,
+          boldMask,
+          columnLayout,
+          selection,
+          reportsBundle,
+          compositeSelection
+        ),
+      [rawRows, boldMask, columnLayout, selection, reportsBundle, compositeSelection]
     );
 
     const formulaErrorCount = useMemo(() => {
@@ -144,8 +160,9 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
 
     const formulaChangedCount = useMemo(
       () =>
-        Object.values(liveFormulaStatus).filter((st) => st === 'formula_changed').length,
-      [liveFormulaStatus]
+        Object.values(liveFormulaStatus).filter((st) => st === 'formula_changed').length +
+        Object.values(liveCompositeStatus).filter((st) => st === 'formula_changed').length,
+      [liveFormulaStatus, liveCompositeStatus]
     );
 
     const [repairCompositeScores, setRepairCompositeScores] = useState<boolean>(
@@ -155,7 +172,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
       () => !allReady || formulaErrorCount > 0
     );
 
-    // Compare live Google Sheet formulas against current checker formulas and auto-check ONLY changed rows
+    // Compare live Google Sheet formulas against current checker MAP formulas and auto-check ONLY changed rows
     useEffect(() => {
       if (
         !isSheetsConnected ||
@@ -181,6 +198,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
         .then((res) => {
           if (cancelled) return;
           setLiveFormulaStatus(res.statusByVar);
+          setLiveCompositeStatus(res.compositeScoreStatus);
           if (!hasManualSelectionRef.current) {
             const changedSet = new Set<ImputationVariableKey>(res.changedKeys);
             setSelection((prev) => {
@@ -193,8 +211,13 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
               }
               return next;
             });
+            const changedCompSet = new Set<CompositeScoreUpdateKey>(res.changedCompositeKeys);
+            setCompositeSelection({
+              finalScore: changedCompSet.has('finalScore'),
+              worstCase: changedCompSet.has('worstCase'),
+            });
           }
-          if (res.changedKeys.length > 0) {
+          if (res.changedKeys.length > 0 || res.changedCompositeKeys.length > 0) {
             setIsExpanded(true);
           }
         })
@@ -222,25 +245,32 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
       () => plan.previews.filter((p) => selection[p.spec.key]?.enabled),
       [plan.previews, selection]
     );
+    const selectedCompositeCount =
+      (compositeSelection.finalScore && Boolean(plan.finalScoreColLetter) ? 1 : 0) +
+      (compositeSelection.worstCase && Boolean(plan.worstCaseColLetter) ? 1 : 0);
+    const totalSelectedFormulaCols = selectedPreviews.length + selectedCompositeCount;
+
     const canExecute = Boolean(
-      isSheetsConnected && accessToken && (selectedPreviews.length > 0 || repairCompositeScores)
+      isSheetsConnected &&
+        accessToken &&
+        (totalSelectedFormulaCols > 0 || repairCompositeScores)
     );
     const actionButtonLabel =
       plan.totalNewColumns > 0
         ? lang === 'de'
-          ? `${selectedPreviews.length} Variablen einrichten…`
-          : `Setup ${selectedPreviews.length} Variables…`
-        : selectedPreviews.length > 0
+          ? `${totalSelectedFormulaCols} Spalten einrichten…`
+          : `Setup ${totalSelectedFormulaCols} Columns…`
+        : totalSelectedFormulaCols > 0
         ? lang === 'de'
-          ? selectedPreviews.length === 1
-            ? '1 Imp-Formel aktualisieren…'
-            : `${selectedPreviews.length} Imp-Formeln aktualisieren…`
-          : selectedPreviews.length === 1
-          ? 'Update 1 Imp Formula…'
-          : `Update ${selectedPreviews.length} Imp Formulas…`
+          ? totalSelectedFormulaCols === 1
+            ? '1 MAP-Formel aktualisieren…'
+            : `${totalSelectedFormulaCols} MAP-Formeln aktualisieren…`
+          : totalSelectedFormulaCols === 1
+          ? 'Update 1 MAP Formula…'
+          : `Update ${totalSelectedFormulaCols} MAP Formulas…`
         : lang === 'de'
-        ? 'Imp-Formeln aktualisieren…'
-        : 'Update Imp Formulas…';
+        ? 'Formeln aktualisieren…'
+        : 'Update Formulas…';
 
     useModalDialog(showConfirmDialog, () => !isExecuting && setShowConfirmDialog(false), {
       disableEscape: isExecuting,
@@ -255,6 +285,14 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
       }));
     };
 
+    const toggleComposite = (key: CompositeScoreUpdateKey) => {
+      hasManualSelectionRef.current = true;
+      setCompositeSelection((prev) => ({
+        ...prev,
+        [key]: !prev[key],
+      }));
+    };
+
     const toggleFormulaMode = (key: ImputationVariableKey) => {
       hasManualSelectionRef.current = true;
       setSelection((prev) => ({
@@ -264,7 +302,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
     };
 
     const handleConfirmExecute = async () => {
-      if (!accessToken || (selectedPreviews.length === 0 && !repairCompositeScores)) return;
+      if (!accessToken || (totalSelectedFormulaCols === 0 && !repairCompositeScores)) return;
       setIsExecuting(true);
       try {
         const res = await executeImputationColumnsSetup({
@@ -273,6 +311,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
           sheetTitle: activeSheetTitle || 'Sheet1',
           accessToken,
           selection,
+          compositeScoreSelection: compositeSelection,
           reports: reportsBundle,
           repairCompositeScores,
         });
@@ -293,8 +332,8 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
           res.insertedColumnsCount > 0 ? `${res.insertedColumnsCount} new column(s), ` : '';
         onWriteSuccess(
           lang === 'de'
-            ? `Imputation aktualisiert: ${newColsDe}${res.formulaCellsWrittenCount} Imp-Formelzellen geschrieben${scoreSuffixDe}.`
-            : `Imputation updated: ${newColsEn}${res.formulaCellsWrittenCount} Imp formula cells written${scoreSuffixEn}.`
+            ? `Formeln aktualisiert: ${newColsDe}${res.formulaCellsWrittenCount} MAP-Array-Formel(n) in Z.${plan.anchorRow} geschrieben (Z.${plan.anchorRow}–${plan.lastHistoryRow} automatisch)${scoreSuffixDe}.`
+            : `Formulas updated: ${newColsEn}${res.formulaCellsWrittenCount} MAP array formula(s) written at R${plan.anchorRow} (auto-spilling R${plan.anchorRow}–${plan.lastHistoryRow})${scoreSuffixEn}.`
         );
         await onRefreshFromSheets(activeSpreadsheetId);
         setFormulaCheckVersion((v) => v + 1);
@@ -363,8 +402,8 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
             )}
             <h3 className="text-xs font-bold text-slate-900 dark:text-white whitespace-nowrap">
               {lang === 'de'
-                ? 'Imputationsformeln (Imp-Spalten)'
-                : 'Imputation Formulas (Imp Columns)'}
+                ? 'Imputations- & Final-Score-Formeln (MAP-Array)'
+                : 'Imputation & Final Score Formulas (MAP Array)'}
             </h3>
             <span className="text-[11px] font-mono text-slate-600 dark:text-slate-400 truncate">
               · {existingReadyCount}/{IMPUTATION_VARIABLE_SPECS.length}{' '}
@@ -430,8 +469,8 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
           <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-slate-900/70">
             <div className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950/70 border-b border-slate-200 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-400 leading-snug">
               {lang === 'de'
-                ? 'Schreibt die aktuellen Imputationsformeln in die Imp-Testspalten (3-Spalten-Schema: [App-Spalte unverändert] · [Imp-Testformel] · [Raw-Messwerte unverändert]). So kannst du monatlich neue Imputationen vor dem Live-Kopieren prüfen.'
-                : 'Writes current imputation formulas into the Imp test columns (3-column layout: [App column untouched] · [Imp test formula] · [Raw measured untouched]) so you can review monthly imputation updates before copying them live.'}
+                ? `Schreibt je eine automatische MAP-Array-Formel in Z.${plan.anchorRow} (läuft über Z.${plan.anchorRow}–${plan.lastHistoryRow}, wächst beim Einfügen neuer Modellzeilen automatisch mit — kein Runterziehen nötig). Bestehende Raw-Messwerte und Einzelspalten-Werte bleiben unverändert.`
+                : `Writes a single spilling MAP array formula at R${plan.anchorRow} per column (covering R${plan.anchorRow}–${plan.lastHistoryRow}, auto-expanding when new model rows are inserted — no dragging needed). Existing Raw measurements stay untouched.`}
             </div>
 
             <div className="overflow-x-auto">
@@ -550,6 +589,140 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                       </tr>
                     );
                   })}
+
+                  {/* Composite Final Score & Worst Case Score MAP-Array update rows */}
+                  {(plan.finalScoreColLetter || plan.worstCaseColLetter) && (
+                    <tr className="bg-indigo-50/70 dark:bg-indigo-950/35">
+                      <td
+                        colSpan={5}
+                        className="py-1 px-2 text-[10px] font-mono font-bold uppercase tracking-wide text-indigo-800 dark:text-indigo-300"
+                      >
+                        {lang === 'de'
+                          ? 'Gesamtscores (Standardgewichtung: 0,5× IQ & Vals · 1,0× übrige 6 · MAP-Array)'
+                          : 'Composite Scores (Default weighting: 0.5× IQ & Vals · 1.0× other 6 · MAP Array)'}
+                      </td>
+                    </tr>
+                  )}
+                  {plan.finalScoreColLetter && (
+                    <tr
+                      className={
+                        compositeSelection.finalScore
+                          ? 'bg-white dark:bg-slate-900/60'
+                          : 'bg-slate-50/60 dark:bg-slate-950/40 opacity-55'
+                      }
+                    >
+                      <td className="py-1.5 px-2 align-middle">
+                        <input
+                          type="checkbox"
+                          checked={compositeSelection.finalScore}
+                          onChange={() => toggleComposite('finalScore')}
+                          className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                        />
+                      </td>
+                      <td className="py-1.5 px-2 align-middle">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-mono text-[11px] font-bold px-1 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/70 text-indigo-800 dark:text-indigo-200">
+                            {plan.finalScoreColLetter}
+                          </span>
+                          <span className="font-semibold text-slate-900 dark:text-white">
+                            {lang === 'de' ? 'Final Score (Gesamtscore)' : 'Final Score'}
+                          </span>
+                        </div>
+                        <div className="mt-0.5">
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300">
+                            {lang === 'de'
+                              ? '(0,5×IQ + NH + Sci + Int + Diag + DA + GDPx + 0,5×Vals) / 7'
+                              : '(0.5×IQ + NH + Sci + Int + Diag + DA + GDPx + 0.5×Vals) / 7'}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="py-1.5 px-2 align-middle font-mono text-[11px] whitespace-nowrap">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
+                            ✓ {plan.finalScoreColLetter}
+                          </span>
+                          {liveCompositeStatus.finalScore === 'formula_changed' && (
+                            <span className="px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold">
+                              {lang === 'de' ? 'Neue Formel' : 'New formula'}
+                            </span>
+                          )}
+                          {liveCompositeStatus.finalScore === 'formula_error' && (
+                            <span className="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 text-[10px] font-bold">
+                              #ERROR!
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="py-1.5 px-2 align-middle font-mono text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                        {lang === 'de' ? '8 Live-Spalten' : '8 live cols'}
+                      </td>
+                      <td className="py-1.5 px-2 align-middle whitespace-nowrap">
+                        <span className="px-2 py-0.5 rounded text-[11px] font-semibold border border-indigo-300 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-200">
+                          {lang === 'de' ? 'MAP-Array (0,5× IQ/Vals)' : 'MAP Array (0.5× IQ/Vals)'}
+                        </span>
+                      </td>
+                    </tr>
+                  )}
+                  {plan.worstCaseColLetter && (
+                    <tr
+                      className={
+                        compositeSelection.worstCase
+                          ? 'bg-white dark:bg-slate-900/60'
+                          : 'bg-slate-50/60 dark:bg-slate-950/40 opacity-55'
+                      }
+                    >
+                      <td className="py-1.5 px-2 align-middle">
+                        <input
+                          type="checkbox"
+                          checked={compositeSelection.worstCase}
+                          onChange={() => toggleComposite('worstCase')}
+                          className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                        />
+                      </td>
+                      <td className="py-1.5 px-2 align-middle">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-mono text-[11px] font-bold px-1 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/70 text-indigo-800 dark:text-indigo-200">
+                            {plan.worstCaseColLetter}
+                          </span>
+                          <span className="font-semibold text-slate-900 dark:text-white">
+                            {lang === 'de' ? 'Worst Case Score' : 'Worst Case Score'}
+                          </span>
+                        </div>
+                        <div className="mt-0.5">
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300">
+                            {lang === 'de'
+                              ? '((0,5×IQ + Sci + Int + Diag + DA + GDPx + 0,5×Vals) / 6) × Non-Hallu%'
+                              : '((0.5×IQ + Sci + Int + Diag + DA + GDPx + 0.5×Vals) / 6) × Non-Hallu%'}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="py-1.5 px-2 align-middle font-mono text-[11px] whitespace-nowrap">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
+                            ✓ {plan.worstCaseColLetter}
+                          </span>
+                          {liveCompositeStatus.worstCase === 'formula_changed' && (
+                            <span className="px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold">
+                              {lang === 'de' ? 'Neue Formel' : 'New formula'}
+                            </span>
+                          )}
+                          {liveCompositeStatus.worstCase === 'formula_error' && (
+                            <span className="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 text-[10px] font-bold">
+                              #ERROR!
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="py-1.5 px-2 align-middle font-mono text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                        {lang === 'de' ? '8 Live-Spalten' : '8 live cols'}
+                      </td>
+                      <td className="py-1.5 px-2 align-middle whitespace-nowrap">
+                        <span className="px-2 py-0.5 rounded text-[11px] font-semibold border border-indigo-300 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-200">
+                          {lang === 'de' ? 'MAP-Array (0,5× IQ/Vals)' : 'MAP Array (0.5× IQ/Vals)'}
+                        </span>
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
@@ -622,16 +795,16 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                   >
                     {plan.totalNewColumns > 0
                       ? lang === 'de'
-                        ? `Imputation- & Raw-Spalten für ${selectedPreviews.length} Variable(n) in Google Sheets anlegen?`
-                        : `Create Imputation & Raw columns for ${selectedPreviews.length} variable(s) in Google Sheets?`
+                        ? `Imputation- & Raw-Spalten für ${totalSelectedFormulaCols} Spalte(n) in Google Sheets anlegen?`
+                        : `Create Imputation & Raw columns for ${totalSelectedFormulaCols} column(s) in Google Sheets?`
                       : lang === 'de'
-                      ? `Imp-Formeln für ${selectedPreviews.length} Variable(n) in Google Sheets aktualisieren?`
-                      : `Update Imp formulas for ${selectedPreviews.length} variable(s) in Google Sheets?`}
+                      ? `${totalSelectedFormulaCols} MAP-Array-Formel(n) in Google Sheets aktualisieren?`
+                      : `Update ${totalSelectedFormulaCols} MAP array formula(s) in Google Sheets?`}
                   </h3>
                   <p className="text-xs text-slate-700 dark:text-slate-300 mt-1">
                     {lang === 'de'
-                      ? 'Deine App-Spalten und bestätigten Raw-Messwerte bleiben komplett unverändert. Es werden nur die Imp-Testspalten aktualisiert.'
-                      : 'Your live App columns and confirmed Raw values remain completely untouched. Only the Imp test columns are updated.'}
+                      ? 'Jede gewählte Spalte erhält genau eine automatische MAP-Array-Formel in der Kopfzeile der Historie (alte Einzelzeilen-Formeln darunter werden geleert, damit MAP fehlerfrei ausläuft). Bestätigte Raw-Messwerte bleiben komplett unverändert.'
+                      : 'Each selected column receives a single spilling MAP array formula in the history header row (legacy per-row cells below are cleared so MAP spills cleanly). Confirmed Raw values stay untouched.'}
                   </p>
                 </div>
               </div>
@@ -656,7 +829,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                   </div>
                   <div className="p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50">
                     <div className="text-[10px] text-slate-600 dark:text-slate-400">
-                      {lang === 'de' ? 'Formelzellen' : 'Formula Cells'}
+                      {lang === 'de' ? 'MAP-Formeln' : 'MAP Formulas'}
                     </div>
                     <div className="text-base font-bold text-slate-900 dark:text-white">
                       {plan.totalFormulaCellsToWrite}
@@ -687,27 +860,59 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                           {item.boldMeasuredCount + item.liveMonitorExtraCount} Raw ·{' '}
                           {writeFormula
                             ? lang === 'de'
-                              ? 'Imputationsformel'
-                              : 'Imputation'
+                              ? 'MAP-Imputation'
+                              : 'MAP Imputation'
                             : lang === 'de'
-                            ? 'Raw-Spiegelung'
-                            : 'Raw mirror'}
+                            ? 'MAP Raw-Spiegelung'
+                            : 'MAP Raw mirror'}
                         </div>
                       </div>
                     );
                   })}
+                  {compositeSelection.finalScore && plan.finalScoreColLetter && (
+                    <div className="px-3 py-2 rounded-lg border border-indigo-200 dark:border-indigo-900 bg-indigo-50/50 dark:bg-indigo-950/30 flex items-center justify-between gap-2 flex-wrap">
+                      <div>
+                        <span className="font-mono font-bold text-indigo-700 dark:text-indigo-300 mr-1.5">
+                          {plan.finalScoreColLetter}
+                        </span>
+                        <span className="font-semibold text-slate-900 dark:text-white">
+                          {lang === 'de' ? 'Final Score (Gesamtscore)' : 'Final Score'}
+                        </span>
+                      </div>
+                      <div className="font-mono text-[11px] text-indigo-700 dark:text-indigo-300">
+                        {lang === 'de' ? 'MAP-Array · 0,5× IQ & Vals (/7)' : 'MAP Array · 0.5× IQ & Vals (/7)'}
+                      </div>
+                    </div>
+                  )}
+                  {compositeSelection.worstCase && plan.worstCaseColLetter && (
+                    <div className="px-3 py-2 rounded-lg border border-indigo-200 dark:border-indigo-900 bg-indigo-50/50 dark:bg-indigo-950/30 flex items-center justify-between gap-2 flex-wrap">
+                      <div>
+                        <span className="font-mono font-bold text-indigo-700 dark:text-indigo-300 mr-1.5">
+                          {plan.worstCaseColLetter}
+                        </span>
+                        <span className="font-semibold text-slate-900 dark:text-white">
+                          Worst Case Score
+                        </span>
+                      </div>
+                      <div className="font-mono text-[11px] text-indigo-700 dark:text-indigo-300">
+                        {lang === 'de'
+                          ? 'MAP-Array · 0,5× IQ & Vals (/6 × NH%)'
+                          : 'MAP Array · 0.5× IQ & Vals (/6 × NH%)'}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <p className="text-[11px] text-slate-600 dark:text-slate-400">
                   {lang === 'de'
-                    ? `Zeilenbereich: Z.${plan.minHistoryRow}–${plan.lastHistoryRow}. Alle Imp-Formeln werden locale-sicher (de_DE & en_US) geschrieben; bestehende Raw-Spalten bleiben unverändert.${
+                    ? `Ankerzeile: Z.${plan.anchorRow}, automatischer Auslaufbereich: Z.${plan.anchorRow}–${plan.lastHistoryRow} (Statistikzeilen ab Z.${plan.lastHistoryRow + 1} bleiben unberührt). Alle MAP-Formeln werden locale-sicher (de_DE & en_US) geschrieben.${
                         repairCompositeScores
-                          ? ' Zusätzlich werden OLD-, NEW- und Worst-Case-Formeln auf eingeschlossene Imp/Raw-Spalten geprüft.'
+                          ? ' Zusätzlich werden übrige Score-Formeln auf eingeschlossene Imp/Raw-Spalten geprüft.'
                           : ''
                       }`
-                    : `Row range: R${plan.minHistoryRow}–${plan.lastHistoryRow}. All Imp formulas are written locale-safely (de_DE & en_US); existing Raw columns stay untouched.${
+                    : `Anchor row: R${plan.anchorRow}, auto-spilling range: R${plan.anchorRow}–${plan.lastHistoryRow} (summary rows from R${plan.lastHistoryRow + 1} remain untouched). All MAP formulas are written locale-safely (de_DE & en_US).${
                         repairCompositeScores
-                          ? ' In addition, OLD, NEW, and Worst Case formulas are checked to exclude Imp/Raw columns.'
+                          ? ' Remaining composite score formulas are also checked to exclude Imp/Raw columns.'
                           : ''
                       }`}
                 </p>
