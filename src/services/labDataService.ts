@@ -116,6 +116,34 @@ function resolveWeightsFromGrid(
     return { weightsType, openWeights };
   }
 
+  const fallbackOpenWeights = fallbackEntry?.openWeights;
+  if (fallbackOpenWeights) {
+    const mergedOpenWeights: NonNullable<LabEntry['openWeights']> = { ...fallbackOpenWeights };
+    let openCount = 0;
+    let closedCount = 0;
+
+    for (const tier of tierRows) {
+      if (!tier.value) continue;
+      if (mergedOpenWeights[tier.key] === undefined) {
+        if (/\b(open|oss)\b|gpt-oss|gemma/i.test(tier.value)) {
+          mergedOpenWeights[tier.key] = true;
+        }
+      }
+      if (mergedOpenWeights[tier.key] === true) openCount += 1;
+      else if (mergedOpenWeights[tier.key] === false) closedCount += 1;
+    }
+
+    const derivedType: 'open' | 'closed' | 'hybrid' =
+      openCount > 0 && closedCount > 0
+        ? 'hybrid'
+        : fallbackEntry?.weightsType || defaultTypeIfNoGrid;
+
+    return {
+      weightsType: derivedType,
+      openWeights: mergedOpenWeights,
+    };
+  }
+
   return {
     weightsType: fallbackEntry?.weightsType || defaultTypeIfNoGrid,
     openWeights: fallbackEntry?.openWeights,

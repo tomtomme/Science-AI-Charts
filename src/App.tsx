@@ -296,6 +296,12 @@ export default function App() {
   );
   const [timelineDataSource, setTimelineDataSource] =
     useState<CorrelationDataSource>('imputed');
+  const [timelineImputationStep, setTimelineImputationStep] = useState<number>(8);
+  const handleTimelineImputationStepChange = useCallback((step: number) => {
+    const clamped = Math.max(0, Math.min(8, Math.round(step)));
+    setTimelineImputationStep(clamped);
+    setTimelineDataSource(clamped === 0 ? 'raw' : 'imputed');
+  }, []);
 
   // Correlations view state
   const [correlationsRegressionIndex, setCorrelationsRegressionIndex] = useState<number>(
@@ -305,11 +311,11 @@ export default function App() {
   const [correlationsLoessSpan, setCorrelationsLoessSpan] = useState<number>(50);
   const [correlationsDataSource, setCorrelationsDataSource] =
     useState<CorrelationDataSource>('imputed');
-  const [correlationsImputationStep, setCorrelationsImputationStep] = useState<number>(-8);
+  const [correlationsImputationStep, setCorrelationsImputationStep] = useState<number>(8);
   const handleCorrelationsImputationStepChange = useCallback((step: number) => {
-    const clamped = Math.max(-8, Math.min(7, step));
+    const clamped = Math.max(0, Math.min(8, Math.round(step)));
     setCorrelationsImputationStep(clamped);
-    setCorrelationsDataSource(clamped < 0 ? 'imputed' : 'raw');
+    setCorrelationsDataSource(clamped === 0 ? 'raw' : 'imputed');
   }, []);
 
   // Ecosystem / Lab matrix view state
@@ -951,6 +957,8 @@ export default function App() {
         onTimelineLoessSpanChange={setTimelineLoessSpan}
         timelineDataSource={timelineDataSource}
         onTimelineDataSourceChange={setTimelineDataSource}
+        timelineImputationStep={timelineImputationStep}
+        onTimelineImputationStepChange={handleTimelineImputationStepChange}
         correlationsRegressionIndex={correlationsRegressionIndex}
         onCorrelationsRegressionIndexChange={setCorrelationsRegressionIndex}
         correlationsPolyDegree={correlationsPolyDegree}
@@ -1044,6 +1052,8 @@ export default function App() {
                     onSelectedLabLevelsChange={setTimelineSelectedLabLevels}
                     dataSource={timelineDataSource}
                     onDataSourceChange={setTimelineDataSource}
+                    imputationStep={timelineImputationStep}
+                    onImputationStepChange={handleTimelineImputationStepChange}
                     onOpenImputationMethodology={handleOpenImputationMethodology}
                     hideHeaderControls={true}
                     row33Meta={syncAuth.loadedData.headerMeta?.row33}

@@ -201,46 +201,50 @@ export const CORRELATION_DIMENSIONS: CorrelationDimension[] = [
 ];
 
 /**
- * Evaluates a CorrelationDimension at any unified imputation/raw slider step (-8 .. +7):
- * - step < 0  : Imputed mode, allowing at most |step| imputed sub-benchmarks (requiring >= 8 - |step| raw measured)
- * - step === 0: Strict 8/8 raw measured (0 imputed)
- * - step > 0  : Pure raw mode without imputation, requiring >= 8 - step raw measured sub-benchmarks
+ * Evaluates a CorrelationDimension for a maximum allowed number of imputed benchmarks (maxImputed in 0..8):
+ * - maxImputed === 0 : Pure raw measurements only (0 imputed). For 8-benchmark composites, requires all 8/8 measured;
+ *                      for individual sub-benchmarks, requires that specific sub-benchmark to be measured raw.
+ * - maxImputed 1..8  : Includes raw measurements plus imputed estimates for models with at most maxImputed
+ *                      imputed benchmarks out of 8 (i.e., at least 8 - maxImputed active benchmarks measured raw).
+ * Strictly monotonic: any model included at maxImputed = k-1 is guaranteed to be included at maxImputed = k.
  */
 export function evaluateCorrelationDimensionAtStep(
   dim: CorrelationDimension,
   m: ModelRecord,
-  step: number
+  maxImputed: number
 ): number | null {
+  const clampedMax = Math.max(0, Math.min(8, Math.round(maxImputed)));
   const rawMeasuredCount = countActiveRawSubBenchmarks(m);
 
-  // Composite scores: index 0 = Final Score (new), index 1 = Worst-Case Score
+  // Composite scores: index 0 = Final Score (new), index 1 = Worst-Case Score (8 active benchmarks)
   if (dim.index === 0 || dim.index === 1) {
     const mode = dim.index === 1 ? 'worst_case' : 'new';
-    if (step < 0) {
-      const minMeasuredRequired = 8 - Math.abs(step);
-      if (rawMeasuredCount < minMeasuredRequired) return null;
-      return dim.getValue(m, 'imputed');
+    if (clampedMax === 0) {
+      return computePartialRawComposite(m, mode, 8);
     }
-    const minMeasuredRequired = 8 - step;
-    return computePartialRawComposite(m, mode, minMeasuredRequired);
-  }
-
-  // Individual active (2..9) or retired (10..11) benchmark component
-  const isRetired = dim.index >= 10;
-  const rawVal = dim.getValue(m, 'raw');
-  const hasRawVal = typeof rawVal === 'number' && !isNaN(rawVal);
-  const effectiveMeasuredCount = isRetired && hasRawVal ? Math.max(rawMeasuredCount, 1) : rawMeasuredCount;
-
-  if (step < 0) {
-    const minMeasuredRequired = 8 - Math.abs(step);
-    if (effectiveMeasuredCount < minMeasuredRequired) return null;
+    const minMeasuredRequired = 8 - clampedMax;
+    if (rawMeasuredCount < minMeasuredRequired) return null;
     return dim.getValue(m, 'imputed');
   }
 
-  if (!hasRawVal) return null;
-  const minMeasuredRequired = 8 - step;
-  if (effectiveMeasuredCount < minMeasuredRequired) return null;
-  return rawVal;
+  // Individual active (2..9) or retired (10..11) benchmark component
+  const rawVal = dim.getValue(m, 'raw');
+  const hasRawVal = typeof rawVal === 'number' && !isNaN(rawVal);
+
+  // Pure raw values are always valid at every threshold 0..8
+  if (hasRawVal) {
+    return rawVal;
+  }
+
+  // No raw measurement for this sub-benchmark -> excluded at 0 imputed
+  if (clampedMax === 0) {
+    return null;
+  }
+
+  // Allow imputed estimate if the model has at least (8 - maxImputed) active benchmarks measured raw
+  const minMeasuredRequired = 8 - clampedMax;
+  if (rawMeasuredCount < minMeasuredRequired) return null;
+  return dim.getValue(m, 'imputed');
 }
 
 /**

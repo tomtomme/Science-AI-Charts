@@ -21,6 +21,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
       "singularity": false
     },
     "parameterSizes": {
+      "tiny": "",
       "small": "",
       "medium": "Haiku",
       "large": "",
@@ -45,6 +46,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "engineName": "Gemini",
     "weightsType": "hybrid",
     "openWeights": {
+      "tiny": true,
       "small": true,
       "medium": false,
       "large": false,
@@ -54,8 +56,9 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
       "singularity": false
     },
     "parameterSizes": {
-      "small": "Gemma",
-      "medium": "Helium",
+      "tiny": "Gemma 2-4B",
+      "small": "Gemma 12-31B",
+      "medium": "Flash-Lite",
       "large": "Flash",
       "massive": "Hydrogen",
       "colossal": "Neon",
@@ -80,14 +83,16 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "openWeights": {
       "small": true,
       "medium": false,
+      "large": true,
       "massive": false,
       "planetary": false,
       "singularity": false
     },
     "parameterSizes": {
+      "tiny": "",
       "small": "Glimmer",
       "medium": "Ember",
-      "large": "",
+      "large": "Spark Open",
       "massive": "Spark",
       "colossal": "",
       "planetary": "Wonder",
@@ -109,14 +114,16 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "engineName": "Nemotron",
     "weightsType": "open",
     "openWeights": {
+      "tiny": true,
       "small": true,
       "medium": true,
       "large": true,
       "colossal": true
     },
     "parameterSizes": {
+      "tiny": "Bolt E4B",
       "small": "Lightning",
-      "medium": "Bolt",
+      "medium": "Bolt 74B",
       "large": "Super",
       "massive": "",
       "colossal": "Ultra",
@@ -140,15 +147,17 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "weightsType": "hybrid",
     "openWeights": {
       "small": true,
-      "medium": false,
+      "medium": true,
+      "large": false,
       "massive": false,
       "planetary": false,
       "singularity": false
     },
     "parameterSizes": {
-      "small": "gpt-oss",
-      "medium": "Luna",
-      "large": "",
+      "tiny": "",
+      "small": "gpt-oss 20B",
+      "medium": "gpt-oss 120B",
+      "large": "Luna",
       "massive": "Terra",
       "colossal": "",
       "planetary": "Sol",
@@ -174,19 +183,21 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
       "large": true,
       "massive": true,
       "colossal": false,
-      "planetary": false
+      "planetary": false,
+      "singularity": false
     },
     "parameterSizes": {
+      "tiny": "",
       "small": "",
       "medium": "v0",
       "large": "v1",
       "massive": "v2",
       "colossal": "v3",
       "planetary": "v4",
-      "singularity": "",
+      "singularity": "v5",
       "godTier": ""
     },
-    "subscriptionTiers": "Free, Plus, Premium, Super, Ultra, Business, Enterprise | API Guthaben separat über xAI Console",
+    "subscriptionTiers": "Free, Plus, Premium, Super, Ultra, Business, Enterprise | API Guthaben separat über SpaceXSI Console",
     "harnessSdk": "Cursor Engine",
     "dailyAgent": "Grok Bot",
     "codingAgent": "Cursor Agent, Grok Build"
@@ -197,22 +208,26 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "country": "China",
     "countryFlag": "🇨🇳",
     "creator": "Alibaba",
-    "famousFor": "chinese  Amazon \"Taobao\"",
+    "famousFor": "Chinese  Amazon \"Taobao\"",
     "engineName": "Qwen",
-    "weightsType": "open",
+    "weightsType": "hybrid",
     "openWeights": {
+      "tiny": true,
       "small": true,
+      "medium": true,
       "large": true,
       "massive": true,
-      "planetary": true
+      "colossal": true,
+      "planetary": false
     },
     "parameterSizes": {
-      "small": "Qwen",
-      "medium": "",
+      "tiny": "2-4B",
+      "small": "9-27B",
+      "medium": "35B",
       "large": "Flash",
       "massive": "Plus",
-      "colossal": "",
-      "planetary": "Max",
+      "colossal": "Max",
+      "planetary": "4 Max",
       "singularity": "",
       "godTier": ""
     },
@@ -237,6 +252,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
       "planetary": true
     },
     "parameterSizes": {
+      "tiny": "",
       "small": "Qwen based R1 Distill",
       "medium": "Llama based R1 Distill",
       "large": "",
@@ -266,6 +282,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
       "planetary": true
     },
     "parameterSizes": {
+      "tiny": "",
       "small": "",
       "medium": "",
       "large": "",
@@ -295,6 +312,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
       "colossal": true
     },
     "parameterSizes": {
+      "tiny": "",
       "small": "",
       "medium": "",
       "large": "V",
@@ -315,7 +333,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "country": "America (US)",
     "countryFlag": "🇺🇸",
     "creator": "Amazon",
-    "engineName": "Nova",
+    "engineName": "Nova & Ergo",
     "famousFor": "known for Alexa",
     "notesLabel": "Notes",
     "weightsType": "closed",
@@ -323,7 +341,8 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
       "small": false,
       "medium": false,
       "large": false,
-      "massive": false
+      "massive": false,
+      "colossal": false
     },
     "parameterSizes": {
       "tiny": "",
@@ -331,7 +350,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
       "medium": "Pro",
       "large": "Pro 2",
       "massive": "Premier",
-      "colossal": "",
+      "colossal": "Ergo",
       "planetary": ""
     },
     "specialties": "known for Alexa"
@@ -467,7 +486,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "country": "Canada",
     "countryFlag": "🇨🇦",
     "creator": "Cohere",
-    "engineName": "-",
+    "engineName": "Command & Kolibri",
     "famousFor": "merged with Aleph-Alpha",
     "notesLabel": "Notes",
     "weightsType": "open",
@@ -478,10 +497,10 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
       "large": true
     },
     "parameterSizes": {
-      "tiny": "Command R7B",
-      "small": "Command R",
-      "medium": "Command R+ & A; Kolibri",
-      "large": "Command A+",
+      "tiny": "R7B",
+      "small": "R",
+      "medium": "R+ & A",
+      "large": "A+",
       "massive": "",
       "colossal": "",
       "planetary": ""
@@ -499,18 +518,18 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "notesLabel": "Notes",
     "weightsType": "open",
     "openWeights": {
+      "tiny": true,
       "small": true,
       "medium": true,
-      "large": true,
-      "massive": true
+      "colossal": true
     },
     "parameterSizes": {
-      "tiny": "",
+      "tiny": "Tiny",
       "small": "Mini",
-      "medium": "Lite",
-      "large": "Flash",
-      "massive": "Plus",
-      "colossal": "",
+      "medium": "Air",
+      "large": "",
+      "massive": "",
+      "colossal": "Flash",
       "planetary": ""
     },
     "specialties": "known as InclusionAI"
@@ -522,7 +541,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "countryFlag": "🇨🇳",
     "creator": "Baidu",
     "engineName": "ERNIE",
-    "famousFor": "chinese Google \"Baidu\"",
+    "famousFor": "Chinese Google \"Baidu\"",
     "notesLabel": "Notes",
     "weightsType": "hybrid",
     "openWeights": {
@@ -542,7 +561,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
       "colossal": "v4",
       "planetary": "v5"
     },
-    "specialties": "chinese Google \"Baidu\""
+    "specialties": "Chinese Google \"Baidu\""
   },
   {
     "id": "contender-10",
@@ -583,7 +602,8 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "openWeights": {
       "large": true,
       "massive": true,
-      "colossal": true
+      "colossal": true,
+      "planetary": true
     },
     "parameterSizes": {
       "tiny": "",
@@ -592,7 +612,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
       "large": "v2",
       "massive": "v1",
       "colossal": "v3",
-      "planetary": ""
+      "planetary": "v4"
     },
     "specialties": ""
   },
@@ -652,7 +672,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "group": "contender",
     "country": "China",
     "countryFlag": "🇨🇳",
-    "creator": "Stepfun",
+    "creator": "StepFun",
     "engineName": "Step",
     "famousFor": "",
     "notesLabel": "Notes",
@@ -682,7 +702,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "countryFlag": "🇨🇳",
     "creator": "Tencent",
     "engineName": "Hy / Hunyuan",
-    "famousFor": "chinese WhatsApp \"WeChat\"",
+    "famousFor": "Chinese WhatsApp \"WeChat\"",
     "notesLabel": "Notes",
     "weightsType": "open",
     "openWeights": {
@@ -700,7 +720,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
       "colossal": "v4",
       "planetary": ""
     },
-    "specialties": "chinese WhatsApp \"WeChat\""
+    "specialties": "Chinese WhatsApp \"WeChat\""
   },
   {
     "id": "contender-16",
@@ -733,20 +753,21 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "group": "contender",
     "country": "France",
     "countryFlag": "🇫🇷",
-    "creator": "MIstral AI",
+    "creator": "Mistral AI",
     "engineName": "Mistral",
     "famousFor": "",
     "notesLabel": "Notes",
     "weightsType": "open",
     "openWeights": {
+      "tiny": true,
       "small": true,
       "medium": true,
       "large": true,
       "colossal": true
     },
     "parameterSizes": {
-      "tiny": "",
-      "small": "Ministral",
+      "tiny": "Ministral 3-8B",
+      "small": "Ministral 14B",
       "medium": "Small",
       "large": "Medium",
       "massive": "",
@@ -913,24 +934,51 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "country": "UAE",
     "countryFlag": "🇦🇪",
     "creator": "MBZUAI*",
-    "engineName": "K2",
+    "engineName": "diverse",
     "famousFor": "*Institute of Foundation Models",
     "notesLabel": "Notes",
     "weightsType": "open",
     "openWeights": {
+      "tiny": true,
+      "small": true,
       "medium": true,
+      "large": true,
+      "massive": true
+    },
+    "parameterSizes": {
+      "tiny": "K2 Horizon 1-7B",
+      "small": "K2 Horizon 32B",
+      "medium": "K2 Think V2",
+      "large": "Jais",
+      "massive": "K2 Horizon 375B",
+      "colossal": "",
+      "planetary": ""
+    },
+    "specialties": "*Institute of Foundation Models"
+  },
+  {
+    "id": "contender-25",
+    "group": "contender",
+    "country": "China",
+    "countryFlag": "🇨🇳",
+    "creator": "Joy Future Academy",
+    "engineName": "JoyAI",
+    "famousFor": "",
+    "notesLabel": "Notes",
+    "weightsType": "open",
+    "openWeights": {
       "massive": true
     },
     "parameterSizes": {
       "tiny": "",
       "small": "",
-      "medium": "Think",
+      "medium": "",
       "large": "",
-      "massive": "Horizon",
+      "massive": "VL-Preview",
       "colossal": "",
       "planetary": ""
     },
-    "specialties": "*Institute of Foundation Models"
+    "specialties": ""
   },
   {
     "id": "tweaker-1",
@@ -1205,18 +1253,20 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "country": "Spain",
     "countryFlag": "🇪🇸",
     "creator": "Multiverse Computing",
-    "engineName": "-",
+    "engineName": "diverse",
     "basedOn": "GLM",
     "famousFor": "Based on GLM",
     "weightsType": "closed",
     "openWeights": {
+      "small": false,
       "medium": false,
+      "large": false,
       "massive": false
     },
     "parameterSizes": {
-      "small": "",
-      "medium": "HyperNova",
-      "large": "",
+      "small": "Pulsar",
+      "medium": "Carina",
+      "large": "Comet",
       "massive": "Quasar",
       "colossal": "",
       "planetary": ""
@@ -1422,6 +1472,29 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "group": "small",
     "country": "China",
     "countryFlag": "🇨🇳",
+    "creator": "BOSS Zhipin",
+    "engineName": "Nanbeige",
+    "famousFor": "",
+    "notesLabel": "Notes",
+    "weightsType": "open",
+    "openWeights": {
+      "medium": true
+    },
+    "parameterSizes": {
+      "micro": "",
+      "mini": "",
+      "tiny": "",
+      "small": "",
+      "medium": "v4",
+      "large": ""
+    },
+    "specialties": ""
+  },
+  {
+    "id": "small-10",
+    "group": "small",
+    "country": "China",
+    "countryFlag": "🇨🇳",
     "creator": "ByteDance",
     "engineName": "Dola-Seed",
     "famousFor": "known for TikTok",
@@ -1443,7 +1516,30 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": "known for TikTok"
   },
   {
-    "id": "small-10",
+    "id": "small-11",
+    "group": "small",
+    "country": "China",
+    "countryFlag": "🇨🇳",
+    "creator": "China Mobile",
+    "engineName": "JT / Jiutian",
+    "famousFor": "",
+    "notesLabel": "Notes",
+    "weightsType": "open",
+    "openWeights": {
+      "large": true
+    },
+    "parameterSizes": {
+      "micro": "",
+      "mini": "",
+      "tiny": "",
+      "small": "",
+      "medium": "",
+      "large": "v4"
+    },
+    "specialties": ""
+  },
+  {
+    "id": "small-12",
     "group": "small",
     "country": "China",
     "countryFlag": "🇨🇳",
@@ -1469,7 +1565,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": ""
   },
   {
-    "id": "small-11",
+    "id": "small-13",
     "group": "small",
     "country": "China",
     "countryFlag": "🇨🇳",
@@ -1493,13 +1589,13 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": ""
   },
   {
-    "id": "small-12",
+    "id": "small-14",
     "group": "small",
     "country": "China",
     "countryFlag": "🇨🇳",
     "creator": "Shanghai AI Lab",
     "engineName": "Intern",
-    "famousFor": "big GLM 5.x re-spin",
+    "famousFor": "GLM 5.2 re-spin Atria Dawn",
     "notesLabel": "Notes",
     "weightsType": "open",
     "openWeights": {
@@ -1516,10 +1612,10 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
       "medium": "LM 3",
       "large": ""
     },
-    "specialties": "big GLM 5.x re-spin"
+    "specialties": "GLM 5.2 re-spin Atria Dawn"
   },
   {
-    "id": "small-13",
+    "id": "small-15",
     "group": "small",
     "country": "India",
     "countryFlag": "🇮🇳",
@@ -1543,7 +1639,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": ""
   },
   {
-    "id": "small-14",
+    "id": "small-16",
     "group": "small",
     "country": "South Korea",
     "countryFlag": "🇰🇷",

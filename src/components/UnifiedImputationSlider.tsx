@@ -2,35 +2,34 @@ import React from 'react';
 import { Minus, Plus, Sigma } from 'lucide-react';
 import { Tooltip } from './Tooltip';
 
-export function getImputationStepLabel(step: number, lang: 'de' | 'en'): string {
-  if (step < 0) {
-    return lang === 'de'
-      ? `Bis ${Math.abs(step)} imputiert`
-      : `Up to ${Math.abs(step)} imputed`;
+/**
+ * maxImputed ranges cleanly from 0 to 8:
+ * - 0    = "0 imputiert (Roh)"  (strictly measured raw values, 8/8 measured for composites)
+ * - 1..8 = "Bis k imputiert"    (at most k of 8 benchmarks imputed, i.e., >= (8 - k)/8 measured)
+ */
+export function getImputationStepLabel(maxImputed: number, lang: 'de' | 'en'): string {
+  const k = Math.max(0, Math.min(8, Math.round(maxImputed)));
+  if (k === 0) {
+    return lang === 'de' ? '0 imputiert (Roh)' : '0 imputed (Raw)';
   }
-  if (step === 0) {
-    return lang === 'de' ? '8/8 gemessen (0 imp.)' : '8/8 measured (0 imp.)';
-  }
-  return lang === 'de'
-    ? `≥ ${8 - step}/8 gemessen (Roh)`
-    : `≥ ${8 - step}/8 measured (Raw)`;
+  return lang === 'de' ? `Bis ${k} imputiert` : `Up to ${k} imputed`;
 }
 
 export function getImputationStepDeltas(
-  step: number,
+  maxImputed: number,
   currentCount: number,
   countsByStep: Record<number, number>
 ): { strictCount: number; stepDelta: number; totalDelta: number } {
+  const k = Math.max(0, Math.min(8, Math.round(maxImputed)));
   const strictCount = countsByStep[0] ?? 0;
-  const stricterStep = step > 0 ? step - 1 : step < 0 ? step + 1 : 0;
-  const stricterCount = countsByStep[stricterStep] ?? strictCount;
-  const stepDelta = step === 0 ? 0 : Math.max(0, currentCount - stricterCount);
-  const totalDelta = step === 0 ? 0 : Math.max(0, currentCount - strictCount);
+  const stricterCount = k > 0 ? (countsByStep[k - 1] ?? strictCount) : strictCount;
+  const stepDelta = k === 0 ? 0 : Math.max(0, currentCount - stricterCount);
+  const totalDelta = k === 0 ? 0 : Math.max(0, currentCount - strictCount);
   return { strictCount, stepDelta, totalDelta };
 }
 
 interface SampleSizeDeltaBadgeProps {
-  step: number;
+  step: number; // maxImputed in 0..8
   currentCount: number;
   countsByStep: Record<number, number>;
   lang: 'de' | 'en';
@@ -46,9 +45,11 @@ export const SampleSizeDeltaBadge: React.FC<SampleSizeDeltaBadgeProps> = ({
   align = 'left',
   scopeSuffix = '',
 }) => {
-  const activeStepLabel = getImputationStepLabel(step, lang);
+  const k = Math.max(0, Math.min(8, Math.round(step)));
+  const minMeasured = 8 - k;
+  const activeStepLabel = getImputationStepLabel(k, lang);
   const { strictCount, stepDelta, totalDelta } = getImputationStepDeltas(
-    step,
+    k,
     currentCount,
     countsByStep
   );
@@ -65,38 +66,38 @@ export const SampleSizeDeltaBadge: React.FC<SampleSizeDeltaBadgeProps> = ({
       content={
         <div className="space-y-1.5 text-xs">
           <p className="leading-snug">
-            {step === 0
+            {k === 0
               ? lang === 'de'
-                ? `Strengste Rohdaten-Bedingung (8/8 Benchmarks direkt gemessen, 0 imputiert${scopeSuffix}): n = ${strictCount} Modelle.`
-                : `Strictest raw condition (8/8 benchmarks directly measured, 0 imputed${scopeSuffix}): n = ${strictCount} models.`
-              : step > 0
-              ? lang === 'de'
-                ? `Reine Rohwerte ohne Imputation (mind. ${8 - step} von 8 Teil-Punktzahlen gemessen${scopeSuffix}): +${stepDelta} Modelle im Vergleich zu ≥ ${8 - step + 1}/8 (insgesamt +${totalDelta} gegenüber 8/8).`
-                : `Pure raw values without imputation (at least ${8 - step} of 8 sub-scores measured${scopeSuffix}): +${stepDelta} models vs. ≥ ${8 - step + 1}/8 (+${totalDelta} total vs. 8/8).`
+                ? `Reine Rohwerte ohne Imputation (0 imputiert · für Gesamtpunktzahlen 8/8 direkt gemessen${scopeSuffix}): n = ${strictCount} Modelle.`
+                : `Pure raw measurements without imputation (0 imputed · 8/8 directly measured for composite scores${scopeSuffix}): n = ${strictCount} models.`
               : lang === 'de'
-              ? `Inklusive imputierter Schätzwerte (max. ${Math.abs(step)} von 8 Teil-Punktzahlen imputiert, mind. ${8 - Math.abs(step)}/8 gemessen${scopeSuffix}): +${stepDelta} Modelle durch diese Stufe (insgesamt +${totalDelta} gegenüber 0 imputiert / 8/8 gemessen).`
-              : `Including imputed estimates (at most ${Math.abs(step)} of 8 sub-scores imputed, ≥ ${8 - Math.abs(step)}/8 measured${scopeSuffix}): +${stepDelta} models added at this step (+${totalDelta} total vs. 0 imputed / 8/8 measured).`}
+              ? `Maximal ${k} von 8 Benchmarks imputiert (entspricht mind. ${minMeasured}/8 direkt gemessen${scopeSuffix}): +${stepDelta} Modelle durch diese Stufe (insgesamt +${totalDelta} gegenüber 0 imputiert).`
+              : `At most ${k} of 8 benchmarks imputed (equivalent to ≥ ${minMeasured}/8 directly measured${scopeSuffix}): +${stepDelta} models added at this step (+${totalDelta} total vs. 0 imputed).`}
           </p>
           <div className="pt-1 border-t border-slate-700/70 font-mono text-[11px] text-slate-300 space-y-0.5">
             <div className="flex justify-between">
               <span>
                 {lang === 'de'
-                  ? 'Basis (8/8 gemessen · 0 imp.):'
-                  : 'Baseline (8/8 measured · 0 imp.):'}
+                  ? 'Basis (0 imputiert · Roh):'
+                  : 'Baseline (0 imputed · Raw):'}
               </span>
               <span className="font-bold text-white">n = {strictCount}</span>
             </div>
-            {step !== 0 && (
+            {k > 0 && (
               <>
                 <div className="flex justify-between">
                   <span>
-                    {lang === 'de' ? 'Zuwachs letzte Stufe:' : 'Added by current step:'}
+                    {lang === 'de'
+                      ? `Zuwachs Stufe ${k - 1} → ${k}:`
+                      : `Added step ${k - 1} → ${k}:`}
                   </span>
                   <span className="font-bold text-emerald-300">+{stepDelta}</span>
                 </div>
                 <div className="flex justify-between">
                   <span>
-                    {lang === 'de' ? 'Zuwachs gesamt vs. 8/8:' : 'Total added vs. 8/8:'}
+                    {lang === 'de'
+                      ? 'Zuwachs gesamt vs. Roh:'
+                      : 'Total added vs. Raw:'}
                   </span>
                   <span className="font-bold text-amber-300">+{totalDelta}</span>
                 </div>
@@ -108,7 +109,7 @@ export const SampleSizeDeltaBadge: React.FC<SampleSizeDeltaBadgeProps> = ({
     >
       <span className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded-lg border font-mono text-[11px] sm:text-xs font-bold tabular-nums whitespace-nowrap shrink-0 bg-slate-100/90 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200">
         <span>n = {currentCount}</span>
-        {step !== 0 && (
+        {k > 0 && (
           <span
             className={`text-[10px] sm:text-[11px] font-extrabold px-1 py-0.2 rounded ${
               stepDelta > 0
@@ -117,7 +118,7 @@ export const SampleSizeDeltaBadge: React.FC<SampleSizeDeltaBadgeProps> = ({
             }`}
           >
             +{stepDelta}
-            {Math.abs(step) > 1 && totalDelta !== stepDelta ? ` (Σ+${totalDelta})` : ''}
+            {k > 1 && totalDelta !== stepDelta ? ` (Σ+${totalDelta})` : ''}
           </span>
         )}
       </span>
@@ -126,7 +127,7 @@ export const SampleSizeDeltaBadge: React.FC<SampleSizeDeltaBadgeProps> = ({
 };
 
 interface UnifiedImputationSliderProps {
-  step: number;
+  step: number; // maxImputed in 0..8
   onChange: (nextStep: number) => void;
   lang: 'de' | 'en';
   onOpenImputationMethodology?: () => void;
@@ -142,105 +143,89 @@ export const UnifiedImputationSlider: React.FC<UnifiedImputationSliderProps> = (
   tooltipAlign = 'left',
   compact = false,
 }) => {
-  const activeStepLabel = getImputationStepLabel(step, lang);
+  const k = Math.max(0, Math.min(8, Math.round(step)));
+  const minMeasured = 8 - k;
+  const activeStepLabel = getImputationStepLabel(k, lang);
 
   return (
     <div
-      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg border bg-white dark:bg-slate-800/90 border-slate-200 dark:border-slate-700/80 font-mono text-[11px] sm:text-xs shrink-0 shadow-2xs ${
-        compact ? 'max-w-full' : ''
-      }`}
+      className="inline-flex items-center gap-1 px-1 py-0.5 rounded-lg border bg-white dark:bg-slate-800/90 border-slate-200 dark:border-slate-700/80 font-mono text-[11px] sm:text-xs shrink-0 shadow-2xs select-none"
+      role="group"
+      aria-label={
+        lang === 'de'
+          ? 'Maximal erlaubte imputierte Benchmarks (0 bis 8)'
+          : 'Maximum allowed imputed benchmarks (0 to 8)'
+      }
     >
       <button
         type="button"
-        onClick={() => onChange(Math.max(-8, step - 1))}
-        disabled={step <= -8}
+        onClick={() => onChange(Math.max(0, k - 1))}
+        disabled={k <= 0}
         className="w-5 h-5 flex items-center justify-center rounded hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 disabled:opacity-30 cursor-pointer shrink-0 transition-colors"
         title={
           lang === 'de'
-            ? 'Nach links: mehr Imputation erlauben / strengere Rohwert-Schwelle'
-            : 'Step left: allow more imputation / stricter raw threshold'
+            ? 'Strenger (−1): weniger Imputation erlauben (Richtung Rohwerte)'
+            : 'Stricter (−1): allow fewer imputed benchmarks (toward raw)'
         }
-        aria-label={lang === 'de' ? 'Stufe nach links' : 'Step left'}
+        aria-label={lang === 'de' ? 'Weniger imputierte Benchmarks erlauben' : 'Allow fewer imputed benchmarks'}
       >
         <Minus className="w-3 h-3" />
-      </button>
-
-      <input
-        type="range"
-        min={-8}
-        max={7}
-        step={1}
-        value={step}
-        onChange={(e) => onChange(Number(e.target.value))}
-        aria-label={
-          lang === 'de'
-            ? 'Imputations- und Rohwert-Schwelle anpassen'
-            : 'Adjust imputation and raw measurement threshold'
-        }
-        className={`${compact ? 'w-14 sm:w-20' : 'w-16 sm:w-24'} h-1.5 rounded-lg appearance-none cursor-pointer bg-slate-200 dark:bg-slate-700 ${
-          step < 0
-            ? 'accent-indigo-600'
-            : step === 0
-            ? 'accent-emerald-600'
-            : 'accent-amber-600'
-        }`}
-      />
-
-      <button
-        type="button"
-        onClick={() => onChange(Math.min(7, step + 1))}
-        disabled={step >= 7}
-        className="w-5 h-5 flex items-center justify-center rounded hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 disabled:opacity-30 cursor-pointer shrink-0 transition-colors"
-        title={
-          lang === 'de'
-            ? 'Nach rechts: weniger Imputation / Rohwerte ab 7/8, 6/8 … Messungen'
-            : 'Step right: fewer imputed / pure raw from 7/8, 6/8 … measurements'
-        }
-        aria-label={lang === 'de' ? 'Stufe nach rechts' : 'Step right'}
-      >
-        <Plus className="w-3 h-3" />
       </button>
 
       <Tooltip
         title={
           lang === 'de'
-            ? 'Vereinigter Imputations- & Rohwert-Regler'
-            : 'Unified Imputation & Raw Measurement Slider'
+            ? `Imputations-Filter: ${activeStepLabel}`
+            : `Imputation Filter: ${activeStepLabel}`
         }
         align={tooltipAlign}
-        width="w-80"
+        width="w-76"
         content={
           <div className="space-y-1.5 text-xs">
             <p className="leading-snug">
+              {k === 0
+                ? lang === 'de'
+                  ? '0 imputiert (nur Rohwerte): Zeigt ausschließlich direkt gemessene Daten ohne geschätzte Werte (für Finale Punktzahl & Worst-Case alle 8/8 Benchmarks gemessen).'
+                  : '0 imputed (raw only): Shows strictly measured raw data without estimated values (all 8/8 benchmarks measured for Final & Worst-Case scores).'
+                : lang === 'de'
+                ? `Bis ${k} von 8 Benchmarks imputiert — entspricht genau mind. ${minMeasured} von 8 direkt gemessenen Benchmarks. Fehlende Tests werden per Regression geschätzt, damit fehlende schwere Benchmarks den Gesamtschnitt nicht verzerren.`
+                : `Up to ${k} of 8 benchmarks imputed — identical to at least ${minMeasured} of 8 directly measured benchmarks. Missing tests are estimated via regression so omitted hard benchmarks do not bias the composite score.`}
+            </p>
+            <p className="text-[11px] text-slate-400">
               {lang === 'de'
-                ? 'Vereint Imputations- und Rohwert-Filter in einem Regler: Links („Bis 8…1 imputiert“) werden fehlende Teil-Benchmarks per Imputation ergänzt; in der Mitte („8/8 gemessen“) zählen nur vollständige Rohdaten; rechts („≥ 7/8…1/8 gemessen (Roh)“) wird ohne Imputation nur aus den tatsächlich gemessenen Rohwerten gemittelt. Klick auf das Label wechselt schnell zwischen den drei Ankerpunkten.'
-                : 'Unifies imputation and raw filters in one slider: Left ("Up to 8…1 imputed") fills missing sub-benchmarks via imputation; center ("8/8 measured") shows complete raw cases only; right ("≥ 7/8…1/8 measured (Raw)") averages purely over measured raw values without imputation. Click the label to cycle between the three anchor points.'}
+                ? 'Steuerung schrittweise über − (strenger bis 0 imputiert) und + (bis 8 imputiert).'
+                : 'Step cleanly via − (stricter down to 0 imputed) and + (up to 8 imputed).'}
             </p>
           </div>
         }
       >
-        <button
-          type="button"
-          onClick={() => {
-            if (step < 0) {
-              onChange(0);
-            } else if (step === 0) {
-              onChange(1);
-            } else {
-              onChange(-8);
-            }
-          }}
-          className={`px-1.5 py-0.5 rounded font-bold whitespace-nowrap cursor-pointer transition-colors ${
-            step < 0
-              ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/70'
-              : step === 0
+        <span
+          className={`${
+            compact ? 'w-[126px]' : 'w-[138px]'
+          } inline-flex items-center justify-center px-1.5 py-0.5 rounded font-bold whitespace-nowrap text-center tabular-nums transition-colors ${
+            k === 0
               ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800/70'
-              : 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800/70'
+              : 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/70'
           }`}
         >
           {activeStepLabel}
-        </button>
+        </span>
       </Tooltip>
+
+      <button
+        type="button"
+        onClick={() => onChange(Math.min(8, k + 1))}
+        disabled={k >= 8}
+        className="w-5 h-5 flex items-center justify-center rounded hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 disabled:opacity-30 cursor-pointer shrink-0 transition-colors"
+        title={
+          lang === 'de'
+            ? 'Lockerer (+1): eine weitere imputierte Teil-Punktzahl erlauben'
+            : 'Relax (+1): allow one more imputed sub-score'
+        }
+        aria-label={lang === 'de' ? 'Mehr imputierte Benchmarks erlauben' : 'Allow more imputed benchmarks'}
+      >
+        <Plus className="w-3 h-3" />
+      </button>
 
       {onOpenImputationMethodology && (
         <Tooltip

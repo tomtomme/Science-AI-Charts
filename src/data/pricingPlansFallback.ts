@@ -28,8 +28,11 @@ export const DEFAULT_LAB_PLANS: LabPlanInfo[] = [
     "tierKey": "ultra",
     "usMonthly": "$100-500",
     "deMonthly": "103-510€",
-    "billingNotes": "GPT-6 Pro, max memory/context, pro-only models",
-    "sourceUrl": "https://help.openai.com/en/articles/9793128-about-chatgpt-pro-tiers"
+    "billingNotes": "GPT-6 Pro, max memory/context, matching API credits",
+    "sourceUrl": "https://help.openai.com/en/articles/9793128-about-chatgpt-pro-tiers",
+    "includesApiKey": true,
+    "apiKeyNoteDe": "Inkl. monatliches API-Guthaben in Abo-Höhe (100–500 USD/Mo., ab Tag 7 per Verknüpfung, verfällt am Monatsende)",
+    "apiKeyNoteEn": "Includes matching monthly API credits (100–500 USD/mo after 7 active days via billing link, non-rollover)"
   },
   {
     "lab": "Anthropic",
@@ -46,8 +49,11 @@ export const DEFAULT_LAB_PLANS: LabPlanInfo[] = [
     "tierKey": "ultra",
     "usMonthly": "$100-200",
     "deMonthly": "107-214€",
-    "billingNotes": "Fable 5.2, 5x-10x Pro limits, API credits",
-    "sourceUrl": "https://support.claude.com/en/articles/11049741-what-is-the-max-plan"
+    "billingNotes": "Fable 5.2, 5x-10x Pro limits, matching API credits",
+    "sourceUrl": "https://support.claude.com/en/articles/11049741-what-is-the-max-plan",
+    "includesApiKey": true,
+    "apiKeyNoteDe": "Inkl. monatliches API-Guthaben in Abo-Höhe (100–200 USD/Mo., ab Tag 7 per Verknüpfung, verfällt am Monatsende)",
+    "apiKeyNoteEn": "Includes matching monthly API credits (100–200 USD/mo after 7 active days via billing link, non-rollover)"
   },
   {
     "lab": "Google",
@@ -64,8 +70,11 @@ export const DEFAULT_LAB_PLANS: LabPlanInfo[] = [
     "tierKey": "pro",
     "usMonthly": "$17-20",
     "deMonthly": "14-22€",
-    "billingNotes": "Gemini 4 Neon/Argon, 5TB storage, Deep Research",
-    "sourceUrl": "https://gemini.google/us/subscriptions/"
+    "billingNotes": "Gemini 4 Neon/Argon, 5TB storage, 10 USD/mo API credit",
+    "sourceUrl": "https://gemini.google/us/subscriptions/",
+    "includesApiKey": true,
+    "apiKeyNoteDe": "Inkl. 10 USD/Mo. Gemini-API-Guthaben im Google AI Studio (mit verknüpftem Abrechnungskonto)",
+    "apiKeyNoteEn": "Includes 10 USD/mo Gemini API credit in Google AI Studio (with linked billing account)"
   },
   {
     "lab": "Google",
@@ -73,8 +82,11 @@ export const DEFAULT_LAB_PLANS: LabPlanInfo[] = [
     "tierKey": "ultra",
     "usMonthly": "$100-200",
     "deMonthly": "100-220€",
-    "billingNotes": "Gemini 4 Carbon, 20TB, Project Genie",
-    "sourceUrl": "https://gemini.google/us/subscriptions/"
+    "billingNotes": "Gemini 4 Carbon, 20TB, 40-100 USD/mo API credit",
+    "sourceUrl": "https://gemini.google/us/subscriptions/",
+    "includesApiKey": true,
+    "apiKeyNoteDe": "Inkl. 40–100 USD/Mo. Gemini-API-Guthaben im Google AI Studio (mit verknüpftem Abrechnungskonto)",
+    "apiKeyNoteEn": "Includes 40–100 USD/mo Gemini API credit in Google AI Studio (with linked billing account)"
   },
   {
     "lab": "Meta",
@@ -145,8 +157,11 @@ export const DEFAULT_LAB_PLANS: LabPlanInfo[] = [
     "tierKey": "standard",
     "usMonthly": "$15-19",
     "deMonthly": "18-22€",
-    "billingNotes": "Deep Research, Agent Swarm, Kimi Code",
-    "sourceUrl": "https://www.kimi.com/membership/pricing"
+    "billingNotes": "Deep Research, Agent Swarm, Kimi Code API key",
+    "sourceUrl": "https://www.kimi.com/membership/pricing",
+    "includesApiKey": true,
+    "apiKeyNoteDe": "Inkl. Kimi-Code-API-Schlüssel für Coding-/CLI-Tools im Abo-Kontingent (allgemeine API separat)",
+    "apiKeyNoteEn": "Includes Kimi Code API key for coding/CLI tools within plan quota (general API billed separately)"
   },
   {
     "lab": "Moonshot",
@@ -154,8 +169,11 @@ export const DEFAULT_LAB_PLANS: LabPlanInfo[] = [
     "tierKey": "pro",
     "usMonthly": "$31-39",
     "deMonthly": "36-45€",
-    "billingNotes": "2x agent credits, Goal Mode, Kimi Claw",
-    "sourceUrl": "https://www.kimi.com/membership/pricing"
+    "billingNotes": "2x agent credits, Goal Mode, Kimi Code API key",
+    "sourceUrl": "https://www.kimi.com/membership/pricing",
+    "includesApiKey": true,
+    "apiKeyNoteDe": "Inkl. Kimi-Code-API-Schlüssel für Coding-/CLI-Tools im Abo-Kontingent (allgemeine API separat)",
+    "apiKeyNoteEn": "Includes Kimi Code API key for coding/CLI tools within plan quota (general API billed separately)"
   },
   {
     "lab": "Moonshot",
@@ -164,7 +182,10 @@ export const DEFAULT_LAB_PLANS: LabPlanInfo[] = [
     "usMonthly": "$79-100",
     "deMonthly": "80-100€",
     "billingNotes": "5x credits, 4 parallel tasks, K3 1M context",
-    "sourceUrl": "https://www.kimi.com/membership/pricing"
+    "sourceUrl": "https://www.kimi.com/membership/pricing",
+    "includesApiKey": true,
+    "apiKeyNoteDe": "Inkl. Kimi-Code-API-Schlüssel für Coding-/CLI-Tools im Abo-Kontingent (allgemeine API separat)",
+    "apiKeyNoteEn": "Includes Kimi Code API key for coding/CLI tools within plan quota (general API billed separately)"
   },
   {
     "lab": "Moonshot",
@@ -173,7 +194,106 @@ export const DEFAULT_LAB_PLANS: LabPlanInfo[] = [
     "usMonthly": "$159-200",
     "deMonthly": "183-229€",
     "billingNotes": "10x credits, 50GB storage, max quotas",
-    "sourceUrl": "https://www.kimi.com/membership/pricing"
+    "sourceUrl": "https://www.kimi.com/membership/pricing",
+    "includesApiKey": true,
+    "apiKeyNoteDe": "Inkl. Kimi-Code-API-Schlüssel für Coding-/CLI-Tools im Abo-Kontingent (allgemeine API separat)",
+    "apiKeyNoteEn": "Includes Kimi Code API key for coding/CLI tools within plan quota (general API billed separately)"
+  },
+  {
+    "lab": "Mistral",
+    "planName": "Mistral Pro",
+    "tierKey": "pro",
+    "usMonthly": "$15",
+    "deMonthly": "15€",
+    "billingNotes": "Vibe (Le Chat), 6x limits, Vibe CLI/IDE (Student ~6€)",
+    "sourceUrl": "https://mistral.ai/pricing"
+  },
+  {
+    "lab": "Mistral",
+    "planName": "Mistral Team",
+    "tierKey": "ultra",
+    "usMonthly": "$25",
+    "deMonthly": "25€",
+    "billingNotes": "Higher limits, 30GB/user, team workspace",
+    "sourceUrl": "https://mistral.ai/pricing"
+  },
+  {
+    "lab": "Perplexity",
+    "planName": "Perplexity Pro",
+    "tierKey": "pro",
+    "usMonthly": "$17-20",
+    "deMonthly": "17-20€",
+    "billingNotes": "Multi-model search & chat, Deep Research, Computer",
+    "sourceUrl": "https://www.perplexity.ai/hub/pricing"
+  },
+  {
+    "lab": "Perplexity",
+    "planName": "Perplexity Max",
+    "tierKey": "ultra",
+    "usMonthly": "$167-200",
+    "deMonthly": "167-200€",
+    "billingNotes": "10k Computer credits/mo, Model Council, max limits",
+    "sourceUrl": "https://www.perplexity.ai/hub/pricing"
+  },
+  {
+    "lab": "Poe",
+    "planName": "Poe Entry",
+    "tierKey": "standard",
+    "usMonthly": "$5",
+    "deMonthly": "5€",
+    "billingNotes": "10k pts/day, multi-model chat & OpenAI-compat API",
+    "sourceUrl": "https://poe.com/subscriptions",
+    "includesApiKey": true,
+    "apiKeyNoteDe": "Gemeinsames Punkte-Kontingent für Chat & OpenAI-kompatiblen API-Schlüssel (api.poe.com/v1) über dutzende Modelle",
+    "apiKeyNoteEn": "Shared compute-points pool for chat and OpenAI-compatible API key (api.poe.com/v1) across dozens of models"
+  },
+  {
+    "lab": "Poe",
+    "planName": "Poe Premium",
+    "tierKey": "pro",
+    "usMonthly": "$20",
+    "deMonthly": "20€",
+    "billingNotes": "660k pts/mo, multi-model chat & API key",
+    "sourceUrl": "https://poe.com/subscriptions",
+    "includesApiKey": true,
+    "apiKeyNoteDe": "Gemeinsames Punkte-Kontingent für Chat & OpenAI-kompatiblen API-Schlüssel (api.poe.com/v1) über dutzende Modelle",
+    "apiKeyNoteEn": "Shared compute-points pool for chat and OpenAI-compatible API key (api.poe.com/v1) across dozens of models"
+  },
+  {
+    "lab": "Poe",
+    "planName": "Poe Premium Plus",
+    "tierKey": "pro",
+    "usMonthly": "$50",
+    "deMonthly": "50€",
+    "billingNotes": "1.65M pts/mo, multi-model chat & API key",
+    "sourceUrl": "https://poe.com/subscriptions",
+    "includesApiKey": true,
+    "apiKeyNoteDe": "Gemeinsames Punkte-Kontingent für Chat & OpenAI-kompatiblen API-Schlüssel (api.poe.com/v1) über dutzende Modelle",
+    "apiKeyNoteEn": "Shared compute-points pool for chat and OpenAI-compatible API key (api.poe.com/v1) across dozens of models"
+  },
+  {
+    "lab": "Poe",
+    "planName": "Poe Pro",
+    "tierKey": "ultra",
+    "usMonthly": "$100",
+    "deMonthly": "100€",
+    "billingNotes": "3.3M pts/mo, multi-model chat & API key",
+    "sourceUrl": "https://poe.com/subscriptions",
+    "includesApiKey": true,
+    "apiKeyNoteDe": "Gemeinsames Punkte-Kontingent für Chat & OpenAI-kompatiblen API-Schlüssel (api.poe.com/v1) über dutzende Modelle",
+    "apiKeyNoteEn": "Shared compute-points pool for chat and OpenAI-compatible API key (api.poe.com/v1) across dozens of models"
+  },
+  {
+    "lab": "Poe",
+    "planName": "Poe Pro Max",
+    "tierKey": "ultra",
+    "usMonthly": "$250",
+    "deMonthly": "250€",
+    "billingNotes": "8.25M+ pts/mo, multi-model chat & API key",
+    "sourceUrl": "https://poe.com/subscriptions",
+    "includesApiKey": true,
+    "apiKeyNoteDe": "Gemeinsames Punkte-Kontingent für Chat & OpenAI-kompatiblen API-Schlüssel (api.poe.com/v1) über dutzende Modelle",
+    "apiKeyNoteEn": "Shared compute-points pool for chat and OpenAI-compatible API key (api.poe.com/v1) across dozens of models"
   }
 ];
 
@@ -185,12 +305,19 @@ export function matchMonitoredLabKey(creatorOrId: string): MonitoredLab | null {
   if (low.includes('meta')) return 'Meta';
   if (low.includes('xai') || low.includes('spacex') || low.includes('grok')) return 'SpaceXSI';
   if (low.includes('moonshot') || low.includes('kimi')) return 'Moonshot';
+  if (low.includes('mistral')) return 'Mistral';
+  if (low.includes('perplexity')) return 'Perplexity';
+  if (low === 'poe' || low.includes('quora') || /\bpoe\b/.test(low)) return 'Poe';
   return null;
 }
 
 export function normalizeMonitoredLab(rawLab: string): MonitoredLab {
   return matchMonitoredLabKey(rawLab) || (rawLab as MonitoredLab);
 }
+
+const DEFAULT_PLAN_BY_KEY = new Map<string, LabPlanInfo>(
+  DEFAULT_LAB_PLANS.map((p) => [`${p.lab}|${p.planName.trim().toLowerCase()}`, p])
+);
 
 export function mergePricingPlansWithDefaults(livePlans?: LabPlanInfo[] | null): LabPlanInfo[] {
   if (!livePlans || livePlans.length === 0) return DEFAULT_LAB_PLANS;
@@ -201,7 +328,15 @@ export function mergePricingPlansWithDefaults(livePlans?: LabPlanInfo[] | null):
     const dedupeKey = `${lab}|${(plan.planName || '').trim().toLowerCase()}`;
     if (seen.has(dedupeKey)) continue;
     seen.add(dedupeKey);
-    normalizedLive.push(lab === plan.lab ? plan : { ...plan, lab });
+    const fallbackMeta = DEFAULT_PLAN_BY_KEY.get(dedupeKey);
+    const merged: LabPlanInfo = {
+      ...plan,
+      lab,
+      includesApiKey: plan.includesApiKey ?? fallbackMeta?.includesApiKey,
+      apiKeyNoteDe: plan.apiKeyNoteDe ?? fallbackMeta?.apiKeyNoteDe,
+      apiKeyNoteEn: plan.apiKeyNoteEn ?? fallbackMeta?.apiKeyNoteEn,
+    };
+    normalizedLive.push(merged);
   }
   const presentLabs = new Set(normalizedLive.map((p) => p.lab));
   const missingDefaults = DEFAULT_LAB_PLANS.filter((p) => !presentLabs.has(p.lab));
@@ -220,6 +355,11 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     inputPer1M: 8,
     outputPer1M: 40,
     blendedPer1M: 16,
+    costPerTaskUsd: 3.998,
+    costPerTaskRangeUsd: [0.662, 3.998],
+    costPerTaskEffort: 'Max',
+    aaIntelligenceIndex: 62.2,
+    timePerTaskSec: 1076,
     contextLength: 1000000,
     consoleUrl: 'https://openai.com/api/pricing/',
     releasedAt: '2026-11-18',
@@ -235,6 +375,11 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     inputPer1M: 2,
     outputPer1M: 10,
     blendedPer1M: 4,
+    costPerTaskUsd: 1.014,
+    costPerTaskRangeUsd: [0.184, 1.014],
+    costPerTaskEffort: 'Max',
+    aaIntelligenceIndex: 57.3,
+    timePerTaskSec: 643,
     contextLength: 1000000,
     consoleUrl: 'https://openai.com/api/pricing/',
     releasedAt: '2026-11-18',
@@ -250,6 +395,11 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     inputPer1M: 0.1,
     outputPer1M: 0.5,
     blendedPer1M: 0.2,
+    costPerTaskUsd: 0.152,
+    costPerTaskRangeUsd: [0.005, 0.152],
+    costPerTaskEffort: 'Max',
+    aaIntelligenceIndex: 27.9,
+    timePerTaskSec: 479,
     contextLength: 1000000,
     consoleUrl: 'https://openai.com/api/pricing/',
     releasedAt: '2026-08-26',
@@ -265,6 +415,11 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     inputPer1M: 8,
     outputPer1M: 40,
     blendedPer1M: 16,
+    costPerTaskUsd: 26.539,
+    costPerTaskRangeUsd: [3.097, 26.539],
+    costPerTaskEffort: 'Max',
+    aaIntelligenceIndex: 64.8,
+    timePerTaskSec: 2475,
     contextLength: 1000000,
     consoleUrl: 'https://www.anthropic.com/pricing#api',
     releasedAt: '2026-11-10',
@@ -280,6 +435,11 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     inputPer1M: 2,
     outputPer1M: 10,
     blendedPer1M: 4,
+    costPerTaskUsd: 10.021,
+    costPerTaskRangeUsd: [0.511, 10.021],
+    costPerTaskEffort: 'Max',
+    aaIntelligenceIndex: 54.7,
+    timePerTaskSec: 2037,
     contextLength: 1000000,
     consoleUrl: 'https://www.anthropic.com/pricing#api',
     releasedAt: '2026-09-28',
@@ -295,6 +455,11 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     inputPer1M: 0.1,
     outputPer1M: 0.5,
     blendedPer1M: 0.2,
+    costPerTaskUsd: 0.411,
+    costPerTaskRangeUsd: [0.044, 0.411],
+    costPerTaskEffort: 'Max',
+    aaIntelligenceIndex: 36.5,
+    timePerTaskSec: 881,
     contextLength: 1000000,
     consoleUrl: 'https://www.anthropic.com/pricing#api',
     releasedAt: '2026-10-07',
@@ -310,6 +475,11 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     inputPer1M: 4,
     outputPer1M: 20,
     blendedPer1M: 8,
+    costPerTaskUsd: 7.756,
+    costPerTaskRangeUsd: [6.586, 7.756],
+    costPerTaskEffort: 'High',
+    aaIntelligenceIndex: 60.1,
+    timePerTaskSec: 1880,
     contextLength: 1048576,
     consoleUrl: 'https://ai.google.dev/gemini-api/docs/pricing',
     releasedAt: '2026-11-18',
@@ -325,6 +495,11 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     inputPer1M: 3,
     outputPer1M: 15,
     blendedPer1M: 6,
+    costPerTaskUsd: 6.445,
+    costPerTaskRangeUsd: [0.882, 6.445],
+    costPerTaskEffort: 'Xhigh',
+    aaIntelligenceIndex: 61.5,
+    timePerTaskSec: 1499,
     contextLength: 1048576,
     consoleUrl: 'https://ai.google.dev/gemini-api/docs/pricing',
     releasedAt: '2026-10-14',
@@ -340,6 +515,11 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     inputPer1M: 1.5,
     outputPer1M: 7.5,
     blendedPer1M: 3,
+    costPerTaskUsd: 3.16,
+    costPerTaskRangeUsd: [0.367, 3.16],
+    costPerTaskEffort: 'Xhigh',
+    aaIntelligenceIndex: 54.1,
+    timePerTaskSec: 851,
     contextLength: 1048576,
     consoleUrl: 'https://ai.google.dev/gemini-api/docs/pricing',
     releasedAt: '2026-09-22',
@@ -355,6 +535,11 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     inputPer1M: 4,
     outputPer1M: 20,
     blendedPer1M: 8,
+    costPerTaskUsd: 6.952,
+    costPerTaskRangeUsd: [4.561, 6.952],
+    costPerTaskEffort: 'Max',
+    aaIntelligenceIndex: 43.7,
+    timePerTaskSec: 1117,
     contextLength: 1048576,
     consoleUrl: 'https://dev.meta.ai/',
     releasedAt: '2026-10-12',
@@ -370,6 +555,10 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     inputPer1M: 1.25,
     outputPer1M: 4.25,
     blendedPer1M: 2,
+    costPerTaskUsd: 1.766,
+    costPerTaskEffort: 'Xhigh',
+    aaIntelligenceIndex: 24.9,
+    timePerTaskSec: 321,
     contextLength: 1048576,
     consoleUrl: 'https://dev.meta.ai/',
     releasedAt: '2026-10-15',
@@ -385,6 +574,10 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     inputPer1M: 0.1,
     outputPer1M: 0.5,
     blendedPer1M: 0.2,
+    costPerTaskUsd: 0.077,
+    costPerTaskEffort: 'Max',
+    aaIntelligenceIndex: 40.8,
+    timePerTaskSec: 281,
     contextLength: 1048576,
     consoleUrl: 'https://dev.meta.ai/',
     releasedAt: '2026-11-09',
@@ -400,6 +593,11 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     inputPer1M: 2,
     outputPer1M: 6,
     blendedPer1M: 3,
+    costPerTaskUsd: 7.772,
+    costPerTaskRangeUsd: [2.922, 7.772],
+    costPerTaskEffort: 'Xhigh',
+    aaIntelligenceIndex: 35.4,
+    timePerTaskSec: 1141,
     contextLength: 500000,
     consoleUrl: 'https://docs.x.ai/docs/models',
     releasedAt: '2026-09-21',
@@ -415,6 +613,8 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     inputPer1M: 1.25,
     outputPer1M: 2.5,
     blendedPer1M: 1.56,
+    costPerTaskUsd: null,
+    aaIntelligenceIndex: null,
     contextLength: 1000000,
     consoleUrl: 'https://docs.x.ai/docs/models',
     releasedAt: '2026-04-30',
@@ -430,6 +630,8 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     inputPer1M: 0.192,
     outputPer1M: 15.9,
     blendedPer1M: 4.12,
+    costPerTaskUsd: null,
+    aaIntelligenceIndex: null,
     contextLength: 1048576,
     consoleUrl: 'https://platform.moonshot.ai/docs/pricing/chat',
     releasedAt: '2026-07-16',
@@ -445,6 +647,9 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     inputPer1M: 0.253,
     outputPer1M: 8.1,
     blendedPer1M: 2.21,
+    costPerTaskUsd: 3.681,
+    aaIntelligenceIndex: 46.6,
+    timePerTaskSec: 2130,
     contextLength: 1048576,
     consoleUrl: 'https://platform.moonshot.ai/docs/pricing/chat',
     releasedAt: '2026-10-23',
@@ -460,6 +665,9 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     inputPer1M: 1.42,
     outputPer1M: 4.27,
     blendedPer1M: 2.13,
+    costPerTaskUsd: 3.268,
+    aaIntelligenceIndex: 42.8,
+    timePerTaskSec: 1163,
     contextLength: 1000000,
     consoleUrl: 'https://www.alibabacloud.com/help/en/model-studio/models',
     releasedAt: '2026-11-16',
@@ -475,6 +683,10 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     inputPer1M: 0.06,
     outputPer1M: 0.36,
     blendedPer1M: 0.135,
+    costPerTaskUsd: 0.552,
+    costPerTaskEffort: 'Xhigh',
+    aaIntelligenceIndex: 24.7,
+    timePerTaskSec: 1140,
     contextLength: 1048576,
     consoleUrl: 'https://www.alibabacloud.com/help/en/model-studio/models',
     releasedAt: '2026-12-04',
@@ -490,6 +702,11 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     inputPer1M: 0.3,
     outputPer1M: 4.4,
     blendedPer1M: 1.33,
+    costPerTaskUsd: 1.769,
+    costPerTaskRangeUsd: [0.849, 1.769],
+    costPerTaskEffort: 'Max',
+    aaIntelligenceIndex: 23.1,
+    timePerTaskSec: 971,
     contextLength: 1048576,
     consoleUrl: 'https://api-docs.deepseek.com/quick_start/pricing',
     releasedAt: '2026-08-12',
@@ -505,6 +722,11 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     inputPer1M: 0.02,
     outputPer1M: 0.2,
     blendedPer1M: 0.065,
+    costPerTaskUsd: 0.602,
+    costPerTaskRangeUsd: [0.425, 0.602],
+    costPerTaskEffort: 'Max',
+    aaIntelligenceIndex: 32.4,
+    timePerTaskSec: 640,
     contextLength: 1048576,
     consoleUrl: 'https://api-docs.deepseek.com/quick_start/pricing',
     releasedAt: '2026-10-17',
@@ -520,6 +742,11 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     inputPer1M: 1.4,
     outputPer1M: 4.4,
     blendedPer1M: 2.15,
+    costPerTaskUsd: 5.082,
+    costPerTaskRangeUsd: [2.714, 5.082],
+    costPerTaskEffort: 'Max',
+    aaIntelligenceIndex: 41.7,
+    timePerTaskSec: 814,
     contextLength: 1048576,
     consoleUrl: 'https://docs.z.ai/guides/overview/pricing',
     releasedAt: '2026-12-02',
@@ -535,6 +762,10 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     inputPer1M: 0.04,
     outputPer1M: 0.078,
     blendedPer1M: 0.05,
+    costPerTaskUsd: 0.583,
+    costPerTaskEffort: 'Max',
+    aaIntelligenceIndex: 27.7,
+    timePerTaskSec: 2264,
     contextLength: 1048576,
     consoleUrl: 'https://docs.z.ai/guides/overview/pricing',
     releasedAt: '2026-08-26',
@@ -550,6 +781,10 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     inputPer1M: 0.8,
     outputPer1M: 3.1,
     blendedPer1M: 1.38,
+    costPerTaskUsd: 1.737,
+    costPerTaskEffort: 'Max',
+    aaIntelligenceIndex: 46.7,
+    timePerTaskSec: 1290,
     contextLength: 1000000,
     consoleUrl: 'https://www.minimax.io/platform',
     releasedAt: '2026-12-03',
@@ -565,6 +800,9 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     inputPer1M: 0.15,
     outputPer1M: 0.6,
     blendedPer1M: 0.262,
+    costPerTaskUsd: 0.492,
+    aaIntelligenceIndex: 29.1,
+    timePerTaskSec: 1023,
     contextLength: 1048576,
     consoleUrl: 'https://www.minimax.io/platform',
     releasedAt: '2026-10-19',
@@ -580,6 +818,11 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     inputPer1M: 0.7,
     outputPer1M: 2.1,
     blendedPer1M: 1.05,
+    costPerTaskUsd: 2.062,
+    costPerTaskRangeUsd: [1.412, 2.062],
+    costPerTaskEffort: 'High',
+    aaIntelligenceIndex: 26.1,
+    timePerTaskSec: 915,
     contextLength: 1048576,
     consoleUrl: 'https://mistral.ai/pricing#api-pricing',
     releasedAt: '2026-10-06',
@@ -595,6 +838,10 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     inputPer1M: 0.15,
     outputPer1M: 0.6,
     blendedPer1M: 0.262,
+    costPerTaskUsd: 0.04,
+    costPerTaskEffort: 'Reasoning',
+    aaIntelligenceIndex: 4.3,
+    timePerTaskSec: 109,
     contextLength: 262144,
     consoleUrl: 'https://mistral.ai/pricing#api-pricing',
     releasedAt: '2026-03-16',
@@ -610,6 +857,9 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     inputPer1M: 0.435,
     outputPer1M: 0.87,
     blendedPer1M: 0.544,
+    costPerTaskUsd: 0.257,
+    aaIntelligenceIndex: 29.9,
+    timePerTaskSec: 2266,
     contextLength: 1048576,
     consoleUrl: 'https://openrouter.ai/xiaomi',
     releasedAt: '2026-09-21',
@@ -625,6 +875,9 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     inputPer1M: 0.14,
     outputPer1M: 0.28,
     blendedPer1M: 0.175,
+    costPerTaskUsd: 0.129,
+    aaIntelligenceIndex: 26.8,
+    timePerTaskSec: 3545,
     contextLength: 1048576,
     consoleUrl: 'https://openrouter.ai/xiaomi',
     releasedAt: '2026-09-21',

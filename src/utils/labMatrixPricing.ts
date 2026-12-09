@@ -177,10 +177,14 @@ function findTierBenchmarkModels(
   const sortedTokens = Array.from(new Set(expandedTokens)).sort((a, b) => b.length - a.length);
   const valLow = modelVal.toLowerCase();
   const isBareWonder = /\bwonder\b/.test(valLow) && !/\bwonder\s+full\b/.test(valLow);
+  const isBareSpark = /\bspark\b/.test(valLow) && !/\bspark\s+open\b/.test(valLow);
+  const isBareMax = /\bmax\b/.test(valLow) && !/\b4\s+max\b/.test(valLow);
 
   const hits = matchedModels.filter((m) => {
     const haystack = `${m.displayName} ${m.name}`.toLowerCase();
     if (isBareWonder && haystack.includes('wonder full')) return false;
+    if (isBareSpark && haystack.includes('spark open')) return false;
+    if (isBareMax && /\bqwen\s*4\s*max\b|\b4\s+max\b/.test(haystack)) return false;
     return sortedTokens.some((tok) => doesTokenMatchText(tok, haystack));
   });
 

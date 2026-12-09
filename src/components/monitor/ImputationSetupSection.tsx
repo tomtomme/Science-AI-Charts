@@ -403,8 +403,8 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
             )}
             <h3 className="text-xs font-bold text-slate-900 dark:text-white whitespace-nowrap">
               {lang === 'de'
-                ? 'Imputations- & Final-Punktzahl-Formeln (MAP-Array)'
-                : 'Imputation & Final Score Formulas (MAP Array)'}
+                ? 'Imputations- & Final-Punktzahl-Formeln (MAP-Array · Live beim Öffnen)'
+                : 'Imputation & Final Score Formulas (MAP Array · Live on Open)'}
             </h3>
             <span className="text-[11px] font-mono text-slate-600 dark:text-slate-400 truncate">
               · {existingReadyCount}/{IMPUTATION_VARIABLE_SPECS.length}{' '}

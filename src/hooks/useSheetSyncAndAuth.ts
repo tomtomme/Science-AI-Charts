@@ -100,7 +100,9 @@ export function useSheetSyncAndAuth(onSignedOut?: () => void, shouldLoadLabs = f
   const [signInError, setSignInError] = useState<string | null>(null);
   const [activeSpreadsheetId] = useState<string>(DEFAULT_SPREADSHEET_ID);
   const syncSeqRef = useRef<number>(0);
-  const labsLoadedOnceRef = useRef<boolean>(false);
+  const labsFallbackSeededRef = useRef<boolean>(false);
+  const labsLiveLoadedRef = useRef<boolean>(false);
+  const labsFetchSeqRef = useRef<number>(0);
   const shouldLoadLabsRef = useRef<boolean>(shouldLoadLabs);
   shouldLoadLabsRef.current = shouldLoadLabs;
 
@@ -114,8 +116,8 @@ export function useSheetSyncAndAuth(onSignedOut?: () => void, shouldLoadLabs = f
       forceRefresh: boolean
     ) => {
       const labMod = await import('../services/labDataService');
-      if (!labsLoadedOnceRef.current) {
-        labsLoadedOnceRef.current = true;
+      if (!labsFallbackSeededRef.current) {
+        labsFallbackSeededRef.current = true;
         setLabs((prev) => (prev.length > 0 ? prev : labMod.FALLBACK_LAB_ENTRIES));
       }
       return labMod.fetchLiveLabEntries({
@@ -131,7 +133,7 @@ export function useSheetSyncAndAuth(onSignedOut?: () => void, shouldLoadLabs = f
     async (tokenOverride?: string | null, spreadsheetIdOverride?: string, forceRefresh = false) => {
       const effectiveToken = tokenOverride !== undefined ? tokenOverride : oauthAccessToken;
       const effectiveSpreadsheetId = spreadsheetIdOverride || activeSpreadsheetId;
-      const includeLabs = shouldLoadLabsRef.current || labsLoadedOnceRef.current;
+      const includeLabs = shouldLoadLabsRef.current || labsFallbackSeededRef.current;
       const seq = ++syncSeqRef.current;
       setIsSyncing(true);
       try {
@@ -196,6 +198,9 @@ export function useSheetSyncAndAuth(onSignedOut?: () => void, shouldLoadLabs = f
           if (labRes) {
             if (labRes.entries && labRes.entries.length > 0) {
               setLabs(labRes.entries);
+              if (labRes.isLive) {
+                labsLiveLoadedRef.current = true;
+              }
             }
             if (!labRes.isLive && modelsSettled.status === 'fulfilled' && modelsSettled.value.isLive) {
               warnings.push('Ökosystem-Daten nutzen lokalen Stand');
@@ -226,20 +231,21 @@ export function useSheetSyncAndAuth(onSignedOut?: () => void, shouldLoadLabs = f
 
   // Lazily load & fetch Lab Ecosystem entries on first visit to Ecosystem/Compare/Checker
   useEffect(() => {
-    if (!shouldLoadLabs || labsLoadedOnceRef.current) return;
-    let cancelled = false;
+    if (!shouldLoadLabs || (labsLiveLoadedRef.current && !oauthAccessToken)) return;
+    const reqId = ++labsFetchSeqRef.current;
     void loadLabsLazily(oauthAccessToken, activeSpreadsheetId, false)
       .then((labRes) => {
-        if (!cancelled && labRes?.entries && labRes.entries.length > 0) {
+        if (reqId !== labsFetchSeqRef.current) return;
+        if (labRes?.entries && labRes.entries.length > 0) {
           setLabs(labRes.entries);
+          if (labRes.isLive) {
+            labsLiveLoadedRef.current = true;
+          }
         }
       })
       .catch((err) => {
         console.warn('Lazy lab ecosystem sync failed:', err);
       });
-    return () => {
-      cancelled = true;
-    };
   }, [shouldLoadLabs, oauthAccessToken, activeSpreadsheetId, loadLabsLazily]);
 
   useEffect(() => {

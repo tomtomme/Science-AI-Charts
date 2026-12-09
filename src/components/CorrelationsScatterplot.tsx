@@ -108,7 +108,7 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
   const [internalLoessSpan, setInternalLoessSpan] = useState<number>(50); // Default 50%
   const [internalDataSource, setInternalDataSource] = useState<CorrelationDataSource>('imputed');
   const [internalImputationStep, setInternalImputationStep] = useState<number>(() =>
-    controlledDataSource === 'raw' ? 0 : -8
+    controlledDataSource === 'raw' ? 0 : 8
   );
 
   const regressionIndex = controlledRegressionIndex ?? internalRegressionIndex;
@@ -126,13 +126,13 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
   const imputationStep = controlledImputationStep ?? internalImputationStep;
   const handleImputationStepChange = useCallback(
     (nextStep: number) => {
-      const clamped = Math.max(-8, Math.min(7, nextStep));
+      const clamped = Math.max(0, Math.min(8, Math.round(nextStep)));
       if (onImputationStepChange) {
         onImputationStepChange(clamped);
       } else {
         setInternalImputationStep(clamped);
       }
-      const nextSource: CorrelationDataSource = clamped < 0 ? 'imputed' : 'raw';
+      const nextSource: CorrelationDataSource = clamped === 0 ? 'raw' : 'imputed';
       if (nextSource !== dataSource) {
         setDataSource(nextSource);
       }

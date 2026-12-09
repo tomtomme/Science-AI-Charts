@@ -49,7 +49,7 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
   row2Labels,
   headerToggle,
 }) => {
-  const imputationStep = propImputationStep ?? (dataSource === 'raw' ? 0 : -8);
+  const imputationStep = propImputationStep ?? (dataSource === 'raw' ? 0 : 8);
   const [hoveredCell, setHoveredCell] = useState<{
     rowIdx: number;
     colIdx: number;
@@ -129,15 +129,15 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
   const retiredDimCount = Math.max(1, heatmapDims.length - 8);
   const gridTemplateColumns = `132px repeat(8, minmax(0, 1fr)) 4px repeat(${retiredDimCount}, minmax(0, 1fr))`;
 
-  // Precompute eligible model count across all unified steps (-8..+7) for models contributing at least 1 active benchmark pair
+  // Precompute eligible model count across all maxImputed steps (0..8) for models contributing at least 1 active benchmark pair
   const countsByStep = useMemo(() => {
     const map: Record<number, number> = {};
-    for (let s = -8; s <= 7; s++) {
+    for (let k = 0; k <= 8; k++) {
       let c = 0;
       for (const m of scopedModels) {
         let validDims = 0;
         for (let d = 0; d < heatmapDims.length; d++) {
-          const v = evaluateCorrelationDimensionAtStep(heatmapDims[d], m, s);
+          const v = evaluateCorrelationDimensionAtStep(heatmapDims[d], m, k);
           if (typeof v === 'number' && !isNaN(v)) {
             validDims++;
             if (validDims >= 2) break;
@@ -145,7 +145,7 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
         }
         if (validDims >= 2) c++;
       }
-      map[s] = c;
+      map[k] = c;
     }
     return map;
   }, [scopedModels, heatmapDims]);

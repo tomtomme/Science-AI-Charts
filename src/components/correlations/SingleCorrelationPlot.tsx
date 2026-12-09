@@ -265,7 +265,7 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
   onScrollToParagraph,
   headerToggle,
 }) => {
-  const imputationStep = propImputationStep ?? (dataSource === 'raw' ? 0 : -8);
+  const imputationStep = propImputationStep ?? (dataSource === 'raw' ? 0 : 8);
   const xDim: CorrelationDimension = CORRELATION_DIMENSIONS[xAxisDimIndex] || CORRELATION_DIMENSIONS[0];
   const yDim: CorrelationDimension = CORRELATION_DIMENSIONS[yAxisDimIndex] || CORRELATION_DIMENSIONS[1];
   const xDimLabel = getResolvedDimensionName(xDim, lang, row2Labels);
@@ -321,20 +321,20 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
     return list.sort((a, b) => a.x - b.x);
   }, [allModels, xDim, yDim, imputationStep]);
 
-  // Precompute plotted n across all unified slider steps (-8..+7) for live step-delta display
+  // Precompute plotted n across all maxImputed steps (0..8) for live step-delta display
   const countsByStep = useMemo(() => {
     const map: Record<number, number> = {};
     const scoped = scope === 'frontier' ? allModels.filter((m) => frontierPointIds.has(m.id)) : allModels;
-    for (let s = -8; s <= 7; s++) {
+    for (let k = 0; k <= 8; k++) {
       let c = 0;
       for (const m of scoped) {
-        const xv = evaluateCorrelationDimensionAtStep(xDim, m, s);
-        const yv = evaluateCorrelationDimensionAtStep(yDim, m, s);
+        const xv = evaluateCorrelationDimensionAtStep(xDim, m, k);
+        const yv = evaluateCorrelationDimensionAtStep(yDim, m, k);
         if (typeof xv === 'number' && !isNaN(xv) && typeof yv === 'number' && !isNaN(yv)) {
           c++;
         }
       }
-      map[s] = c;
+      map[k] = c;
     }
     return map;
   }, [allModels, scope, frontierPointIds, xDim, yDim]);

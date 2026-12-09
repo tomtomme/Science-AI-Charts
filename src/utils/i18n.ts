@@ -12,7 +12,7 @@ export const TRANSLATIONS = {
   de: {
     // Titel & Untertitel (Zelle A1 sowie C1 der CSV)
     title: 'KI für die Wissenschaft',
-    subtitle: 'Im Gegensatz zu vielen Tests, die primär Programmier- und reine Sprachfähigkeiten von KI / Chatbots messen, konzentrieren sich die Gesamtpunktzahlen hier auf wissenschaftliche Fähigkeiten wie faktische Genauigkeit (Nicht-Halluzination), Datenanalyse, Diagrammverständnis und automatisierte mehrstufige Arbeitsabläufe wie Diagnostik. Um möglichen Abhängigkeiten von Benchmark-Entwicklern von KI-Unternehmen entgegenzuwirken, werden Benchmarks verschiedener Anbieter einbezogen. Die finalen Punktzahlen (Finale Punktzahl, Worst Case) sind Durchschnitte, wobei einige Teilwerte an die Ratewahrscheinlichkeit angepasst wurden. Weitere Details unten.',
+    subtitle: 'Im Gegensatz zu vielen Tests, die vor allem Programmierfähigkeiten von KI / Chatbots messen, liegt der Fokus hier auf faktischer Genauigkeit, Integrität, Ehrlichkeit (Nicht-Halluzination), Datenanalyse, Diagnostik, Experimentieren sowie Wirtschafts- und Rechtsaufgaben. Um möglichen Abhängigkeiten von Testentwicklern zu KI-Unternehmen entgegenzuwirken, werden unabhängige Benchmarks verschiedener Anbieter einbezogen.',
 
     // Schieberegler: Chatbot-Anzahl
     topSliderLabel: 'Max. Balkenanzahl:',
@@ -131,7 +131,7 @@ export const TRANSLATIONS = {
   en: {
     // Title & Subtitle (Cell A1 and C1 of CSV)
     title: 'AI For Science',
-    subtitle: 'Unlike many tests that measure coding skills of AI / chatbots and their pure language capabilities the composite scores here focus on science capabilities like factual accuracy (non-hallucination), data analysis, plot-reading, and automated multi-step workflows like diagnostics. To counter potential dependencies of AI test-suite developers on AI companies, tests / benchmarks from different providers are included. The final composite scores (final, worst case) are averages, with some sub-scores adjusted for guessing probability. More details below.',
+    subtitle: 'Unlike many tests that foremost measure coding skills of AI / chatbots, here we focus on factual accuracy, integrity, sincerity (non-hallucination), data analysis, diagnostics, experimenting, and economic/legal work. To counter potential dependencies of AI test-suite developers on AI companies, independent benchmarks from different providers are included.',
 
     // Chatbot Count Slider
     topSliderLabel: 'Max Bar Count:',

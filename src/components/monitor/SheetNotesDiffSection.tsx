@@ -133,8 +133,8 @@ export const SheetNotesDiffSection: React.FC<SheetNotesDiffSectionProps> = ({
           <div className="min-w-0">
             <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
               {isDe
-                ? 'Sheet-Texte & Hinweise prüfen (Untertitel, How to read this, Was KI kann)'
-                : 'Audit Sheet Notes (Subtitle, How to read this, What AI can/cannot do)'}
+                ? 'Sheet-Texte & Hinweise prüfen (Lokal beim Laden · Schreiben manuell)'
+                : 'Audit Sheet Notes (Local on Load · Manual Write)'}
             </div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400">
               {report.changedCount > 0

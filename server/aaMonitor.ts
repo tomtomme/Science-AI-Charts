@@ -184,6 +184,8 @@ interface RawAaLeaderboardModel {
   contextWindowTokens?: number | null;
   intelligenceIndex?: number | null;
   scores?: Record<string, number | null | undefined> | null;
+  intelligenceIndexCostPerTask?: number | null;
+  intelligenceIndexTimePerTask?: number | null;
   price1mInputTokens?: number | null;
   price1mOutputTokens?: number | null;
 }
@@ -337,6 +339,18 @@ export async function fetchLiveAaLeaderboard(
       price1mOutputTokens:
         typeof raw.price1mOutputTokens === 'number' && Number.isFinite(raw.price1mOutputTokens)
           ? raw.price1mOutputTokens
+          : null,
+      intelligenceIndexCostPerTask:
+        typeof raw.intelligenceIndexCostPerTask === 'number' &&
+        Number.isFinite(raw.intelligenceIndexCostPerTask) &&
+        raw.intelligenceIndexCostPerTask > 0
+          ? Math.round(raw.intelligenceIndexCostPerTask * 10000) / 10000
+          : null,
+      intelligenceIndexTimePerTask:
+        typeof raw.intelligenceIndexTimePerTask === 'number' &&
+        Number.isFinite(raw.intelligenceIndexTimePerTask) &&
+        raw.intelligenceIndexTimePerTask > 0
+          ? Math.round(raw.intelligenceIndexTimePerTask)
           : null,
       scores,
       isNewToSource: hasBaseline && !prevSet.has(id),

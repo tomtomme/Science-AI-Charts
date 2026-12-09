@@ -35,8 +35,10 @@ import {
   computeStarterPlanRange,
   isStarterSubscriptionFreeModel,
 } from '../src/utils/starterPlanPricing.ts';
+import { enrichApiPricesWithEmpiricalTaskCost } from '../src/utils/apiTaskCostEnrichment.ts';
+import { getAaMonitorStatus } from './aaMonitor.ts';
 
-const CACHE_FILE_PATH = path.join(os.tmpdir(), 'science-iq-pricing-monitor-cache-v15.json');
+const CACHE_FILE_PATH = path.join(os.tmpdir(), 'science-iq-pricing-monitor-cache-v16.json');
 const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const GEMINI_OVERLOAD_COOLDOWN_MS = 30 * 60 * 1000; // 30 min on 503
 const GEMINI_QUOTA_COOLDOWN_MS = 6 * 60 * 60 * 1000; // 6 h on 429 / free-tier search restriction
@@ -138,6 +140,9 @@ function normalizeLab(raw: string): MonitoredLab | null {
   if (low.includes('meta')) return 'Meta';
   if (low.includes('xai') || low.includes('spacex') || low.includes('grok')) return 'SpaceXSI';
   if (low.includes('moonshot') || low.includes('kimi')) return 'Moonshot';
+  if (low.includes('mistral')) return 'Mistral';
+  if (low.includes('perplexity')) return 'Perplexity';
+  if (low === 'poe' || low.includes('quora') || /\bpoe\b/.test(low)) return 'Poe';
   return null;
 }
 
@@ -352,6 +357,24 @@ async function fetchOfficialPricingPages(): Promise<OfficialPageFetchResult[]> {
       lab: 'Moonshot',
       title: 'Moonshot Kimi Membership Pricing',
       url: 'https://www.kimi.com/membership/pricing',
+    },
+    {
+      key: 'mistral_pricing',
+      lab: 'Mistral',
+      title: 'Mistral Vibe Pricing',
+      url: 'https://mistral.ai/pricing',
+    },
+    {
+      key: 'perplexity_pricing',
+      lab: 'Perplexity',
+      title: 'Perplexity Pricing',
+      url: 'https://www.perplexity.ai/hub/pricing',
+    },
+    {
+      key: 'poe_subscriptions',
+      lab: 'Poe',
+      title: 'Poe Subscriptions',
+      url: 'https://poe.com/subscriptions',
     },
   ];
 
@@ -683,10 +706,110 @@ function buildLiveLabPlansFromPages(pages: OfficialPageFetchResult[]): {
     ...xaiAndMoonshotDefaults,
   ];
 
-  const allLabs: MonitoredLab[] = ['OpenAI', 'Anthropic', 'Google', 'Meta', 'SpaceXSI', 'Moonshot'];
+  // --- 7. Mistral (Vibe / Le Chat) ---
+  const mistralText = byKey.get('mistral_pricing')?.text || '';
+  const mistralProUsd = extractFirstNumber(mistralText, [
+    /\bPro\b[\s\S]{0,160}?\$(\d+(?:\.\d{1,2})?)\s*\/\s*mo/i,
+  ]);
+  const mistralTeamUsd = extractFirstNumber(mistralText, [
+    /\bTeam\b[\s\S]{0,160}?\$(\d+(?:\.\d{1,2})?)\s*\/\s*(?:user\s*\/\s*)?mo/i,
+  ]);
+  if (mistralProUsd !== null) {
+    directVerifiedLabs.add('Mistral');
+  }
+  const finalMistralPro = mistralProUsd ?? 15;
+  const finalMistralTeam = mistralTeamUsd ?? 25;
+  labs.push(
+    {
+      lab: 'Mistral',
+      planName: 'Mistral Pro',
+      tierKey: 'pro',
+      usMonthly: `$${finalMistralPro}`,
+      deMonthly: `${finalMistralPro}€`,
+      billingNotes: 'Vibe (Le Chat), 6x limits, Vibe CLI/IDE (Student ~6€)',
+      sourceUrl: 'https://mistral.ai/pricing',
+    },
+    {
+      lab: 'Mistral',
+      planName: 'Mistral Team',
+      tierKey: 'ultra',
+      usMonthly: `$${finalMistralTeam}`,
+      deMonthly: `${finalMistralTeam}€`,
+      billingNotes: 'Higher limits, 30GB/user, team workspace',
+      sourceUrl: 'https://mistral.ai/pricing',
+    }
+  );
+
+  // --- 8. Perplexity ---
+  const perplexityText = byKey.get('perplexity_pricing')?.text || '';
+  const pplxProAnnual = extractFirstNumber(perplexityText, [
+    /Popular[\s\S]{0,160}?\$(\d+(?:\.\d{1,2})?)\s*\/\s*month\s+when\s+billed\s+annually/i,
+    /\$(\d+(?:\.\d{1,2})?)\s*\/\s*month\s+when\s+billed\s+annually/i,
+  ]);
+  const pplxMaxAnnual = extractFirstNumber(perplexityText, [
+    /No\s+limits[\s\S]{0,160}?\$(\d+(?:\.\d{1,2})?)\s*\/\s*month\s+when\s+billed\s+annually/i,
+    /10,000\s+monthly\s+credits[\s\S]{0,120}?\$(\d+(?:\.\d{1,2})?)/i,
+  ]);
+  if (pplxProAnnual !== null) {
+    directVerifiedLabs.add('Perplexity');
+  }
+  const finalPplxProLow = pplxProAnnual ?? 17;
+  const finalPplxProHigh = Math.max(20, finalPplxProLow);
+  const finalPplxMaxLow = pplxMaxAnnual ?? 167;
+  const finalPplxMaxHigh = Math.max(200, finalPplxMaxLow);
+  labs.push(
+    {
+      lab: 'Perplexity',
+      planName: 'Perplexity Pro',
+      tierKey: 'pro',
+      usMonthly: `$${finalPplxProLow}-${finalPplxProHigh}`,
+      deMonthly: `${finalPplxProLow}-${finalPplxProHigh}€`,
+      billingNotes: 'Multi-model search & chat, Deep Research, Computer',
+      sourceUrl: 'https://www.perplexity.ai/hub/pricing',
+    },
+    {
+      lab: 'Perplexity',
+      planName: 'Perplexity Max',
+      tierKey: 'ultra',
+      usMonthly: `$${finalPplxMaxLow}-${finalPplxMaxHigh}`,
+      deMonthly: `${finalPplxMaxLow}-${finalPplxMaxHigh}€`,
+      billingNotes: '10k Computer credits/mo, Model Council, max limits',
+      sourceUrl: 'https://www.perplexity.ai/hub/pricing',
+    }
+  );
+
+  // --- 9. Poe (Quora, Multi-Model Chat + API) ---
+  labs.push(...DEFAULT_LAB_PLANS.filter((p) => p.lab === 'Poe'));
+
+  // Attach verified includesApiKey metadata from defaults onto all direct-parsed plans
+  const defaultByKey = new Map(
+    DEFAULT_LAB_PLANS.map((p) => [`${p.lab}|${p.planName.trim().toLowerCase()}`, p])
+  );
+  const enrichedLabs = labs.map((p) => {
+    const meta = defaultByKey.get(`${p.lab}|${p.planName.trim().toLowerCase()}`);
+    if (!meta?.includesApiKey) return p;
+    return {
+      ...p,
+      includesApiKey: true,
+      apiKeyNoteDe: meta.apiKeyNoteDe,
+      apiKeyNoteEn: meta.apiKeyNoteEn,
+    };
+  });
+
+  const allLabs: MonitoredLab[] = [
+    'OpenAI',
+    'Anthropic',
+    'Google',
+    'Meta',
+    'SpaceXSI',
+    'Moonshot',
+    'Mistral',
+    'Perplexity',
+    'Poe',
+  ];
   const unresolvedLabs = allLabs.filter((lab) => !directVerifiedLabs.has(lab));
 
-  return { labs, directVerifiedLabs, unresolvedLabs };
+  return { labs: enrichedLabs, directVerifiedLabs, unresolvedLabs };
 }
 
 function parseValidatedPlansFromGeminiJson(
@@ -1055,6 +1178,41 @@ function matchPaidModelToPlan(
     };
   }
 
+  if (lab === 'Mistral') {
+    const plan = findPlan('Mistral', /\bpro\b/i);
+    return {
+      planName: plan?.planName || 'Mistral Pro',
+      liveDe: plan?.deMonthly || '15€',
+      liveUs: plan?.usMonthly || '$15',
+      reason: `${plan?.planName || 'Mistral Pro'} (mistral.ai/pricing)`,
+      sourceUrl: plan?.sourceUrl,
+    };
+  }
+
+  if (lab === 'Perplexity') {
+    const plan = /\bmax\b/i.test(nameLow)
+      ? findPlan('Perplexity', /\bmax\b/i)
+      : findPlan('Perplexity', /\bpro\b/i);
+    return {
+      planName: plan?.planName || 'Perplexity Pro',
+      liveDe: plan?.deMonthly || '17-20€',
+      liveUs: plan?.usMonthly || '$17-20',
+      reason: `${plan?.planName || 'Perplexity Pro'} (perplexity.ai/hub/pricing)`,
+      sourceUrl: plan?.sourceUrl,
+    };
+  }
+
+  if (lab === 'Poe') {
+    const plan = findPlan('Poe', /\bpremium\b/i);
+    return {
+      planName: plan?.planName || 'Poe Premium',
+      liveDe: plan?.deMonthly || '20€',
+      liveUs: plan?.usMonthly || '$20',
+      reason: `${plan?.planName || 'Poe Premium'} (poe.com/subscriptions)`,
+      sourceUrl: plan?.sourceUrl,
+    };
+  }
+
   // Moonshot (Kimi)
   const plan =
     /\bultra\b/i.test(nameLow)
@@ -1304,6 +1462,9 @@ export async function runPricingCheck(options?: {
             'Meta',
             'SpaceXSI',
             'Moonshot',
+            'Mistral',
+            'Perplexity',
+            'Poe',
           ];
           for (const lab of allOrder) {
             const llmPlans = fb.plansByLab.get(lab);
@@ -1477,12 +1638,24 @@ export async function runPricingCheck(options?: {
           : `All prices up to date (${sourceNoteEn}).`;
 
       const now = new Date();
-      const apiTokenPrices =
+      const rawApiTokenPrices =
         liveTokenPricing?.items && liveTokenPricing.items.length > 0
           ? liveTokenPricing.items
           : cacheBefore.report?.apiTokenPrices && cacheBefore.report.apiTokenPrices.length > 0
           ? cacheBefore.report.apiTokenPrices
           : DEFAULT_API_TOKEN_PRICES;
+      let cachedAaModels: import('../src/types/aaMonitor.ts').AaLeaderboardModel[] | undefined;
+      try {
+        const aaStatus = await getAaMonitorStatus();
+        cachedAaModels = aaStatus.report?.models;
+      } catch {
+        // Non-fatal: fallback snapshot empirical task costs will be used
+      }
+      const apiTokenPrices = enrichApiPricesWithEmpiricalTaskCost(
+        rawApiTokenPrices,
+        cachedAaModels,
+        DEFAULT_API_TOKEN_PRICES
+      );
       const apiTokenPricesCheckedAt =
         liveTokenPricing?.checkedAt ||
         cacheBefore.report?.apiTokenPricesCheckedAt ||

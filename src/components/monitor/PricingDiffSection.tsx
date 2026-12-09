@@ -99,7 +99,7 @@ export const PricingDiffSection: React.FC<PricingDiffSectionProps> = ({
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
           )}
           <span className="text-xs font-bold text-slate-900 dark:text-white whitespace-nowrap">
-            {lang === 'de' ? 'Preise (DE)' : 'Prices (US)'}
+            {lang === 'de' ? 'Preise (DE · Täglich / 24 Std.)' : 'Prices (US · Daily / 24h)'}
           </span>
         </div>
 

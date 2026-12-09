@@ -180,7 +180,9 @@ export const FreeApiDiffSection: React.FC<FreeApiDiffSectionProps> = React.memo(
               <Plug className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
             )}
             <h3 className="text-xs font-bold text-slate-900 dark:text-white whitespace-nowrap">
-              {lang === 'de' ? 'Free API Endpoints' : 'Free API Endpoints'}
+              {lang === 'de'
+                ? 'Free API Endpoints (Täglich / 24 Std.)'
+                : 'Free API Endpoints (Daily / 24h)'}
             </h3>
             <a
               href={NVIDIA_FREE_CATALOG_PAGE_URL}

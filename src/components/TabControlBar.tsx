@@ -68,6 +68,8 @@ interface TabControlBarProps {
   onTimelineLoessSpanChange: (span: number) => void;
   timelineDataSource: CorrelationDataSource;
   onTimelineDataSourceChange: (source: CorrelationDataSource) => void;
+  timelineImputationStep: number;
+  onTimelineImputationStepChange: (step: number) => void;
 
   // Correlations controls
   correlationsRegressionIndex: number;
@@ -135,6 +137,8 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
   onTimelineLoessSpanChange,
   timelineDataSource,
   onTimelineDataSourceChange,
+  timelineImputationStep,
+  onTimelineImputationStepChange,
   correlationsRegressionIndex,
   onCorrelationsRegressionIndexChange,
   correlationsPolyDegree,
@@ -561,6 +565,14 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                 onScrollToParagraph={onScrollToParagraph}
                 lang={lang}
                 allowRetiredScores={true}
+              />
+
+              <UnifiedImputationSlider
+                step={timelineImputationStep}
+                onChange={onTimelineImputationStepChange}
+                lang={lang}
+                onOpenImputationMethodology={onOpenImputationMethodology}
+                tooltipAlign="left"
               />
 
               <RegressionModelControls

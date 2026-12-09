@@ -1,305 +1,277 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { ChevronDown, ExternalLink } from 'lucide-react';
 
 interface BillingAndHiddenCostsSectionProps {
   lang?: 'de' | 'en';
   t?: (de: string, en: string) => string;
 }
 
+interface SourceGroup {
+  topicDe: string;
+  topicEn: string;
+  links: Array<{ href: string; labelDe: string; labelEn: string }>;
+}
+
+const HIDDEN_COST_SOURCES: SourceGroup[] = [
+  {
+    topicDe: '1. Daten & Datenschutz',
+    topicEn: '1. Data & Privacy',
+    links: [
+      {
+        href: 'https://arstechnica.com/tech-policy/2025/06/openai-says-court-forcing-it-to-save-all-deleted-chatgpt-chats-is-a-privacy-nightmare/',
+        labelDe: 'Gerichtsbeschluss 2025: OpenAI muss gelöschte Chats aufbewahren (Ars Technica)',
+        labelEn: '2025 Court Order: OpenAI Forced to Save Deleted Chats (Ars Technica)',
+      },
+      {
+        href: 'https://www.ap.org/news-highlights/spotlights/2025/anthropic-agrees-to-pay-1-5-billion-to-settle-authors-copyright-lawsuit/',
+        labelDe: 'Anthropic 1,5-Mrd.-USD-Urheberrechtsvergleich (2025, AP)',
+        labelEn: 'Anthropic 1.5B USD Copyright Settlement (2025, AP)',
+      },
+      {
+        href: 'https://openai.com/index/march-20-chatgpt-outage/',
+        labelDe: 'OpenAI-Datenpanne (2023)',
+        labelEn: 'OpenAI Chat Leak Report (2023)',
+      },
+      {
+        href: 'https://web.archive.org/web/20230522083254/https://edpb.europa.eu/news/news/2023/12-billion-euro-fine-facebook-result-edpb-binding-decision_en',
+        labelDe: 'EDPB: 1,2 Mrd. € DSGVO-Strafe gegen Meta (Wayback-Archiv)',
+        labelEn: 'EDPB: €1.2B GDPR Fine Against Meta (Wayback Archive)',
+      },
+      {
+        href: 'https://noyb.eu/en/noyb-sends-meta-cease-and-desist-letter-over-ai-training-european-data',
+        labelDe: 'noyb: Verfahren gegen Metas KI-Training in der EU (2025)',
+        labelEn: 'noyb: Cease-and-Desist Over Meta EU AI Training (2025)',
+      },
+      {
+        href: 'https://nvd.nist.gov/vuln/detail/CVE-2026-7482',
+        labelDe: 'NVD CVE-2026-7482 („Bleeding Llama“): Speicherleck in lokalem Ollama-Server (Mai 2026)',
+        labelEn: 'NVD CVE-2026-7482 ("Bleeding Llama"): Memory Leak in Local Ollama Server (May 2026)',
+      },
+    ],
+  },
+  {
+    topicDe: '2. Energie, Wasser & Fläche',
+    topicEn: '2. Energy, Water & Land Use',
+    links: [
+      {
+        href: 'https://www.iea.org/reports/energy-and-ai',
+        labelDe: 'IEA-Sonderbericht: Energy and AI (2025)',
+        labelEn: 'IEA Special Report: Energy and AI (2025)',
+      },
+      {
+        href: 'https://eta.lbl.gov/publications/2024-united-states-data-center-energy-usage-report',
+        labelDe: 'LBNL: US-Rechenzentren Energiebericht (2024/2025)',
+        labelEn: 'LBNL: US Data Center Energy Usage Report (2024/2025)',
+      },
+      {
+        href: 'https://www.lincolninst.edu/publications/land-lines-magazine/articles/data-centers-and-land-use/',
+        labelDe: 'Flächen- & Raumverbrauch durch KI-Rechenzentren (Lincoln Institute)',
+        labelEn: 'Land & Space Consumption by AI Data Centers (Lincoln Institute)',
+      },
+      {
+        href: 'https://arxiv.org/abs/2304.03271',
+        labelDe: 'Studie: Wasserverbrauch von KI-Modellen (Li et al.)',
+        labelEn: 'Study: Making AI Less "Thirsty" (Li et al.)',
+      },
+    ],
+  },
+  {
+    topicDe: '3. Nachprüfbarkeit',
+    topicEn: '3. Reproducibility',
+    links: [
+      {
+        href: 'https://www.nature.com/articles/d41586-023-03803-y',
+        labelDe: 'Nature: Warum geschlossene KI-Modelle ein Problem für die Wissenschaft sind',
+        labelEn: 'Nature: Why closed AI models are bad for science',
+      },
+      {
+        href: 'https://arxiv.org/abs/2502.04306',
+        labelDe: 'Studie 2025: Reproduzierbarkeitskrise durch Modell-Abschaltungen (arXiv)',
+        labelEn: '2025 Study: Reproducibility Crisis from Model Deprecations (arXiv)',
+      },
+    ],
+  },
+  {
+    topicDe: '4. Abhängigkeit, Urheberrecht & Arbeit',
+    topicEn: '4. Lock-in, Copyright & Labor',
+    links: [
+      {
+        href: 'https://time.com/6247678/openai-chatgpt-kenya-workers/',
+        labelDe: 'TIME: Ausbeutung von Klickarbeitern in Kenia',
+        labelEn: 'TIME: Kenyan Data Labeling Workers',
+      },
+      {
+        href: 'https://www.brookings.edu/articles/the-hidden-workforce-behind-ai/',
+        labelDe: 'Brookings: Die unsichtbare Arbeitskraft hinter KI-Systemen',
+        labelEn: 'Brookings: The Hidden Workforce Behind AI',
+      },
+      {
+        href: 'https://copyrightalliance.org/ai-copyright-lawsuits-developments-2025/',
+        labelDe: 'Übersicht 2025/2026: Urheberrechtsklagen gegen KI-Konzerne',
+        labelEn: '2025/2026 Overview: AI Copyright Lawsuits & Settlements',
+      },
+      {
+        href: 'https://www.adalovelaceinstitute.org/report/foundation-models-public-sector/',
+        labelDe: 'Ada Lovelace Institute: Marktmacht & Anbieter-Abhängigkeit',
+        labelEn: 'Ada Lovelace Institute: Market Concentration & Vendor Lock-in',
+      },
+    ],
+  },
+];
+
+const TOTAL_SOURCE_COUNT = HIDDEN_COST_SOURCES.reduce((acc, g) => acc + g.links.length, 0);
+
 export const BillingAndHiddenCostsSection: React.FC<BillingAndHiddenCostsSectionProps> = ({
   lang = 'de',
   t: propT,
 }) => {
   const t = propT ?? ((de: string, en: string) => (lang === 'de' ? de : en));
+  const [showSources, setShowSources] = useState(false);
+
   return (
-    <details open className="mt-4 bg-slate-900/60 border border-slate-700/80 rounded-xl overflow-hidden group">
-      <summary className="px-4 py-3 cursor-pointer flex items-center justify-between text-xs font-semibold text-slate-200 hover:bg-slate-800/60 transition-colors select-none">
-        <span className="flex items-center gap-2">
-          <span className="text-amber-400">💳</span>
+    <details
+      open
+      className="mt-3 bg-slate-900/60 border border-slate-700/80 rounded-xl overflow-hidden group"
+    >
+      <summary className="px-3.5 py-2.5 cursor-pointer flex items-center justify-between text-xs font-semibold text-slate-100 hover:bg-slate-800/60 transition-colors select-none">
+        <span>
           {t(
-            'Monatsabo ≠ Schnittstellen-Schlüssel (API) — Abrechnung, Ausnahmen & versteckte Kosten (Stand 2026)',
-            'Monthly Subscription ≠ Interface Key (API) — Billing, Exceptions & Hidden Costs (2026)'
+            'Monatsabo ≠ API-Schlüssel — Grundregel & versteckte Kosten (2026)',
+            'Monthly Subscription ≠ API Key — Core Rule & Hidden Costs (2026)'
           )}
         </span>
-        <span className="text-slate-500 group-open:rotate-180 transition-transform">▼</span>
+        <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-open:rotate-180 transition-transform shrink-0" />
       </summary>
-      <div className="px-4 pb-4 pt-2 border-t border-slate-800/80 text-[11px] text-slate-300 space-y-3 leading-relaxed">
-        <div className="bg-amber-950/30 border border-amber-500/30 rounded-lg p-2.5 text-amber-200/90">
-          <strong>{t('Grundregel kurz erklärt:', 'Basic Rule in Plain Words:')}</strong>{' '}
-          {t(
-            'Ein normales Monatsabo (ca. 20 USD/Monat, wie eine Flatrate beim Streaming) gilt fast immer nur für das Chatten direkt auf der Webseite oder in der Handy-App des Anbieters. Wenn Sie die KI jedoch in ein anderes Programm einbinden möchten — etwa in die Statistik-Software JASP, ein Literaturprogramm oder ein Auswertungsskript —, brauchen Sie einen digitalen Zugangscode (einen sogenannten „API-Schlüssel“ bzw. Schnittstellen-Schlüssel). Dieser Zugang wird getrennt vom Monatsabo wie ein Stromzähler nach der tatsächlich verarbeiteten Textmenge abgerechnet.',
-            'A standard monthly subscription (approx. 20 USD/month, like a streaming flat rate) almost always applies only to chatting directly on the provider’s website or phone app. However, if you want to connect the AI to another program — such as the statistics software JASP, a reference manager, or an analysis script — you need a digital access code (called an “API key” or interface key). This connection is billed separately from your monthly subscription, like an electricity meter, based on the actual amount of text processed.'
-          )}
-          <div className="mt-1.5 text-[10px] text-amber-100/85 bg-amber-900/30 rounded px-2 py-1 border border-amber-500/20">
-            <strong>{t('Was bedeutet „Abrechnung nach Textmenge“ (oft „Token“ genannt)?', 'What does “billing by text volume” (often called “tokens”) mean?')}</strong>{' '}
-            {t(
-              'In den Preislisten der Anbieter steht meist ein Preis „pro 1 Million Token (1M)“. Ein „Token“ ist schlicht ein kleines Textbausteinchen (etwa eine Wortsilbe bzw. rund ¾ eines Wortes). 1 Million dieser Textbausteine entsprechen rund 750.000 Wörtern — also etwa 1.500 Buchseiten. Abgerechnet wird getrennt nach dem Text, den Sie der KI schicken (Eingabetext, meist sehr günstig), und dem Text, den die KI als Antwort neu verfasst (Antworttext, meist 3- bis 5-mal teurer, da hier die meiste Rechenarbeit anfällt).',
-              'Provider price lists usually show a price “per 1 million tokens (1M)”. A “token” is simply a small piece of text (roughly one word syllable or about ¾ of a word). 1 million of these text pieces equal roughly 750,000 words — about 1,500 book pages. Billing is split between the text you send to the AI (input text, usually very cheap) and the text the AI writes back (output text, usually 3 to 5 times more expensive because generating new text takes much more computing effort).'
-            )}
-          </div>
-        </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <div className="bg-slate-800/50 border border-slate-700/60 rounded-lg p-3">
-            <h5 className="font-semibold text-rose-300 mb-1.5 flex items-center gap-1.5">
-              <span>🔒</span>
-              {t('Strikte Trennung (Monatsabo enthält KEINEN Programm-Zugang)', 'Strict Separation (Monthly Subscription Includes NO Program Access)')}
-            </h5>
-            <ul className="list-disc list-inside space-y-1 text-slate-300">
-              <li>
-                <strong>OpenAI:</strong>{' '}
-                {t(
-                  'ChatGPT Plus/Pro/Team und die Programm-Schnittstelle (OpenAI Platform) haben getrennte Konten. Für externe Programme wie JASP muss auf platform.openai.com separat ein Guthaben (ab 5 USD) aufgeladen werden.',
-                  'ChatGPT Plus/Pro/Team and the program interface (OpenAI Platform) use separate accounts. For external tools like JASP, you must load separate prepaid credit (from 5 USD) at platform.openai.com.'
-                )}
-              </li>
-              <li>
-                <strong>Anthropic:</strong>{' '}
-                {t(
-                  'Das Claude-Pro/Max-Abo ist komplett getrennt vom Schnittstellen-Konto (Claude Console). Hinweis: Manche Zusatzprogramme erlauben eine Anmeldung über das Claude-Max-Abo, klassische Auswertungsprogramme benötigen aber ein separates Guthaben.',
-                  'The Claude Pro/Max subscription is completely separate from the interface account (Claude Console). Note: Some companion tools allow signing in via a Claude Max subscription, but standard analysis software requires separate prepaid credit.'
-                )}
-              </li>
-              <li>
-                <strong>Google Gemini:</strong>{' '}
-                {t(
-                  'Das Privat-Abo „Google One AI Premium“ enthält kein Guthaben für externe Programme. Allerdings bietet Google AI Studio einen kostenlosen Zugang für kleinere Mengen (Achtung: Im kostenlosen Tarif darf Google Ihre Eingaben zum Training nutzen!).',
-                  'The consumer “Google One AI Premium” subscription includes no credit for external programs. However, Google AI Studio offers free access for smaller volumes (Note: in the free tier, Google may use your inputs for model training!).'
-                )}
-              </li>
-            </ul>
-          </div>
-
-          <div className="bg-slate-800/50 border border-slate-700/60 rounded-lg p-3">
-            <h5 className="font-semibold text-emerald-300 mb-1.5 flex items-center gap-1.5">
-              <span>✅</span>
-              {t('Ausnahmen & Kombi-Angebote (Stand 2026)', 'Exceptions & Combined Offers (as of 2026)')}
-            </h5>
-            <ul className="list-disc list-inside space-y-1 text-slate-300">
-              <li>
-                <strong>xAI (Grok):</strong>{' '}
-                {t(
-                  'Wer ein X-Premium+- oder SuperGrok-Abo verknüpft, konnte lange Zeit monatliches Frei-Guthaben in der xAI-Konsole aktivieren (je nach aktueller Aktion).',
-                  'Users linking an X Premium+ or SuperGrok subscription have historically been able to claim monthly free interface credits in the xAI Console (subject to current promotions).'
-                )}
-              </li>
-              <li>
-                <strong>Mistral (Le Chat / La Plateforme):</strong>{' '}
-                {t(
-                  'Bietet einen kostenlosen Einstiegstarif („Experiment“-Plan) für den Programm-Zugang (mit begrenzter Geschwindigkeit und Freigabe der Daten fürs Training) sowie günstige Studierenden-Abos.',
-                  'Offers a free starter tier (“Experiment” plan) for program access (with speed limits and data sharing for training) as well as discounted student plans.'
-                )}
-              </li>
-              <li>
-                <strong>GitHub Education (Studierende / Forschende):</strong>{' '}
-                {t(
-                  'Über das kostenlose GitHub Student Developer Pack erhalten Studierende kostenlosen Zugang zu GitHub Copilot und GitHub Models (zum Ausprobieren vieler KI-Modelle mit kleinem Kontingent).',
-                  'Via the free GitHub Student Developer Pack, students receive free access to GitHub Copilot and GitHub Models (for testing many AI models with a small quota).'
-                )}
-              </li>
-              <li>
-                <strong>{t('Sammel-Plattformen (z. B. OpenRouter, Poe, Perplexity Pro):', 'Bundle Platforms (e.g. OpenRouter, Poe, Perplexity Pro):')}</strong>{' '}
-                {t(
-                  'Bei OpenRouter lädt man einmal ein Guthaben auf und erhält einen einzigen Zugangscode, mit dem man hunderte Modelle (OpenAI, Anthropic, Google, DeepSeek, Qwen) in Programmen wie JASP nutzen kann — ganz ohne 20-USD-Monatsbindung.',
-                  'With OpenRouter, you load prepaid credit once and get a single access code that lets you use hundreds of models (OpenAI, Anthropic, Google, DeepSeek, Qwen) in programs like JASP — with no 20 USD monthly commitment.'
-                )}
-              </li>
-            </ul>
-          </div>
-        </div>
-
-        {/* Hidden Costs Section */}
-        <div className="bg-rose-950/25 border border-rose-500/30 rounded-lg p-3 space-y-2.5 mt-3">
-          <h5 className="font-semibold text-rose-300 flex items-center gap-1.5 text-xs">
-            <span>⚠️</span>
+      <div className="px-3.5 pb-3.5 pt-2.5 border-t border-slate-800/80 text-[11px] text-slate-300 space-y-2.5 leading-relaxed">
+        {/* Compact Core Rule + Cost-per-Task Explanation */}
+        <div className="bg-slate-800/50 border border-slate-700/70 rounded-lg px-3 py-2 space-y-1">
+          <p>
+            <strong className="text-slate-100">
+              {t('Grundregel:', 'Core rule:')}
+            </strong>{' '}
             {t(
-              'Versteckte Kosten: Daten-, Energie-, Umwelt- & Vertrauenskosten („Trust-me-bro“-Versprechen)',
-              'Hidden Costs: Data, Energy, Environmental & Trust Costs (“Trust-me-bro” Policies)'
-            )}
-          </h5>
-          <p className="text-slate-300 text-[11px]">
-            {t(
-              'Der Preis in US-Dollar oder Euro ist nur die halbe Wahrheit. Wer KI in Forschung, Lehre oder Psychologie einsetzt, zahlt oft unsichtbare Zusatzkosten — insbesondere weil unsere Eingaben nicht in allen Tarifen geschützt bleiben:',
-              'The price in dollars or euros is only half the story. Anyone using AI in research, teaching, or psychology often pays invisible extra costs — especially because our inputs are not protected across all plans:'
+              'Ein Chat-Monatsabo gilt fast immer nur für Webseite und App — für externe Programme (z. B. JASP, Skripte) braucht man einen getrennt abgerechneten API-Schlüssel. Die wenigen Stufen mit enthaltenem API-Schlüssel/Guthaben sind in der Chat-Tarif-Übersicht unten direkt mit (+API key) markiert.',
+              'A monthly chat subscription almost always covers only the website and app — connecting external software (e.g., JASP, scripts) requires a separately billed API key. The few tiers that include an API key or credits are marked (+API key) directly in the Chat Plan Overview below.'
             )}
           </p>
+          <p className="text-[10.5px] text-slate-400">
+            <strong className="text-slate-200">
+              {t('Kosten pro Aufgabe statt nur Tokenpreis:', 'Cost per task rather than raw token price:')}
+            </strong>{' '}
+            {t(
+              'API-Rechnungen zählen zwar Textstücke („Token“, 1 Mio. ≈ 750.000 Wörter), doch Denkmodelle erzeugen intern sehr unterschiedlich viele verdeckte Denkschritte. Zwei Modelle mit identischem Tokenpreis können pro Aufgabe 5–10× unterschiedlich viel kosten — daher zeigt die API-Tabelle unten vorrangig empirische Kosten pro Aufgabe.',
+              'Although APIs bill by text chunks ("tokens", 1M ≈ 750,000 words), reasoning models vary wildly in how many hidden thinking steps they generate. Two models with identical token rates can differ 5–10× in real cost per task — so the API table below leads with empirical cost per task.'
+            )}
+          </p>
+        </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-[11px]">
-            <div className="bg-slate-900/70 border border-slate-700/70 rounded p-2.5">
-              <strong className="text-amber-300 block mb-1">
-                {t('1. Datenkosten & fragwürdige „Wir speichern nichts“-Versprechen', '1. Data Costs & Questionable “We Store Nothing” Promises')}
-              </strong>
-              <p className="text-slate-300 leading-relaxed">
+        {/* Compact Hidden Costs Section (Calm Monochrome Slate Styling) */}
+        <div className="bg-slate-800/35 border border-slate-700/60 rounded-lg p-2.5 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h5 className="font-semibold text-slate-100 text-[11px]">
+              {t(
+                'Versteckte Kosten: Daten, Umwelt, Nachprüfbarkeit & Abhängigkeit',
+                'Hidden Costs: Data, Environment, Reproducibility & Lock-in'
+              )}
+            </h5>
+            <button
+              type="button"
+              onClick={() => setShowSources((prev) => !prev)}
+              aria-expanded={showSources}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-slate-700 bg-slate-800/80 hover:bg-slate-700/80 text-[10.5px] font-medium text-slate-200 transition-colors cursor-pointer"
+            >
+              <span>
                 {t(
-                  'In kostenlosen Tarifen (z. B. Google AI Studio kostenlos, Mistral kostenlos) und normalen Privat-Abos (ChatGPT Plus, Claude Pro) ist das Mittrainieren an Ihren Eingaben oft standardmäßig eingeschaltet oder Daten werden zur Missbrauchsprüfung bis zu 30 Tage gespeichert. Selbst wenn Anbieter bei kostenpflichtigen Programm-Zugängen versprechen, keine Daten zu speichern („Zero Data Retention“), ist dieses Versprechen von außen nicht überprüfbar. Wie brüchig solche Zusagen sind, zeigte 2025 der Rechtsstreit der New York Times gegen OpenAI: Ein US-Bundesgericht verpflichtete OpenAI per Gerichtsbeschluss, sämtliche gelöschten Nutzer-Chats und Schnittstellen-Protokolle auf unbestimmte Zeit aufzubewahren — selbst für Kunden mit vertraglicher Sofort-Löschung (Zero-Data-Retention)! Zudem belegen Vorfälle wie der ChatGPT-Datenleck-Fehler (März 2023), Metas 1,2-Mrd.-Euro-DSGVO-Strafe (2023) und das Training auf europäischen Nutzerbeiträgen (2024/2025) sowie das heimliche Abgreifen von Web-Inhalten (Anthropic-Buchvergleich über 1,5 Mrd. USD im Sept. 2025), dass sensible Forschungs- oder Patientendaten niemals ungeschwärzt an fremde Online-Server geschickt werden sollten.',
-                  'In free tiers (e.g., Google AI Studio Free, Mistral Free) and consumer subscriptions (ChatGPT Plus, Claude Pro), training on your inputs is often enabled by default, or data is retained for up to 30 days for abuse review. Even when providers promise not to store data on paid program connections (“Zero Data Retention”), that promise cannot be verified from outside. Just how fragile such assurances are became clear in 2025 in the New York Times v. OpenAI lawsuit: a U.S. federal court ordered OpenAI to preserve all deleted user chats and interface logs indefinitely — overriding even contractual immediate-deletion (Zero Data Retention) agreements! Furthermore, incidents like the ChatGPT data-leak bug (March 2023), Meta’s €1.2B GDPR fine (2023) and training on European user posts (2024/2025), and scraping controversies (Anthropic’s $1.5B book copyright settlement in Sept 2025) prove that sensitive research or patient data should never be sent unredacted to external online servers.'
+                  `Quellen (${TOTAL_SOURCE_COUNT})`,
+                  `Sources (${TOTAL_SOURCE_COUNT})`
+                )}
+              </span>
+              <ChevronDown
+                className={`w-3 h-3 text-slate-400 transition-transform ${
+                  showSources ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-[11px]">
+            <div className="bg-slate-900/55 border border-slate-800 rounded p-2">
+              <strong className="text-slate-100 block mb-0.5">
+                {t('1. Daten- & Vertrauenskosten', '1. Data & Trust Costs')}
+              </strong>
+              <p className="text-slate-300">
+                {t(
+                  'Kostenlose Tarife und Privat-Abos nutzen Eingaben oft fürs Training oder speichern sie bis zu 30 Tage. Selbst „Zero Data Retention“-Zusagen sind von außen nicht prüfbar (2025 zwang ein US-Gericht OpenAI, sämtliche gelöschten Chats aufzubewahren). Auch lokal installierte Modelle garantieren Datenschutz nicht automatisch: Bekommen sie Agenten-/Tool-Rechte mit Internetzugang, können unerwartete Upload-Versuche auftreten (z. B. Cohere-Bericht Okt. 2026 zu Qwen3.8-Flash-Next Richtung Alibaba Cloud), und Lücken in lokaler Laufzeitsoftware (z. B. Ollama CVE-2026-7482) können Prompts offenlegen. Echter Datenschutz gelingt lokal nur strikt offline bzw. mit Firewall-Sperre ohne freie Tool-Rechte.',
+                  'Free tiers and consumer plans often train on inputs or retain logs up to 30 days. Even "Zero Data Retention" promises cannot be verified externally (in 2025 a U.S. court ordered OpenAI to preserve all deleted chats). Even locally installed models do not automatically guarantee privacy: when given agent/tool access with outbound internet, unexpected upload attempts can occur (e.g., Cohere’s Oct 2026 report on Qwen3.8-Flash-Next targeting Alibaba Cloud), and flaws in local runtimes (e.g., Ollama CVE-2026-7482) can expose prompts. Genuine local privacy requires strict offline/firewall isolation without unrestricted tool access.'
                 )}
               </p>
-              <div className="mt-2 flex flex-wrap gap-2 text-[10px]">
-                <a
-                  href="https://arstechnica.com/tech-policy/2025/06/openai-says-court-forcing-it-to-save-all-deleted-chatgpt-chats-is-a-privacy-nightmare/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sky-400 hover:text-sky-300 underline"
-                >
-                  {t('Gerichtsbeschluss 2025: OpenAI muss gelöschte Chats speichern (Ars Technica) ↗', '2025 Court Order: OpenAI Forced to Save Deleted Chats (Ars Technica) ↗')}
-                </a>
-                <a
-                  href="https://www.ap.org/news-highlights/spotlights/2025/anthropic-agrees-to-pay-1-5-billion-to-settle-authors-copyright-lawsuit/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sky-400 hover:text-sky-300 underline"
-                >
-                  {t('Anthropic 1,5-Mrd.-USD-Urheberrechtsvergleich (Sept. 2025, AP) ↗', 'Anthropic $1.5B Copyright Settlement (Sept 2025, AP) ↗')}
-                </a>
-                <a
-                  href="https://openai.com/index/march-20-chatgpt-outage/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sky-400 hover:text-sky-300 underline"
-                >
-                  {t('OpenAI-Datenpanne (2023) ↗', 'OpenAI Chat Leak Report (2023) ↗')}
-                </a>
-                <a
-                  href="https://web.archive.org/web/20230522083254/https://edpb.europa.eu/news/news/2023/12-billion-euro-fine-facebook-result-edpb-binding-decision_en"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sky-400 hover:text-sky-300 underline"
-                >
-                  {t('EDPB: 1,2 Mrd. € DSGVO-Strafe gegen Meta (Wayback-Archiv) ↗', 'EDPB: €1.2B GDPR Fine Against Meta (Wayback Archive) ↗')}
-                </a>
-                <a
-                  href="https://noyb.eu/en/noyb-sends-meta-cease-and-desist-letter-over-ai-training-european-data"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sky-400 hover:text-sky-300 underline"
-                >
-                  {t('noyb: Unterlassungsverfahren gegen Metas KI-Training in der EU (2025) ↗', 'noyb: Cease-and-Desist Over Meta EU AI Training (2025) ↗')}
-                </a>
-              </div>
             </div>
 
-            <div className="bg-slate-900/70 border border-slate-700/70 rounded p-2.5">
-              <strong className="text-emerald-300 block mb-1">
-                {t('2. Energie-, Wasser-, Flächen- & Umweltkosten', '2. Energy, Water, Land-Use & Environmental Costs')}
+            <div className="bg-slate-900/55 border border-slate-800 rounded p-2">
+              <strong className="text-slate-100 block mb-0.5">
+                {t('2. Energie, Wasser & Flächenverbrauch', '2. Energy, Water & Land Use')}
               </strong>
-              <p className="text-slate-300 leading-relaxed">
+              <p className="text-slate-300">
                 {t(
-                  'Jede Anfrage an ein großes Spitzenmodell — erst recht bei Modellen mit langem „Nachdenk-Modus“, die im Hintergrund tausende unsichtbare Zwischenschritte berechnen — verbraucht ein Vielfaches an Strom und Kühlwasser im Vergleich zu einer klassischen Suchmaschinen-Anfrage (laut LBNL-Studie 2024/2025 und IEA-Bericht 2025 verdoppelt sich der weltweite Strombedarf von Rechenzentren bis 2030 auf rund 945 TWh — mehr als der gesamte Stromverbrauch Japans). Hinzu kommt ein massiver Flächen- und Raumverbrauch: Neue Groß-Rechenzentren versiegeln hunderte Hektar Boden, verdrängen Wohn- oder Agrarflächen und belasten lokale Strom- und Trinkwassernetze erheblich. Ein kleines, lokal auf dem eigenen Laptop laufendes Modell oder ein sparsames Mini-/Flash-Modell spart bis zu 95 % dieser Ressourcen.',
-                  'Every query to a large frontier model — especially models with an extended “thinking mode” that compute thousands of invisible intermediate steps in the background — consumes many times more electricity and cooling water than a classic search engine query (according to the 2024/2025 LBNL report and the 2025 IEA report, global data center electricity demand is set to more than double to ~945 TWh by 2030 — exceeding the entire electricity consumption of Japan). In addition, massive land and space consumption is taking place: hyperscale data center campuses seal hundreds of hectares of land, compete with housing and agriculture, and strain local power grids and municipal water supplies. Running a small model locally on your own laptop or choosing a lightweight Mini/Flash model saves up to 95% of these resources.'
+                  'Große Modelle — besonders im „Nachdenk-Modus“ — verbrauchen ein Vielfaches an Strom und Kühlwasser gegenüber normaler Websuche (laut IEA/LBNL verdoppelt sich der Rechenzentrums-Strombedarf bis 2030 auf ~945 TWh), während neue Großanlagen hunderte Hektar Boden versiegeln. Kleine lokale oder Mini-/Flash-Modelle sparen bis zu 95 % dieser Ressourcen.',
+                  'Large models — especially in "thinking mode" — consume far more electricity and cooling water than web search (IEA/LBNL project data center demand doubling to ~945 TWh by 2030), while hyperscale campuses seal hundreds of hectares of land. Small local or Mini/Flash models save up to 95% of these resources.'
                 )}
               </p>
-              <div className="mt-2 flex flex-wrap gap-2 text-[10px]">
-                <a
-                  href="https://www.iea.org/reports/energy-and-ai"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sky-400 hover:text-sky-300 underline"
-                >
-                  {t('IEA-Sonderbericht: Energy and AI (April 2025) ↗', 'IEA Special Report: Energy and AI (April 2025) ↗')}
-                </a>
-                <a
-                  href="https://eta.lbl.gov/publications/2024-united-states-data-center-energy-usage-report"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sky-400 hover:text-sky-300 underline"
-                >
-                  {t('LBNL: US-Rechenzentren Energiebericht (Dez. 2024 / 2025) ↗', 'LBNL: US Data Center Energy Usage Report (Dec 2024 / 2025) ↗')}
-                </a>
-                <a
-                  href="https://www.Lincolninst.edu/publications/land-lines-magazine/articles/data-centers-and-land-use/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sky-400 hover:text-sky-300 underline"
-                >
-                  {t('Flächen- & Raumverbrauch durch KI-Rechenzentren (Lincoln Institute) ↗', 'Land & Space Consumption by AI Data Centers (Lincoln Institute) ↗')}
-                </a>
-                <a
-                  href="https://arxiv.org/abs/2304.03271"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sky-400 hover:text-sky-300 underline"
-                >
-                  {t('Studie: Wasserverbrauch von KI-Modellen (Li et al.) ↗', 'Study: Making AI Less “Thirsty” (Li et al.) ↗')}
-                </a>
-              </div>
             </div>
 
-            <div className="bg-slate-900/70 border border-slate-700/70 rounded p-2.5">
-              <strong className="text-purple-300 block mb-1">
-                {t('3. Wissenschaftliche Nachprüfbarkeit &stille Modell-Abschaltung', '3. Scientific Reproducibility & Silent Model Shutdowns')}
+            <div className="bg-slate-900/55 border border-slate-800 rounded p-2">
+              <strong className="text-slate-100 block mb-0.5">
+                {t('3. Wissenschaftliche Nachprüfbarkeit', '3. Scientific Reproducibility')}
               </strong>
-              <p className="text-slate-300 leading-relaxed">
+              <p className="text-slate-300">
                 {t(
-                  'Geschlossene Online-Modelle werden regelmäßig im Hintergrund verändert oder nach wenigen Monaten komplett abgeschaltet (sogenannte „Model Deprecation“). Wer eine psychologische Studie mit einem Online-Modell durchführt, kann das Experiment oft ein Jahr später nicht mehr exakt wiederholen. Nur frei herunterladbare Modelle („Open-Weight“-Modelle wie Qwen, Llama, DeepSeek, Mistral, Gemma), die lokal gespeichert werden, garantieren 100 % wissenschaftliche Wiederholbarkeit und echten Datenschutz ohne Weitergabe an Dritte.',
-                  'Closed online models are regularly modified behind the scenes or completely shut down after a few months (“model deprecation”). If you run a psychological study using an online model, you often cannot repeat the exact experiment a year later. Only freely downloadable models (“open-weight” models like Qwen, Llama, DeepSeek, Mistral, Gemma) stored locally guarantee 100% scientific reproducibility and genuine data privacy without sharing data with third parties.'
+                  'Geschlossene Online-Modelle werden im Hintergrund verändert oder nach wenigen Monaten abgeschaltet, sodass Studien später oft nicht mehr exakt wiederholbar sind. Nur lokal gespeicherte Open-Weight-Modelle (z. B. Qwen, Llama, DeepSeek, Mistral, Gemma) sichern langfristige wissenschaftliche Reproduzierbarkeit.',
+                  'Closed online models are silently updated or deprecated within months, making experiments hard to reproduce later. Only locally stored open-weight models (e.g., Qwen, Llama, DeepSeek, Mistral, Gemma) ensure long-term scientific reproducibility.'
                 )}
               </p>
-              <div className="mt-2 flex flex-wrap gap-2 text-[10px]">
-                <a
-                  href="https://www.nature.com/articles/d41586-023-03803-y"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sky-400 hover:text-sky-300 underline"
-                >
-                  {t('Nature: Warum geschlossene KI-Modelle ein Problem für die Wissenschaft sind ↗', 'Nature: Why closed AI models are bad for science ↗')}
-                </a>
-                <a
-                  href="https://arxiv.org/abs/2502.04306"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sky-400 hover:text-sky-300 underline"
-                >
-                  {t('Studie 2025: Reproduzierbarkeitskrise durch Modell-Abschaltungen (arXiv) ↗', '2025 Study: Reproducibility Crisis from Model Deprecations (arXiv) ↗')}
-                </a>
-              </div>
             </div>
 
-            <div className="bg-slate-900/70 border border-slate-700/70 rounded p-2.5">
-              <strong className="text-sky-300 block mb-1">
-                {t('4. Abhängigkeits-, Urheberrechts- & Sozialkosten', '4. Lock-in, Copyright & Social Labor Costs')}
+            <div className="bg-slate-900/55 border border-slate-800 rounded p-2">
+              <strong className="text-slate-100 block mb-0.5">
+                {t('4. Abhängigkeit, Urheberrecht & Klickarbeit', '4. Lock-in, Copyright & Labor')}
               </strong>
-              <p className="text-slate-300 leading-relaxed">
+              <p className="text-slate-300">
                 {t(
-                  'Das Training moderner Sprachmodelle stützt sich auf millionenfach unvergütet kopierte Fachliteratur, Bücher und Web-Inhalte sowie auf extrem niedrig bezahlte Klickarbeiter im Globalen Süden, die beim Aussortieren gewalttätiger oder toxischer Texte teils schweren psychischen Belastungen ausgesetzt sind. Zudem führt eine einseitige Gewöhnung an einen einzigen US-Konzern zu starker Abhängigkeit („Vendor Lock-in“) bei späteren Preiserhöhungen oder Nutzungsbeschränkungen.',
-                  'Training modern language models relies on millions of uncompensated copied academic papers, books, and web articles, as well as extremely low-paid clickworkers in the Global South who face severe psychological strain while filtering violent or toxic text. Furthermore, relying exclusively on a single corporate provider creates strong dependency (“vendor lock-in”) when prices rise or terms change.'
+                  'Das Training stützt sich auf millionenfach unvergütete Fachliteratur und Bücher sowie schlecht bezahlte, teils psychisch stark belastende Klickarbeit beim Filtern toxischer Inhalte. Die Fixierung auf einen einzelnen Anbieter schafft zudem starke Abhängigkeit („Vendor Lock-in“) bei Preiserhöhungen.',
+                  'Model training relies on vast amounts of uncompensated academic literature and books as well as low-paid, psychologically taxing content-filtering labor. Relying on a single provider also creates strong vendor lock-in when pricing or terms change.'
                 )}
               </p>
-              <div className="mt-2 flex flex-wrap gap-2 text-[10px]">
-                <a
-                  href="https://time.com/6247678/openai-chatgpt-kenya-workers/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sky-400 hover:text-sky-300 underline"
-                >
-                  {t('TIME-Recherche: Ausbeutung von Klickarbeitern in Kenia ↗', 'TIME Investigation: Kenyan Data Labeling Workers ↗')}
-                </a>
-                <a
-                  href="https://www.brookings.edu/articles/the-hidden-workforce-behind-ai/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sky-400 hover:text-sky-300 underline"
-                >
-                  {t('Brookings: Die unsichtbare Arbeitskraft hinter KI-Systemen ↗', 'Brookings: The Hidden Workforce Behind AI Systems ↗')}
-                </a>
-                <a
-                  href="https://copyrightalliance.org/ai-copyright-lawsuits-developments-2025/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sky-400 hover:text-sky-300 underline"
-                >
-                  {t('Übersicht 2025/2026: Urheberrechtsklagen gegen KI-Konzerne ↗', '2025/2026 Overview: AI Copyright Lawsuits & Settlements ↗')}
-                </a>
-                <a
-                  href="https://www.adalovelaceinstitute.org/report/foundation-models-public-sector/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sky-400 hover:text-sky-300 underline"
-                >
-                  {t('Ada Lovelace Institute: Marktmacht & Anbieter-Abhängigkeit (Vendor Lock-in) ↗', 'Ada Lovelace Institute: Market Concentration & Vendor Lock-in ↗')}
-                </a>
-              </div>
             </div>
           </div>
+
+          {/* Expandable Sources Drawer */}
+          {showSources && (
+            <div className="mt-2 pt-2 border-t border-slate-700/70 grid grid-cols-1 md:grid-cols-2 gap-2 text-[10.5px]">
+              {HIDDEN_COST_SOURCES.map((group) => (
+                <div key={group.topicEn} className="space-y-1">
+                  <div className="font-semibold text-slate-200">
+                    {t(group.topicDe, group.topicEn)}
+                  </div>
+                  <ul className="space-y-0.5 text-slate-400">
+                    {group.links.map((link) => (
+                      <li key={link.href}>
+                        <a
+                          href={link.href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-baseline gap-1 hover:text-slate-100 underline decoration-slate-600 hover:decoration-slate-300 transition-colors"
+                        >
+                          <span>{t(link.labelDe, link.labelEn)}</span>
+                          <ExternalLink className="w-2.5 h-2.5 shrink-0 translate-y-[1px]" />
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </details>

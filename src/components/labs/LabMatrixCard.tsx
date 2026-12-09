@@ -125,21 +125,15 @@ export const LabMatrixCard: React.FC<LabMatrixCardProps> = React.memo(({
   );
 
   const translatedCountry = translateCountryName(lab.country, lang);
-  const rawSubtitleNote = (lab.famousFor || lab.specialties || '').trim();
-  const hasSubtitleNote =
-    isMeaningfulText(rawSubtitleNote) &&
-    rawSubtitleNote !== `Based on ${lab.basedOn}`;
-  const knownForPrefixMatch = rawSubtitleNote.match(
-    /^(?:known\s+for|famous\s+for|bekannt\s+f[üu]r)\b[:\s-]*/i
-  );
-  const cleanedSubtitleNote = knownForPrefixMatch
-    ? rawSubtitleNote.slice(knownForPrefixMatch[0].length).trim()
-    : rawSubtitleNote;
-  const useFamousForPrefix = Boolean(
-    hasSubtitleNote &&
-      cleanedSubtitleNote &&
-      (knownForPrefixMatch || (lab.group === 'top10' && Boolean(lab.famousFor)))
-  );
+  const rawCompanyNote = (lab.famousFor || lab.specialties || '').replace(/\s+/g, ' ').trim();
+  const hasRawCompanyNote =
+    isMeaningfulText(rawCompanyNote) &&
+    rawCompanyNote !== `Based on ${lab.basedOn}`;
+  const cleanedCompanyNote = hasRawCompanyNote
+    ? rawCompanyNote
+        .replace(/^(?:known\s+for|famous\s+for|bekannt\s+f[üu]r)\b[:\s-]*/i, '')
+        .trim()
+    : '';
 
   const hasCodingAgent = isMeaningfulText(lab.codingAgent);
   const hasDailyAgent = isMeaningfulText(lab.dailyAgent);
@@ -155,28 +149,37 @@ export const LabMatrixCard: React.FC<LabMatrixCardProps> = React.memo(({
       <div>
         {/* Lab Card Header */}
         <div className="flex items-start justify-between gap-2 mb-2.5">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="inline-flex items-center justify-center shrink-0" title={translatedCountry}>
+          <div className="flex items-start gap-2 min-w-0">
+            <span
+              className="inline-flex items-center justify-center shrink-0 mt-0.5"
+              title={translatedCountry}
+              aria-label={translatedCountry}
+            >
               <CountryFlag country={lab.country} fallbackEmoji={lab.countryFlag} size="md" />
             </span>
-            <div className="min-w-0">
+            <div className="flex flex-wrap items-baseline gap-x-1.5 leading-snug min-w-0">
               {onSelectLabForBenchmark ? (
                 <button
                   type="button"
                   onClick={() => onSelectLabForBenchmark(lab.creator)}
-                  className="text-base font-bold text-slate-900 dark:text-slate-100 hover:text-blue-600 dark:hover:text-blue-400 flex items-center gap-1.5 transition-colors text-left cursor-pointer"
+                  className="text-base font-bold text-slate-900 dark:text-slate-100 hover:text-blue-600 dark:hover:text-blue-400 inline-flex items-center gap-1.5 transition-colors text-left cursor-pointer max-w-full"
                   title={lang === 'de' ? `Benchmark-Modelle von ${lab.creator} anzeigen` : `Show benchmark models for ${lab.creator}`}
                 >
                   <span className="truncate">{lab.creator}</span>
                 </button>
               ) : (
-                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 truncate">
+                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 truncate max-w-full">
                   {lab.creator}
                 </h3>
               )}
-              <div className="text-xs text-slate-600 dark:text-slate-400">
-                {translatedCountry}
-              </div>
+              {cleanedCompanyNote && (
+                <span
+                  className="text-xs font-normal text-slate-600 dark:text-slate-400 break-words"
+                  title={cleanedCompanyNote}
+                >
+                  ({cleanedCompanyNote})
+                </span>
+              )}
             </div>
           </div>
 
@@ -252,15 +255,7 @@ export const LabMatrixCard: React.FC<LabMatrixCardProps> = React.memo(({
             ) : (
               <div
                 className="text-sm font-semibold whitespace-nowrap truncate flex items-baseline gap-1.5"
-                title={
-                  hasSubtitleNote && cleanedSubtitleNote
-                    ? useFamousForPrefix
-                      ? `${lab.engineName} ${lang === 'de' ? 'Chatbot-Familie' : 'chatbot family'} ${
-                          lang === 'de' ? 'bekannt für' : 'famous for'
-                        } ${cleanedSubtitleNote}`
-                      : `${lab.engineName} ${lang === 'de' ? 'Chatbot-Familie' : 'chatbot family'} · ${cleanedSubtitleNote}`
-                    : `${lab.engineName} ${lang === 'de' ? 'Chatbot-Familie' : 'chatbot family'}`
-                }
+                title={`${lab.engineName} ${lang === 'de' ? 'Chatbot-Familie' : 'chatbot family'}`}
               >
                 <span className="text-blue-600 dark:text-blue-400 shrink-0">
                   {lab.engineName}
@@ -268,20 +263,6 @@ export const LabMatrixCard: React.FC<LabMatrixCardProps> = React.memo(({
                 <span className="text-xs font-normal text-slate-600 dark:text-slate-400 shrink-0">
                   {lang === 'de' ? 'Chatbot-Familie' : 'chatbot family'}
                 </span>
-                {hasSubtitleNote && cleanedSubtitleNote && (
-                  <span className="text-xs font-normal text-slate-600 dark:text-slate-400 truncate flex items-baseline gap-1 min-w-0">
-                    {useFamousForPrefix ? (
-                      <span className="text-slate-600 dark:text-slate-400 font-normal shrink-0">
-                        {lang === 'de' ? 'bekannt für' : 'famous for'}
-                      </span>
-                    ) : (
-                      <span className="text-slate-400 dark:text-slate-500 shrink-0">·</span>
-                    )}
-                    <span className="text-slate-800 dark:text-slate-300 truncate">
-                      {cleanedSubtitleNote}
-                    </span>
-                  </span>
-                )}
               </div>
             )}
           </div>
@@ -319,20 +300,6 @@ export const LabMatrixCard: React.FC<LabMatrixCardProps> = React.memo(({
             <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
               {lab.basedOn}
             </div>
-          </div>
-        )}
-
-        {/* Fallback Famous for / Notes only if not already shown above with engineName */}
-        {!isSimplifiedView && (!lab.engineName || lab.engineName === '-') && lab.group !== 'harness' && hasSubtitleNote && cleanedSubtitleNote && (
-          <div className="text-xs text-slate-600 dark:text-slate-400 mb-2.5 bg-slate-50 dark:bg-slate-800/50 p-2 rounded-lg">
-            <span className="font-medium text-slate-700 dark:text-slate-300">
-              {useFamousForPrefix
-                ? (lang === 'de' ? 'Bekannt für: ' : 'Famous for: ')
-                : lab.notesLabel?.toLowerCase().includes('note') || lab.group === 'contender' || lab.group === 'small'
-                ? (lang === 'de' ? 'Hinweise: ' : 'Notes: ')
-                : (lang === 'de' ? 'Besonderheiten: ' : 'Specialties: ')}
-            </span>
-            <span>{cleanedSubtitleNote}</span>
           </div>
         )}
 

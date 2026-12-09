@@ -8,12 +8,17 @@ import {
   KeyRound,
   RefreshCw,
 } from 'lucide-react';
+import { AaLeaderboardModel } from '../../types/aaMonitor';
 import { ApiTokenPriceItem, ApiTokenTier } from '../../types/pricingMonitor';
 import {
   DEFAULT_API_TOKEN_PRICES,
   DEFAULT_API_TOKEN_SNAPSHOT_DATE,
 } from '../../data/pricingPlansFallback';
 import { fetchLiveApiTokenPricesFromOpenRouter } from '../../utils/openRouterTokenPricing';
+import {
+  computeParetoFrontierIds,
+  enrichApiPricesWithEmpiricalTaskCost,
+} from '../../utils/apiTaskCostEnrichment';
 import { Language } from '../../utils/i18n';
 import { toSafeHttpUrl } from '../../utils/urlSafety';
 
@@ -21,20 +26,29 @@ interface ApiTokenPricingSectionProps {
   lang: Language;
   serverItems?: ApiTokenPriceItem[];
   serverCheckedAt?: string;
+  aaModels?: AaLeaderboardModel[];
   defaultExpanded?: boolean;
 }
 
-type GroupFilter = 'all' | 'core6' | 'extended';
-type SortKey = 'default' | 'inputPer1M' | 'outputPer1M' | 'blendedPer1M';
+type GroupFilter = 'all' | 'core6' | 'extended' | 'pareto';
+type SortKey = 'default' | 'costPerTaskUsd' | 'aaIntelligenceIndex' | 'blendedPer1M';
 
-const SESSION_CACHE_KEY = 'science_iq_live_api_token_prices_v1';
+const SESSION_CACHE_KEY = 'science_iq_live_api_token_prices_v2';
 const SESSION_CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
 
 function formatCleanUsd(value: number): string {
   if (!Number.isFinite(value) || value < 0) return '—';
+  if (value >= 10) return `$${value.toFixed(2)}`;
   if (value >= 1) return `$${value.toFixed(2)}`;
   const three = value.toFixed(3);
   return three.endsWith('0') ? `$${value.toFixed(2)}` : `$${three}`;
+}
+
+function formatCompactRate(value: number): string {
+  if (!Number.isFinite(value) || value < 0) return '—';
+  if (value >= 10) return `$${Math.round(value * 10) / 10}`;
+  if (value >= 1) return `$${Number(value.toFixed(2))}`;
+  return `$${Number(value.toFixed(3))}`;
 }
 
 function formatShortDate(iso: string | undefined, lang: Language): string {
@@ -81,7 +95,7 @@ function writeSessionTokenCache(items: ApiTokenPriceItem[], checkedAt: string): 
 }
 
 export const ApiTokenPricingSection: React.FC<ApiTokenPricingSectionProps> = React.memo(
-  ({ lang, serverItems, serverCheckedAt, defaultExpanded = false }) => {
+  ({ lang, serverItems, serverCheckedAt, aaModels, defaultExpanded = false }) => {
     const isDe = lang === 'de';
     const [isExpanded, setIsExpanded] = useState(Boolean(defaultExpanded));
     const [groupFilter, setGroupFilter] = useState<GroupFilter>('all');
@@ -100,7 +114,7 @@ export const ApiTokenPricingSection: React.FC<ApiTokenPricingSectionProps> = Rea
       }
     }, [defaultExpanded]);
 
-    // Prefer the freshest available dataset (manual live refresh > server Checker report > bundled snapshot)
+    // Prefer the freshest available dataset, enriched with live Artificial Analysis empirical Cost-per-Task
     const { activeItems, activeCheckedAt } = useMemo(() => {
       const candidates: Array<{ items: ApiTokenPriceItem[]; checkedAt: string; ts: number }> = [
         {
@@ -126,11 +140,18 @@ export const ApiTokenPricingSection: React.FC<ApiTokenPricingSectionProps> = Rea
         });
       }
       candidates.sort((a, b) => b.ts - a.ts);
+      const enriched = enrichApiPricesWithEmpiricalTaskCost(
+        candidates[0].items,
+        aaModels,
+        DEFAULT_API_TOKEN_PRICES
+      );
       return {
-        activeItems: candidates[0].items,
+        activeItems: enriched,
         activeCheckedAt: candidates[0].checkedAt,
       };
-    }, [serverItems, serverCheckedAt, liveOverride]);
+    }, [serverItems, serverCheckedAt, liveOverride, aaModels]);
+
+    const paretoIds = useMemo(() => computeParetoFrontierIds(activeItems), [activeItems]);
 
     const labCount = useMemo(() => {
       return new Set(activeItems.map((i) => i.lab)).size;
@@ -148,15 +169,31 @@ export const ApiTokenPricingSection: React.FC<ApiTokenPricingSectionProps> = Rea
       const filtered =
         groupFilter === 'all'
           ? activeItems
+          : groupFilter === 'pareto'
+          ? activeItems.filter((item) => paretoIds.has(item.id))
           : activeItems.filter((item) => item.group === groupFilter);
 
-      if (sortKey === 'default') return filtered;
+      if (sortKey === 'default') {
+        if (groupFilter === 'pareto') {
+          return [...filtered].sort(
+            (a, b) => (b.aaIntelligenceIndex ?? -1) - (a.aaIntelligenceIndex ?? -1)
+          );
+        }
+        return filtered;
+      }
 
       return [...filtered].sort((a, b) => {
-        const diff = a[sortKey] - b[sortKey];
+        const valA = a[sortKey];
+        const valB = b[sortKey];
+        const hasA = typeof valA === 'number' && Number.isFinite(valA);
+        const hasB = typeof valB === 'number' && Number.isFinite(valB);
+        if (!hasA && !hasB) return 0;
+        if (!hasA) return 1;
+        if (!hasB) return -1;
+        const diff = (valA as number) - (valB as number);
         return sortAsc ? diff : -diff;
       });
-    }, [activeItems, groupFilter, sortKey, sortAsc]);
+    }, [activeItems, groupFilter, paretoIds, sortKey, sortAsc]);
 
     const handleSortClick = (key: Exclude<SortKey, 'default'>) => {
       if (sortKey === key) {
@@ -168,7 +205,8 @@ export const ApiTokenPricingSection: React.FC<ApiTokenPricingSectionProps> = Rea
         }
       } else {
         setSortKey(key);
-        setSortAsc(true);
+        // Default IQ descending, costs ascending
+        setSortAsc(key !== 'aaIntelligenceIndex');
       }
     };
 
@@ -211,8 +249,8 @@ export const ApiTokenPricingSection: React.FC<ApiTokenPricingSectionProps> = Rea
               <KeyRound className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
               <span className="truncate">
                 {isDe
-                  ? `API-Preise pro 1 Mio. Token (Top ${labCount} Labore)`
-                  : `API Pricing per 1M Tokens (Top ${labCount} Labs)`}
+                  ? `API-Kosten pro Aufgabe (Top ${labCount} Labore · Täglich / 24 Std. + Live-Abruf)`
+                  : `API Cost per Task (Top ${labCount} Labs · Daily / 24h + Live Refresh)`}
               </span>
             </span>
             <span className="font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400 shrink-0 hidden sm:inline">
@@ -228,8 +266,8 @@ export const ApiTokenPricingSection: React.FC<ApiTokenPricingSectionProps> = Rea
             disabled={isRefreshing}
             title={
               isDe
-                ? 'Aktuelle USD-Tokenpreise direkt von OpenRouter abrufen'
-                : 'Fetch current USD token prices live from OpenRouter'
+                ? 'Aktuelle API-Tarife direkt von OpenRouter abrufen'
+                : 'Fetch current API rates live from OpenRouter'
             }
             className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer disabled:opacity-55 shrink-0"
           >
@@ -266,6 +304,11 @@ export const ApiTokenPricingSection: React.FC<ApiTokenPricingSectionProps> = Rea
                       labelEn: `All (${labCount})`,
                     },
                     {
+                      id: 'pareto' as const,
+                      labelDe: `Pareto-Front (${paretoIds.size})`,
+                      labelEn: `Pareto Frontier (${paretoIds.size})`,
+                    },
+                    {
                       id: 'core6' as const,
                       labelDe: `${core6LabCount} Abo-Labore`,
                       labelEn: `${core6LabCount} Plan Labs`,
@@ -297,14 +340,14 @@ export const ApiTokenPricingSection: React.FC<ApiTokenPricingSectionProps> = Rea
 
               <span className="text-slate-500 dark:text-slate-400 font-mono text-[10px]">
                 {isDe
-                  ? 'USD pro 1 Mio. Token · Ø 3:1 = 75 % Eingabe + 25 % Ausgabe'
-                  : 'USD per 1M tokens · Avg 3:1 = 75% input + 25% output'}
+                  ? 'Empirisch: AA Intelligence Index v5 (inkl. echter Denk-Token) · ★ = Pareto-optimal'
+                  : 'Empirical: AA Intelligence Index v5 (incl. real thinking tokens) · ★ = Pareto-optimal'}
               </span>
             </div>
 
-            {/* Clean Tabular Pricing Grid */}
+            {/* Clean Tabular Cost-per-Task Grid */}
             <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
-              <div className="overflow-x-auto max-h-[360px] overflow-y-auto">
+              <div className="overflow-x-auto max-h-[380px] overflow-y-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800">
                     <tr className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
@@ -317,28 +360,38 @@ export const ApiTokenPricingSection: React.FC<ApiTokenPricingSectionProps> = Rea
                       <th className="py-1.5 px-2.5 text-right whitespace-nowrap">
                         <button
                           type="button"
-                          onClick={() => handleSortClick('inputPer1M')}
+                          onClick={() => handleSortClick('costPerTaskUsd')}
                           className={`inline-flex items-center gap-1 cursor-pointer hover:text-slate-900 dark:hover:text-white ${
-                            sortKey === 'inputPer1M'
+                            sortKey === 'costPerTaskUsd'
                               ? 'text-blue-600 dark:text-blue-400'
-                              : ''
+                              : 'text-slate-900 dark:text-slate-100'
                           }`}
+                          title={
+                            isDe
+                              ? 'Empirische USD-Kosten pro anspruchsvoller Benchmark-Aufgabe (Artificial Analysis Intelligence Index v5) inkl. verdeckter Denk-Token'
+                              : 'Empirical USD cost per complex benchmark task (Artificial Analysis Intelligence Index v5), including hidden thinking tokens'
+                          }
                         >
-                          <span>{isDe ? 'Eingabe / 1 Mio.' : 'Input / 1M'}</span>
+                          <span>{isDe ? 'Kosten / Aufgabe' : 'Cost / Task'}</span>
                           <ArrowUpDown className="w-3 h-3 opacity-70" />
                         </button>
                       </th>
                       <th className="py-1.5 px-2.5 text-right whitespace-nowrap">
                         <button
                           type="button"
-                          onClick={() => handleSortClick('outputPer1M')}
+                          onClick={() => handleSortClick('aaIntelligenceIndex')}
                           className={`inline-flex items-center gap-1 cursor-pointer hover:text-slate-900 dark:hover:text-white ${
-                            sortKey === 'outputPer1M'
+                            sortKey === 'aaIntelligenceIndex'
                               ? 'text-blue-600 dark:text-blue-400'
                               : ''
                           }`}
+                          title={
+                            isDe
+                              ? 'Artificial Analysis Intelligence Index v5 (0–100) für dieselbe gemessene Denk-Stufe; ★ markiert Pareto-optimale Modelle (kein anderes Modell ist gleichzeitig klüger und günstiger)'
+                              : 'Artificial Analysis Intelligence Index v5 (0–100) for the exact same measured effort tier; ★ marks Pareto-optimal models (no other model is both smarter and cheaper)'
+                          }
                         >
-                          <span>{isDe ? 'Ausgabe / 1 Mio.' : 'Output / 1M'}</span>
+                          <span>AA-IQ</span>
                           <ArrowUpDown className="w-3 h-3 opacity-70" />
                         </button>
                       </th>
@@ -353,11 +406,11 @@ export const ApiTokenPricingSection: React.FC<ApiTokenPricingSectionProps> = Rea
                           }`}
                           title={
                             isDe
-                              ? 'Typischer Mischpreis bei 3:1 Eingabe-zu-Ausgabe-Verhältnis'
-                              : 'Typical blended price at a 3:1 input-to-output ratio'
+                              ? 'Zum Vergleich: Roh-Tokenpreis (Eingabe / Ausgabe pro 1 Mio. Token) — täuscht bei Denkmodellen oft!'
+                              : 'For reference: raw token rate (Input / Output per 1M tokens) — often misleading for reasoning models!'
                           }
                         >
-                          <span>{isDe ? 'Ø 3:1' : 'Avg 3:1'}</span>
+                          <span>{isDe ? 'Token (In/Out 1M)' : 'Tokens (In/Out 1M)'}</span>
                           <ArrowUpDown className="w-3 h-3 opacity-70" />
                         </button>
                       </th>
@@ -367,13 +420,27 @@ export const ApiTokenPricingSection: React.FC<ApiTokenPricingSectionProps> = Rea
                     {visibleItems.map((item, idx) => {
                       const prevItem = idx > 0 ? visibleItems[idx - 1] : null;
                       const isFirstInLabGroup =
-                        sortKey !== 'default' || !prevItem || prevItem.lab !== item.lab;
+                        sortKey !== 'default' ||
+                        groupFilter === 'pareto' ||
+                        !prevItem ||
+                        prevItem.lab !== item.lab;
                       const safeConsoleUrl = toSafeHttpUrl(item.consoleUrl);
                       const isGroupBoundary =
                         sortKey === 'default' &&
+                        groupFilter === 'all' &&
                         prevItem !== null &&
                         prevItem.group === 'core6' &&
                         item.group === 'extended';
+                      const isPareto = paretoIds.has(item.id);
+                      const hasTaskCost =
+                        typeof item.costPerTaskUsd === 'number' &&
+                        Number.isFinite(item.costPerTaskUsd) &&
+                        item.costPerTaskUsd > 0;
+                      const rangeTitle = item.costPerTaskRangeUsd
+                        ? isDe
+                          ? `Spanne über Denk-Stufen: ${formatCleanUsd(item.costPerTaskRangeUsd[0])} – ${formatCleanUsd(item.costPerTaskRangeUsd[1])} pro Aufgabe`
+                          : `Range across reasoning efforts: ${formatCleanUsd(item.costPerTaskRangeUsd[0])} – ${formatCleanUsd(item.costPerTaskRangeUsd[1])} per task`
+                        : undefined;
 
                       return (
                         <tr
@@ -414,16 +481,65 @@ export const ApiTokenPricingSection: React.FC<ApiTokenPricingSectionProps> = Rea
                             </span>
                             <span className="ml-1.5 text-[11px] text-slate-500 dark:text-slate-400">
                               · {formatTierLabel(item.tier, lang)}
+                              {item.costPerTaskEffort ? ` (${item.costPerTaskEffort})` : ''}
                             </span>
+                            {isPareto && (
+                              <span
+                                className="ml-1.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400"
+                                title={
+                                  isDe
+                                    ? 'Pareto-Front: Kein anderes Modell in dieser Liste ist gleichzeitig klüger (AA-IQ) und günstiger pro Aufgabe.'
+                                    : 'Pareto Frontier: No other model in this table is simultaneously smarter (AA-IQ) and cheaper per task.'
+                                }
+                              >
+                                ★ Pareto
+                              </span>
+                            )}
+                          </td>
+                          <td
+                            className="py-1.5 px-2.5 align-middle text-right font-mono tabular-nums whitespace-nowrap"
+                            title={rangeTitle}
+                          >
+                            {hasTaskCost ? (
+                              <div className="inline-flex flex-col items-end leading-tight">
+                                <span className="font-bold text-slate-900 dark:text-white">
+                                  {formatCleanUsd(item.costPerTaskUsd!)}
+                                </span>
+                                {item.costPerTaskRangeUsd && (
+                                  <span className="text-[10px] text-slate-400 dark:text-slate-500">
+                                    {formatCleanUsd(item.costPerTaskRangeUsd[0])}–
+                                    {formatCleanUsd(item.costPerTaskRangeUsd[1])}
+                                  </span>
+                                )}
+                              </div>
+                            ) : (
+                              <span
+                                className="text-slate-400 dark:text-slate-500"
+                                title={
+                                  isDe
+                                    ? 'Noch nicht im AA Intelligence Index v5 gemessen'
+                                    : 'Not yet measured in AA Intelligence Index v5'
+                                }
+                              >
+                                —
+                              </span>
+                            )}
                           </td>
                           <td className="py-1.5 px-2.5 align-middle text-right font-mono tabular-nums text-slate-700 dark:text-slate-300 whitespace-nowrap">
-                            {formatCleanUsd(item.inputPer1M)}
+                            {typeof item.aaIntelligenceIndex === 'number'
+                              ? item.aaIntelligenceIndex.toFixed(1)
+                              : '—'}
                           </td>
-                          <td className="py-1.5 px-2.5 align-middle text-right font-mono tabular-nums text-slate-700 dark:text-slate-300 whitespace-nowrap">
-                            {formatCleanUsd(item.outputPer1M)}
-                          </td>
-                          <td className="py-1.5 px-2.5 align-middle text-right font-mono tabular-nums font-semibold text-slate-900 dark:text-white whitespace-nowrap">
-                            {formatCleanUsd(item.blendedPer1M)}
+                          <td
+                            className="py-1.5 px-2.5 align-middle text-right font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap"
+                            title={
+                              isDe
+                                ? `Eingabe ${formatCleanUsd(item.inputPer1M)} / Ausgabe ${formatCleanUsd(item.outputPer1M)} pro 1 Mio. Token (Ø 3:1: ${formatCleanUsd(item.blendedPer1M)})`
+                                : `Input ${formatCleanUsd(item.inputPer1M)} / Output ${formatCleanUsd(item.outputPer1M)} per 1M tokens (Avg 3:1: ${formatCleanUsd(item.blendedPer1M)})`
+                            }
+                          >
+                            {formatCompactRate(item.inputPer1M)} /{' '}
+                            {formatCompactRate(item.outputPer1M)}
                           </td>
                         </tr>
                       );
@@ -437,34 +553,60 @@ export const ApiTokenPricingSection: React.FC<ApiTokenPricingSectionProps> = Rea
             <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400 px-0.5">
               {isDe ? (
                 <>
-                  1 Mio. Token entsprechen ca. 750.000 Wörtern (~1.500 Buchseiten). Interne
-                  Denkschritte zählen bei Denkmodellen als Ausgabetoken. Alle Preise in USD netto
-                  via{' '}
+                  <strong>Warum Kosten/Aufgabe + Pareto-Front statt nur Tokenpreis?</strong>{' '}
+                  Tokenpreise täuschen massiv: z.&nbsp;B. kosten Claude Fable 5.2 und GPT-6.2 Astra
+                  pro Million Token exakt gleich viel ($8/$40), doch pro anspruchsvoller Aufgabe
+                  verbraucht Fable im Max-Modus über 6× mehr Geld wegen längerer interner
+                  Denkketten. Die Hauptspalte zeigt daher reale, empirisch gemessene Kosten pro
+                  Aufgabe aus dem{' '}
+                  <a
+                    href="https://artificialanalysis.ai/leaderboards/models"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline hover:text-blue-600 dark:hover:text-blue-400"
+                  >
+                    Artificial Analysis Intelligence Index v5
+                  </a>{' '}
+                  (bei Modellen mit mehreren Denk-Stufen steht die Spanne Low–Max klein darunter).{' '}
+                  <strong>★ Pareto</strong> markiert Modelle, die von keinem anderen Modell
+                  gleichzeitig bei IQ und Aufgabenkosten geschlagen werden. Token-Tarife via{' '}
                   <a
                     href="https://openrouter.ai/models"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="underline hover:text-blue-600 dark:hover:text-blue-400"
                   >
-                    OpenRouter-Katalog
-                  </a>{' '}
-                  (Klick auf ein Labor öffnet die offizielle API-Preisseite; Aktualisierung erfolgt
-                  automatisch mit dem Prüfer oder jederzeit per „Jetzt aktualisieren“).
+                    OpenRouter
+                  </a>
+                  .
                 </>
               ) : (
                 <>
-                  1M tokens equal roughly 750,000 words (~1,500 book pages). Internal thinking /
-                  reasoning tokens are billed as output tokens. All prices in net USD via the{' '}
+                  <strong>Why Cost/Task + Pareto Frontier instead of token rates alone?</strong>{' '}
+                  Token rates mislead heavily: e.g., Claude Fable 5.2 and GPT-6.2 Astra share the
+                  exact same $8/$40 per-1M-token rate, yet Fable Max costs over 6× more per complex
+                  task due to longer hidden thinking chains. The primary column therefore reports
+                  real empirical Cost per Task from the{' '}
+                  <a
+                    href="https://artificialanalysis.ai/leaderboards/models"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline hover:text-blue-600 dark:hover:text-blue-400"
+                  >
+                    Artificial Analysis Intelligence Index v5
+                  </a>{' '}
+                  (effort range Low–Max shown below when available). <strong>★ Pareto</strong> marks
+                  models not simultaneously beaten in both IQ and task cost by any other model. Raw
+                  token rates via{' '}
                   <a
                     href="https://openrouter.ai/models"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="underline hover:text-blue-600 dark:hover:text-blue-400"
                   >
-                    OpenRouter catalog
-                  </a>{' '}
-                  (click any lab to open its official API pricing docs; updated automatically by the
-                  Checker or anytime via “Refresh live”).
+                    OpenRouter
+                  </a>
+                  .
                 </>
               )}
             </p>

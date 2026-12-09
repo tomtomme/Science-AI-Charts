@@ -49,6 +49,8 @@ export interface AaLeaderboardModel {
   contextWindowTokens: number | null;
   price1mInputTokens: number | null;
   price1mOutputTokens: number | null;
+  intelligenceIndexCostPerTask?: number | null;
+  intelligenceIndexTimePerTask?: number | null;
   scores: AaMetricValues;
   hasImageInput?: boolean | null;
   rank: number;

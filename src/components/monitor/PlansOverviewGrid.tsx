@@ -17,6 +17,9 @@ const LAB_ORDER: MonitoredLab[] = [
   'Meta',
   'SpaceXSI',
   'Moonshot',
+  'Mistral',
+  'Perplexity',
+  'Poe',
 ];
 
 const LAB_DISPLAY_LABEL: Record<MonitoredLab, string> = {
@@ -26,6 +29,9 @@ const LAB_DISPLAY_LABEL: Record<MonitoredLab, string> = {
   Meta: 'Meta - Muse',
   SpaceXSI: 'SpaceXSI - Grok',
   Moonshot: 'Moonshot - Kimi',
+  Mistral: 'Mistral - Vibe (Le Chat)',
+  Perplexity: 'Perplexity - Search & Chat',
+  Poe: 'Poe - Quora (Multi-Modell)',
 };
 
 export const LAB_ACCENT: Record<MonitoredLab, string> = {
@@ -35,6 +41,9 @@ export const LAB_ACCENT: Record<MonitoredLab, string> = {
   Meta: 'border-indigo-200 dark:border-indigo-900/70 bg-indigo-50/60 dark:bg-indigo-950/20',
   SpaceXSI: 'border-slate-300 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-800/40',
   Moonshot: 'border-cyan-200 dark:border-cyan-900/70 bg-cyan-50/60 dark:bg-cyan-950/20',
+  Mistral: 'border-orange-200 dark:border-orange-900/70 bg-orange-50/60 dark:bg-orange-950/20',
+  Perplexity: 'border-teal-200 dark:border-teal-900/70 bg-teal-50/60 dark:bg-teal-950/20',
+  Poe: 'border-violet-200 dark:border-violet-900/70 bg-violet-50/60 dark:bg-violet-950/20',
 };
 
 export const LAB_BADGE: Record<MonitoredLab, string> = {
@@ -44,6 +53,9 @@ export const LAB_BADGE: Record<MonitoredLab, string> = {
   Meta: 'bg-indigo-100 dark:bg-indigo-900/60 text-indigo-800 dark:text-indigo-300',
   SpaceXSI: 'bg-slate-200 dark:bg-slate-700 text-slate-900 dark:text-slate-100',
   Moonshot: 'bg-cyan-100 dark:bg-cyan-900/60 text-cyan-800 dark:text-cyan-300',
+  Mistral: 'bg-orange-100 dark:bg-orange-900/60 text-orange-800 dark:text-orange-300',
+  Perplexity: 'bg-teal-100 dark:bg-teal-900/60 text-teal-800 dark:text-teal-300',
+  Poe: 'bg-violet-100 dark:bg-violet-900/60 text-violet-800 dark:text-violet-300',
 };
 
 function formatRegionalPlanPrice(plan: LabPlanInfo, lang: Language): { text: string; muted: boolean } {
@@ -56,6 +68,12 @@ function formatRegionalPlanPrice(plan: LabPlanInfo, lang: Language): { text: str
   }
   const rounded = roundCurrencyString(raw);
   return { text: rounded || '—', muted: !rounded };
+}
+
+function getShortPlanLabel(planName: string): string {
+  return planName
+    .replace(/^(ChatGPT|Claude|Google AI|Grok|Kimi|Mistral|Perplexity|Poe)\s+/i, '')
+    .trim();
 }
 
 interface PlansOverviewGridProps {
@@ -87,8 +105,8 @@ export const PlansOverviewGrid: React.FC<PlansOverviewGridProps> = ({
         className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/70 hover:bg-slate-100/80 dark:hover:bg-slate-800/80 flex items-center justify-between gap-2 text-xs transition-colors cursor-pointer"
         title={
           lang === 'de'
-            ? 'Top-10-Labore mit Browser-Chat-Abos pro Monat (ohne reine CLI-/API-Tarife)'
-            : 'Top-10 labs with monthly consumer browser-chat plans (CLI/API-only excluded)'
+            ? 'Monatliche Chat-Abos für Browser & App — Stufen mit enthaltenem API-Schlüssel/Guthaben sind direkt mit (+API key) markiert'
+            : 'Monthly browser & app chat subscriptions — tiers including an API key/credits are marked (+API key)'
         }
       >
         <span className="inline-flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-100">
@@ -98,7 +116,11 @@ export const PlansOverviewGrid: React.FC<PlansOverviewGridProps> = ({
             <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
           )}
           <CreditCard className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-          <span>{lang === 'de' ? 'Tarif-Übersicht (DE)' : 'Plan Overview (US)'}</span>
+          <span>
+            {lang === 'de'
+              ? 'Chat-Tarif-Übersicht (DE · Täglich / 24 Std.)'
+              : 'Chat Plan Overview (US · Daily / 24h)'}
+          </span>
         </span>
         <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
           {LAB_ORDER.length} {lang === 'de' ? 'Labore' : 'Labs'} · {displayedLabs.length}{' '}
@@ -146,24 +168,42 @@ export const PlansOverviewGrid: React.FC<PlansOverviewGridProps> = ({
                     <div className="divide-y divide-slate-200/70 dark:divide-slate-800/70 rounded-md bg-white/85 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 px-2">
                       {labPlans.map((plan, idx) => {
                         const priceInfo = formatRegionalPlanPrice(plan, lang);
+                        const shortName = getShortPlanLabel(plan.planName);
+                        const apiTooltip =
+                          lang === 'de'
+                            ? plan.apiKeyNoteDe || 'Enthält API-Schlüssel bzw. monatliches API-Guthaben'
+                            : plan.apiKeyNoteEn || 'Includes API key or monthly API credits';
                         return (
                           <div key={`${lab}-${plan.planName}-${idx}`} className="py-1.5 text-xs">
                             <div className="flex items-baseline justify-between gap-1.5">
-                              {plan.sourceUrl ? (
-                                <a
-                                  href={plan.sourceUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="font-semibold text-slate-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 truncate"
-                                  title={plan.sourceUrl}
-                                >
-                                  {plan.planName.replace(/^(ChatGPT|Claude|Google AI|Grok|Kimi)\s+/i, '')}
-                                </a>
-                              ) : (
-                                <span className="font-semibold text-slate-900 dark:text-white truncate">
-                                  {plan.planName.replace(/^(ChatGPT|Claude|Google AI|Grok|Kimi)\s+/i, '')}
-                                </span>
-                              )}
+                              <div className="flex items-baseline gap-1 min-w-0">
+                                {plan.sourceUrl ? (
+                                  <a
+                                    href={plan.sourceUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="font-semibold text-slate-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 truncate"
+                                    title={plan.billingNotes || plan.sourceUrl}
+                                  >
+                                    {shortName}
+                                  </a>
+                                ) : (
+                                  <span
+                                    className="font-semibold text-slate-900 dark:text-white truncate"
+                                    title={plan.billingNotes || shortName}
+                                  >
+                                    {shortName}
+                                  </span>
+                                )}
+                                {plan.includesApiKey && (
+                                  <span
+                                    className="font-mono text-[10px] font-medium text-emerald-700 dark:text-emerald-400 shrink-0 cursor-help"
+                                    title={apiTooltip}
+                                  >
+                                    (+API key)
+                                  </span>
+                                )}
+                              </div>
                               <span
                                 className={`font-mono tabular-nums text-[11px] shrink-0 ${
                                   priceInfo.muted

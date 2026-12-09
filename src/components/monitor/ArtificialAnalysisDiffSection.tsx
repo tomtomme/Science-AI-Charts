@@ -161,7 +161,7 @@ export const ArtificialAnalysisDiffSection: React.FC<ArtificialAnalysisDiffSecti
             <Cpu className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400 shrink-0" />
           )}
           <h3 className="text-xs font-bold text-slate-900 dark:text-white whitespace-nowrap">
-            AA (6)
+            {lang === 'de' ? 'AA (6 · Täglich / 24 Std.)' : 'AA (6 · Daily / 24h)'}
           </h3>
           <a
             href="https://artificialanalysis.ai/leaderboards/models"

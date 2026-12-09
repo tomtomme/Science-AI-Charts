@@ -2816,6 +2816,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
             lang={lang}
             serverItems={report?.apiTokenPrices}
             serverCheckedAt={report?.apiTokenPricesCheckedAt}
+            aaModels={aaReport?.models}
             defaultExpanded={isStaticPublicView}
           />
 
@@ -2929,7 +2930,9 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                 lang={lang}
                 accent="teal"
                 icon={<Scale className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />}
-                title="Integrity"
+                title={
+                  lang === 'de' ? 'Integrity (Täglich / 24 Std.)' : 'Integrity (Daily / 24h)'
+                }
                 sourceUrl="https://integrity-bench.com/"
                 sourceDomainLabel="integrity-bench.com"
                 headerCountText={
@@ -3003,7 +3006,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                 lang={lang}
                 accent="indigo"
                 icon={<Trophy className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />}
-                title="GDPx"
+                title={lang === 'de' ? 'GDPx (Täglich / 24 Std.)' : 'GDPx (Daily / 24h)'}
                 sourceUrl="https://gdpx.semianalysis.com/"
                 sourceDomainLabel="gdpx.semianalysis.com"
                 headerCountText={
@@ -3076,7 +3079,11 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                 lang={lang}
                 accent="cyan"
                 icon={<Briefcase className="w-3.5 h-3.5 text-cyan-700 dark:text-cyan-400 shrink-0" />}
-                title={`Vals ${valsReport?.versionLabel || 'v2.2'}`}
+                title={
+                  lang === 'de'
+                    ? `Vals ${valsReport?.versionLabel || 'v2.2'} (Täglich / 24 Std.)`
+                    : `Vals ${valsReport?.versionLabel || 'v2.2'} (Daily / 24h)`
+                }
                 sourceUrl="https://www.vals.ai/benchmarks/vals_index"
                 sourceDomainLabel="vals.ai/benchmarks/vals_index"
                 headerCountText={
@@ -3152,7 +3159,9 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                 lang={lang}
                 accent="amber"
                 icon={<HelpCircle className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 shrink-0" />}
-                title="SimpleBench"
+                title={
+                  lang === 'de' ? 'SimpleBench (Täglich / 24 Std.)' : 'SimpleBench (Daily / 24h)'
+                }
                 sourceUrl="https://simple-bench.com/"
                 sourceDomainLabel="simple-bench.com"
                 headerCountText={
@@ -3232,7 +3241,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
           {showBackendControls && (
             <div className="pt-2 mt-1 border-t border-slate-200 dark:border-slate-800 space-y-2">
               <div className="px-1 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                {lang === 'de' ? 'Monatliche Pflege & Audits' : 'Monthly Maintenance & Audits'}
+                {lang === 'de' ? 'Pflege & Audits' : 'Maintenance & Audits'}
               </div>
 
               <ImputationSetupSection

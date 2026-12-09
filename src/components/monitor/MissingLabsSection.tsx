@@ -830,8 +830,8 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
           <Building2 className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
           <span className="text-xs font-bold text-slate-900 dark:text-white whitespace-nowrap">
             {lang === 'de'
-              ? `Fehlende Labore (Zuordnung ${lookupRangeLabel} & Ökosystem)`
-              : `Missing Labs (Lookup ${lookupRangeLabel} & Ecosystem)`}
+              ? `Fehlende Labore (${lookupRangeLabel} & Ökosystem · Lokal beim Laden / Recherche manuell)`
+              : `Missing Labs (${lookupRangeLabel} & Ecosystem · Local on Load / Manual Research)`}
           </span>
         </button>
 

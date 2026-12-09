@@ -1,4 +1,13 @@
-export type MonitoredLab = 'OpenAI' | 'Anthropic' | 'Google' | 'Meta' | 'SpaceXSI' | 'Moonshot';
+export type MonitoredLab =
+  | 'OpenAI'
+  | 'Anthropic'
+  | 'Google'
+  | 'Meta'
+  | 'SpaceXSI'
+  | 'Moonshot'
+  | 'Mistral'
+  | 'Perplexity'
+  | 'Poe';
 
 export type PriceDiffStatus = 'changed' | 'missing' | 'unchanged';
 
@@ -10,6 +19,9 @@ export interface LabPlanInfo {
   deMonthly: string;
   billingNotes: string;
   sourceUrl?: string;
+  includesApiKey?: boolean;
+  apiKeyNoteDe?: string;
+  apiKeyNoteEn?: string;
 }
 
 export interface ModelPricingSnapshot {
@@ -62,6 +74,16 @@ export interface ApiTokenPriceItem {
   inputPer1M: number;
   outputPer1M: number;
   blendedPer1M: number;
+  /** Empirical USD cost to run an Artificial Analysis Intelligence Index v5 task (includes actual reasoning tokens). */
+  costPerTaskUsd?: number | null;
+  /** Optional [min, max] empirical Cost per Task across effort tiers (e.g. Low..Max). */
+  costPerTaskRangeUsd?: [number, number] | null;
+  /** Effort tier label of the matched AA variant (e.g. "Max", "Xhigh", "High"). */
+  costPerTaskEffort?: string;
+  /** Matched Artificial Analysis Intelligence Index v5 score (0-100). */
+  aaIntelligenceIndex?: number | null;
+  /** Empirical wall-clock seconds per AA Intelligence Index task. */
+  timePerTaskSec?: number | null;
   contextLength: number | null;
   consoleUrl: string;
   releasedAt?: string;

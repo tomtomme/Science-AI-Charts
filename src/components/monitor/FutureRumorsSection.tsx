@@ -262,8 +262,8 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-violet-700 dark:group-hover:text-violet-300 transition-colors">
                   {isDe
-                    ? 'Zukunfts-Modelle & Punktzahl-Prognosen (Gerüchteküche · Top 10)'
-                    : 'Future Models & Score Forecasts (Rumor Mill · Top 10)'}
+                    ? 'Zukunfts-Modelle & Prognosen (Gerüchteküche · Top 10 · Manuell auf Klick)'
+                    : 'Future Models & Forecasts (Rumor Mill · Top 10 · Manual on Click)'}
                 </span>
                 <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-violet-100 dark:bg-violet-900/50 text-violet-700 dark:text-violet-300">
                   {existingFutureModels.length}{' '}

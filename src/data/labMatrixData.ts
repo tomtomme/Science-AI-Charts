@@ -21,7 +21,7 @@ export const WEIGHTS_CONCEPTS = {
       'Der Betrieb erfolgt auf eigenen Geräten oder Servern.',
       'Code-Inspektion und Anpassungen sind ohne Anbieter-Einschränkungen möglich.',
     ],
-    examples: 'Alibaba (Qwen), DeepSeek, Zhipu (GLM), Mistral, Nvidia (Nemotron)',
+    examples: 'DeepSeek, Zhipu (GLM), Mistral, Nvidia (Nemotron)',
   },
   hybrid: {
     id: 'weights-hybrid',
@@ -43,7 +43,7 @@ export const WEIGHTS_CONCEPTS = {
       'Kleinere Basismodelle sind als Download verfügbar.',
       'Spitzenmodelle bleiben auf Cloud-Schnittstellen beschränkt.',
     ],
-    examples: 'Google (Gemma vs. Gemini), Meta (Glimmer vs. Ember), Microsoft (Phi vs. MAI)',
+    examples: 'Google (Gemma vs. Gemini), Meta (Spark Open vs. Spark), Alibaba (Qwen vs. Qwen 4 Max), Microsoft (Phi vs. MAI)',
   },
   closed: {
     id: 'weights-closed',

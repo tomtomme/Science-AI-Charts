@@ -50,6 +50,8 @@ interface TimelineScatterplotProps {
   onSelectedLabLevelsChange?: (labs: string[] | ((prev: string[]) => string[])) => void;
   dataSource?: CorrelationDataSource;
   onDataSourceChange?: (source: CorrelationDataSource) => void;
+  imputationStep?: number;
+  onImputationStepChange?: (step: number) => void;
   onOpenImputationMethodology?: () => void;
   hideHeaderControls?: boolean;
   row33Meta?: Row33Metadata;
@@ -744,6 +746,8 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
   onSelectedLabLevelsChange,
   dataSource: propDataSource,
   onDataSourceChange,
+  imputationStep: propImputationStep,
+  onImputationStepChange,
   onOpenImputationMethodology,
   hideHeaderControls = false,
   row33Meta,
@@ -780,24 +784,29 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
   const dataSource = propDataSource ?? internalDataSource;
   const setDataSource = onDataSourceChange ?? setInternalDataSource;
 
-  // Unified Imputation & Raw Measurement Slider (-8 to +7):
-  // -8 .. -1 : Imputed scores allowed ("bis 8 imputiert" .. "bis 1 imputiert", i.e. >=0/8 .. >=7/8 measured)
-  //  0       : Strict 8/8 measured ("8/8 gemessen · 0 imputiert", n=8 for composite scores)
-  // +1 .. +7 : Pure raw scores without imputation ("≥ 7/8 gemessen (Roh)" .. "≥ 1/8 gemessen (Roh)")
-  const [imputationSliderStep, setImputationSliderStep] = useState<number>(() =>
-    dataSource === 'raw' ? 0 : -8
+  // Unified Imputation & Raw Stepper (maxImputed in 0..8):
+  // 0    : 0 imputed (strictly raw measured values — 8/8 measured for composites, raw measurement for single benchmarks)
+  // 1..8 : Up to k of 8 benchmarks imputed (equivalent to >= (8 - k)/8 measured raw)
+  const [internalImputationSliderStep, setInternalImputationSliderStep] = useState<number>(() =>
+    dataSource === 'raw' ? 0 : 8
   );
+  const imputationSliderStep =
+    propImputationStep !== undefined ? propImputationStep : internalImputationSliderStep;
 
   const handleImputationSliderChange = useCallback(
     (nextStep: number) => {
-      const clamped = Math.max(-8, Math.min(7, nextStep));
-      setImputationSliderStep(clamped);
-      const targetSource: CorrelationDataSource = clamped < 0 ? 'imputed' : 'raw';
-      if (targetSource !== dataSource) {
-        setDataSource(targetSource);
+      const clamped = Math.max(0, Math.min(8, Math.round(nextStep)));
+      if (onImputationStepChange) {
+        onImputationStepChange(clamped);
+      } else {
+        setInternalImputationSliderStep(clamped);
+        const targetSource: CorrelationDataSource = clamped === 0 ? 'raw' : 'imputed';
+        if (targetSource !== dataSource) {
+          setDataSource(targetSource);
+        }
       }
     },
-    [dataSource, setDataSource]
+    [onImputationStepChange, dataSource, setDataSource]
   );
 
   const activeRegression = REGRESSION_OPTIONS[regressionIndex] || REGRESSION_OPTIONS[0];
@@ -822,9 +831,9 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
     return null;
   }, [selectedCategoryIndex]);
 
-  // Evaluate a model's score for any given unified slider step (-8 .. +7)
+  // Evaluate a model's score for any maxImputed step (0..8)
   const evaluateModelAtStep = useCallback(
-    (m: ModelRecord, step: number): { score: number; dateStr: string; timestamp: number } | null => {
+    (m: ModelRecord, maxImputed: number): { score: number; dateStr: string; timestamp: number } | null => {
       const dateStr = m.releaseDate || (m.isFuture ? '' : '2024-01-01');
       if (!dateStr) return null;
       const timestamp = parseIsoDateToUtcMs(dateStr);
@@ -834,45 +843,40 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
         return null;
       }
 
+      const k = Math.max(0, Math.min(8, Math.round(maxImputed)));
       const rawMeasuredCount = countActiveRawSubBenchmarks(m);
       let score: number | null = null;
 
       if (selectedCategoryIndex === 0) {
-        if (step < 0) {
-          // Imputed mode: allow at most |step| imputed sub-benchmarks (require >= 8 - |step| measured raw)
-          const minMeasuredRequired = 8 - Math.abs(step);
+        if (k === 0) {
+          // Strict 0 imputed = all 8/8 active benchmarks measured raw
+          score = computePartialRawComposite(
+            m,
+            scoreMode === 'worstCase' ? 'worst_case' : 'new',
+            8
+          );
+        } else {
+          // Up to k of 8 benchmarks imputed (equivalent to >= 8 - k measured raw)
+          const minMeasuredRequired = 8 - k;
           if (rawMeasuredCount < minMeasuredRequired) return null;
           score =
             scoreMode === 'worstCase'
               ? m.scoreWorstCase
               : (m.scoreNew ?? m.scoreNewReported);
-        } else {
-          // Pure Raw mode (step 0..7): require >= 8 - step measured raw sub-benchmarks, calculated without imputation
-          const minMeasuredRequired = 8 - step;
-          score = computePartialRawComposite(
-            m,
-            scoreMode === 'worstCase' ? 'worst_case' : 'new',
-            minMeasuredRequired
-          );
         }
       } else if (activeComponent) {
-        const isRetired = selectedCategoryIndex >= 9;
         const rawSubVal = m.unimputedScores?.[activeComponent.key];
         const hasRawSubVal = typeof rawSubVal === 'number' && !isNaN(rawSubVal);
-        const effectiveMeasuredCount = isRetired && hasRawSubVal ? Math.max(rawMeasuredCount, 1) : rawMeasuredCount;
 
-        if (step < 0) {
-          // Imputed mode: allow at most |step| imputed sub-benchmarks
-          const minMeasuredRequired = 8 - Math.abs(step);
-          if (effectiveMeasuredCount < minMeasuredRequired) return null;
+        if (hasRawSubVal) {
+          // Directly measured raw value is always included at every step 0..8
+          score = activeComponent.transform(rawSubVal!);
+        } else if (k > 0) {
+          // Imputed sub-benchmark value allowed if at least (8 - k) active benchmarks are measured raw
+          const minMeasuredRequired = 8 - k;
+          if (rawMeasuredCount < minMeasuredRequired) return null;
           const impVal = m.rawScores?.[activeComponent.key];
           score = typeof impVal === 'number' && !isNaN(impVal) ? activeComponent.transform(impVal) : null;
-        } else {
-          // Pure Raw mode (step 0..7): sub-benchmark itself MUST be measured raw, plus model has >= 8 - step raw measurements
-          if (!hasRawSubVal) return null;
-          const minMeasuredRequired = 8 - step;
-          if (effectiveMeasuredCount < minMeasuredRequired) return null;
-          score = activeComponent.transform(rawSubVal!);
         }
       }
 
@@ -885,17 +889,17 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
     [selectedCategoryIndex, scoreMode, activeComponent]
   );
 
-  // Precompute sample size n for every slider step (-8 .. +7) so the n= badge can display exact step & cumulative deltas
+  // Precompute sample size n for every maxImputed step (0..8) for exact step & cumulative deltas
   const countsByStep = useMemo(() => {
     const map: Record<number, number> = {};
-    for (let s = -8; s <= 7; s++) {
+    for (let k = 0; k <= 8; k++) {
       let c = 0;
       for (const m of allModels) {
-        if (evaluateModelAtStep(m, s) !== null) {
+        if (evaluateModelAtStep(m, k) !== null) {
           c++;
         }
       }
-      map[s] = c;
+      map[k] = c;
     }
     return map;
   }, [allModels, evaluateModelAtStep]);
@@ -1708,6 +1712,14 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
             ) : null
           ) : (
             <div className="flex flex-wrap items-center gap-2 shrink-0 sm:ml-auto">
+              <UnifiedImputationSlider
+                step={imputationSliderStep}
+                onChange={handleImputationSliderChange}
+                lang={lang}
+                onOpenImputationMethodology={onOpenImputationMethodology}
+                tooltipAlign="left"
+              />
+
               <RegressionModelControls
                 lang={lang}
                 options={REGRESSION_OPTIONS}
@@ -1902,7 +1914,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
         ref={containerRef}
         className="relative bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-visible select-none flex flex-col"
       >
-        {/* Diagram Header Bar: Criterion info + n= badge + Unified Imputation/Raw Slider on the left, Correlation + Multi-level on the right */}
+        {/* Diagram Header Bar: Criterion info + n= badge on the left, Correlation + Multi-level on the right */}
         <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 px-2.5 py-2 sm:px-4 bg-slate-50/70 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-800 rounded-t-2xl">
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <span className="text-xs font-mono font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
@@ -1922,14 +1934,6 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
               countsByStep={countsByStep}
               lang={lang}
               align="left"
-            />
-
-            <UnifiedImputationSlider
-              step={imputationSliderStep}
-              onChange={handleImputationSliderChange}
-              lang={lang}
-              onOpenImputationMethodology={onOpenImputationMethodology}
-              tooltipAlign="left"
             />
 
             {!hideHeaderControls && timelineScope === 'frontier' && (
