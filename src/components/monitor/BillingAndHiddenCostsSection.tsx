@@ -151,8 +151,8 @@ export const BillingAndHiddenCostsSection: React.FC<BillingAndHiddenCostsSection
               {t('Grundregel:', 'Core rule:')}
             </strong>{' '}
             {t(
-              'Ein Chat-Monatsabo gilt fast immer nur für Webseite und App — für externe Programme (z. B. JASP, Skripte) braucht man einen getrennt abgerechneten API-Schlüssel. Die wenigen Stufen mit enthaltenem API-Schlüssel/Guthaben sind in der Chat-Tarif-Übersicht unten direkt mit (+API key) markiert.',
-              'A monthly chat subscription almost always covers only the website and app — connecting external software (e.g., JASP, scripts) requires a separately billed API key. The few tiers that include an API key or credits are marked (+API key) directly in the Chat Plan Overview below.'
+              'Ein Monatsabo gilt oft für Chat in Browser oder App — für externe Programme (z. B. JASP, Skripte) braucht man meist einen getrennt abgerechneten API-Schlüssel. Stufen mit enthaltenem API-Guthaben oder API-Schlüssel sind in der Chat-Tarif-Übersicht unten direkt mit (+API-Credits) bzw. (+API key) markiert (Details per Mauszeiger).',
+              'A monthly subscription often covers chat in the browser or app — connecting external software (e.g., JASP, scripts) usually requires a separately billed API key. Tiers that include API credits or an API key are marked (+API credits) or (+API key) directly in the Chat Plan Overview below (hover for details).'
             )}
           </p>
           <p className="text-[10.5px] text-slate-400">

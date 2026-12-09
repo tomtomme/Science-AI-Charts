@@ -38,7 +38,7 @@ import {
 import { enrichApiPricesWithEmpiricalTaskCost } from '../src/utils/apiTaskCostEnrichment.ts';
 import { getAaMonitorStatus } from './aaMonitor.ts';
 
-const CACHE_FILE_PATH = path.join(os.tmpdir(), 'science-iq-pricing-monitor-cache-v16.json');
+const CACHE_FILE_PATH = path.join(os.tmpdir(), 'science-iq-pricing-monitor-cache-v17.json');
 const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const GEMINI_OVERLOAD_COOLDOWN_MS = 30 * 60 * 1000; // 30 min on 503
 const GEMINI_QUOTA_COOLDOWN_MS = 6 * 60 * 60 * 1000; // 6 h on 429 / free-tier search restriction
@@ -638,11 +638,20 @@ function buildLiveLabPlansFromPages(pages: OfficialPageFetchResult[]): {
     },
     {
       lab: 'Anthropic',
-      planName: 'Claude Max/Ultra',
+      planName: 'Claude Max',
       tierKey: 'ultra',
-      usMonthly: `$${finalClaudeMaxUsd}-${finalClaudeUltraUsd}`,
-      deMonthly: `${finalClaudeMaxEur}-${finalClaudeUltraEur}€`,
-      billingNotes: 'Fable 5.2, 5x-10x Pro limits',
+      usMonthly: `$${finalClaudeMaxUsd}`,
+      deMonthly: `${finalClaudeMaxEur}€`,
+      billingNotes: 'Fable 5.2, 5x Pro limits, 100 USD/mo general Claude API credits',
+      sourceUrl: 'https://claude.com/pricing',
+    },
+    {
+      lab: 'Anthropic',
+      planName: 'Claude Ultra',
+      tierKey: 'ultra',
+      usMonthly: `$${finalClaudeUltraUsd}`,
+      deMonthly: `${finalClaudeUltraEur}€`,
+      billingNotes: 'Fable 5.2, 10x Pro limits, 200 USD/mo general Claude API credits',
       sourceUrl: 'https://claude.com/pricing',
     },
     {
@@ -674,11 +683,21 @@ function buildLiveLabPlansFromPages(pages: OfficialPageFetchResult[]): {
     },
     {
       lab: 'Meta',
-      planName: 'Meta One Core/Premium',
+      planName: 'Meta One Core',
+      tierKey: 'standard',
+      usMonthly: `$${finalMetaOneCoreUsd}`,
+      deMonthly: `${finalMetaOneCoreEur}€`,
+      billingNotes: 'App Plus bundle & expanded Meta AI media limits (no Muse Wonder)',
+      sourceUrl:
+        'https://about.fb.com/news/2026/09/introducing-meta-one-subscription-service-more-features-ai/',
+    },
+    {
+      lab: 'Meta',
+      planName: 'Meta One Premium',
       tierKey: 'pro',
-      usMonthly: `$${finalMetaOneCoreUsd}-${finalMetaOnePremUsd}`,
-      deMonthly: `${finalMetaOneCoreEur}-${finalMetaOnePremEur}€`,
-      billingNotes: 'App perks & media gen (no Muse Wonder)',
+      usMonthly: `$${finalMetaOnePremUsd}`,
+      deMonthly: `${finalMetaOnePremEur}€`,
+      billingNotes: 'Highest consumer Meta AI media & assistant limits (no Muse Wonder)',
       sourceUrl:
         'https://about.fb.com/news/2026/09/introducing-meta-one-subscription-service-more-features-ai/',
     },
@@ -791,6 +810,7 @@ function buildLiveLabPlansFromPages(pages: OfficialPageFetchResult[]): {
     return {
       ...p,
       includesApiKey: true,
+      apiAccessKind: meta.apiAccessKind,
       apiKeyNoteDe: meta.apiKeyNoteDe,
       apiKeyNoteEn: meta.apiKeyNoteEn,
     };
@@ -1100,13 +1120,24 @@ function matchPaidModelToPlan(
 
   if (lab === 'Anthropic') {
     if (/\bfable\b/i.test(nameLow)) {
-      const plan = findPlan('Anthropic', /\bmax\b/i);
+      const maxPlan = findPlan('Anthropic', /\bmax\b/i);
+      const ultraPlan = findPlan('Anthropic', /\bultra\b/i);
+      const maxDeNum = parseSingleNumber(maxPlan?.deMonthly);
+      const ultraDeNum = parseSingleNumber(ultraPlan?.deMonthly);
+      const maxUsNum = parseSingleNumber(maxPlan?.usMonthly);
+      const ultraUsNum = parseSingleNumber(ultraPlan?.usMonthly);
       return {
-        planName: plan?.planName || 'Claude Max/Ultra',
-        liveDe: plan?.deMonthly || '107-214€',
-        liveUs: plan?.usMonthly || '$100-200',
-        reason: 'Claude Max/Ultra (live geprüft, DE inkl. 19% MwSt.)',
-        sourceUrl: plan?.sourceUrl,
+        planName: 'Claude Max / Ultra',
+        liveDe:
+          maxDeNum && ultraDeNum && ultraDeNum > maxDeNum
+            ? `${maxDeNum}-${ultraDeNum}€`
+            : maxPlan?.deMonthly || '107-214€',
+        liveUs:
+          maxUsNum && ultraUsNum && ultraUsNum > maxUsNum
+            ? `$${maxUsNum}-${ultraUsNum}`
+            : maxPlan?.usMonthly || '$100-200',
+        reason: 'Claude Max / Ultra (live geprüft, DE inkl. 19% MwSt.)',
+        sourceUrl: maxPlan?.sourceUrl || ultraPlan?.sourceUrl,
       };
     }
     const plan = findPlan('Anthropic', /\bpro\b/i);

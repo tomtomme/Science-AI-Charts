@@ -31,7 +31,8 @@ export const DEFAULT_LAB_PLANS: LabPlanInfo[] = [
     "billingNotes": "GPT-6 Pro, max memory/context, matching API credits",
     "sourceUrl": "https://help.openai.com/en/articles/9793128-about-chatgpt-pro-tiers",
     "includesApiKey": true,
-    "apiKeyNoteDe": "Inkl. monatliches API-Guthaben in Abo-Höhe (100–500 USD/Mo., ab Tag 7 per Verknüpfung, verfällt am Monatsende)",
+    "apiAccessKind": "credits",
+    "apiKeyNoteDe": "Inkl. monatliches API-Guthaben in Abo-Höhe (100–500 USD/Mo., ab Tag 7 per Verknüpfung aktivierbar, verfällt am Monatsende)",
     "apiKeyNoteEn": "Includes matching monthly API credits (100–500 USD/mo after 7 active days via billing link, non-rollover)"
   },
   {
@@ -45,15 +46,29 @@ export const DEFAULT_LAB_PLANS: LabPlanInfo[] = [
   },
   {
     "lab": "Anthropic",
-    "planName": "Claude Max/Ultra",
+    "planName": "Claude Max",
     "tierKey": "ultra",
-    "usMonthly": "$100-200",
-    "deMonthly": "107-214€",
-    "billingNotes": "Fable 5.2, 5x-10x Pro limits, matching API credits",
+    "usMonthly": "$100",
+    "deMonthly": "107€",
+    "billingNotes": "Fable 5.2, 5x Pro limits, 100 USD/mo general Claude API credits",
     "sourceUrl": "https://support.claude.com/en/articles/11049741-what-is-the-max-plan",
     "includesApiKey": true,
-    "apiKeyNoteDe": "Inkl. monatliches API-Guthaben in Abo-Höhe (100–200 USD/Mo., ab Tag 7 per Verknüpfung, verfällt am Monatsende)",
-    "apiKeyNoteEn": "Includes matching monthly API credits (100–200 USD/mo after 7 active days via billing link, non-rollover)"
+    "apiAccessKind": "credits",
+    "apiKeyNoteDe": "Inkl. 100 USD/Mo. allgemeine Claude-Platform-API-Credits (manuell per Console-Verknüpfung aktivierbar, verfallen am Monatsende; interaktives Claude Code läuft übers Abo-Limit)",
+    "apiKeyNoteEn": "Includes 100 USD/mo general Claude Platform API credits (claim & link to Console org, expires monthly; interactive Claude Code uses subscription limits)"
+  },
+  {
+    "lab": "Anthropic",
+    "planName": "Claude Ultra",
+    "tierKey": "ultra",
+    "usMonthly": "$200",
+    "deMonthly": "214€",
+    "billingNotes": "Fable 5.2, 10x Pro limits, 200 USD/mo general Claude API credits",
+    "sourceUrl": "https://support.claude.com/en/articles/11049741-what-is-the-max-plan",
+    "includesApiKey": true,
+    "apiAccessKind": "credits",
+    "apiKeyNoteDe": "Inkl. 200 USD/Mo. allgemeine Claude-Platform-API-Credits (manuell per Console-Verknüpfung aktivierbar, verfallen am Monatsende; interaktives Claude Code läuft übers Abo-Limit)",
+    "apiKeyNoteEn": "Includes 200 USD/mo general Claude Platform API credits (claim & link to Console org, expires monthly; interactive Claude Code uses subscription limits)"
   },
   {
     "lab": "Google",
@@ -70,11 +85,12 @@ export const DEFAULT_LAB_PLANS: LabPlanInfo[] = [
     "tierKey": "pro",
     "usMonthly": "$17-20",
     "deMonthly": "14-22€",
-    "billingNotes": "Gemini 4 Neon/Argon, 5TB storage, 10 USD/mo API credit",
+    "billingNotes": "Gemini 4 Neon/Argon, 5TB storage, 10 USD/mo API credits",
     "sourceUrl": "https://gemini.google/us/subscriptions/",
     "includesApiKey": true,
-    "apiKeyNoteDe": "Inkl. 10 USD/Mo. Gemini-API-Guthaben im Google AI Studio (mit verknüpftem Abrechnungskonto)",
-    "apiKeyNoteEn": "Includes 10 USD/mo Gemini API credit in Google AI Studio (with linked billing account)"
+    "apiAccessKind": "credits",
+    "apiKeyNoteDe": "Inkl. 10 USD/Mo. Gemini-API-Guthaben (12 Mo. gültig; manuell im Google AI Studio unter „Claim API credits“ aktivieren & Cloud-Abrechnung verknüpfen, nur persönl. Hauptkonto)",
+    "apiKeyNoteEn": "Includes 10 USD/mo Gemini API credits (valid 12 mo.; manually claim in Google AI Studio & link Cloud billing, personal primary subscriber only)"
   },
   {
     "lab": "Google",
@@ -82,19 +98,29 @@ export const DEFAULT_LAB_PLANS: LabPlanInfo[] = [
     "tierKey": "ultra",
     "usMonthly": "$100-200",
     "deMonthly": "100-220€",
-    "billingNotes": "Gemini 4 Carbon, 20TB, 40-100 USD/mo API credit",
+    "billingNotes": "Gemini 4 Carbon, 20TB, 40-100 USD/mo API credits",
     "sourceUrl": "https://gemini.google/us/subscriptions/",
     "includesApiKey": true,
-    "apiKeyNoteDe": "Inkl. 40–100 USD/Mo. Gemini-API-Guthaben im Google AI Studio (mit verknüpftem Abrechnungskonto)",
-    "apiKeyNoteEn": "Includes 40–100 USD/mo Gemini API credit in Google AI Studio (with linked billing account)"
+    "apiAccessKind": "credits",
+    "apiKeyNoteDe": "Inkl. 40–100 USD/Mo. Gemini-API-Guthaben (12 Mo. gültig; manuell im Google AI Studio aktivieren & Cloud-Abrechnung verknüpfen, nur persönl. Hauptkonto)",
+    "apiKeyNoteEn": "Includes 40–100 USD/mo Gemini API credits (valid 12 mo.; manually claim in Google AI Studio & link Cloud billing, personal primary subscriber only)"
   },
   {
     "lab": "Meta",
-    "planName": "Meta One Core/Premium",
+    "planName": "Meta One Core",
+    "tierKey": "standard",
+    "usMonthly": "$8",
+    "deMonthly": "8€",
+    "billingNotes": "App Plus bundle + expanded Meta AI media limits (no Muse Wonder)",
+    "sourceUrl": "https://about.fb.com/news/2026/09/introducing-meta-one-subscription-service-more-features-ai/"
+  },
+  {
+    "lab": "Meta",
+    "planName": "Meta One Premium",
     "tierKey": "pro",
-    "usMonthly": "$8-20",
-    "deMonthly": "8-23€",
-    "billingNotes": "App perks, max Meta AI media gen (no Wonder)",
+    "usMonthly": "$20",
+    "deMonthly": "23€",
+    "billingNotes": "Highest consumer Meta AI media & assistant limits across Meta apps (no Muse Wonder)",
     "sourceUrl": "https://about.fb.com/news/2026/09/introducing-meta-one-subscription-service-more-features-ai/"
   },
   {
@@ -160,6 +186,7 @@ export const DEFAULT_LAB_PLANS: LabPlanInfo[] = [
     "billingNotes": "Deep Research, Agent Swarm, Kimi Code API key",
     "sourceUrl": "https://www.kimi.com/membership/pricing",
     "includesApiKey": true,
+    "apiAccessKind": "coding-key",
     "apiKeyNoteDe": "Inkl. Kimi-Code-API-Schlüssel für Coding-/CLI-Tools im Abo-Kontingent (allgemeine API separat)",
     "apiKeyNoteEn": "Includes Kimi Code API key for coding/CLI tools within plan quota (general API billed separately)"
   },
@@ -172,6 +199,7 @@ export const DEFAULT_LAB_PLANS: LabPlanInfo[] = [
     "billingNotes": "2x agent credits, Goal Mode, Kimi Code API key",
     "sourceUrl": "https://www.kimi.com/membership/pricing",
     "includesApiKey": true,
+    "apiAccessKind": "coding-key",
     "apiKeyNoteDe": "Inkl. Kimi-Code-API-Schlüssel für Coding-/CLI-Tools im Abo-Kontingent (allgemeine API separat)",
     "apiKeyNoteEn": "Includes Kimi Code API key for coding/CLI tools within plan quota (general API billed separately)"
   },
@@ -184,6 +212,7 @@ export const DEFAULT_LAB_PLANS: LabPlanInfo[] = [
     "billingNotes": "5x credits, 4 parallel tasks, K3 1M context",
     "sourceUrl": "https://www.kimi.com/membership/pricing",
     "includesApiKey": true,
+    "apiAccessKind": "coding-key",
     "apiKeyNoteDe": "Inkl. Kimi-Code-API-Schlüssel für Coding-/CLI-Tools im Abo-Kontingent (allgemeine API separat)",
     "apiKeyNoteEn": "Includes Kimi Code API key for coding/CLI tools within plan quota (general API billed separately)"
   },
@@ -196,6 +225,7 @@ export const DEFAULT_LAB_PLANS: LabPlanInfo[] = [
     "billingNotes": "10x credits, 50GB storage, max quotas",
     "sourceUrl": "https://www.kimi.com/membership/pricing",
     "includesApiKey": true,
+    "apiAccessKind": "coding-key",
     "apiKeyNoteDe": "Inkl. Kimi-Code-API-Schlüssel für Coding-/CLI-Tools im Abo-Kontingent (allgemeine API separat)",
     "apiKeyNoteEn": "Includes Kimi Code API key for coding/CLI tools within plan quota (general API billed separately)"
   },
@@ -244,8 +274,9 @@ export const DEFAULT_LAB_PLANS: LabPlanInfo[] = [
     "billingNotes": "10k pts/day, multi-model chat & OpenAI-compat API",
     "sourceUrl": "https://poe.com/subscriptions",
     "includesApiKey": true,
-    "apiKeyNoteDe": "Gemeinsames Punkte-Kontingent für Chat & OpenAI-kompatiblen API-Schlüssel (api.poe.com/v1) über dutzende Modelle",
-    "apiKeyNoteEn": "Shared compute-points pool for chat and OpenAI-compatible API key (api.poe.com/v1) across dozens of models"
+    "apiAccessKind": "key",
+    "apiKeyNoteDe": "Direkter OpenAI-kompatibler API-Schlüssel (api.poe.com/v1) aus demselben Punkte-Kontingent über dutzende Modelle",
+    "apiKeyNoteEn": "Direct OpenAI-compatible API key (api.poe.com/v1) sharing the same compute-points pool across dozens of models"
   },
   {
     "lab": "Poe",
@@ -256,8 +287,9 @@ export const DEFAULT_LAB_PLANS: LabPlanInfo[] = [
     "billingNotes": "660k pts/mo, multi-model chat & API key",
     "sourceUrl": "https://poe.com/subscriptions",
     "includesApiKey": true,
-    "apiKeyNoteDe": "Gemeinsames Punkte-Kontingent für Chat & OpenAI-kompatiblen API-Schlüssel (api.poe.com/v1) über dutzende Modelle",
-    "apiKeyNoteEn": "Shared compute-points pool for chat and OpenAI-compatible API key (api.poe.com/v1) across dozens of models"
+    "apiAccessKind": "key",
+    "apiKeyNoteDe": "Direkter OpenAI-kompatibler API-Schlüssel (api.poe.com/v1) aus demselben Punkte-Kontingent über dutzende Modelle",
+    "apiKeyNoteEn": "Direct OpenAI-compatible API key (api.poe.com/v1) sharing the same compute-points pool across dozens of models"
   },
   {
     "lab": "Poe",
@@ -268,8 +300,9 @@ export const DEFAULT_LAB_PLANS: LabPlanInfo[] = [
     "billingNotes": "1.65M pts/mo, multi-model chat & API key",
     "sourceUrl": "https://poe.com/subscriptions",
     "includesApiKey": true,
-    "apiKeyNoteDe": "Gemeinsames Punkte-Kontingent für Chat & OpenAI-kompatiblen API-Schlüssel (api.poe.com/v1) über dutzende Modelle",
-    "apiKeyNoteEn": "Shared compute-points pool for chat and OpenAI-compatible API key (api.poe.com/v1) across dozens of models"
+    "apiAccessKind": "key",
+    "apiKeyNoteDe": "Direkter OpenAI-kompatibler API-Schlüssel (api.poe.com/v1) aus demselben Punkte-Kontingent über dutzende Modelle",
+    "apiKeyNoteEn": "Direct OpenAI-compatible API key (api.poe.com/v1) sharing the same compute-points pool across dozens of models"
   },
   {
     "lab": "Poe",
@@ -280,8 +313,9 @@ export const DEFAULT_LAB_PLANS: LabPlanInfo[] = [
     "billingNotes": "3.3M pts/mo, multi-model chat & API key",
     "sourceUrl": "https://poe.com/subscriptions",
     "includesApiKey": true,
-    "apiKeyNoteDe": "Gemeinsames Punkte-Kontingent für Chat & OpenAI-kompatiblen API-Schlüssel (api.poe.com/v1) über dutzende Modelle",
-    "apiKeyNoteEn": "Shared compute-points pool for chat and OpenAI-compatible API key (api.poe.com/v1) across dozens of models"
+    "apiAccessKind": "key",
+    "apiKeyNoteDe": "Direkter OpenAI-kompatibler API-Schlüssel (api.poe.com/v1) aus demselben Punkte-Kontingent über dutzende Modelle",
+    "apiKeyNoteEn": "Direct OpenAI-compatible API key (api.poe.com/v1) sharing the same compute-points pool across dozens of models"
   },
   {
     "lab": "Poe",
@@ -292,8 +326,9 @@ export const DEFAULT_LAB_PLANS: LabPlanInfo[] = [
     "billingNotes": "8.25M+ pts/mo, multi-model chat & API key",
     "sourceUrl": "https://poe.com/subscriptions",
     "includesApiKey": true,
-    "apiKeyNoteDe": "Gemeinsames Punkte-Kontingent für Chat & OpenAI-kompatiblen API-Schlüssel (api.poe.com/v1) über dutzende Modelle",
-    "apiKeyNoteEn": "Shared compute-points pool for chat and OpenAI-compatible API key (api.poe.com/v1) across dozens of models"
+    "apiAccessKind": "key",
+    "apiKeyNoteDe": "Direkter OpenAI-kompatibler API-Schlüssel (api.poe.com/v1) aus demselben Punkte-Kontingent über dutzende Modelle",
+    "apiKeyNoteEn": "Direct OpenAI-compatible API key (api.poe.com/v1) sharing the same compute-points pool across dozens of models"
   }
 ];
 
@@ -333,6 +368,7 @@ export function mergePricingPlansWithDefaults(livePlans?: LabPlanInfo[] | null):
       ...plan,
       lab,
       includesApiKey: plan.includesApiKey ?? fallbackMeta?.includesApiKey,
+      apiAccessKind: plan.apiAccessKind ?? fallbackMeta?.apiAccessKind,
       apiKeyNoteDe: plan.apiKeyNoteDe ?? fallbackMeta?.apiKeyNoteDe,
       apiKeyNoteEn: plan.apiKeyNoteEn ?? fallbackMeta?.apiKeyNoteEn,
     };

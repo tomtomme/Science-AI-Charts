@@ -20,6 +20,7 @@ export interface LabPlanInfo {
   billingNotes: string;
   sourceUrl?: string;
   includesApiKey?: boolean;
+  apiAccessKind?: 'credits' | 'key' | 'coding-key';
   apiKeyNoteDe?: string;
   apiKeyNoteEn?: string;
 }
