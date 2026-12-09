@@ -85,11 +85,11 @@ export const TOP_LLM_RUMOR_SOURCES: RumorSourceDescriptor[] = [
   },
   {
     id: 'ai_news_video',
-    name: 'Simon Willison, Latent Space & AI YouTube',
+    name: 'Universe of AI, World of AI & Simon Willison',
     category: 'video',
-    url: 'https://simonwillison.net/',
-    descriptionDe: 'Kuratierte Leak-Analysen (Simon Willison, AI Explained, Matthew Berman, Wes Roth)',
-    descriptionEn: 'Curated leak roundups (Simon Willison, AI Explained, Matthew Berman, Wes Roth)',
+    url: 'https://www.youtube.com/@UniverseofAI',
+    descriptionDe: 'Videobeschreibungen & Leak-Quellenlinks von „Universe of AI“ & „World of AI“ sowie Simon Willison',
+    descriptionEn: 'Video descriptions & leak source links from "Universe of AI" & "World of AI" plus Simon Willison',
   },
 ];
 
@@ -102,7 +102,29 @@ interface LiveRumorSnippet {
 }
 
 const RUMOR_KEYWORD_REGEX =
-  /\b(leak|leaked|rumor|rumour|upcoming|unreleased|stealth|codename|spotted|mystery|arena|gpt-?7|gpt-?6\.?[3-9]|claude\s*(?:6|5\.?[3-9]|opus|sonnet|fable)|gemini\s*(?:5|4\.?[5-9])|deepseek\s*(?:r2|v4|v5|v3\.5)|grok\s*(?:5|4\.5)|llama\s*(?:5|4\.5)|qwen\s*(?:5|4\.5)|mistral\s*(?:4|5|large\s*4)|kimi\s*(?:k3|v4)|glm-?[56]|minimax\s*(?:m5|v5)|seed\s*(?:3|2\.5)|nemotron\s*4|next-gen|preview|teaser|roadmap|training)\b/i;
+  /\b(leak|leaked|rumor|rumour|upcoming|unreleased|stealth|codename|spotted|mystery|arena|gpt-?7|gpt-?6\.?[3-9]|claude\s*(?:6|5\.?[3-9]|opus|sonnet|fable|mythos)|gemini\s*(?:5|4\.?[5-9])|deepseek\s*(?:r2|r3|v4|v5|v3\.5)|grok\s*(?:5|4\.[89])|llama\s*(?:5|4\.5)|muse\s*(?:2|spark|wonder)|qwen\s*(?:5|4\.5)|mistral\s*(?:5|large\s*5)|kimi\s*(?:k4|v4)|glm-?[56]|minimax\s*(?:m5|v5)|seed\s*(?:3|2\.5)|nemotron\s*4|inkling\s*3|step\s*6|next-gen|preview|teaser|roadmap|training)\b/i;
+
+/**
+ * Strictly excludes non-LLM releases:
+ * - Video generation models (Sora, Veo, Runway Gen-3/Gen-4, Kling, MovieGen, Pika, Luma, Wan, HunyuanVideo, CogVideo, Seedance, Vidu, Hailuo)
+ * - Image generation models (Midjourney, Flux, Imagen, Ideogram, DALL-E, Recraft, Stable Diffusion, SDXL, SD3, Seedream, Aurora)
+ * - Audio / speech / music generation models (Lyria, Suno, Udio, ElevenLabs, Whisper, AudioLM, MusicLM)
+ * - Standalone agent apps, coding IDEs, harnesses & wrappers (Operator, Mariner, Devin, Claude Code, Claude Cowork, Claude Duet, Manus, Cursor, Windsurf, OpenHands, Aider, Codex CLI, Antigravity, Muse App, Muse Code, Qoder, Kimi Claw, Perplexity Comet)
+ */
+const NON_LLM_MODEL_EXCLUSION_REGEX =
+  /\b(sora|veo\s*\d*|runway|gen-[345]|kling|movie\s*gen|pika|luma\s*(?:dream|ray)|wan\s*2|hunyuan\s*video|cog\s*video|seedance|vidu|hailuo|midjourney|flux(?:\.\d+|\s+pro|\s+dev|\s+schnell)?|imagen\s*\d*|ideogram|dall-?e|recraft|stable\s*diffusion|sdxl|sd3\.?\d*|seedream|aurora|lyria|suno|udio|elevenlabs|whisper|audiolm|musiclm|operator|project\s*mariner|mariner|devin|claude\s*(?:code|cowork|duet)|manus|cursor|windsurf|openhands|aider|codex\s*(?:cli|harness|agent)|antigravity|muse\s*(?:app|code|hatch)|qoder|kimi\s*(?:claw|code|work)|perplexity\s*comet|notebook\s*lm)\b/i;
+
+const NON_LLM_CATEGORY_EXCLUSION_REGEX =
+  /\b(text-to-video|video\s+generat(?:or|ion)|video\s+model|text-to-image|image\s+generat(?:or|ion)|diffusion\s+model|text-to-speech|music\s+generat(?:or|ion)|voice\s+clon(?:e|ing)|audio\s+generat(?:or|ion)|coding\s+ide|browser\s+agent|standalone\s+agent\s+app)\b/i;
+
+function isExcludedNonLlmText(titleOrName: string, extraContext = ''): boolean {
+  const nameClean = titleOrName.trim();
+  if (!nameClean) return true;
+  if (NON_LLM_MODEL_EXCLUSION_REGEX.test(nameClean)) return true;
+  const combined = `${nameClean} ${extraContext}`.trim();
+  if (NON_LLM_CATEGORY_EXCLUSION_REGEX.test(combined)) return true;
+  return false;
+}
 
 async function fetchWithTimeout(
   url: string,
@@ -150,7 +172,7 @@ async function fetchHackerNewsSnippets(): Promise<LiveRumorSnippet[]> {
     if (res.status !== 'fulfilled') continue;
     for (const hit of res.value) {
       const title = String(hit.title || '').trim();
-      if (!title || !RUMOR_KEYWORD_REGEX.test(title)) continue;
+      if (!title || !RUMOR_KEYWORD_REGEX.test(title) || isExcludedNonLlmText(title)) continue;
       const url =
         typeof hit.url === 'string' && /^https?:\/\//i.test(hit.url)
           ? hit.url
@@ -191,7 +213,7 @@ async function fetchTestingCatalogSnippets(): Promise<LiveRumorSnippet[]> {
         const dateMatch = block.match(/<pubDate>([\s\S]*?)<\/pubDate>/i);
         const title = (titleMatch?.[1] || '').replace(/<[^>]+>/g, '').trim();
         const url = (linkMatch?.[1] || '').trim();
-        if (title && /^https?:\/\//i.test(url)) {
+        if (title && /^https?:\/\//i.test(url) && !isExcludedNonLlmText(title)) {
           snippets.push({
             sourceId: 'testingcatalog',
             sourceName: 'TestingCatalog',
@@ -237,7 +259,7 @@ async function fetchRedditSnippets(
     const snippets: LiveRumorSnippet[] = [];
     for (const child of children) {
       const title = String(child?.data?.title || '').trim();
-      if (!title || !RUMOR_KEYWORD_REGEX.test(title)) continue;
+      if (!title || !RUMOR_KEYWORD_REGEX.test(title) || isExcludedNonLlmText(title)) continue;
       const permalink = child?.data?.permalink
         ? `https://www.reddit.com${child.data.permalink}`
         : '';
@@ -287,7 +309,7 @@ async function fetchGithubPrSnippets(): Promise<LiveRumorSnippet[]> {
     for (const pr of res.value) {
       const title = String(pr.title || '').trim();
       const url = String(pr.html_url || '').trim();
-      if (!title || !/^https?:\/\//i.test(url)) continue;
+      if (!title || !/^https?:\/\//i.test(url) || isExcludedNonLlmText(title)) continue;
       if (!/\b(model|support|add)\b/i.test(title) && !RUMOR_KEYWORD_REGEX.test(title)) continue;
       snippets.push({
         sourceId: 'github_prs',
@@ -412,18 +434,24 @@ function computeProjectedNewScore(s: {
   gdpx: number | null;
   vals: number | null;
 }): number | null {
-  const transformed: number[] = [];
-  if (s.iq !== null) transformed.push(Math.max(0, Math.min(100, s.iq)));
-  if (s.nonHallucination !== null) transformed.push(Math.max(0, Math.min(100, s.nonHallucination)));
-  if (s.scienceKnowledge !== null) transformed.push(Math.max(0, Math.min(100, (s.scienceKnowledge + 100) / 2)));
-  if (s.integrity !== null) transformed.push(Math.max(0, Math.min(100, (s.integrity + 300) / 4)));
-  if (s.diagnostics !== null) transformed.push(Math.max(0, Math.min(100, s.diagnostics)));
-  if (s.excelAnalyst !== null) transformed.push(Math.max(0, Math.min(100, s.excelAnalyst)));
-  if (s.gdpx !== null) transformed.push(Math.max(0, Math.min(100, s.gdpx)));
-  if (s.vals !== null) transformed.push(Math.max(0, Math.min(100, s.vals)));
-  if (transformed.length === 0) return null;
-  const avg = transformed.reduce((acc, v) => acc + v, 0) / transformed.length;
-  return Math.round(avg * 10) / 10;
+  const weighted: Array<{ val: number; weight: number }> = [];
+  const push = (v: number | null, weight: number, isIntegrity = false) => {
+    if (v === null || !Number.isFinite(v)) return;
+    const norm = isIntegrity && v < 0 ? Math.max(0, Math.min(100, (v + 300) / 4)) : Math.max(0, Math.min(100, v));
+    weighted.push({ val: norm, weight });
+  };
+  push(s.iq, 0.5);
+  push(s.nonHallucination, 1.0);
+  push(s.scienceKnowledge, 1.0);
+  push(s.integrity, 1.0, true);
+  push(s.diagnostics, 1.0);
+  push(s.excelAnalyst, 1.0);
+  push(s.gdpx, 1.0);
+  push(s.vals, 0.5);
+  const totalWeight = weighted.reduce((acc, item) => acc + item.weight, 0);
+  if (totalWeight <= 0) return null;
+  const sum = weighted.reduce((acc, item) => acc + item.val * item.weight, 0);
+  return Math.round((sum / totalWeight) * 10) / 10;
 }
 
 function inferEstimatedFutureDate(
@@ -472,19 +500,144 @@ function inferEstimatedFutureDate(
   return guessed;
 }
 
+async function fetchYouTubeChannelSnippets(): Promise<LiveRumorSnippet[]> {
+  const channels = [
+    {
+      handle: '@UniverseofAI',
+      sourceName: 'Universe of AI (YouTube Description)',
+      fallbackChannelId: 'UCc9ce250v38g23fT3_v4_3Q',
+    },
+    {
+      handle: '@intheworldofai',
+      sourceName: 'World of AI (YouTube Description)',
+      fallbackChannelId: 'UC2WmuBuFq6gL08QYG-JjXKw',
+    },
+  ];
+
+  const decodeXmlEntities = (str: string): string =>
+    str
+      .replace(/&amp;/gi, '&')
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;|&apos;/gi, "'")
+      .replace(/&lt;/gi, '<')
+      .replace(/&gt;/gi, '>');
+
+  const extractMeaningfulDescription = (rawDesc: string): string => {
+    const decoded = decodeXmlEntities(rawDesc);
+    const lines = decoded
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => {
+        if (!l || l.length < 15) return false;
+        if (
+          /\b(patreon|buymeacoffee|ko-fi|discord\.gg|subscribe|sponsor|business inquiries|follow me on|my twitter|merch|timestamp|0:00)\b/i.test(
+            l
+          )
+        ) {
+          return false;
+        }
+        return true;
+      });
+    return lines.slice(0, 4).join(' | ').slice(0, 320);
+  };
+
+  const results = await Promise.allSettled(
+    channels.map(async (ch) => {
+      let channelId = '';
+      try {
+        const pageRes = await fetchWithTimeout(
+          `https://www.youtube.com/${ch.handle}`,
+          {
+            headers: {
+              Cookie: 'CONSENT=YES+cb.20210328-17-p0.en+FX+410',
+              'Accept-Language': 'en-US,en;q=0.9',
+            },
+          },
+          4000
+        );
+        if (pageRes.ok) {
+          const html = await pageRes.text();
+          const idMatch =
+            html.match(/channel_id=(UC[a-zA-Z0-9_-]{20,28})/) ||
+            html.match(/"externalId":"(UC[a-zA-Z0-9_-]{20,28})"/) ||
+            html.match(/"browseId":"(UC[a-zA-Z0-9_-]{20,28})"/);
+          if (idMatch?.[1]) {
+            channelId = idMatch[1];
+          }
+        }
+      } catch {
+        // Fall back to known channelId
+      }
+
+      const candidateIds = Array.from(new Set([channelId, ch.fallbackChannelId].filter(Boolean)));
+      for (const cid of candidateIds) {
+        try {
+          const feedRes = await fetchWithTimeout(
+            `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(cid)}`,
+            {},
+            4200
+          );
+          if (!feedRes.ok) continue;
+          const xml = await feedRes.text();
+          const entryRegex = /<entry>([\s\S]*?)<\/entry>/gi;
+          const items: LiveRumorSnippet[] = [];
+          let match: RegExpExecArray | null;
+          while ((match = entryRegex.exec(xml)) !== null && items.length < 7) {
+            const block = match[1];
+            const titleMatch = block.match(/<title>([\s\S]*?)<\/title>/i);
+            const linkMatch = block.match(/<link[^>]+href="([^"]+)"/i);
+            const dateMatch = block.match(/<published>([\s\S]*?)<\/published>/i);
+            const descMatch = block.match(/<media:description>([\s\S]*?)<\/media:description>/i);
+
+            const videoTitle = decodeXmlEntities((titleMatch?.[1] || '').trim());
+            const videoUrl = (linkMatch?.[1] || '').trim();
+            const descExcerpt = extractMeaningfulDescription(descMatch?.[1] || '');
+            const combinedText = `${videoTitle} ${descExcerpt}`.trim();
+
+            if (!videoTitle || !/^https?:\/\//i.test(videoUrl)) continue;
+            if (isExcludedNonLlmText(videoTitle, descExcerpt)) continue;
+            if (!RUMOR_KEYWORD_REGEX.test(combinedText)) continue;
+
+            items.push({
+              sourceId: 'ai_news_video',
+              sourceName: ch.sourceName,
+              title: descExcerpt ? `${videoTitle} — [Desc: ${descExcerpt}]` : videoTitle,
+              url: videoUrl,
+              publishedAt: dateMatch?.[1]?.trim().slice(0, 10),
+            });
+          }
+          if (items.length > 0) return items;
+        } catch {
+          // Try next candidate channel ID
+        }
+      }
+      return [];
+    })
+  );
+
+  const combined: LiveRumorSnippet[] = [];
+  for (const r of results) {
+    if (r.status === 'fulfilled') {
+      combined.push(...r.value);
+    }
+  }
+  return combined.slice(0, 12);
+}
+
 export async function researchFutureRumoredModels(
   input: FutureRumorsResearchRequest
 ): Promise<FutureRumorsReport> {
   const targetCount = Math.max(5, Math.min(12, Number(input.targetCount) || 10));
   const warnings: string[] = [];
 
-  // 1. Gather live intelligence from public rumor feeds in parallel
-  const [hnRes, tcRes, llamaRes, singRes, ghRes] = await Promise.allSettled([
+  // 1. Gather live intelligence from public rumor feeds in parallel (including Universe of AI & World of AI video descriptions)
+  const [hnRes, tcRes, llamaRes, singRes, ghRes, ytRes] = await Promise.allSettled([
     fetchHackerNewsSnippets(),
     fetchTestingCatalogSnippets(),
     fetchRedditSnippets('LocalLLaMA', 'reddit_localllama', 'Reddit r/LocalLLaMA'),
     fetchRedditSnippets('singularity', 'reddit_singularity', 'Reddit r/singularity'),
     fetchGithubPrSnippets(),
+    fetchYouTubeChannelSnippets(),
   ]);
 
   const liveSnippets: LiveRumorSnippet[] = [];
@@ -509,6 +662,7 @@ export async function researchFutureRumoredModels(
   collect(llamaRes, 'reddit_localllama');
   collect(singRes, 'reddit_singularity');
   collect(ghRes, 'github_prs');
+  collect(ytRes, 'ai_news_video');
 
   const enrichedSources: RumorSourceDescriptor[] = TOP_LLM_RUMOR_SOURCES.map((src) => ({
     ...src,
@@ -537,7 +691,7 @@ export async function researchFutureRumoredModels(
       ? labTrajectories
           .map((t) => {
             const s = t.scores;
-            return `- ${t.companyName} | ${t.modelName} (${t.releaseDate || '?'}) -> NEW=${t.scoreNew ?? '?'} | IQ=${s.iq ?? '-'}, NonHallu=${s.nonHallucination ?? '-'}, Sci=${s.scienceKnowledge ?? '-'}, Integ=${s.integrity ?? '-'}, Diag=${s.diagnostics ?? '-'}, Excel=${s.excelAnalyst ?? '-'}, GDPx=${s.gdpx ?? '-'}, Vals=${s.vals ?? '-'}`;
+            return `- ${t.companyName} | ${t.modelName} (${t.releaseDate || '?'}) -> Final=${t.scoreNew ?? '?'} | IQ=${s.iq ?? '-'}, NonHallu=${s.nonHallucination ?? '-'}, Sci=${s.scienceKnowledge ?? '-'}, Integ=${s.integrity ?? '-'}, Diag=${s.diagnostics ?? '-'}, Excel=${s.excelAnalyst ?? '-'}, GDPx=${s.gdpx ?? '-'}, Vals=${s.vals ?? '-'}`;
           })
           .join('\n')
       : '(no historical score baseline provided)';
@@ -551,7 +705,7 @@ export async function researchFutureRumoredModels(
               `[${idx + 1}] (${s.sourceName}${s.publishedAt ? `, ${s.publishedAt}` : ''}) ${s.title} — ${s.url}`
           )
           .join('\n')
-      : '(No direct RSS/JSON feed hits returned; rely heavily on Google Search grounding across TestingCatalog, Hacker News, r/LocalLLaMA, r/singularity, LMArena, The Information, Bloomberg, SemiAnalysis, GitHub PRs, Hugging Face, and AI YouTube news.)';
+      : '(No direct RSS/JSON feed hits returned; rely on the user watchlist in Row 36 and recent frontier lab LLM release trajectories.)';
 
   const todayIso = new Date().toISOString().slice(0, 10);
 
@@ -568,31 +722,38 @@ export async function researchFutureRumoredModels(
 Today's date is ${todayIso}.
 
 TASK:
-1. Use Google Search AND the live rumor feed snippets below to identify the **${targetCount} most credible, high-impact, STILL UNRELEASED upcoming frontier LLM / AI models** currently discussed in the LLM rumor mill (leaks, stealth Arena codenames, app/API datamines, GitHub PR sightings, insider journalism, lab roadmaps, YouTube/community rumor roundups).
-2. For EACH rumored model, provide:
+1. Identify the **${targetCount} most credible, high-impact, STILL UNRELEASED upcoming frontier general-purpose LLMs (with vision / image-input capability)** currently discussed in the LLM rumor mill (leaks, stealth Arena codenames, app/API datamines, GitHub PR sightings, insider journalism, lab roadmaps, and the Row 36 watchlist below).
+2. For EACH rumored LLM, provide:
    - A concrete **estimatedReleaseDate** in YYYY-MM-DD format strictly AFTER ${todayIso} (calibrated to leaked timelines / release cadence).
-   - Realistic, trajectory-calibrated **estimatedScores** across all 8 active benchmarks, extrapolated from that lab's most recent released models below and realistic frontier progress (typically +1.5 to +6 points on major generation jumps, or smaller/mixed gains on mid-tier/fast variants; do NOT lazily assign 95–100 to everything!).
+   - Realistic, trajectory-calibrated **estimatedScores** across all 8 active science/reasoning benchmarks on the 0–100 scale, extrapolated from that lab's most recent released models below and realistic frontier progress (typically +1.5 to +6 points on major generation jumps, or smaller/mixed gains on mid-tier/fast variants; do NOT lazily assign 95–100 to everything!).
 
-CRITICAL EXCLUSION RULES:
-1. NEVER include any model that has ALREADY been publicly released on or before ${todayIso}.
-2. Specifically, NEVER include any of these already-released models from the user's benchmark sheet:
+CRITICAL SCOPE & EXCLUSION RULES:
+1. **ONLY GENERAL-PURPOSE / FRONTIER LLMs (+VISION / IMAGE INPUT)**:
+   - Every candidate MUST be an upcoming text+vision Large Language Model (chat / reasoning foundation model) that can be evaluated on the 8 science, reasoning, coding, and data-analysis benchmarks.
+   - **STRICTLY FORBIDDEN (DO NOT INCLUDE UNDER ANY CIRCUMSTANCES)**:
+     * NO video generation models (e.g. Sora, Veo, Runway Gen-3/Gen-4, Kling, MovieGen, Pika, Luma, Wan, HunyuanVideo, Seedance, Vidu, Hailuo).
+     * NO image generation / diffusion models (e.g. Midjourney, Flux, Imagen, Ideogram, DALL-E, Recraft, Stable Diffusion, Seedream, Aurora).
+     * NO audio / speech / music generation models (e.g. Lyria, Suno, Udio, ElevenLabs, Whisper).
+     * NO standalone agent apps, coding IDEs, browser agents, or harnesses/wrappers (e.g. Operator, Project Mariner, Devin, Claude Code, Claude Cowork, Claude Duet, Manus, Cursor, Windsurf, OpenHands, Aider, Codex CLI, Antigravity, Muse App, Muse Code, Qoder, Kimi Claw, Perplexity Comet).
+2. NEVER include any model that has ALREADY been publicly released on or before ${todayIso}.
+3. Specifically, NEVER include any of these already-released models from the user's benchmark sheet:
    ${recentReleasedList || '(none provided)'}
-3. Diversify across labs: include at most 2 upcoming models from the same company so the ${targetCount} slots cover the major global frontier labs (US, China, Europe — e.g. OpenAI, Anthropic, Google DeepMind, DeepSeek, xAI, Meta, Alibaba/Qwen, Mistral, Moonshot/Kimi, Zhipu/GLM, ByteDance/Seed, MiniMax, etc.).
+4. Diversify across labs: include at most 2 upcoming LLMs from the same company so the ${targetCount} slots cover the major global frontier LLM labs (US, China, Europe — e.g. OpenAI, Anthropic, Google DeepMind, DeepSeek, xAI/SpaceXSI, Meta, Alibaba/Qwen, Mistral, Moonshot/Kimi, Zhipu/GLM, ByteDance/Dola-Seed, MiniMax, StepFun, InclusionAI/Ling, Nvidia/Nemotron, Thinking Machines/Inkling).
 
-CURRENT BENCHMARK SCALE DEFINITIONS (use these EXACT raw scales!):
-- iq (Col D, AA Intelligence Index): 0 to 100 (top frontier currently ~60–75)
-- nonHallucination (Col E, AA Non-Hallucination Rate %): 0 to 100 (top frontier ~70–95)
-- scienceKnowledge (Col F, AA Omniscience Accuracy): -100 to +100 (top frontier ~20–65)
-- integrity (Col G, Integrity / Anti-Arrogance): -300 to +100 (top frontier ~20–85)
-- diagnostics (Col H, Medical Diagnostics MLCR-AA %): 0 to 100 (top frontier ~55–85)
-- excelAnalyst (Col I, Excel Analyst %): 0 to 100 (top frontier ~60–88)
-- gdpx (Col J, Experimenting & Engineering GDPx): 0 to 100 (top frontier ~55–85)
-- vals (Col K, Real Econ & Legal Work Vals Index): 0 to 100 (top frontier ~55–85)
+CURRENT BENCHMARK SCALE DEFINITIONS (all 8 scores use the 0 to 100 percentage scale matching the baseline table below!):
+- iq (AA Intelligence Index v5): 0 to 100 (top frontier currently ~50–68)
+- nonHallucination (AA Non-Hallucination Rate v1.1 %): 0 to 100 (top frontier ~55–95)
+- scienceKnowledge (AA Omniscience Accuracy v1.1 %): 0 to 100 (top frontier ~45–82)
+- integrity (Integrity-Bench rescaled 0–100 %): 0 to 100 (top frontier ~65–86)
+- diagnostics (Medical Diagnostics MLCR-AA %): 0 to 100 (top frontier ~25–50)
+- excelAnalyst (AA Analyst Agent Data Analysis %): 0 to 100 (top frontier ~48–68)
+- gdpx (Experimenting & Engineering SemiAnalysis GDPx %): 0 to 100 (top frontier ~8–25)
+- vals (Economic & Legal Work Vals Index v2.2 %): 0 to 100 (top frontier ~58–74)
 
 RECENT RELEASED FRONTIER BENCHMARK BASELINE (from user's sheet — calibrate every forecast tightly against each lab's predecessor!):
 ${labTrajectoriesText}
 
-USER'S EXISTING WATCHLIST NOTES (from Sheet Row 36, may contain clues to verify against current leaks):
+USER'S EXISTING WATCHLIST NOTES (from Sheet Row 36, prioritize these expected next-generation LLM families!):
 ${expectationsNote || '(none)'}
 
 LIVE FEED SIGNALS JUST FETCHED (${liveSnippets.length} items):
@@ -603,26 +764,26 @@ Return ONLY valid JSON (no markdown commentary outside the JSON) matching this e
 {
   "models": [
     {
-      "modelName": "Short canonical model name (e.g. 'DeepSeek V5', 'GPT-7', 'Claude 6 Opus')",
-      "companyName": "Canonical lab name (e.g. 'OpenAI', 'Anthropic', 'Google', 'DeepSeek', 'xAI', 'Meta', 'Alibaba', 'Mistral', 'Moonshot', 'Zhipu', 'ByteDance', 'MiniMax')",
+      "modelName": "Short canonical LLM name (e.g. 'DeepSeek V5', 'ChatGPT-7', 'Claude 6 Opus', 'Gemini 5 Pro', 'Grok 5')",
+      "companyName": "Canonical lab name (e.g. 'OpenAI', 'Anthropic', 'Google', 'DeepSeek', 'SpaceXSI', 'Meta', 'Alibaba', 'Mistral', 'Moonshot', 'Zhipu', 'ByteDance', 'MiniMax')",
       "flag": "Country flag emoji (🇺🇸, 🇨🇳, 🇫🇷, etc.)",
       "expectedWindow": "Concise expected timeframe (e.g. 'Q1 2027', 'Feb 2027', 'H1 2027')",
       "estimatedReleaseDate": "YYYY-MM-DD strictly after ${todayIso}",
       "confidence": "high" | "medium" | "speculative",
-      "storyline": "One crisp English sentence (max 150 chars) summarizing the concrete leak/rumor signal and expected capability jump",
+      "storyline": "One crisp English sentence (max 150 chars) summarizing the concrete leak/rumor signal and expected multimodal LLM capability jump",
       "forecastBasis": "Short note (max 90 chars) explaining which predecessor score trajectory this estimate extrapolates from",
       "sourceName": "Primary source name (e.g. 'TestingCatalog', 'The Information', 'r/LocalLLaMA', 'Hacker News', 'LMArena', 'GitHub vLLM')",
-      "sourceUrl": "Direct verifiable https:// URL from Google Search or live feed snippets above",
+      "sourceUrl": "Direct verifiable https:// URL from live feed snippets above or official lab domain",
       "signals": ["Short evidence point 1", "Short evidence point 2"],
       "estimatedScores": {
-        "iq": 71.5,
-        "nonHallucination": 88.0,
-        "scienceKnowledge": 44.0,
-        "integrity": 62.0,
-        "diagnostics": 76.5,
-        "excelAnalyst": 81.0,
-        "gdpx": 78.0,
-        "vals": 77.5
+        "iq": 67.0,
+        "nonHallucination": 86.0,
+        "scienceKnowledge": 72.0,
+        "integrity": 80.0,
+        "diagnostics": 45.0,
+        "excelAnalyst": 65.0,
+        "gdpx": 21.0,
+        "vals": 71.5
       }
     }
   ]
@@ -640,7 +801,7 @@ Return ONLY valid JSON (no markdown commentary outside the JSON) matching this e
     try {
       const fbResponse = await ai.models.generateContent({
         model: fbModel,
-        contents: `${prompt}\n\nNOTE: Rely strictly on the ${liveSnippets.length} LIVE FEED SIGNALS above plus verified current 2026/2027 frontier lab roadmaps, and ONLY use real verifiable URLs from the live feed snippets or official lab domains.`,
+        contents: `${prompt}\n\nNOTE: Rely strictly on the ${liveSnippets.length} LIVE FEED SIGNALS and Row 36 watchlist above plus verified current 2026/2027 frontier LLM lab roadmaps. Output ONLY general-purpose multimodal LLMs (with vision/image input) — NO video models, NO image generators, NO audio models, and NO standalone agent products/harnesses.`,
         config: {
           responseMimeType: 'application/json',
         },
@@ -718,8 +879,11 @@ Return ONLY valid JSON (no markdown commentary outside the JSON) matching this e
     const companyName = String(raw?.companyName || raw?.company || raw?.creator || '')
       .trim()
       .slice(0, 60);
+    const rawStoryline = String(raw?.storyline || raw?.summary || '').trim();
 
     if (!modelName || !companyName) continue;
+    // Deterministically reject any video model, image generator, audio model, or standalone agent app
+    if (isExcludedNonLlmText(modelName, rawStoryline)) continue;
 
     const norm = normalizeModelKey(modelName);
     if (!norm || seenModels.has(norm) || existingNormSet.has(norm)) continue;
@@ -744,7 +908,7 @@ Return ONLY valid JSON (no markdown commentary outside the JSON) matching this e
       todayIso,
       i
     );
-    const storyline = String(raw?.storyline || raw?.summary || '')
+    const storyline = rawStoryline
       .replace(/\s+/g, ' ')
       .trim()
       .slice(0, 220);
@@ -770,17 +934,23 @@ Return ONLY valid JSON (no markdown commentary outside the JSON) matching this e
         ? clampNumber(base + delta, min, max, dec)
         : null;
 
+    const rawIntegVal = clampNumber(rawScoresObj.integrity, -300, 100, 1);
+    const normIntegVal =
+      rawIntegVal !== null
+        ? rawIntegVal < 0
+          ? clampNumber((rawIntegVal + 300) / 4, 0, 100, 1)
+          : clampNumber(rawIntegVal, 0, 100, 1)
+        : bump(labBase?.integrity, 1.5, 0, 100, 1);
+
     const estimatedScores = {
       iq: clampNumber(rawScoresObj.iq, 0, 100, 1) ?? bump(labBase?.iq, 2.5, 0, 100, 1),
       nonHallucination:
         clampNumber(rawScoresObj.nonHallucination, 0, 100, 1) ??
         bump(labBase?.nonHallucination, 1.5, 0, 100, 1),
       scienceKnowledge:
-        clampNumber(rawScoresObj.scienceKnowledge, -100, 100, 1) ??
-        bump(labBase?.scienceKnowledge, 3.0, -100, 100, 1),
-      integrity:
-        clampNumber(rawScoresObj.integrity, -300, 100, 1) ??
-        bump(labBase?.integrity, 3.0, -300, 100, 1),
+        clampNumber(rawScoresObj.scienceKnowledge, 0, 100, 1) ??
+        bump(labBase?.scienceKnowledge, 2.5, 0, 100, 1),
+      integrity: normIntegVal,
       diagnostics:
         clampNumber(rawScoresObj.diagnostics, 0, 100, 1) ??
         bump(labBase?.diagnostics, 2.5, 0, 100, 1),
@@ -789,7 +959,7 @@ Return ONLY valid JSON (no markdown commentary outside the JSON) matching this e
         bump(labBase?.excelAnalyst, 2.5, 0, 100, 1),
       gdpx:
         clampNumber(rawScoresObj.gdpx, 0, 100, 1) ??
-        bump(labBase?.gdpx, 2.5, 0, 100, 1),
+        bump(labBase?.gdpx, 2.0, 0, 100, 1),
       vals:
         clampNumber(rawScoresObj.vals, 0, 100, 2) ??
         bump(labBase?.vals, 2.0, 0, 100, 2),
@@ -805,7 +975,7 @@ Return ONLY valid JSON (no markdown commentary outside the JSON) matching this e
       expectedWindow,
       estimatedReleaseDate,
       confidence: sanitizeConfidence(raw?.confidence),
-      storyline: storyline || `Rumored upcoming model from ${companyName} (${expectedWindow})`,
+      storyline: storyline || `Rumored upcoming multimodal LLM from ${companyName} (${expectedWindow})`,
       sourceUrl,
       sourceName,
       signals,

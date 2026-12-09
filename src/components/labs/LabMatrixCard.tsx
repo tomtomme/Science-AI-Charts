@@ -386,7 +386,7 @@ export const LabMatrixCard: React.FC<LabMatrixCardProps> = React.memo(({
                         : 'bg-slate-50/80 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800/80 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-white dark:hover:bg-slate-800'
                     }`}
                   >
-                    {/* Left: Mini Scale Meter + Friendly Tier Name with Portal Tooltip */}
+                    {/* Left: Mini Scale Meter + Friendly Tier Name (+ Open tag for hybrid labs) with Portal Tooltip */}
                     <Tooltip
                       position="top"
                       align="left"
@@ -399,17 +399,9 @@ export const LabMatrixCard: React.FC<LabMatrixCardProps> = React.memo(({
                           <span className="text-slate-200">
                             {lang === 'de' ? tier.paramCountDe : tier.paramCountEn}
                           </span>
-                          {!isSimplifiedView && (
-                            <span
-                              className={`text-xs font-sans font-semibold px-1.5 py-0.5 rounded-full border ${
-                                isOpen
-                                  ? 'bg-cyan-500/20 text-cyan-300 border-cyan-400/40'
-                                  : 'bg-slate-700/80 text-slate-300 border-slate-500/60'
-                              }`}
-                            >
-                              {isOpen
-                                ? (lang === 'de' ? 'Offen' : 'Open')
-                                : (lang === 'de' ? 'Geschlossen' : 'Closed')}
+                          {lab.weightsType === 'hybrid' && isOpen && (
+                            <span className="text-xs font-sans font-semibold px-1.5 py-0.5 rounded-full border bg-cyan-500/20 text-cyan-300 border-cyan-400/40">
+                              {lang === 'de' ? 'Offen' : 'Open'}
                             </span>
                           )}
                         </div>
@@ -426,6 +418,18 @@ export const LabMatrixCard: React.FC<LabMatrixCardProps> = React.memo(({
                         >
                           {lang === 'de' ? tier.nameDe : tier.nameEn}
                         </span>
+                        {lab.weightsType === 'hybrid' && isOpen && (
+                          <span
+                            className="text-[10px] font-sans font-semibold px-1.5 py-0.5 rounded-full bg-cyan-100/90 dark:bg-cyan-500/20 text-cyan-800 dark:text-cyan-300 border border-cyan-300/80 dark:border-cyan-400/40 leading-none"
+                            title={
+                              lang === 'de'
+                                ? 'Offenes Modell (Open Weights — frei herunterladbar & lokal ausführbar)'
+                                : 'Open-weight model (freely downloadable & runnable locally)'
+                            }
+                          >
+                            {lang === 'de' ? 'Offen' : 'Open'}
+                          </span>
+                        )}
                       </div>
                     </Tooltip>
 

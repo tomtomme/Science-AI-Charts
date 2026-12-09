@@ -11,8 +11,10 @@ import {
   formatCorrelationDecimal,
   CorrelationDimension,
   CorrelationPoint,
+  evaluateCorrelationDimensionAtStep,
 } from '../../utils/correlationUtils';
 import { type CorrelationRegressionOption } from '../../data/regressionOptions';
+import { SampleSizeDeltaBadge } from '../UnifiedImputationSlider';
 import { AxisDimensionDropdown } from './AxisDimensionDropdown';
 import {
   Row2LabelContext,
@@ -25,6 +27,7 @@ export interface SingleCorrelationPlotProps {
   allModels: ModelRecord[];
   scope: 'all' | 'frontier';
   dataSource: CorrelationDataSource;
+  imputationStep?: number;
   frontierPointIds: Set<string>;
   metric: 'pearson' | 'spearman';
   onToggleMetric: () => void;
@@ -245,6 +248,7 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
   allModels,
   scope,
   dataSource,
+  imputationStep: propImputationStep,
   frontierPointIds,
   metric,
   onToggleMetric,
@@ -261,6 +265,7 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
   onScrollToParagraph,
   headerToggle,
 }) => {
+  const imputationStep = propImputationStep ?? (dataSource === 'raw' ? 0 : -8);
   const xDim: CorrelationDimension = CORRELATION_DIMENSIONS[xAxisDimIndex] || CORRELATION_DIMENSIONS[0];
   const yDim: CorrelationDimension = CORRELATION_DIMENSIONS[yAxisDimIndex] || CORRELATION_DIMENSIONS[1];
   const xDimLabel = getResolvedDimensionName(xDim, lang, row2Labels);
@@ -290,12 +295,12 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
     return () => clearCloseTimeout();
   }, [clearCloseTimeout]);
 
-  // Extract correlation points for this plot
+  // Extract correlation points for this plot at the active unified imputationStep
   const allCorrelationPoints = useMemo(() => {
     const list: CorrelationPoint[] = [];
     for (const m of allModels) {
-      const xVal = xDim.getValue(m, dataSource);
-      const yVal = yDim.getValue(m, dataSource);
+      const xVal = evaluateCorrelationDimensionAtStep(xDim, m, imputationStep);
+      const yVal = evaluateCorrelationDimensionAtStep(yDim, m, imputationStep);
       if (typeof xVal !== 'number' || typeof yVal !== 'number' || isNaN(xVal) || isNaN(yVal)) {
         continue;
       }
@@ -314,7 +319,25 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
       });
     }
     return list.sort((a, b) => a.x - b.x);
-  }, [allModels, xDim, yDim, dataSource]);
+  }, [allModels, xDim, yDim, imputationStep]);
+
+  // Precompute plotted n across all unified slider steps (-8..+7) for live step-delta display
+  const countsByStep = useMemo(() => {
+    const map: Record<number, number> = {};
+    const scoped = scope === 'frontier' ? allModels.filter((m) => frontierPointIds.has(m.id)) : allModels;
+    for (let s = -8; s <= 7; s++) {
+      let c = 0;
+      for (const m of scoped) {
+        const xv = evaluateCorrelationDimensionAtStep(xDim, m, s);
+        const yv = evaluateCorrelationDimensionAtStep(yDim, m, s);
+        if (typeof xv === 'number' && !isNaN(xv) && typeof yv === 'number' && !isNaN(yv)) {
+          c++;
+        }
+      }
+      map[s] = c;
+    }
+    return map;
+  }, [allModels, scope, frontierPointIds, xDim, yDim]);
 
   const activePoints = useMemo(() => {
     if (scope === 'frontier') {
@@ -562,28 +585,16 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
           </Tooltip>
         </div>
 
-        {/* Right group: Plotted Point Count Badge + R / Rho Switch + Active Correlation Value */}
+        {/* Right group: Plotted Point Count Badge with live step delta + R / Rho Switch + Active Correlation Value */}
         <div className="flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs shrink-0">
-          <Tooltip
-            content={(() => {
-              const usesRawComposite =
-                dataSource === 'raw' && (xAxisDimIndex <= 1 || yAxisDimIndex <= 1);
-              if (usesRawComposite) {
-                return lang === 'de'
-                  ? `${activePoints.length} Modelle mit vollständigen Rohwerten in allen 8 aktiven Benchmarks (8/8 gemessen${scope === 'frontier' ? ', nur Pioniere' : ''}). Teilmittel ohne fehlende Tests würden den Gesamtschnitt systematisch verzerren.`
-                  : `${activePoints.length} models with complete raw measurements across all 8 active benchmarks (8/8 measured${scope === 'frontier' ? ', pioneers only' : ''}). Partial averages would bias the composite score.`;
-              }
-              return lang === 'de'
-                ? `${activePoints.length} dargestellte Modelle (${dataSource === 'raw' ? 'nur gemessene Rohwerte' : 'inkl. imputierter Werte'}${scope === 'frontier' ? ', nur Pioniere' : ''})`
-                : `${activePoints.length} plotted models (${dataSource === 'raw' ? 'measured raw values only' : 'including imputed values'}${scope === 'frontier' ? ', pioneers only' : ''})`;
-            })()}
+          <SampleSizeDeltaBadge
+            step={imputationStep}
+            currentCount={activePoints.length}
+            countsByStep={countsByStep}
+            lang={lang}
             align="right"
-            width={dataSource === 'raw' && (xAxisDimIndex <= 1 || yAxisDimIndex <= 1) ? 'w-72' : 'w-60'}
-          >
-            <span className="inline-flex items-center px-1.5 sm:px-2 py-0.5 rounded-lg border font-mono text-[11px] sm:text-xs font-bold tabular-nums whitespace-nowrap shrink-0 bg-slate-100/90 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200">
-              n = {activePoints.length}
-            </span>
-          </Tooltip>
+            scopeSuffix={scope === 'frontier' ? (lang === 'de' ? ', nur Pioniere' : ', pioneers only') : ''}
+          />
 
           <Tooltip
             content={

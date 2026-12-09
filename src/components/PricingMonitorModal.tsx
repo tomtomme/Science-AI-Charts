@@ -3228,13 +3228,13 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
             </>
           )}
 
-          {/* Monthly Maintenance & Audits Group (separate modular tools, grouped visually at bottom) */}
-          <div className="pt-2 mt-1 border-t border-slate-200 dark:border-slate-800 space-y-2">
-            <div className="px-1 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              {lang === 'de' ? 'Monatliche Pflege & Audits' : 'Monthly Maintenance & Audits'}
-            </div>
+          {/* Monthly Maintenance & Audits Group (only visible when backend/admin controls are active) */}
+          {showBackendControls && (
+            <div className="pt-2 mt-1 border-t border-slate-200 dark:border-slate-800 space-y-2">
+              <div className="px-1 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                {lang === 'de' ? 'Monatliche Pflege & Audits' : 'Monthly Maintenance & Audits'}
+              </div>
 
-            {showBackendControls && (
               <ImputationSetupSection
                 lang={lang}
                 rawRows={loadedData.rawRows}
@@ -3255,24 +3255,22 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                 onWriteError={handleChildWriteError}
                 onOpenMethodology={onOpenImputationMethodology}
               />
-            )}
 
-            <MissingLabsSection
-              lang={lang}
-              models={loadedData.allModels}
-              labs={labs}
-              rawRows={loadedData.rawRows}
-              columnLayout={loadedData.columnLayout}
-              activeSpreadsheetId={activeSpreadsheetId}
-              activeSheetTitle={loadedData.activeSheetTitle}
-              accessToken={accessToken}
-              apiAvailable={showBackendControls}
-              onRefreshFromSheets={onRefreshFromSheets}
-              onWriteSuccess={handleChildWriteSuccess}
-              onWriteError={handleChildWriteError}
-            />
+              <MissingLabsSection
+                lang={lang}
+                models={loadedData.allModels}
+                labs={labs}
+                rawRows={loadedData.rawRows}
+                columnLayout={loadedData.columnLayout}
+                activeSpreadsheetId={activeSpreadsheetId}
+                activeSheetTitle={loadedData.activeSheetTitle}
+                accessToken={accessToken}
+                apiAvailable={showBackendControls}
+                onRefreshFromSheets={onRefreshFromSheets}
+                onWriteSuccess={handleChildWriteSuccess}
+                onWriteError={handleChildWriteError}
+              />
 
-            {showBackendControls && (
               <FutureRumorsSection
                 lang={lang}
                 models={loadedData.allModels}
@@ -3289,9 +3287,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                 onWriteSuccess={handleChildWriteSuccess}
                 onWriteError={handleChildWriteError}
               />
-            )}
 
-            {showBackendControls && (
               <SheetNotesDiffSection
                 lang={lang}
                 rawRows={loadedData.rawRows}
@@ -3304,8 +3300,8 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                 onWriteSuccess={handleChildWriteSuccess}
                 onWriteError={handleChildWriteError}
               />
-            )}
-          </div>
+            </div>
+          )}
         </div>
 
         {/* Sticky Sheet Update Action Footer */}

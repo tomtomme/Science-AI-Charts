@@ -305,6 +305,12 @@ export default function App() {
   const [correlationsLoessSpan, setCorrelationsLoessSpan] = useState<number>(50);
   const [correlationsDataSource, setCorrelationsDataSource] =
     useState<CorrelationDataSource>('imputed');
+  const [correlationsImputationStep, setCorrelationsImputationStep] = useState<number>(-8);
+  const handleCorrelationsImputationStepChange = useCallback((step: number) => {
+    const clamped = Math.max(-8, Math.min(7, step));
+    setCorrelationsImputationStep(clamped);
+    setCorrelationsDataSource(clamped < 0 ? 'imputed' : 'raw');
+  }, []);
 
   // Ecosystem / Lab matrix view state
   const [labActiveGroup, setLabActiveGroup] = useState<LabGroup>('top10');
@@ -953,6 +959,8 @@ export default function App() {
         onCorrelationsLoessSpanChange={setCorrelationsLoessSpan}
         correlationsDataSource={correlationsDataSource}
         onCorrelationsDataSourceChange={setCorrelationsDataSource}
+        correlationsImputationStep={correlationsImputationStep}
+        onCorrelationsImputationStepChange={handleCorrelationsImputationStepChange}
         compareChartMode={compareChartMode}
         onCompareChartModeChange={setCompareChartMode}
         labActiveGroup={labActiveGroup}
@@ -1036,6 +1044,7 @@ export default function App() {
                     onSelectedLabLevelsChange={setTimelineSelectedLabLevels}
                     dataSource={timelineDataSource}
                     onDataSourceChange={setTimelineDataSource}
+                    onOpenImputationMethodology={handleOpenImputationMethodology}
                     hideHeaderControls={true}
                     row33Meta={syncAuth.loadedData.headerMeta?.row33}
                   />
@@ -1106,6 +1115,9 @@ export default function App() {
                     onLoessSpanChange={setCorrelationsLoessSpan}
                     dataSource={correlationsDataSource}
                     onDataSourceChange={setCorrelationsDataSource}
+                    imputationStep={correlationsImputationStep}
+                    onImputationStepChange={handleCorrelationsImputationStepChange}
+                    onOpenImputationMethodology={handleOpenImputationMethodology}
                     hideHeaderControls={true}
                   />
                 </Suspense>

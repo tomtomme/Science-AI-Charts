@@ -4,10 +4,11 @@ import { ModelRecord, RegressionType, ScoreMode, TimelineDataPoint, Row33Metadat
 import { BENCHMARK_COMPONENTS, RETIRED_TIMELINE_BENCHMARKS, getBenchmarkCategoryLabel, getCompositeScoreLabel } from '../data/benchmarks';
 import { calculateMultiLevelRegression, calculateRegression, extractFrontierPoints, isMultiLevelSupported } from '../utils/mathRegression';
 import { DEFAULT_TIMELINE_LAB_LEVELS, TIMELINE_MAIN_LAB_LEVELS, TimelineLabLevel } from '../data/labLevels';
-import { CORRELATION_DIMENSIONS, type CorrelationDataSource, calculatePearson, calculateSpearman, formatCorrelationDecimal } from '../utils/correlationUtils';
+import { type CorrelationDataSource, calculatePearson, calculateSpearman, formatCorrelationDecimal, countActiveRawSubBenchmarks, computePartialRawComposite } from '../utils/correlationUtils';
 import { parseIsoDateToUtcMs, getPreferredScrollBehavior } from '../utils/dateUtils';
 import { Tooltip } from './Tooltip';
 import { RegressionModelControls } from './RegressionModelControls';
+import { SampleSizeDeltaBadge, UnifiedImputationSlider } from './UnifiedImputationSlider';
 import { TRANSLATIONS } from '../utils/i18n';
 import {
   TIMELINE_REGRESSION_OPTIONS,
@@ -49,6 +50,7 @@ interface TimelineScatterplotProps {
   onSelectedLabLevelsChange?: (labs: string[] | ((prev: string[]) => string[])) => void;
   dataSource?: CorrelationDataSource;
   onDataSourceChange?: (source: CorrelationDataSource) => void;
+  onOpenImputationMethodology?: () => void;
   hideHeaderControls?: boolean;
   row33Meta?: Row33Metadata;
   isAllWeightsZero?: boolean;
@@ -742,6 +744,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
   onSelectedLabLevelsChange,
   dataSource: propDataSource,
   onDataSourceChange,
+  onOpenImputationMethodology,
   hideHeaderControls = false,
   row33Meta,
   isAllWeightsZero = false,
@@ -777,6 +780,26 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
   const dataSource = propDataSource ?? internalDataSource;
   const setDataSource = onDataSourceChange ?? setInternalDataSource;
 
+  // Unified Imputation & Raw Measurement Slider (-8 to +7):
+  // -8 .. -1 : Imputed scores allowed ("bis 8 imputiert" .. "bis 1 imputiert", i.e. >=0/8 .. >=7/8 measured)
+  //  0       : Strict 8/8 measured ("8/8 gemessen · 0 imputiert", n=8 for composite scores)
+  // +1 .. +7 : Pure raw scores without imputation ("≥ 7/8 gemessen (Roh)" .. "≥ 1/8 gemessen (Roh)")
+  const [imputationSliderStep, setImputationSliderStep] = useState<number>(() =>
+    dataSource === 'raw' ? 0 : -8
+  );
+
+  const handleImputationSliderChange = useCallback(
+    (nextStep: number) => {
+      const clamped = Math.max(-8, Math.min(7, nextStep));
+      setImputationSliderStep(clamped);
+      const targetSource: CorrelationDataSource = clamped < 0 ? 'imputed' : 'raw';
+      if (targetSource !== dataSource) {
+        setDataSource(targetSource);
+      }
+    },
+    [dataSource, setDataSource]
+  );
+
   const activeRegression = REGRESSION_OPTIONS[regressionIndex] || REGRESSION_OPTIONS[0];
   const isMultiLevelFeasible = isMultiLevelSupported(activeRegression.id);
   const isMultiLevelActive = multiLevelEnabled && isMultiLevelFeasible;
@@ -799,40 +822,90 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
     return null;
   }, [selectedCategoryIndex]);
 
-  // Prepare scatter data points from all models in the database
+  // Evaluate a model's score for any given unified slider step (-8 .. +7)
+  const evaluateModelAtStep = useCallback(
+    (m: ModelRecord, step: number): { score: number; dateStr: string; timestamp: number } | null => {
+      const dateStr = m.releaseDate || (m.isFuture ? '' : '2024-01-01');
+      if (!dateStr) return null;
+      const timestamp = parseIsoDateToUtcMs(dateStr);
+      if (!Number.isFinite(timestamp)) return null;
+
+      if (activeComponent?.id === 'visionPlotOld' && timestamp < Date.UTC(2022, 10, 30)) {
+        return null;
+      }
+
+      const rawMeasuredCount = countActiveRawSubBenchmarks(m);
+      let score: number | null = null;
+
+      if (selectedCategoryIndex === 0) {
+        if (step < 0) {
+          // Imputed mode: allow at most |step| imputed sub-benchmarks (require >= 8 - |step| measured raw)
+          const minMeasuredRequired = 8 - Math.abs(step);
+          if (rawMeasuredCount < minMeasuredRequired) return null;
+          score =
+            scoreMode === 'worstCase'
+              ? m.scoreWorstCase
+              : (m.scoreNew ?? m.scoreNewReported);
+        } else {
+          // Pure Raw mode (step 0..7): require >= 8 - step measured raw sub-benchmarks, calculated without imputation
+          const minMeasuredRequired = 8 - step;
+          score = computePartialRawComposite(
+            m,
+            scoreMode === 'worstCase' ? 'worst_case' : 'new',
+            minMeasuredRequired
+          );
+        }
+      } else if (activeComponent) {
+        const isRetired = selectedCategoryIndex >= 9;
+        const rawSubVal = m.unimputedScores?.[activeComponent.key];
+        const hasRawSubVal = typeof rawSubVal === 'number' && !isNaN(rawSubVal);
+        const effectiveMeasuredCount = isRetired && hasRawSubVal ? Math.max(rawMeasuredCount, 1) : rawMeasuredCount;
+
+        if (step < 0) {
+          // Imputed mode: allow at most |step| imputed sub-benchmarks
+          const minMeasuredRequired = 8 - Math.abs(step);
+          if (effectiveMeasuredCount < minMeasuredRequired) return null;
+          const impVal = m.rawScores?.[activeComponent.key];
+          score = typeof impVal === 'number' && !isNaN(impVal) ? activeComponent.transform(impVal) : null;
+        } else {
+          // Pure Raw mode (step 0..7): sub-benchmark itself MUST be measured raw, plus model has >= 8 - step raw measurements
+          if (!hasRawSubVal) return null;
+          const minMeasuredRequired = 8 - step;
+          if (effectiveMeasuredCount < minMeasuredRequired) return null;
+          score = activeComponent.transform(rawSubVal!);
+        }
+      }
+
+      if (score === null || isNaN(score) || (selectedCategoryIndex === 0 ? score <= 0 : score < 0)) {
+        return null;
+      }
+
+      return { score, dateStr, timestamp };
+    },
+    [selectedCategoryIndex, scoreMode, activeComponent]
+  );
+
+  // Precompute sample size n for every slider step (-8 .. +7) so the n= badge can display exact step & cumulative deltas
+  const countsByStep = useMemo(() => {
+    const map: Record<number, number> = {};
+    for (let s = -8; s <= 7; s++) {
+      let c = 0;
+      for (const m of allModels) {
+        if (evaluateModelAtStep(m, s) !== null) {
+          c++;
+        }
+      }
+      map[s] = c;
+    }
+    return map;
+  }, [allModels, evaluateModelAtStep]);
+
+  // Prepare scatter data points from all models in the database at the active imputationSliderStep
   const scatterPoints: TimelineDataPoint[] = useMemo(() => {
     const list: TimelineDataPoint[] = [];
     for (const m of allModels) {
-      let score: number | null = null;
-      if (selectedCategoryIndex === 0) {
-        // Final Score based on scoreMode & dataSource
-        if (dataSource === 'raw') {
-          const compositeDim = CORRELATION_DIMENSIONS[scoreMode === 'worstCase' ? 1 : 0];
-          score = compositeDim ? compositeDim.getValue(m, 'raw') : null;
-        } else if (scoreMode === 'worstCase') {
-          score = m.scoreWorstCase;
-        } else {
-          score = m.scoreNew ?? m.scoreNewReported;
-        }
-      } else if (activeComponent) {
-        // Individual benchmark component score: empty cells from CSV are missing (null)
-        const sourceScores = dataSource === 'raw' ? m.unimputedScores : m.rawScores;
-        const raw = sourceScores?.[activeComponent.key];
-        score = typeof raw === 'number' && !isNaN(raw) ? activeComponent.transform(raw) : null;
-      }
-
-      if (score === null || isNaN(score) || (selectedCategoryIndex === 0 ? score <= 0 : score < 0)) continue;
-
-      // Parse release date (Column Y); skip unscored/undated Future rumor rows
-      const dateStr = m.releaseDate || (m.isFuture ? '' : '2024-01-01');
-      if (!dateStr) continue;
-      const timestamp = parseIsoDateToUtcMs(dateStr);
-      if (!Number.isFinite(timestamp)) continue;
-
-      // In History tab, restrict Plot Reading (MMMU-Pro) timeline to GPT-3.5 Turbo (2022-11-30) and later
-      if (activeComponent?.id === 'visionPlotOld' && timestamp < Date.UTC(2022, 10, 30)) {
-        continue;
-      }
+      const evaluated = evaluateModelAtStep(m, imputationSliderStep);
+      if (!evaluated) continue;
 
       list.push({
         id: m.id,
@@ -840,9 +913,9 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
         displayName: m.displayName,
         company: m.creatorClean || m.companyName || 'LLM Lab',
         companyName: m.companyName,
-        releaseDate: dateStr,
-        timestamp,
-        score,
+        releaseDate: evaluated.dateStr,
+        timestamp: evaluated.timestamp,
+        score: evaluated.score,
         chatUrl: m.chatLink || m.modelUrl,
         isPaid: m.isPaid,
         isBlind: Boolean(m.isBlind || m.rawScores?.visionPlotOld === 0),
@@ -852,7 +925,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
       });
     }
     return list.sort((a, b) => a.timestamp - b.timestamp);
-  }, [allModels, selectedCategoryIndex, scoreMode, activeComponent, dataSource]);
+  }, [allModels, evaluateModelAtStep, imputationSliderStep]);
 
   // Keep historical regression curves & Pareto frontier strictly grounded in released empirical models
   // (fall back to all scatterPoints only if the user exclusively selected Future models).
@@ -1753,36 +1826,6 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                   <span className="text-xs opacity-90">({frontierPointIds.size})</span>
                 </button>
               </div>
-              <div
-                className="flex items-center bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg p-0.5 font-mono shrink-0"
-                role="group"
-                aria-label={lang === 'de' ? 'Datenbasis für Verlaufsdiagramm' : 'Data source for history chart'}
-              >
-                <button
-                  type="button"
-                  onClick={() => setDataSource('imputed')}
-                  aria-pressed={dataSource === 'imputed'}
-                  className={`px-2 py-0.5 rounded text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-                    dataSource === 'imputed'
-                      ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-2xs'
-                      : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
-                  }`}
-                >
-                  {lang === 'de' ? 'Imputiert' : 'Imputed'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDataSource('raw')}
-                  aria-pressed={dataSource === 'raw'}
-                  className={`px-2 py-0.5 rounded text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-                    dataSource === 'raw'
-                      ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-2xs'
-                      : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
-                  }`}
-                >
-                  {lang === 'de' ? 'Rohwerte' : 'Raw'}
-                </button>
-              </div>
             </div>
 
             {/* Side-by-Side R/Rho Switch + Active Correlation Badge (hidden when Multi-level is active) */}
@@ -1859,9 +1902,9 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
         ref={containerRef}
         className="relative bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-visible select-none flex flex-col"
       >
-        {/* Diagram Header Bar: Criterion info on the left, Scope + Multi-level + Correlation badges on the right */}
+        {/* Diagram Header Bar: Criterion info + n= badge + Unified Imputation/Raw Slider on the left, Correlation + Multi-level on the right */}
         <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 px-2.5 py-2 sm:px-4 bg-slate-50/70 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-800 rounded-t-2xl">
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <span className="text-xs font-mono font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
               <Calendar className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
               <span>
@@ -1872,42 +1915,23 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                   : newScoreLabel}
               </span>
             </span>
-            <Tooltip
-              content={(() => {
-                const total = renderedDots.length;
-                const activeCount = renderedDots.reduce((acc, d) => acc + (d.isDimmed ? 0 : 1), 0);
-                if (dataSource === 'raw' && selectedCategoryIndex === 0) {
-                  return lang === 'de'
-                    ? `${total} Modelle mit vollständigen Rohwerten in allen 8 aktiven Benchmarks (8/8 gemessen). Teilmittel ohne z. B. GDPx oder Integrität würden den Gesamtschnitt um bis zu ±9 Punkte verzerren. Für größere Rohdaten-Stichproben oben einen einzelnen Benchmark wählen.`
-                    : `${total} models with complete raw measurements across all 8 active benchmarks (8/8 measured). Partial averages omitting e.g. GDPx or Integrity would bias the composite score by up to ±9 points. Pick a single benchmark above for larger raw sample sizes.`;
-                }
-                const sourceSuffix =
-                  dataSource === 'raw'
-                    ? lang === 'de'
-                      ? ' · nur gemessene Rohwerte'
-                      : ' · measured raw values only'
-                    : '';
-                if (activeCount < total) {
-                  return lang === 'de'
-                    ? `${total} dargestellte Modelle (${activeCount} aktiv hervorgehoben${sourceSuffix})`
-                    : `${total} plotted models (${activeCount} actively highlighted${sourceSuffix})`;
-                }
-                return lang === 'de'
-                  ? `${total} dargestellte Modelle im Verlaufsdiagramm${sourceSuffix}`
-                  : `${total} plotted models in the history chart${sourceSuffix}`;
-              })()}
+
+            <SampleSizeDeltaBadge
+              step={imputationSliderStep}
+              currentCount={renderedDots.length}
+              countsByStep={countsByStep}
+              lang={lang}
               align="left"
-              width={dataSource === 'raw' && selectedCategoryIndex === 0 ? 'w-72' : 'w-60'}
-            >
-              <span className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded-lg border font-mono text-[11px] sm:text-xs font-bold tabular-nums whitespace-nowrap shrink-0 bg-slate-100/90 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200">
-                <span>n = {renderedDots.length}</span>
-                {dataSource === 'raw' && selectedCategoryIndex === 0 && (
-                  <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-400">
-                    ({lang === 'de' ? '8/8 gemessen' : '8/8 measured'})
-                  </span>
-                )}
-              </span>
-            </Tooltip>
+            />
+
+            <UnifiedImputationSlider
+              step={imputationSliderStep}
+              onChange={handleImputationSliderChange}
+              lang={lang}
+              onOpenImputationMethodology={onOpenImputationMethodology}
+              tooltipAlign="left"
+            />
+
             {!hideHeaderControls && timelineScope === 'frontier' && (
               <span className="inline-flex items-center gap-1 text-xs font-mono font-bold px-2 py-0.5 rounded bg-amber-500 text-white shadow-2xs">
                 <Sparkles className="w-3 h-3 text-white" />

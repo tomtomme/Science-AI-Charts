@@ -39,48 +39,73 @@ export interface CorrelationMetricResult {
   color: string;
 }
 
+const COMPOSITE_COMPONENT_WEIGHTS = [0.5, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.5] as const;
+
+export function countActiveRawSubBenchmarks(m: ModelRecord): number {
+  const u = m.unimputedScores;
+  if (!u) return 0;
+  let count = 0;
+  for (let i = 0; i < BENCHMARK_COMPONENTS.length; i++) {
+    const raw = u[BENCHMARK_COMPONENTS[i].key];
+    if (typeof raw === 'number' && !isNaN(raw)) {
+      count++;
+    }
+  }
+  return count;
+}
+
+export function computePartialRawComposite(
+  m: ModelRecord,
+  mode: 'new' | 'worst_case',
+  minMeasured = 8
+): number | null {
+  const u = m.unimputedScores;
+  if (!u) return null;
+
+  let measuredCount = 0;
+  let weightedSum = 0;
+  let weightSum = 0;
+  let otherWeightedSum = 0;
+  let otherWeightSum = 0;
+  let nonHalluVal: number | null = null;
+
+  for (let i = 0; i < BENCHMARK_COMPONENTS.length; i++) {
+    const comp = BENCHMARK_COMPONENTS[i];
+    const raw = u[comp.key];
+    if (typeof raw !== 'number' || isNaN(raw)) continue;
+    measuredCount++;
+    const val = Math.max(0, Math.min(100, comp.transform(raw)));
+    const w = COMPOSITE_COMPONENT_WEIGHTS[i] ?? 1.0;
+    weightedSum += w * val;
+    weightSum += w;
+    if (i === 1) {
+      nonHalluVal = val;
+    } else {
+      otherWeightedSum += w * val;
+      otherWeightSum += w;
+    }
+  }
+
+  if (measuredCount < minMeasured || weightSum <= 0) {
+    return null;
+  }
+
+  if (mode === 'new') {
+    return Math.round((weightedSum / weightSum) * 10) / 10;
+  }
+
+  // For strict 8/8 worst_case, nonHallucination is guaranteed present.
+  // For relaxed partial raw (1..7 of 8), if nonHallucination is missing, use the measured average as conservative multiplier.
+  const baseAvg = otherWeightSum > 0 ? otherWeightedSum / otherWeightSum : weightedSum / weightSum;
+  const multiplier = nonHalluVal !== null ? nonHalluVal : baseAvg;
+  return Math.round(((baseAvg * multiplier) / 100) * 10) / 10;
+}
+
 function computeUnimputedComposite(
   m: ModelRecord,
   mode: 'new' | 'worst_case'
 ): number | null {
-  const u = m.unimputedScores;
-  if (!u) return null;
-  const {
-    actCodeReason: d,
-    nonHallucination: e,
-    scienceKnowledge: f,
-    integrity: g,
-    medReasoning: h,
-    excelAgent: i,
-    trickQuestions: j,
-    econLegal: k,
-  } = u;
-  if (
-    typeof d !== 'number' || isNaN(d) ||
-    typeof e !== 'number' || isNaN(e) ||
-    typeof f !== 'number' || isNaN(f) ||
-    typeof g !== 'number' || isNaN(g) ||
-    typeof h !== 'number' || isNaN(h) ||
-    typeof i !== 'number' || isNaN(i) ||
-    typeof j !== 'number' || isNaN(j) ||
-    typeof k !== 'number' || isNaN(k)
-  ) {
-    return null;
-  }
-  const clamp = (v: number) => Math.max(0, Math.min(100, v));
-  const tD = clamp(d);
-  const tE = clamp(e);
-  const tF = clamp(f);
-  const tG = clamp(g);
-  const tH = clamp(h);
-  const tI = clamp(i);
-  const tJ = clamp(j);
-  const tK = clamp(k);
-
-  if (mode === 'new') {
-    return Math.round(((0.5 * tD + tE + tF + tG + tH + tI + tJ + 0.5 * tK) / 7) * 10) / 10;
-  }
-  return Math.round(((((0.5 * tD + tF + tG + tH + tI + tJ + 0.5 * tK) / 6) * tE) / 100) * 10) / 10;
+  return computePartialRawComposite(m, mode, 8);
 }
 
 // 12 selectable dimensions: 2 composite scores + 8 active categories + 2 additional categories (SimpleBench, Plot Reading)
@@ -174,6 +199,49 @@ export const CORRELATION_DIMENSIONS: CorrelationDimension[] = [
     };
   }),
 ];
+
+/**
+ * Evaluates a CorrelationDimension at any unified imputation/raw slider step (-8 .. +7):
+ * - step < 0  : Imputed mode, allowing at most |step| imputed sub-benchmarks (requiring >= 8 - |step| raw measured)
+ * - step === 0: Strict 8/8 raw measured (0 imputed)
+ * - step > 0  : Pure raw mode without imputation, requiring >= 8 - step raw measured sub-benchmarks
+ */
+export function evaluateCorrelationDimensionAtStep(
+  dim: CorrelationDimension,
+  m: ModelRecord,
+  step: number
+): number | null {
+  const rawMeasuredCount = countActiveRawSubBenchmarks(m);
+
+  // Composite scores: index 0 = Final Score (new), index 1 = Worst-Case Score
+  if (dim.index === 0 || dim.index === 1) {
+    const mode = dim.index === 1 ? 'worst_case' : 'new';
+    if (step < 0) {
+      const minMeasuredRequired = 8 - Math.abs(step);
+      if (rawMeasuredCount < minMeasuredRequired) return null;
+      return dim.getValue(m, 'imputed');
+    }
+    const minMeasuredRequired = 8 - step;
+    return computePartialRawComposite(m, mode, minMeasuredRequired);
+  }
+
+  // Individual active (2..9) or retired (10..11) benchmark component
+  const isRetired = dim.index >= 10;
+  const rawVal = dim.getValue(m, 'raw');
+  const hasRawVal = typeof rawVal === 'number' && !isNaN(rawVal);
+  const effectiveMeasuredCount = isRetired && hasRawVal ? Math.max(rawMeasuredCount, 1) : rawMeasuredCount;
+
+  if (step < 0) {
+    const minMeasuredRequired = 8 - Math.abs(step);
+    if (effectiveMeasuredCount < minMeasuredRequired) return null;
+    return dim.getValue(m, 'imputed');
+  }
+
+  if (!hasRawVal) return null;
+  const minMeasuredRequired = 8 - step;
+  if (effectiveMeasuredCount < minMeasuredRequired) return null;
+  return rawVal;
+}
 
 /**
  * Calculates Pearson linear correlation coefficient r.

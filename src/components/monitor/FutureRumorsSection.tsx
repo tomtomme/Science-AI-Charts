@@ -272,8 +272,8 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
               </div>
               <p className="text-[11px] text-slate-600 dark:text-slate-400 truncate">
                 {isDe
-                  ? `Recherchiert 10 unveröffentlichte Modelle inkl. geschätztem Erscheinungsdatum & 8 Punktzahl-Prognosen → Einfügen ab Zeile ${firstReleasedHistoryRow}`
-                  : `Researches 10 unreleased models with estimated release dates & 8 score forecasts → Insert above row ${firstReleasedHistoryRow}`}
+                  ? `Nur erwartete Sprachmodelle / LLMs (+Vision/Bildeingabe, keine Video-/Bild-/Agenten-Apps) → Schreibt kollisionsfrei in Raw-Spalten ab Zeile ${firstReleasedHistoryRow}`
+                  : `Expected LLMs (+vision/image input only, no video/image/agent apps) → Writes collision-free to Raw columns above row ${firstReleasedHistoryRow}`}
               </p>
             </div>
           </button>

@@ -1187,16 +1187,13 @@ function buildSpillingMapFormula(params: {
   };
 
   const nmParam = guardCols ? bindCol(guardCols.modelNameCol, 'x_nm') : null;
-  const lblParam = guardCols ? bindCol(guardCols.labelCol, 'x_lbl') : null;
   let bodyExpr = buildBody(bindCol);
 
-  // Guard blank / spacer / future-rumor (🔮) rows cleanly inside the MAP body
-  const skipConds: string[] = [];
-  if (nmParam) skipConds.push(`${nmParam}=""`);
-  if (lblParam) skipConds.push(`ISNUMBER(SEARCH("🔮",${lblParam}&""))`);
-  if (skipConds.length > 0) {
-    const skipCond = skipConds.length > 1 ? `OR(${skipConds.join(',')})` : skipConds[0];
-    bodyExpr = `IF(${skipCond},"",${bodyExpr})`;
+  // Guard blank / spacer / expectations-note rows (where Model Name & Version is empty) cleanly inside the MAP body.
+  // Future rumor (🔮) rows have x_nm populated and store their 8 forecast scores in the Raw columns,
+  // so letting MAP pass x_raw through avoids any #REF! spill collision at row 37+.
+  if (nmParam) {
+    bodyExpr = `IF(${nmParam}="","",${bodyExpr})`;
   }
 
   if (headerLabel !== undefined && mapRanges.length > 0) {

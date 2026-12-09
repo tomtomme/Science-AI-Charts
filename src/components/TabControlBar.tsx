@@ -8,7 +8,6 @@ import {
   ExternalLink,
   GitCompare,
   Radar,
-  Sigma,
   SlidersHorizontal,
   TrendingUp,
 } from 'lucide-react';
@@ -28,6 +27,7 @@ import { Tooltip } from './Tooltip';
 import { Language, TRANSLATIONS } from '../utils/i18n';
 import { getCompositeScoreLabel } from '../data/benchmarks';
 import { RegressionModelControls } from './RegressionModelControls';
+import { UnifiedImputationSlider } from './UnifiedImputationSlider';
 import type { CorrelationDataSource } from '../utils/correlationUtils';
 
 interface TabControlBarProps {
@@ -78,6 +78,8 @@ interface TabControlBarProps {
   onCorrelationsLoessSpanChange: (span: number) => void;
   correlationsDataSource: CorrelationDataSource;
   onCorrelationsDataSourceChange: (source: CorrelationDataSource) => void;
+  correlationsImputationStep: number;
+  onCorrelationsImputationStepChange: (step: number) => void;
 
   // Compare controls
   compareChartMode: 'bars' | 'radar';
@@ -141,6 +143,8 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
   onCorrelationsLoessSpanChange,
   correlationsDataSource,
   onCorrelationsDataSourceChange,
+  correlationsImputationStep,
+  onCorrelationsImputationStepChange,
   compareChartMode,
   onCompareChartModeChange,
   labActiveGroup,
@@ -559,86 +563,6 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                 allowRetiredScores={true}
               />
 
-              <div
-                className="grid grid-cols-[1fr_1fr_auto] sm:flex sm:items-center w-full sm:w-auto bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg p-0.5 font-mono shrink-0"
-                role="group"
-                aria-label={
-                  lang === 'de'
-                    ? 'Datenbasis für Verlaufsdiagramm'
-                    : 'Data source for history chart'
-                }
-              >
-                <Tooltip
-                  content={
-                    lang === 'de'
-                      ? 'Standard-Spalten inkl. imputierter Schätzwerte für fehlende Benchmarks'
-                      : 'Standard columns including imputed estimates for missing benchmarks'
-                  }
-                  align="left"
-                  width="w-64"
-                >
-                  <button
-                    type="button"
-                    onClick={() => onTimelineDataSourceChange('imputed')}
-                    aria-pressed={timelineDataSource === 'imputed'}
-                    className={`w-full inline-flex items-center justify-center px-2 xl:px-2.5 py-1.5 sm:py-1 rounded text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-                      timelineDataSource === 'imputed'
-                        ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-2xs'
-                        : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
-                    }`}
-                  >
-                    {lang === 'de' ? 'Imputiert' : 'Imputed'}
-                  </button>
-                </Tooltip>
-                <Tooltip
-                  content={
-                    lang === 'de'
-                      ? 'Nur direkt gemessene Rohwerte ohne Imputation. Für Finale Punktzahl & Worst-Case zählen nur vollständige Fälle (8/8 Benchmarks gemessen), um Verzerrungen durch fehlende Tests zu vermeiden.'
-                      : 'Directly measured raw values only (no imputation). Final & Worst-Case scores include complete 8/8 cases only to prevent bias from missing tests.'
-                  }
-                  align="left"
-                  width="w-72"
-                >
-                  <button
-                    type="button"
-                    onClick={() => onTimelineDataSourceChange('raw')}
-                    aria-pressed={timelineDataSource === 'raw'}
-                    className={`w-full inline-flex items-center justify-center px-2 xl:px-2.5 py-1.5 sm:py-1 rounded text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-                      timelineDataSource === 'raw'
-                        ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-2xs'
-                        : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
-                    }`}
-                  >
-                    {lang === 'de' ? 'Rohwerte' : 'Raw'}
-                  </button>
-                </Tooltip>
-                {onOpenImputationMethodology && (
-                  <Tooltip
-                    title={lang === 'de' ? 'Imputationslogik & Formeln' : 'Imputation Logic & Formulas'}
-                    content={
-                      lang === 'de'
-                        ? 'Alle 10 Imputationsformeln, LOOCV-Kennzahlen, Labor-Zuschläge & Punktzahl-Gewichtung im Detail anzeigen.'
-                        : 'Inspect all 10 imputation formulas, LOOCV metrics, lab offsets & composite score weighting.'
-                    }
-                    align="left"
-                    width="w-64"
-                  >
-                    <button
-                      type="button"
-                      onClick={onOpenImputationMethodology}
-                      aria-label={
-                        lang === 'de'
-                          ? 'Imputationslogik und Formeln erklären'
-                          : 'Explain imputation logic and formulas'
-                      }
-                      className="inline-flex items-center justify-center px-1.5 py-1.5 sm:py-1 rounded text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100/80 dark:hover:bg-indigo-950/70 transition-colors cursor-pointer"
-                    >
-                      <Sigma className="w-3.5 h-3.5" />
-                    </button>
-                  </Tooltip>
-                )}
-              </div>
-
               <RegressionModelControls
                 lang={lang}
                 options={TIMELINE_REGRESSION_OPTIONS}
@@ -657,85 +581,13 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
           {/* Correlations View Header Controls */}
           {activeTab === 'benchmark' && benchmarkView === 'correlations' && (
             <div className="flex flex-wrap items-center gap-1.5 lg:gap-1 xl:gap-2 w-full lg:w-auto min-w-0 max-w-full">
-              <div
-                className="grid grid-cols-[1fr_1fr_auto] sm:flex sm:items-center w-full sm:w-auto bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg p-0.5 font-mono shrink-0"
-                role="group"
-                aria-label={
-                  lang === 'de'
-                    ? 'Datenbasis für Korrelationsanalyse'
-                    : 'Data source for correlation analysis'
-                }
-              >
-                <Tooltip
-                  content={
-                    lang === 'de'
-                      ? 'Standard-Spalten inkl. imputierter Schätzwerte für fehlende Benchmarks'
-                      : 'Standard columns including imputed estimates for missing benchmarks'
-                  }
-                  align="left"
-                  width="w-64"
-                >
-                  <button
-                    type="button"
-                    onClick={() => onCorrelationsDataSourceChange('imputed')}
-                    aria-pressed={correlationsDataSource === 'imputed'}
-                    className={`w-full inline-flex items-center justify-center px-2 xl:px-2.5 py-1.5 sm:py-1 rounded text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-                      correlationsDataSource === 'imputed'
-                        ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-2xs'
-                        : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
-                    }`}
-                  >
-                    {lang === 'de' ? 'Imputiert' : 'Imputed'}
-                  </button>
-                </Tooltip>
-                <Tooltip
-                  content={
-                    lang === 'de'
-                      ? 'Nur direkt gemessene Rohwerte ohne Imputation. Für Finale Punktzahl & Worst-Case zählen nur vollständige Fälle (8/8 Benchmarks gemessen), um Verzerrungen durch fehlende Tests zu vermeiden.'
-                      : 'Directly measured raw values only (no imputation). Final & Worst-Case scores include complete 8/8 cases only to prevent bias from missing tests.'
-                  }
-                  align="left"
-                  width="w-72"
-                >
-                  <button
-                    type="button"
-                    onClick={() => onCorrelationsDataSourceChange('raw')}
-                    aria-pressed={correlationsDataSource === 'raw'}
-                    className={`w-full inline-flex items-center justify-center px-2 xl:px-2.5 py-1.5 sm:py-1 rounded text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-                      correlationsDataSource === 'raw'
-                        ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-2xs'
-                        : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
-                    }`}
-                  >
-                    {lang === 'de' ? 'Rohwerte' : 'Raw'}
-                  </button>
-                </Tooltip>
-                {onOpenImputationMethodology && (
-                  <Tooltip
-                    title={lang === 'de' ? 'Imputationslogik & Formeln' : 'Imputation Logic & Formulas'}
-                    content={
-                      lang === 'de'
-                        ? 'Alle 10 Imputationsformeln, LOOCV-Kennzahlen, Labor-Zuschläge & Punktzahl-Gewichtung im Detail anzeigen.'
-                        : 'Inspect all 10 imputation formulas, LOOCV metrics, lab offsets & composite score weighting.'
-                    }
-                    align="left"
-                    width="w-64"
-                  >
-                    <button
-                      type="button"
-                      onClick={onOpenImputationMethodology}
-                      aria-label={
-                        lang === 'de'
-                          ? 'Imputationslogik und Formeln erklären'
-                          : 'Explain imputation logic and formulas'
-                      }
-                      className="inline-flex items-center justify-center px-1.5 py-1.5 sm:py-1 rounded text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100/80 dark:hover:bg-indigo-950/70 transition-colors cursor-pointer"
-                    >
-                      <Sigma className="w-3.5 h-3.5" />
-                    </button>
-                  </Tooltip>
-                )}
-              </div>
+              <UnifiedImputationSlider
+                step={correlationsImputationStep}
+                onChange={onCorrelationsImputationStepChange}
+                lang={lang}
+                onOpenImputationMethodology={onOpenImputationMethodology}
+                tooltipAlign="left"
+              />
 
               <RegressionModelControls
                 lang={lang}

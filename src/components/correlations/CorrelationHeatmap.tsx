@@ -8,7 +8,9 @@ import {
   calculatePearson,
   calculateSpearman,
   formatCorrelationDecimal,
+  evaluateCorrelationDimensionAtStep,
 } from '../../utils/correlationUtils';
+import { SampleSizeDeltaBadge } from '../UnifiedImputationSlider';
 import {
   Row2LabelContext,
   getResolvedDimensionName,
@@ -24,6 +26,7 @@ export interface CorrelationHeatmapProps {
   allModels: ModelRecord[];
   scope: 'all' | 'frontier';
   dataSource: CorrelationDataSource;
+  imputationStep?: number;
   frontierPointIds: Set<string>;
   metric: 'pearson' | 'spearman';
   onToggleMetric: () => void;
@@ -37,6 +40,7 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
   allModels,
   scope,
   dataSource,
+  imputationStep: propImputationStep,
   frontierPointIds,
   metric,
   onToggleMetric,
@@ -45,6 +49,7 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
   row2Labels,
   headerToggle,
 }) => {
+  const imputationStep = propImputationStep ?? (dataSource === 'raw' ? 0 : -8);
   const [hoveredCell, setHoveredCell] = useState<{
     rowIdx: number;
     colIdx: number;
@@ -124,13 +129,36 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
   const retiredDimCount = Math.max(1, heatmapDims.length - 8);
   const gridTemplateColumns = `132px repeat(8, minmax(0, 1fr)) 4px repeat(${retiredDimCount}, minmax(0, 1fr))`;
 
+  // Precompute eligible model count across all unified steps (-8..+7) for models contributing at least 1 active benchmark pair
+  const countsByStep = useMemo(() => {
+    const map: Record<number, number> = {};
+    for (let s = -8; s <= 7; s++) {
+      let c = 0;
+      for (const m of scopedModels) {
+        let validDims = 0;
+        for (let d = 0; d < heatmapDims.length; d++) {
+          const v = evaluateCorrelationDimensionAtStep(heatmapDims[d], m, s);
+          if (typeof v === 'number' && !isNaN(v)) {
+            validDims++;
+            if (validDims >= 2) break;
+          }
+        }
+        if (validDims >= 2) c++;
+      }
+      map[s] = c;
+    }
+    return map;
+  }, [scopedModels, heatmapDims]);
+
+  const activeEligibleCount = countsByStep[imputationStep] ?? 0;
+
   const matrix = useMemo(() => {
     return heatmapDims.map((rowDim, rIdx) =>
       heatmapDims.map((colDim, cIdx) => {
         const pairs: Array<{ x: number; y: number }> = [];
         for (const m of scopedModels) {
-          const vx = colDim.getValue(m, dataSource);
-          const vy = rowDim.getValue(m, dataSource);
+          const vx = evaluateCorrelationDimensionAtStep(colDim, m, imputationStep);
+          const vy = evaluateCorrelationDimensionAtStep(rowDim, m, imputationStep);
           if (typeof vx === 'number' && !isNaN(vx) && typeof vy === 'number' && !isNaN(vy)) {
             pairs.push({ x: vx, y: vy });
           }
@@ -165,7 +193,7 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
         };
       })
     );
-  }, [scopedModels, heatmapDims, dataSource]);
+  }, [scopedModels, heatmapDims, imputationStep]);
 
   const hoveredData = hoveredCell ? matrix[hoveredCell.rowIdx]?.[hoveredCell.colIdx] : null;
   const hoveredRowDim = hoveredCell ? heatmapDims[hoveredCell.rowIdx] : null;
@@ -177,6 +205,14 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
       <div className="flex flex-wrap items-center justify-between gap-1 sm:gap-2 px-2 sm:px-3.5 py-2 border-b border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40 rounded-t-2xl">
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           {headerToggle}
+          <SampleSizeDeltaBadge
+            step={imputationStep}
+            currentCount={activeEligibleCount}
+            countsByStep={countsByStep}
+            lang={lang}
+            align="left"
+            scopeSuffix={scope === 'frontier' ? (lang === 'de' ? ', nur Pioniere' : ', pioneers only') : ''}
+          />
         </div>
 
         {/* Right group: R / Rho Switch + Diverging Color Scale Legend */}

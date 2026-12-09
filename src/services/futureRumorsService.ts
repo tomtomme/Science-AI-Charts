@@ -11,39 +11,61 @@ import { buildAuthJsonHeaders, parseMonitorJsonResponse } from './monitorApiClie
 import {
   CellUpdateSpec,
   columnIndexToA1,
+  fetchSheetValues,
   quoteSheetTitle,
   replaceAndInsertMultipleRows,
 } from './googleSheetsService';
 
+function normalizeEstimatedScoreTo0100(
+  key: keyof FutureEstimatedScores,
+  val: number | null | undefined
+): number | null {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return null;
+  if (key === 'integrity' && val < 0) {
+    return Math.round(Math.max(0, Math.min(100, (val + 300) / 4)) * 10) / 10;
+  }
+  return Math.max(0, Math.min(100, val));
+}
+
 export function computeEstimatedNewScore(s: FutureEstimatedScores): number | null {
-  const transformed: number[] = [];
-  if (typeof s.iq === 'number' && Number.isFinite(s.iq)) {
-    transformed.push(Math.max(0, Math.min(100, s.iq)));
-  }
-  if (typeof s.nonHallucination === 'number' && Number.isFinite(s.nonHallucination)) {
-    transformed.push(Math.max(0, Math.min(100, s.nonHallucination)));
-  }
-  if (typeof s.scienceKnowledge === 'number' && Number.isFinite(s.scienceKnowledge)) {
-    transformed.push(Math.max(0, Math.min(100, (s.scienceKnowledge + 100) / 2)));
-  }
-  if (typeof s.integrity === 'number' && Number.isFinite(s.integrity)) {
-    transformed.push(Math.max(0, Math.min(100, (s.integrity + 300) / 4)));
-  }
-  if (typeof s.diagnostics === 'number' && Number.isFinite(s.diagnostics)) {
-    transformed.push(Math.max(0, Math.min(100, s.diagnostics)));
-  }
-  if (typeof s.excelAnalyst === 'number' && Number.isFinite(s.excelAnalyst)) {
-    transformed.push(Math.max(0, Math.min(100, s.excelAnalyst)));
-  }
-  if (typeof s.gdpx === 'number' && Number.isFinite(s.gdpx)) {
-    transformed.push(Math.max(0, Math.min(100, s.gdpx)));
-  }
-  if (typeof s.vals === 'number' && Number.isFinite(s.vals)) {
-    transformed.push(Math.max(0, Math.min(100, s.vals)));
-  }
-  if (transformed.length === 0) return null;
-  const avg = transformed.reduce((acc, v) => acc + v, 0) / transformed.length;
-  return Math.round(avg * 10) / 10;
+  const weightedTerms: Array<{ val: number; weight: number }> = [];
+  const add = (key: keyof FutureEstimatedScores, weight: number) => {
+    const norm = normalizeEstimatedScoreTo0100(key, s[key]);
+    if (norm !== null) {
+      weightedTerms.push({ val: norm, weight });
+    }
+  };
+  add('iq', 0.5);
+  add('nonHallucination', 1.0);
+  add('scienceKnowledge', 1.0);
+  add('integrity', 1.0);
+  add('diagnostics', 1.0);
+  add('excelAnalyst', 1.0);
+  add('gdpx', 1.0);
+  add('vals', 0.5);
+
+  const totalWeight = weightedTerms.reduce((acc, t) => acc + t.weight, 0);
+  if (totalWeight <= 0) return null;
+  const weightedSum = weightedTerms.reduce((acc, t) => acc + t.val * t.weight, 0);
+  return Math.round((weightedSum / totalWeight) * 10) / 10;
+}
+
+/**
+ * Removes legacy `ISNUMBER(SEARCH("🔮", x_lbl&""))` guards from existing Row 35 `=MAP(...)` formulas
+ * so that future rumor rows written into the `Raw` columns automatically spill through the `=MAP(...)`
+ * formulas in Row 35 without returning blank `""`.
+ */
+export function stripFutureEmojiSkipFromMapFormula(formula: string): string {
+  if (!formula || !formula.includes('🔮')) return formula;
+  return formula
+    .replace(
+      /OR\(\s*([A-Za-z0-9_]+="")\s*[,;]\s*ISNUMBER\(SEARCH\("🔮"\s*[,;]\s*[A-Za-z0-9_]+&""\)\)\s*\)/gi,
+      '$1'
+    )
+    .replace(
+      /ISNUMBER\(SEARCH\("🔮"\s*[,;]\s*[A-Za-z0-9_]+&""\)\)/gi,
+      'FALSE'
+    );
 }
 
 export async function requestFutureRumorsResearch(
@@ -173,12 +195,14 @@ export interface WriteFutureRumorsToSheetParams {
 
 /**
  * Inserts the selected Future Rumor forecast models into Google Sheets directly above the newest released model.
- * - Writes flag + 🔮 name label, Company · Est. window, estimated YYYY-MM-DD release date, all 8 estimated
- *   benchmark scores, and Storyline (embedding the clickable rumor source URL while intentionally leaving
- *   Chat Link & API Link blank so Google Sheets' Top-30 ISURL(ChatLink) formula never pulls rumored models into Present!).
- * - Copies Col A (Logo), NEW Score, and Worst-Case Score formulas from the first real release row below.
- * - Styles the inserted Future block with a distinctive pale violet-silver tint, italic non-bold text,
- *   clean decimal formatting, and a silver-violet separator border below the block.
+ * - Inspects live formulas in the History header / anchor rows (e.g. Row 35) to detect which columns are
+ *   controlled by spilling `=MAP(...)` / `=ARRAYFORMULA(...)` formulas.
+ * - Never writes static values or copies per-row formulas into any column controlled by a Row 35 `=MAP(...)`
+ *   formula (eliminating `#REF!` spill collisions at Row 37+). Instead, writes the 8 forecast scores into the
+ *   non-formula `Raw` sidecar columns (and any non-MAP primary columns) so Row 35's `=MAP(...)` formulas
+ *   automatically spill the 8 scores, Final Score, and Worst-Case Score through Row 37+.
+ * - Also automatically upgrades any existing Row 35 `=MAP(...)` formulas that still contain the legacy
+ *   `ISNUMBER(SEARCH("🔮", ...))` blanking guard so `🔮` rows pass their `Raw` values through seamlessly.
  */
 export async function writeFutureRumorsToSheet(
   params: WriteFutureRumorsToSheetParams
@@ -216,6 +240,37 @@ export async function writeFutureRumorsToSheet(
   );
 
   const quotedTab = quoteSheetTitle(sheetTitle);
+  const cellUpdates: CellUpdateSpec[] = [];
+
+  // Inspect live formulas in header/anchor rows (Row 32 .. insertAtRow1Based - 1) to avoid #REF! collisions
+  // with spilling =MAP(...) / =ARRAYFORMULA(...) / =BYROW(...) formulas anchored above Row 37.
+  const spillingFormulaCols = new Set<number>();
+  try {
+    const formulaRows = await fetchSheetValues(spreadsheetId, sheetTitle, accessToken, 'FORMULA');
+    const scanStart0 = Math.max(0, (layout.historyStartRow || 36) - 5);
+    const scanEnd0 = Math.min(formulaRows.length - 1, insertAtRow1Based - 2);
+    for (let r0 = scanStart0; r0 <= scanEnd0; r0++) {
+      const fRow = formulaRows[r0] || [];
+      for (let c = 0; c < fRow.length; c++) {
+        const cellFormula = (fRow[c] || '').trim();
+        if (/^=\s*(MAP|ARRAYFORMULA|BYROW)\s*\(/i.test(cellFormula)) {
+          spillingFormulaCols.add(c);
+          if (cellFormula.includes('🔮')) {
+            const upgraded = stripFutureEmojiSkipFromMapFormula(cellFormula);
+            if (upgraded !== cellFormula) {
+              cellUpdates.push({
+                range: `${quotedTab}!${columnIndexToA1(c)}${r0 + 1}`,
+                value: upgraded,
+              });
+            }
+          }
+        }
+      }
+    }
+  } catch {
+    // If formula inspection fails, fall back safely to writing only into Raw sidecar columns where available
+  }
+
   const colNameLetter = columnIndexToA1(layout.colNameLabel);
   const colCreatorYearLetter = columnIndexToA1(layout.colCreatorYear);
   const colStorylineLetter = columnIndexToA1(layout.colStoryline);
@@ -223,22 +278,30 @@ export async function writeFutureRumorsToSheet(
   const colReleaseDateLetter = columnIndexToA1(layout.colReleaseDate);
   const colModelCreatorLetter = columnIndexToA1(layout.colModelCreator);
 
-  const benchmarkColPairs: Array<{
+  const benchmarkSpecs: Array<{
     key: keyof FutureEstimatedScores;
-    colIdx: number;
+    liveCol: number;
+    rawCol: number | undefined;
     pattern: string;
+    isIntegrity?: boolean;
   }> = [
-    { key: 'iq', colIdx: layout.colActCodeReasonRaw ?? layout.colActCodeReason, pattern: '0.0' },
-    { key: 'nonHallucination', colIdx: layout.colNonHallucinationRaw ?? layout.colNonHallucination, pattern: '0.0' },
-    { key: 'scienceKnowledge', colIdx: layout.colScienceKnowledgeRaw ?? layout.colScienceKnowledge, pattern: '0.0' },
-    { key: 'integrity', colIdx: layout.colIntegrityRaw ?? layout.colIntegrity, pattern: '0.0' },
-    { key: 'diagnostics', colIdx: layout.colMedReasoningRaw ?? layout.colMedReasoning, pattern: '0.0' },
-    { key: 'excelAnalyst', colIdx: layout.colExcelAgentRaw ?? layout.colExcelAgent, pattern: '0.0' },
-    { key: 'gdpx', colIdx: layout.colTrickQuestionsRaw ?? layout.colTrickQuestions, pattern: '0.0' },
-    { key: 'vals', colIdx: layout.colEconLegalRaw ?? layout.colEconLegal, pattern: '0.00' },
+    { key: 'iq', liveCol: layout.colActCodeReason, rawCol: layout.colActCodeReasonRaw, pattern: '0.0' },
+    { key: 'nonHallucination', liveCol: layout.colNonHallucination, rawCol: layout.colNonHallucinationRaw, pattern: '0.0' },
+    { key: 'scienceKnowledge', liveCol: layout.colScienceKnowledge, rawCol: layout.colScienceKnowledgeRaw, pattern: '0.0' },
+    {
+      key: 'integrity',
+      liveCol: layout.colIntegrity,
+      rawCol: layout.colIntegrityRaw !== layout.colIntegrity ? layout.colIntegrityRaw : undefined,
+      pattern: '0.0',
+      isIntegrity: true,
+    },
+    { key: 'diagnostics', liveCol: layout.colMedReasoning, rawCol: layout.colMedReasoningRaw, pattern: '0.0' },
+    { key: 'excelAnalyst', liveCol: layout.colExcelAgent, rawCol: layout.colExcelAgentRaw, pattern: '0.0' },
+    { key: 'gdpx', liveCol: layout.colTrickQuestions, rawCol: layout.colTrickQuestionsRaw, pattern: '0.0' },
+    { key: 'vals', liveCol: layout.colEconLegal, rawCol: layout.colEconLegalRaw, pattern: '0.00' },
   ];
 
-  const cellUpdates: CellUpdateSpec[] = [];
+  const formattedBenchmarkCols = new Map<number, string>();
 
   rumors.forEach((rumor, idx) => {
     const rowNum = insertAtRow1Based + idx;
@@ -273,22 +336,42 @@ export async function writeFutureRumorsToSheet(
       });
     }
 
-    // Write all 8 estimated benchmark scores (non-bold italic via rowStyle)
-    for (const bm of benchmarkColPairs) {
-      const val = rumor.estimatedScores?.[bm.key];
-      if (typeof val === 'number' && Number.isFinite(val)) {
+    // Write estimated benchmark scores strictly into non-MAP columns (Raw sidecar columns + any non-MAP primary column)
+    for (const bm of benchmarkSpecs) {
+      const norm0100 = normalizeEstimatedScoreTo0100(bm.key, rumor.estimatedScores?.[bm.key]);
+      if (norm0100 === null) continue;
+
+      const hasDistinctRaw = typeof bm.rawCol === 'number' && bm.rawCol >= 0 && bm.rawCol !== bm.liveCol;
+      if (hasDistinctRaw && !spillingFormulaCols.has(bm.rawCol!)) {
+        // Integrity Raw lives on [-300, +100] so the Row 35 MAP formula `(x_raw + 300) / 4` outputs `norm0100`
+        const rawScaleValue = bm.isIntegrity
+          ? Math.round((4 * norm0100 - 300) * 10) / 10
+          : norm0100;
         cellUpdates.push({
-          range: `${quotedTab}!${columnIndexToA1(bm.colIdx)}${rowNum}`,
-          value: val,
+          range: `${quotedTab}!${columnIndexToA1(bm.rawCol!)}${rowNum}`,
+          value: rawScaleValue,
         });
+        formattedBenchmarkCols.set(bm.rawCol!, bm.pattern);
+      }
+
+      if (typeof bm.liveCol === 'number' && bm.liveCol >= 0 && !spillingFormulaCols.has(bm.liveCol)) {
+        cellUpdates.push({
+          range: `${quotedTab}!${columnIndexToA1(bm.liveCol)}${rowNum}`,
+          value: norm0100,
+        });
+        formattedBenchmarkCols.set(bm.liveCol, bm.pattern);
       }
     }
   });
 
-  // Copy Col A (Logo formula) + NEW Score & Worst-Case composite formulas from the first released row below
-  // (skip Col L Old Score because modern/future models don't use legacy benchmarks)
+  // Copy Col A (Logo formula) + Final Score & Worst-Case composite formulas from the first released row below
+  // ONLY for columns that are NOT driven by a spilling Row 35 `=MAP(...)` formula!
   const copyFormulaCols = Array.from(
-    new Set([0, layout.colNewScore, layout.colWorstCaseScore].filter((c) => typeof c === 'number' && c >= 0))
+    new Set(
+      [0, layout.colNewScore, layout.colWorstCaseScore].filter(
+        (c) => typeof c === 'number' && c >= 0 && !spillingFormulaCols.has(c)
+      )
+    )
   );
 
   const maxStyledCol = Math.max(
@@ -318,7 +401,10 @@ export async function writeFutureRumorsToSheet(
         bold: false,
         bottomSeparatorBorderColor: { red: 0.55, green: 0.46, blue: 0.88 },
         numberFormatCols: [
-          ...benchmarkColPairs.map((b) => ({ col0Based: b.colIdx, pattern: b.pattern })),
+          ...Array.from(formattedBenchmarkCols.entries()).map(([col0Based, pattern]) => ({
+            col0Based,
+            pattern,
+          })),
           { col0Based: layout.colNewScore, pattern: '0.0' },
           { col0Based: layout.colWorstCaseScore, pattern: '0.0' },
         ],
