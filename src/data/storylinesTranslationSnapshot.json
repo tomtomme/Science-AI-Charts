@@ -1,5 +1,1086 @@
 {
-  "translatedAt": "",
-  "sourceHash": "",
-  "translations": {}
+  "translatedAt": "2026-12-10T18:24:22.696Z",
+  "sourceHash": "864f9f13aa14e842",
+  "translations": {
+    "...paste": {
+      "de": "...einfügen",
+      "en": "...paste"
+    },
+    "4.1 was only tuned for programming": {
+      "de": "4.1 wurde nur für Programmierung optimiert",
+      "en": "4.1 was only tuned for programming"
+    },
+    "4chan leak of Meta's research model": {
+      "de": "4chan-Leak von Metas Forschungsmodell",
+      "en": "4chan leak of Meta's research model"
+    },
+    "5.5 was free for only a few weeks, then Instant arrived": {
+      "de": "5.5 war nur für einige Wochen kostenlos, dann kam Instant",
+      "en": "5.5 was free for only a few weeks, then Instant arrived"
+    },
+    "A fellow contender from South Korea": {
+      "de": "Ein weiterer Mitstreiter aus Südkorea",
+      "en": "A fellow contender from South Korea"
+    },
+    "AI at a rock-bottom price": {
+      "de": "KI zum absoluten Tiefstpreis",
+      "en": "AI at a rock-bottom price"
+    },
+    "Active stealth endpoint subq-savant-1.4-free surfaced across opencode-go, opencode, and Vercel stealth catalogs.": {
+      "de": "Stealth-Endpoint subq-savant-1.4-free in den Katalogen von opencode-go, opencode und Vercel aufgetaucht.",
+      "en": "Stealth endpoint subq-savant-1.4-free surfaced across opencode-go, opencode, and Vercel stealth catalogs."
+    },
+    "Ahem... Opus-3 level; can now see too": {
+      "de": "Ähem... Opus-3-Niveau; kann jetzt auch sehen",
+      "en": "Ahem... Opus-3 level; can now see too"
+    },
+    "Alibaba back in the top 10": {
+      "de": "Alibaba zurück in den Top 10",
+      "en": "Alibaba back in the top 10"
+    },
+    "Alibaba catches up to Gemini Pro": {
+      "de": "Alibaba schließt zu Gemini Pro auf",
+      "en": "Alibaba catches up to Gemini Pro"
+    },
+    "Alibaba's Opus not quite there yet": {
+      "de": "Alibabas Opus noch nicht ganz auf dem Level",
+      "en": "Alibaba's Opus not quite there yet"
+    },
+    "Alibaba's mid-size model reaches Sonnet class": {
+      "de": "Alibabas Mittelklassemodell erreicht Sonnet-Klasse",
+      "en": "Alibaba's mid-size model reaches Sonnet class"
+    },
+    "Already usable but no benchmarks": {
+      "de": "Bereits nutzbar, aber keine Benchmarks",
+      "en": "Already usable but no benchmarks"
+    },
+    "Amazon keeps trying": {
+      "de": "Amazon versucht es weiter",
+      "en": "Amazon keeps trying"
+    },
+    "And the tiny one is at least fast": {
+      "de": "Und das winzige Modell ist zumindest schnell",
+      "en": "And the tiny one is at least fast"
+    },
+    "Android assistant; deep learning beats Go world champion": {
+      "de": "Android-Assistent; Deep Learning schlägt Go-Weltmeister",
+      "en": "Android assistant; deep learning beats Go world champion"
+    },
+    "Another US player": {
+      "de": "Ein weiterer US-Akteur",
+      "en": "Another US player"
+    },
+    "Another step up": {
+      "de": "Ein weiterer Schritt nach vorn",
+      "en": "Another step up"
+    },
+    "Anthropic beats itself every month": {
+      "de": "Anthropic übertrifft sich jeden Monat selbst",
+      "en": "Anthropic beats itself every month"
+    },
+    "Anthropic still blind on the stage": {
+      "de": "Anthropic auf der Bühne noch blind",
+      "en": "Anthropic still blind on the stage"
+    },
+    "Anthropic's first vision model above GPT-4 level": {
+      "de": "Anthropics erstes Vision-Modell über GPT-4-Niveau",
+      "en": "Anthropic's first vision model above GPT-4 level"
+    },
+    "At least it's efficient": {
+      "de": "Immerhin ist es effizient",
+      "en": "At least it's efficient"
+    },
+    "Attack of the gas turbines": {
+      "de": "Angriff der Gasturbinen",
+      "en": "Attack of the gas turbines"
+    },
+    "Babbling Pro brother": {
+      "de": "Brabbelnder Pro-Bruder",
+      "en": "Babbling Pro brother"
+    },
+    "Back to the top": {
+      "de": "Zurück an die Spitze",
+      "en": "Back to the top"
+    },
+    "Baidu finally benchmarked": {
+      "de": "Baidu endlich gebenchmarkt",
+      "en": "Baidu finally benchmarked"
+    },
+    "Best ChatGPT non-hallucination-rate since 2024": {
+      "de": "Beste Nicht-Halluzinationsrate bei ChatGPT seit 2024",
+      "en": "Best ChatGPT non-hallucination-rate since 2024"
+    },
+    "Best Chinese model +free JASP API use": {
+      "de": "Bestes chinesisches Modell + kostenlose JASP-API-Nutzung",
+      "en": "Best Chinese model +free JASP API use"
+    },
+    "Best bilingual sentence database; data for DeepL": {
+      "de": "Beste zweisprachige Satzdatenbank; Daten für DeepL",
+      "en": "Best bilingual sentence database; data for DeepL"
+    },
+    "Best hallucination score": {
+      "de": "Bester Halluzinations-Score",
+      "en": "Best hallucination score"
+    },
+    "Big jump for a whale": {
+      "de": "Großer Sprung für einen Wal",
+      "en": "Big jump for a whale"
+    },
+    "Big upgrade +free JASP API use": {
+      "de": "Großes Upgrade + kostenlose JASP-API-Nutzung",
+      "en": "Big upgrade +free JASP API use"
+    },
+    "Blue whale still unspectacular & cheap": {
+      "de": "Blauwal immer noch unspektakulär & günstig",
+      "en": "Blue whale still unspectacular & cheap"
+    },
+    "Blue whale with reasoning; free & fast": {
+      "de": "Blauwal mit Reasoning; kostenlos & schnell",
+      "en": "Blue whale with reasoning; free & fast"
+    },
+    "But disappointing compared to the o1/3 series": {
+      "de": "Aber enttäuschend im Vergleich zur o1/3-Serie",
+      "en": "But disappointing compared to the o1/3 series"
+    },
+    "Chat discontinued but still": {
+      "de": "Chat eingestellt, aber immer noch da",
+      "en": "Chat discontinued but still"
+    },
+    "ChatGPT silently updated to fight Sonnet": {
+      "de": "ChatGPT stillschweigend aktualisiert, um Sonnet zu kontern",
+      "en": "ChatGPT silently updated to fight Sonnet"
+    },
+    "ChatGPT's free tier": {
+      "de": "ChatGPTs Gratis-Stufe",
+      "en": "ChatGPT's free tier"
+    },
+    "ChatGPT's top model with little progress": {
+      "de": "ChatGPTs Top-Modell mit wenig Fortschritt",
+      "en": "ChatGPT's top model with little progress"
+    },
+    "ChatGPT-6.0 Sol: RIP after 1 week": {
+      "de": "ChatGPT-6.0 Sol: RIP nach einer Woche",
+      "en": "ChatGPT-6.0 Sol: RIP after 1 week"
+    },
+    "Cheap US LLM just behind Inkling 2 and Kimi K3.1": {
+      "de": "Günstiges US-LLM knapp hinter Inkling 2 und Kimi K3.1",
+      "en": "Cheap US LLM just behind Inkling 2 and Kimi K3.1"
+    },
+    "China with newcomer no. 5": {
+      "de": "China mit Newcomer Nr. 5",
+      "en": "China with newcomer no. 5"
+    },
+    "China's Amazon wants to join the top...": {
+      "de": "Chinas Amazon will an die Spitze...",
+      "en": "China's Amazon wants to join the top..."
+    },
+    "China's GLM suddenly above Kimi's level": {
+      "de": "Chinas GLM plötzlich über Kimis Niveau",
+      "en": "China's GLM suddenly above Kimi's level"
+    },
+    "China's blue whale with baby steps": {
+      "de": "Chinas Blauwal mit kleinen Schritten",
+      "en": "China's blue whale with baby steps"
+    },
+    "China's efficient OpenWeights AI as a counterweight": {
+      "de": "Chinas effizientes OpenWeights-KI als Gegengewicht",
+      "en": "China's efficient OpenWeights AI as a counterweight"
+    },
+    "China's giant with 260 billion parameters": {
+      "de": "Chinas Gigant mit 260 Milliarden Parametern",
+      "en": "China's giant with 260 billion parameters"
+    },
+    "China's sixth AI lab goes on the attack": {
+      "de": "Chinas sechstes KI-Labor geht zum Angriff über",
+      "en": "China's sixth AI lab goes on the attack"
+    },
+    "Chinese LLM pioneer falls behind": {
+      "de": "Pionier der chinesischen LLMs fällt zurück",
+      "en": "Chinese LLM pioneer falls behind"
+    },
+    "Claude Sonnet in the fast lane, doing 200": {
+      "de": "Claude Sonnet auf der Überholspur, fährt 200",
+      "en": "Claude Sonnet in the fast lane, doing 200"
+    },
+    "Claude can't counter ChatGPT yet": {
+      "de": "Claude kann ChatGPT noch nicht kontern",
+      "en": "Claude can't counter ChatGPT yet"
+    },
+    "Claude closes the gap to Google's Flash": {
+      "de": "Claude schließt die Lücke zu Googles Flash",
+      "en": "Claude closes the gap to Google's Flash"
+    },
+    "Claude still lags behind": {
+      "de": "Claude hängt immer noch hinterher",
+      "en": "Claude still lags behind"
+    },
+    "Claude's Sonnet catches up to Opus": {
+      "de": "Claudes Sonnet schließt zu Opus auf",
+      "en": "Claude's Sonnet catches up to Opus"
+    },
+    "Coders love it, efficient and cheap": {
+      "de": "Coder lieben es, effizient und günstig",
+      "en": "Coders love it, efficient and cheap"
+    },
+    "Coders only": {
+      "de": "Nur für Coder",
+      "en": "Coders only"
+    },
+    "Cologne start-up outclasses Google Translate": {
+      "de": "Kölner Start-up übertrifft Google Translate",
+      "en": "Cologne start-up outclasses Google Translate"
+    },
+    "Daydreamer Google wakes up +free JASP API use": {
+      "de": "Tagträumer Google wacht auf + kostenlose JASP-API-Nutzung",
+      "en": "Daydreamer Google wakes up +free JASP API use"
+    },
+    "DeepSeek with high cadence": {
+      "de": "DeepSeek mit hohem Takt",
+      "en": "DeepSeek with high cadence"
+    },
+    "Diffusion-based instead of transformer tech": {
+      "de": "Diffusionsbasiert statt Transformer-Technik",
+      "en": "Diffusion-based instead of transformer tech"
+    },
+    "Elon buries OpenWeights dreams": {
+      "de": "Elon beerdigt die OpenWeights-Träume",
+      "en": "Elon buries OpenWeights dreams"
+    },
+    "Elon plays with OpenWeights & a 1.5 vision variant": {
+      "de": "Elon spielt mit OpenWeights & einer 1.5-Vision-Variante",
+      "en": "Elon plays with OpenWeights & a 1.5 vision variant"
+    },
+    "Elon stagnating": {
+      "de": "Elon stagniert",
+      "en": "Elon stagnating"
+    },
+    "Elon's Grok keeps getting better": {
+      "de": "Elons Grok wird immer besser",
+      "en": "Elon's Grok keeps getting better"
+    },
+    "Ending 2026 releasing hallucination-heavy bots?": {
+      "de": "Das Jahr 2026 beenden mit Halluzinations-Bots?",
+      "en": "Ending 2026 releasing hallucination-heavy bots?"
+    },
+    "Erster regelbasierter Chatbot; Einsatz Psychotherapie": {
+      "de": "Erster regelbasierter Chatbot; Einsatz Psychotherapie",
+      "en": "First rule-based chatbot; used in psychotherapy"
+    },
+    "Europe's bot still lags behind": {
+      "de": "Europas Bot hängt immer noch hinterher",
+      "en": "Europe's bot still lags behind"
+    },
+    "Exclusive: Coders only": {
+      "de": "Exklusiv: Nur für Coder",
+      "en": "Exclusive: Coders only"
+    },
+    "Fable 5.1 can start packing": {
+      "de": "Fable 5.1 kann schon mal packen",
+      "en": "Fable 5.1 can start packing"
+    },
+    "Fable: A Myth(os) for a few months": {
+      "de": "Fable: Ein Mythos für ein paar Monate",
+      "en": "Fable: A Myth(os) for a few months"
+    },
+    "Fast model for sure +free JASP API use": {
+      "de": "Definitiv ein schnelles Modell + kostenlose JASP-API-Nutzung",
+      "en": "Fast model for sure +free JASP API use"
+    },
+    "Fast, clever, and hallucinating": {
+      "de": "Schnell, clever und halluzinierend",
+      "en": "Fast, clever, and hallucinating"
+    },
+    "Faster and dumber": {
+      "de": "Schneller und dümmer",
+      "en": "Faster and dumber"
+    },
+    "Finally: junky GPT-Instant gets replaced": {
+      "de": "Endlich: Schrottiges GPT-Instant wird ersetzt",
+      "en": "Finally: junky GPT-Instant gets replaced"
+    },
+    "Finance & non-VL variants available": {
+      "de": "Finanz- & Nicht-VL-Varianten verfügbar",
+      "en": "Finance & non-VL variants available"
+    },
+    "Fine, but last time was more impressive": {
+      "de": "Gut, aber das letzte Mal war beeindruckender",
+      "en": "Fine, but last time was more impressive"
+    },
+    "First Mini GPT": {
+      "de": "Erstes Mini-GPT",
+      "en": "First Mini GPT"
+    },
+    "First known rule-based voice assistant": {
+      "de": "Erster bekannter regelbasierter Sprachassistent",
+      "en": "First known rule-based voice assistant"
+    },
+    "First open, then closed with v3: 175 billion parameters": {
+      "de": "Erst offen, dann geschlossen mit v3: 175 Milliarden Parameter",
+      "en": "First open, then closed with v3: 175 billion parameters"
+    },
+    "First rule-based chatbot; used in psychotherapy": {
+      "de": "Erster regelbasierter Chatbot; in der Psychotherapie eingesetzt",
+      "en": "First rule-based chatbot; used in psychotherapy"
+    },
+    "First transformer LLM; protein folding solved": {
+      "de": "Erstes Transformer-LLM; Proteinfaltung gelöst",
+      "en": "First transformer LLM; protein folding solved"
+    },
+    "First translator on the web": {
+      "de": "Erster Übersetzer im Web",
+      "en": "First translator on the web"
+    },
+    "First useful text model, but still blind": {
+      "de": "Erstes nützliches Textmodell, aber immer noch blind",
+      "en": "First useful text model, but still blind"
+    },
+    "Flash is dead, long live Hydrogen +free JASP API use": {
+      "de": "Flash ist tot, lang lebe Hydrogen + kostenlose JASP-API-Nutzung",
+      "en": "Flash is dead, long live Hydrogen +free JASP API use"
+    },
+    "Flash-Lite okay-ish, IQ between GPT-4 & Opus 3": {
+      "de": "Flash-Lite ganz okay, IQ zwischen GPT-4 & Opus 3",
+      "en": "Flash-Lite is okay, IQ between GPT-4 & Opus 3"
+    },
+    "For coders: You shall not pass!": {
+      "de": "Für Coder: Du kommst hier nicht vorbei!",
+      "en": "For coders: You shall not pass!"
+    },
+    "Founded by ex-OpenAI researchers": {
+      "de": "Gegründet von ehemaligen OpenAI-Forschern",
+      "en": "Founded by ex-OpenAI researchers"
+    },
+    "France abysmal despite having eyes": {
+      "de": "Frankreich mies, obwohl es sehen kann",
+      "en": "France abysmal despite having eyes"
+    },
+    "French goes big": {
+      "de": "Frankreich ganz groß",
+      "en": "French goes big"
+    },
+    "Fun, but not yet competitive": {
+      "de": "Spaßig, aber noch nicht konkurrenzfähig",
+      "en": "Fun, but not yet competitive"
+    },
+    "GLM crawls closer": {
+      "de": "GLM schließt auf",
+      "en": "GLM crawls closer"
+    },
+    "GLM finally got vision +free JASP API use": {
+      "de": "GLM hat endlich Vision + kostenlose JASP-API-Nutzung",
+      "en": "GLM finally got vision +free JASP API use"
+    },
+    "GLM finally reaches GPT-4 level": {
+      "de": "GLM erreicht endlich GPT-4-Niveau",
+      "en": "GLM finally reaches GPT-4 level"
+    },
+    "GLM keeps getting better": {
+      "de": "GLM wird immer besser",
+      "en": "GLM keeps getting better"
+    },
+    "GPT 6 series continues with fewer hallucinations!": {
+      "de": "GPT 6-Serie macht weiter mit weniger Halluzinationen!",
+      "en": "GPT 6 series continues with fewer hallucinations!"
+    },
+    "GPT stagnates": {
+      "de": "GPT stagniert",
+      "en": "GPT stagnates"
+    },
+    "GPT-Mini is getting decent": {
+      "de": "GPT-Mini wird ordentlich",
+      "en": "GPT-Mini is getting decent"
+    },
+    "Gemini Pro catches up to Sonnet; outclasses o3": {
+      "de": "Gemini Pro schließt zu Sonnet auf; schlägt o3",
+      "en": "Gemini Pro catches up to Sonnet; outclasses o3"
+    },
+    "Generous: free API for JASP's AI agent": {
+      "de": "Großzügig: kostenlose API für JASPs KI-Agent",
+      "en": "Generous: free API for JASP's AI agent"
+    },
+    "Google clones DeepSeek badly +free JASP API use": {
+      "de": "Google klont DeepSeek schlecht + kostenlose JASP-API-Nutzung",
+      "en": "Google clones DeepSeek badly +free JASP API use"
+    },
+    "Google competitive at GPT-4 level for the first time": {
+      "de": "Google erstmals auf GPT-4-Niveau konkurrenzfähig",
+      "en": "Google competitive at GPT-4 level for the first time"
+    },
+    "Google dominates vision & imagination": {
+      "de": "Google dominiert Vision & Vorstellungskraft",
+      "en": "Google dominates vision & imagination"
+    },
+    "Google is also tinkering with amoebas with eyes": {
+      "de": "Google bastelt auch an Amöben mit Augen",
+      "en": "Google is also tinkering with amoebas with eyes"
+    },
+    "Google now with glasses, Ultra variant barely better": {
+      "de": "Google jetzt mit Brille, Ultra-Variante kaum besser",
+      "en": "Google now with glasses, Ultra variant barely better"
+    },
+    "Google with a DeepSeek clone - what for?": {
+      "de": "Google mit einem DeepSeek-Klon - wozu?",
+      "en": "Google with a DeepSeek clone - what for?"
+    },
+    "Google's Flash makes a decent leap": {
+      "de": "Googles Flash macht einen ordentlichen Sprung",
+      "en": "Google's Flash makes a decent leap"
+    },
+    "Google's Flash model surprisingly strong": {
+      "de": "Googles Flash-Modell überraschend stark",
+      "en": "Google's Flash model surprisingly strong"
+    },
+    "Google's chatbot \"Bard\" as unreliable as a Simpson": {
+      "de": "Googles Chatbot \"Bard\" so unzuverlässig wie ein Simpson",
+      "en": "Google's chatbot \"Bard\" as unreliable as a Simpson"
+    },
+    "Grok makes right-wing headlines": {
+      "de": "Grok macht rechtslastige Schlagzeilen",
+      "en": "Grok makes right-wing headlines"
+    },
+    "Guesswork": {
+      "de": "Raterei",
+      "en": "Guesswork"
+    },
+    "Hallucinates less than the big Geminis": {
+      "de": "Halluziniert weniger als die großen Geminis",
+      "en": "Hallucinates less than the big Geminis"
+    },
+    "Hallucinating like a Flash": {
+      "de": "Halluziniert wie ein Flash",
+      "en": "Hallucinating like a Flash"
+    },
+    "Hallucinating like a Pro": {
+      "de": "Halluziniert wie ein Pro",
+      "en": "Hallucinating like a Pro"
+    },
+    "Hallucinating like it's 2023": {
+      "de": "Halluziniert wie 2023",
+      "en": "Hallucinating like it's 2023"
+    },
+    "Hallucination happy and free only in DesktopApp": {
+      "de": "Halluzinationsfreudig und nur in der Desktop-App kostenlos",
+      "en": "Hallucination happy and free only in DesktopApp"
+    },
+    "Hallucination lover +free JASP API use": {
+      "de": "Halluzinations-Fan + kostenlose JASP-API-Nutzung",
+      "en": "Hallucination lover +free JASP API use"
+    },
+    "Hallucination-heavy stuff from the smartphone maker": {
+      "de": "Halluzinations-lastiges Zeug vom Smartphone-Hersteller",
+      "en": "Hallucination-heavy stuff from the smartphone maker"
+    },
+    "Hallucinations are back. A Chatti feature?": {
+      "de": "Die Halluzinationen sind zurück. Ein Chatti-Feature?",
+      "en": "Hallucinations are back. A Chatti feature?"
+    },
+    "Impressive gains +free JASP API use": {
+      "de": "Beeindruckende Zuwächse + kostenlose JASP-API-Nutzung",
+      "en": "Impressive gains +free JASP API use"
+    },
+    "Impressive if you exclude coding": {
+      "de": "Beeindruckend, wenn man Coding ausklammert",
+      "en": "Impressive if you exclude coding"
+    },
+    "Improved vision for the whale": {
+      "de": "Verbesserte Vision für den Wal",
+      "en": "Improved vision for the whale"
+    },
+    "Incremental gains": {
+      "de": "Inkrementelle Fortschritte",
+      "en": "Incremental gains"
+    },
+    "It begins: Talking to computers like Jean-Luc Picard": {
+      "de": "Es geht los: Computer anquatschen wie Jean-Luc Picard",
+      "en": "It begins: Talking to computers like Jean-Luc Picard"
+    },
+    "Its free use is hidden under \"Build\" mode": {
+      "de": "Die kostenlose Nutzung ist unter dem \"Build\"-Modus versteckt",
+      "en": "Its free use is hidden under \"Build\" mode"
+    },
+    "Kimi baby steps": {
+      "de": "Kimi macht erste Schritte",
+      "en": "Kimi baby steps"
+    },
+    "Kimi explodes; ChinaOpenWeights for the win": {
+      "de": "Kimi explodiert; ChinaOpenWeights gewinnen",
+      "en": "Kimi explodes; ChinaOpenWeights for the win"
+    },
+    "Kimi follows suit": {
+      "de": "Kimi zieht nach",
+      "en": "Kimi follows suit"
+    },
+    "Kimi's first reasoning model makes a big leap": {
+      "de": "Kimis erstes Reasoning-Modell macht einen großen Sprung",
+      "en": "Kimi's first reasoning model makes a big leap"
+    },
+    "Leaked benchmarks and Arena sightings point to Gemini 4 Krypton arriving before Christmas.": {
+      "de": "Geleakte Benchmarks und Arena-Sichtungen deuten auf ein Erscheinen von Gemini 4 Krypton vor Weihnachten hin.",
+      "en": "Leaked benchmarks and Arena sightings point to Gemini 4 Krypton arriving before Christmas."
+    },
+    "Live via OpenRouter (main chat China-only)": {
+      "de": "Live via OpenRouter (Haupt-Chat nur in China)",
+      "en": "Live via OpenRouter (main chat China-only)"
+    },
+    "Mainframe beats chess world champion Kasparov": {
+      "de": "Mainframe schlägt Schachweltmeister Kasparow",
+      "en": "Mainframe beats chess world champion Kasparov"
+    },
+    "Mainframe defeats Jeopardy! world champion": {
+      "de": "Mainframe besiegt Jeopardy!-Weltmeister",
+      "en": "Mainframe defeats Jeopardy! world champion"
+    },
+    "Meh": {
+      "de": "Naja",
+      "en": "Meh"
+    },
+    "Meh...": {
+      "de": "Naja...",
+      "en": "Meh..."
+    },
+    "Meta almost draws level with Opus": {
+      "de": "Meta zieht fast mit Opus gleich",
+      "en": "Meta almost draws level with Opus"
+    },
+    "Meta causes a stir with an OpenWeights model": {
+      "de": "Meta sorgt mit einem OpenWeights-Modell für Wirbel",
+      "en": "Meta causes a stir with an OpenWeights model"
+    },
+    "Meta is back": {
+      "de": "Meta ist zurück",
+      "en": "Meta is back"
+    },
+    "Meta is back: ClosedWeights": {
+      "de": "Meta ist zurück: ClosedWeights",
+      "en": "Meta is back: ClosedWeights"
+    },
+    "Meta is getting adventurous again": {
+      "de": "Meta wird wieder abenteuerlustig",
+      "en": "Meta is getting adventurous again"
+    },
+    "Meta takes a step backwards": {
+      "de": "Meta macht einen Rückschritt",
+      "en": "Meta takes a step backwards"
+    },
+    "Meta's accolade: legal OpenWeights": {
+      "de": "Metas Auszeichnung: legale OpenWeights",
+      "en": "Meta's accolade: legal OpenWeights"
+    },
+    "Meta's baby steps, hallucinations hard to beat": {
+      "de": "Metas erste Schritte, Halluzinationen schwer zu überbieten",
+      "en": "Meta's baby steps, hallucinations hard to beat"
+    },
+    "Meta's mini OpenWeights": {
+      "de": "Metas Mini-OpenWeights",
+      "en": "Meta's mini OpenWeights"
+    },
+    "MiMo too": {
+      "de": "MiMo auch",
+      "en": "MiMo too"
+    },
+    "Mid-2024 level in 2026! You have been warned": {
+      "de": "Mitte-2024-Niveau im Jahr 2026! Sie wurden gewarnt",
+      "en": "Mid-2024 level in 2026! You have been warned"
+    },
+    "Mini model with reasoning smarter than Big Brother": {
+      "de": "Mini-Modell mit Reasoning, das schlauer ist als Big Brother",
+      "en": "Mini model with reasoning smarter than Big Brother"
+    },
+    "MiniClaude beats biggest European: Mistral Large 4": {
+      "de": "MiniClaude schlägt den größten Europäer: Mistral Large 4",
+      "en": "MiniClaude beats biggest European: Mistral Large 4"
+    },
+    "MiniMax comes back from oblivion": {
+      "de": "MiniMax taucht wieder aus der Versenkung auf",
+      "en": "MiniMax comes back from oblivion"
+    },
+    "MiniMax with mini progress": {
+      "de": "MiniMax mit Mini-Fortschritt",
+      "en": "MiniMax with mini progress"
+    },
+    "Mira's US lab steps out of the shadows": {
+      "de": "Miras US-Labor kommt aus dem Schatten",
+      "en": "Mira's US lab steps out of the shadows"
+    },
+    "Model family for Alexa+": {
+      "de": "Modellfamilie für Alexa+",
+      "en": "Model family for Alexa+"
+    },
+    "More complex queries are handled by Haiku & Sonnet": {
+      "de": "Komplexere Abfragen werden von Haiku & Sonnet erledigt",
+      "en": "More complex queries are handled by Haiku & Sonnet"
+    },
+    "More usable but also much less capable": {
+      "de": "Benutzerfreundlicher, aber auch viel weniger leistungsfähig",
+      "en": "More usable but also much less capable"
+    },
+    "Multimodal from China": {
+      "de": "Multimodal aus China",
+      "en": "Multimodal from China"
+    },
+    "Multimodal newcomer": {
+      "de": "Multimodaler Neuling",
+      "en": "Multimodal newcomer"
+    },
+    "Multimodal, but hallucinating": {
+      "de": "Multimodal, aber halluziniert",
+      "en": "Multimodal, but hallucinating"
+    },
+    "Muse agent app starts US/CA only": {
+      "de": "Muse-Agent-App startet nur in US/CA",
+      "en": "Muse agent app starts US/CA only"
+    },
+    "Nemotron Minimi +free JASP API use": {
+      "de": "Nemotron Minimi + kostenlose JASP-API-Nutzung",
+      "en": "Nemotron Minimi +free JASP API use"
+    },
+    "Nemotron catches up +free JASP API use": {
+      "de": "Nemotron schließt auf + kostenlose JASP-API-Nutzung",
+      "en": "Nemotron catches up +free JASP API use"
+    },
+    "Never has a model stayed in the Top 10 longer & for free": {
+      "de": "Noch nie blieb ein Modell länger & kostenlos in den Top 10",
+      "en": "Never has a model stayed in the Top 10 longer & for free"
+    },
+    "New DeepSeek for the masses": {
+      "de": "Neues DeepSeek für die Massen",
+      "en": "New DeepSeek for the masses"
+    },
+    "New non-hallu-leader": {
+      "de": "Neuer Anführer ohne Halluzinationen",
+      "en": "New non-hallu-leader"
+    },
+    "Newcomer no. 4 from China": {
+      "de": "Neuzugang Nr. 4 aus China",
+      "en": "Newcomer no. 4 from China"
+    },
+    "Nice one regarding hallucinations": {
+      "de": "Gut in puncto Halluzinationen",
+      "en": "Nice one regarding hallucinations"
+    },
+    "Nice surprise": {
+      "de": "Nette Überraschung",
+      "en": "Nice surprise"
+    },
+    "Nice to run locally on your PC +free JASP API use": {
+      "de": "Gut lokal auf dem PC ausführbar + kostenlose JASP-API-Nutzung",
+      "en": "Nice to run locally on your PC +free JASP API use"
+    },
+    "No new Spark? But +free JASP API use": {
+      "de": "Kein neuer Spark? Aber + kostenlose JASP-API-Nutzung",
+      "en": "No new Spark? But +free JASP API use"
+    },
+    "No shortage of new competitors": {
+      "de": "Kein Mangel an neuen Konkurrenten",
+      "en": "No shortage of new competitors"
+    },
+    "No wonder Alexa+ is so junky": {
+      "de": "Kein Wunder, dass Alexa+ so Schrott ist",
+      "en": "No wonder Alexa+ is so junky"
+    },
+    "Non-vision models are still a thing": {
+      "de": "Nicht-Vision-Modelle sind immer noch relevant",
+      "en": "Non-vision models are still a thing"
+    },
+    "Non-vision models fall behind": {
+      "de": "Nicht-Vision-Modelle fallen zurück",
+      "en": "Non-vision models fall behind"
+    },
+    "Nothing special for 2026": {
+      "de": "Nichts Besonderes für 2026",
+      "en": "Nothing special for 2026"
+    },
+    "Nothing to see here +free JASP API use": {
+      "de": "Hier gibt es nichts zu sehen + kostenlose JASP-API-Nutzung",
+      "en": "Nothing to see here +free JASP API use"
+    },
+    "Now live via OpenRouter (main chat China-only)": {
+      "de": "Jetzt live via OpenRouter (Haupt-Chat nur für China)",
+      "en": "Now live via OpenRouter (main chat China-only)"
+    },
+    "Nvidia wants vision too +free JASP API use": {
+      "de": "Nvidia will auch Vision + kostenlose JASP-API-Nutzung",
+      "en": "Nvidia wants vision too +free JASP API use"
+    },
+    "Nvidia's models are still blind as bats": {
+      "de": "Nvidias Modelle sind immer noch blind wie ein Maulwurf",
+      "en": "Nvidia's models are still blind as bats"
+    },
+    "OPT: Open Pretrained Transformer, 175 billion parameters": {
+      "de": "OPT: Open Pretrained Transformer, 175 Milliarden Parameter",
+      "en": "OPT: Open Pretrained Transformer, 175 billion parameters"
+    },
+    "October 2023: The first popular vision model": {
+      "de": "Oktober 2023: Das erste populäre Vision-Modell",
+      "en": "October 2023: The first popular vision model"
+    },
+    "Oh dear": {
+      "de": "Oh je",
+      "en": "Oh dear"
+    },
+    "On par with the 10 times larger Quasar 1.2": {
+      "de": "Gleichauf mit dem 10-mal größeren Quasar 1.2",
+      "en": "On par with the 10 times larger Quasar 1.2"
+    },
+    "Open-weights from UAE": {
+      "de": "Open-Weights aus den VAE",
+      "en": "Open-weights from UAE"
+    },
+    "OpenAI is silently routing Codex users to GPT-6.3 Astra while Polymarket prices an 87% chance of a Dec 31 release.": {
+      "de": "OpenAI leitet Codex-Nutzer stillschweigend auf GPT-6.3 Astra um; Polymarket sieht 87% Chance für einen Release bis zum 31. Dezember.",
+      "en": "OpenAI is silently routing Codex users to GPT-6.3 Astra while Polymarket prices an 87% chance of a Dec 31 release."
+    },
+    "OpenAI tries to be the cheap option API-wise": {
+      "de": "OpenAI versucht, bei der API die günstige Option zu sein",
+      "en": "OpenAI tries to be the cheap option API-wise"
+    },
+    "OpenAI wants to have another go": {
+      "de": "OpenAI will es nochmal versuchen",
+      "en": "OpenAI wants to have another go"
+    },
+    "OpenAI wants to save the \"Open\" in its name": {
+      "de": "OpenAI will das \"Open\" im Namen retten",
+      "en": "OpenAI wants to save the \"Open\" in its name"
+    },
+    "OpenAI with a dwarf": {
+      "de": "OpenAI mit einem Zwerg",
+      "en": "OpenAI with a dwarf"
+    },
+    "OpenWeights KingKong": {
+      "de": "OpenWeights KingKong",
+      "en": "OpenWeights KingKong"
+    },
+    "OpenWeights at an end?": {
+      "de": "OpenWeights am Ende?",
+      "en": "OpenWeights at an end?"
+    },
+    "OpenWeights fans rejoice": {
+      "de": "OpenWeights-Fans dürfen sich freuen",
+      "en": "OpenWeights fans rejoice"
+    },
+    "OpenWeights model pressure": {
+      "de": "Druck durch OpenWeights-Modelle",
+      "en": "OpenWeights model pressure"
+    },
+    "OpenWeights reborn; vision model to follow in September": {
+      "de": "OpenWeights wiedergeboren; Vision-Modell folgt im September",
+      "en": "OpenWeights reborn; vision model to follow in September"
+    },
+    "Opus 4 series stagnates a little": {
+      "de": "Opus 4-Serie stagniert ein wenig",
+      "en": "Opus 4 series stagnates a little"
+    },
+    "Opus hallucinates more than Sonnet": {
+      "de": "Opus halluziniert mehr als Sonnet",
+      "en": "Opus hallucinates more than Sonnet"
+    },
+    "Opus is the new Fable!": {
+      "de": "Opus ist das neue Fable!",
+      "en": "Opus is the new Fable!"
+    },
+    "Opus wants to crack Gemini Pro": {
+      "de": "Opus will Gemini Pro knacken",
+      "en": "Opus wants to crack Gemini Pro"
+    },
+    "Opus wants to pull ahead": {
+      "de": "Opus will vorbeiziehen",
+      "en": "Opus wants to pull ahead"
+    },
+    "Partnership with Anthropic was inevitable": {
+      "de": "Partnerschaft mit Anthropic war unvermeidlich",
+      "en": "Partnership with Anthropic was inevitable"
+    },
+    "Polymarket prices a 62% chance of Claude Opus 5.6+ by Dec 31 alongside active Opus Next stealth checkpoints.": {
+      "de": "Polymarket sieht 62% Chance für Claude Opus 5.6+ bis zum 31. Dezember, flankiert von aktiven Opus Next Stealth-Checkpoints.",
+      "en": "Polymarket prices a 62% chance of Claude Opus 5.6+ by Dec 31 alongside active Opus Next stealth checkpoints."
+    },
+    "Practice makes...": {
+      "de": "Übung macht...",
+      "en": "Practice makes..."
+    },
+    "Rarely seen: Chatti with fewer hallucinations": {
+      "de": "Selten gesehen: Chatti mit weniger Halluzinationen",
+      "en": "Rarely seen: Chatti with fewer hallucinations"
+    },
+    "Reasoning becomes affordable; at GPT-4 level": {
+      "de": "Reasoning wird erschwinglich; auf GPT-4-Niveau",
+      "en": "Reasoning becomes affordable; at GPT-4 level"
+    },
+    "Replaces Argon after 1.5 months already": {
+      "de": "Ersetzt Argon schon nach 1,5 Monaten",
+      "en": "Replaces Argon after 1.5 months already"
+    },
+    "Sapiens AI - why Theta?": {
+      "de": "Sapiens AI - warum Theta?",
+      "en": "Sapiens AI - why Theta?"
+    },
+    "See above for the final version": {
+      "de": "Siehe oben für die finale Version",
+      "en": "See above for the final version"
+    },
+    "Select \"Omni-Flash\" from the drop-down": {
+      "de": "\"Omni-Flash\" im Dropdown auswählen",
+      "en": "Select \"Omni-Flash\" from the drop-down"
+    },
+    "September update of China's Amazon": {
+      "de": "September-Update von Chinas Amazon",
+      "en": "September update of China's Amazon"
+    },
+    "Serious vision attempts out of Singapore": {
+      "de": "Ernste Vision-Versuche aus Singapur",
+      "en": "Serious vision attempts out of Singapore"
+    },
+    "Short-lived, disappointing, hence hardly tested": {
+      "de": "Kurzlebig, enttäuschend, daher kaum getestet",
+      "en": "Short-lived, disappointing, hence hardly tested"
+    },
+    "Singapore's efficient Flash +free JASP API use": {
+      "de": "Singapurs effizientes Flash + kostenlose JASP-API-Nutzung",
+      "en": "Singapore's efficient Flash +free JASP API use"
+    },
+    "Smart speaker brings voice control into the living room": {
+      "de": "Smart Speaker bringt Sprachsteuerung ins Wohnzimmer",
+      "en": "Smart speaker brings voice control into the living room"
+    },
+    "Smart, but sluggish": {
+      "de": "Schlau, aber träge",
+      "en": "Smart, but sluggish"
+    },
+    "Sonnet free & unassailable": {
+      "de": "Sonnet kostenlos & unschlagbar",
+      "en": "Sonnet free & unassailable"
+    },
+    "Sonnet turns the screws": {
+      "de": "Sonnet zieht die Schrauben an",
+      "en": "Sonnet turns the screws"
+    },
+    "South Korea gives OpenWeights a try": {
+      "de": "Südkorea versucht es mit OpenWeights",
+      "en": "South Korea gives OpenWeights a try"
+    },
+    "South Korea with government sponsorship": {
+      "de": "Südkorea mit staatlicher Förderung",
+      "en": "South Korea with government sponsorship"
+    },
+    "Spain compresses GLM 5.2": {
+      "de": "Spanien komprimiert GLM 5.2",
+      "en": "Spain compresses GLM 5.2"
+    },
+    "Spain compresses GLM-5.3 but GLM-5.4 already out": {
+      "de": "Spanien komprimiert GLM-5.3, aber GLM-5.4 ist schon da",
+      "en": "Spain compresses GLM-5.3 but GLM-5.4 already out"
+    },
+    "Special GPT for coding": {
+      "de": "Spezielles GPT zum Programmieren",
+      "en": "Special GPT for coding"
+    },
+    "Spectacularly failed Windows assistant": {
+      "de": "Spektakulär gescheiterter Windows-Assistent",
+      "en": "Spectacularly failed Windows assistant"
+    },
+    "Stagnation at Alibaba": {
+      "de": "Stagnation bei Alibaba",
+      "en": "Stagnation at Alibaba"
+    },
+    "Stealth endpoint tinsel-alpha-free surfaced on opencode models.dev catalog on Dec 4.": {
+      "de": "Stealth-Endpoint tinsel-alpha-free am 4. Dezember im models.dev-Katalog von opencode aufgetaucht.",
+      "en": "Stealth endpoint tinsel-alpha-free surfaced on opencode models.dev catalog on Dec 4."
+    },
+    "Step in the right direction :P +free JASP API use": {
+      "de": "Schritt in die richtige Richtung :P + kostenlose JASP-API-Nutzung",
+      "en": "Step in the right direction :P +free JASP API use"
+    },
+    "Still behind despite improvements": {
+      "de": "Trotz Verbesserungen immer noch hinten",
+      "en": "Still behind despite improvements"
+    },
+    "Still hallucinating way too much": {
+      "de": "Immer noch viel zu viele Halluzinationen",
+      "en": "Still hallucinating way too much"
+    },
+    "Still hallucinating, but the rest: Wow, just wow.": {
+      "de": "Immer noch am halluzinieren, aber der Rest: Wow, einfach wow.",
+      "en": "Still hallucinating, but the rest: Wow, just wow."
+    },
+    "Still not competitive": {
+      "de": "Immer noch nicht wettbewerbsfähig",
+      "en": "Still not competitive"
+    },
+    "Strong finish from Chatti behind a paywall": {
+      "de": "Starker Abgang von Chatti hinter einer Paywall",
+      "en": "Strong finish from Chatti behind a paywall"
+    },
+    "Successor to the Babel Fish": {
+      "de": "Nachfolger des Babel-Fisches",
+      "en": "Successor to the Babel Fish"
+    },
+    "Switch to LLM basis; translates better than GPT-4": {
+      "de": "Wechsel auf LLM-Basis; übersetzt besser als GPT-4",
+      "en": "Switch to LLM basis; translates better than GPT-4"
+    },
+    "Tencent's high-efficiency flash": {
+      "de": "Tencents Hocheffizienz-Flash",
+      "en": "Tencent's high-efficiency flash"
+    },
+    "TestingCatalog and World of AI report new Sonnet Next checkpoints in stealth testing with launch imminent.": {
+      "de": "TestingCatalog und World of AI berichten von neuen Sonnet Next-Checkpoints im Stealth-Test kurz vor dem Start.",
+      "en": "TestingCatalog and World of AI report new Sonnet Next checkpoints in stealth testing with launch imminent."
+    },
+    "TestingCatalog spotted an official Grok 4.8 teaser hinting at an imminent December release.": {
+      "de": "TestingCatalog entdeckte einen offiziellen Grok 4.8-Teaser, der auf einen Dezember-Release hindeutet.",
+      "en": "TestingCatalog spotted an official Grok 4.8 teaser hinting at an imminent December release."
+    },
+    "Text only US open weights +free JASP API use": {
+      "de": "Nur-Text US Open Weights + kostenlose JASP-API-Nutzung",
+      "en": "Text only US open weights +free JASP API use"
+    },
+    "The Chinese GLM can finally see": {
+      "de": "Das chinesische GLM kann endlich sehen",
+      "en": "The Chinese GLM can finally see"
+    },
+    "The French enter the game": {
+      "de": "Die Franzosen steigen in das Spiel ein",
+      "en": "The French enter the game"
+    },
+    "The French now with free JASP API use": {
+      "de": "Die Franzosen jetzt mit kostenloser JASP-API-Nutzung",
+      "en": "The French now with free JASP API use"
+    },
+    "The Mini is hardly worse than the Max": {
+      "de": "Das Mini ist kaum schlechter als das Max",
+      "en": "The Mini is hardly worse than the Max"
+    },
+    "The new Sonnet outperforms almost everything": {
+      "de": "Das neue Sonnet übertrifft fast alles",
+      "en": "The new Sonnet outperforms almost everything"
+    },
+    "The next best local model?": {
+      "de": "Das nächste beste lokale Modell?",
+      "en": "The next best local model?"
+    },
+    "The smaller variant isn't shabby either": {
+      "de": "Die kleinere Variante ist auch nicht übel",
+      "en": "The smaller variant isn't shabby either"
+    },
+    "Their first vision model; already usable": {
+      "de": "Ihr erstes Vision-Modell; bereits brauchbar",
+      "en": "Their first vision model; already usable"
+    },
+    "Translation from Cologne still world leader in late 2026": {
+      "de": "Übersetzung aus Köln Ende 2026 immer noch Weltspitze",
+      "en": "Translation from Cologne still world leader in late 2026"
+    },
+    "Turbo with vision: Nightrider": {
+      "de": "Turbo mit Vision: Nightrider",
+      "en": "Turbo with vision: Nightrider"
+    },
+    "Unholy jump into Opus territory burns tokens like crazy": {
+      "de": "Der unheilige Sprung in das Opus-Territorium verbrennt Tokens wie verrückt",
+      "en": "Unholy jump into Opus territory burns tokens like crazy"
+    },
+    "Unremarkable, but was free on CoPilot for some time": {
+      "de": "Unauffällig, war aber eine Zeit lang bei CoPilot kostenlos",
+      "en": "Unremarkable, but was free on CoPilot for some time"
+    },
+    "Update for Alexa+. Not really high-end, Jeff": {
+      "de": "Update für Alexa+. Nicht wirklich High-End, Jeff",
+      "en": "Update for Alexa+. Not really high-end, Jeff"
+    },
+    "Vision (VL) needs to be selected in chat for plot analysis": {
+      "de": "Vision (VL) muss im Chat für Plot-Analysen ausgewählt werden",
+      "en": "Vision (VL) needs to be selected in chat for plot analysis"
+    },
+    "Vision now included by default": {
+      "de": "Vision jetzt standardmäßig enthalten",
+      "en": "Vision now included by default"
+    },
+    "With teething problems": {
+      "de": "Mit Kinderkrankheiten",
+      "en": "With teething problems"
+    },
+    "World of AI reports DeepSeek V5 is coming soon as DeepSeek V4.1 Engram PRs land in SGLang.": {
+      "de": "World of AI berichtet, dass DeepSeek V5 bald kommt, während DeepSeek V4.1 Engram PRs in SGLang landen.",
+      "en": "World of AI reports DeepSeek V5 is coming soon as DeepSeek V4.1 Engram PRs land in SGLang."
+    },
+    "Yet another newcomer": {
+      "de": "Schon wieder ein Newcomer",
+      "en": "Yet another newcomer"
+    },
+    "[Local king if you have 24GB VRAM](https://www.youtube.com/watch?v=pNYNRUOnPeU)": {
+      "de": "Lokaler Spitzenreiter bei 24GB VRAM",
+      "en": "Local king if you have 24GB VRAM"
+    },
+    "[Prognose] Active stealth endpoint subq-savant-1.4-free surfaced across opencode-go, opencode, and Vercel stealth catalogs.": {
+      "de": "[Prognose] Stealth-Endpoint subq-savant-1.4-free in den Katalogen von opencode-go, opencode und Vercel aufgetaucht.",
+      "en": "[Forecast] Stealth endpoint subq-savant-1.4-free surfaced across opencode-go, opencode, and Vercel stealth catalogs."
+    },
+    "[Prognose] Active stealth endpoint subq-savant-1.4-free surfaced across opencode-go, opencode, and Vercel stealth catalogs. [models.dev (opencode-go Stealth): https://models.dev/?search=subq-savant-1.4-free]": {
+      "de": "[Prognose] Stealth-Endpoint subq-savant-1.4-free in den Katalogen von opencode-go, opencode und Vercel aufgetaucht.",
+      "en": "[Forecast] Stealth endpoint subq-savant-1.4-free surfaced across opencode-go, opencode, and Vercel stealth catalogs."
+    },
+    "[Prognose] Leaked benchmarks and Arena sightings point to Gemini 4 Krypton arriving before Christmas.": {
+      "de": "[Prognose] Geleakte Benchmarks und Arena-Sichtungen deuten auf ein Erscheinen von Gemini 4 Krypton vor Weihnachten hin.",
+      "en": "[Forecast] Leaked benchmarks and Arena sightings point to Gemini 4 Krypton arriving before Christmas."
+    },
+    "[Prognose] Leaked benchmarks and Arena sightings point to Gemini 4 Krypton arriving before Christmas. [Universe of AI (YouTube Chapters): https://www.youtube.com/watch?v=NgHeXkjRt64]": {
+      "de": "[Prognose] Geleakte Benchmarks und Arena-Sichtungen deuten auf ein Erscheinen von Gemini 4 Krypton vor Weihnachten hin.",
+      "en": "[Forecast] Leaked benchmarks and Arena sightings point to Gemini 4 Krypton arriving before Christmas."
+    },
+    "[Prognose] OpenAI is silently routing Codex users to GPT-6.3 Astra while Polymarket prices an 87% chance of a Dec 31 release.": {
+      "de": "[Prognose] OpenAI leitet Codex-Nutzer stillschweigend auf GPT-6.3 Astra um; Polymarket sieht 87% Chance für einen Release bis zum 31. Dezember.",
+      "en": "[Forecast] OpenAI is silently routing Codex users to GPT-6.3 Astra while Polymarket prices an 87% chance of a Dec 31 release."
+    },
+    "[Prognose] OpenAI is silently routing Codex users to GPT-6.3 Astra while Polymarket prices an 87% chance of a Dec 31 release. [TestingCatalog: https://www.testingcatalog.com/openai-routes-some-codex-users-to-gpt-6-3-astra/]": {
+      "de": "[Prognose] OpenAI leitet Codex-Nutzer stillschweigend auf GPT-6.3 Astra um; Polymarket sieht 87% Chance für einen Release bis zum 31. Dezember.",
+      "en": "[Forecast] OpenAI is silently routing Codex users to GPT-6.3 Astra while Polymarket prices an 87% chance of a Dec 31 release."
+    },
+    "[Prognose] Polymarket prices a 62% chance of Claude Opus 5.6+ by Dec 31 alongside active Opus Next stealth checkpoints.": {
+      "de": "[Prognose] Polymarket sieht 62% Chance für Claude Opus 5.6+ bis zum 31. Dezember, flankiert von aktiven Opus Next Stealth-Checkpoints.",
+      "en": "[Forecast] Polymarket prices a 62% chance of Claude Opus 5.6+ by Dec 31 alongside active Opus Next stealth checkpoints."
+    },
+    "[Prognose] Polymarket prices a 62% chance of Claude Opus 5.6+ by Dec 31 alongside active Opus Next stealth checkpoints. [Polymarket (AI Release Odds): https://polymarket.com/event/next-claude-opus-released-byptptpt-20260923144500000]": {
+      "de": "[Prognose] Polymarket sieht 62% Chance für Claude Opus 5.6+ bis zum 31. Dezember, flankiert von aktiven Opus Next Stealth-Checkpoints.",
+      "en": "[Forecast] Polymarket prices a 62% chance of Claude Opus 5.6+ by Dec 31 alongside active Opus Next stealth checkpoints."
+    },
+    "[Prognose] Stealth endpoint tinsel-alpha-free surfaced on opencode models.dev catalog on Dec 4.": {
+      "de": "[Prognose] Stealth-Endpoint tinsel-alpha-free am 4. Dezember im models.dev-Katalog von opencode aufgetaucht.",
+      "en": "[Forecast] Stealth endpoint tinsel-alpha-free surfaced on opencode models.dev catalog on Dec 4."
+    },
+    "[Prognose] Stealth endpoint tinsel-alpha-free surfaced on opencode models.dev catalog on Dec 4. [models.dev (opencode Stealth): https://models.dev/?search=tinsel-alpha-free]": {
+      "de": "[Prognose] Stealth-Endpoint tinsel-alpha-free am 4. Dezember im models.dev-Katalog von opencode aufgetaucht.",
+      "en": "[Forecast] Stealth endpoint tinsel-alpha-free surfaced on opencode models.dev catalog on Dec 4."
+    },
+    "[Prognose] TestingCatalog and World of AI report new Sonnet Next checkpoints in stealth testing with launch imminent.": {
+      "de": "[Prognose] TestingCatalog und World of AI berichten von neuen Sonnet Next-Checkpoints im Stealth-Test kurz vor dem Start.",
+      "en": "[Forecast] TestingCatalog and World of AI report new Sonnet Next checkpoints in stealth testing with launch imminent."
+    },
+    "[Prognose] TestingCatalog and World of AI report new Sonnet Next checkpoints in stealth testing with launch imminent. [TestingCatalog: https://www.testingcatalog.com/anthropic-tests-new-opus-next-and-sonnet-next-checkpoints/]": {
+      "de": "[Prognose] TestingCatalog und World of AI berichten von neuen Sonnet Next-Checkpoints im Stealth-Test kurz vor dem Start.",
+      "en": "[Forecast] TestingCatalog and World of AI report new Sonnet Next checkpoints in stealth testing with launch imminent."
+    },
+    "[Prognose] TestingCatalog spotted an official Grok 4.8 teaser hinting at an imminent December release.": {
+      "de": "[Prognose] TestingCatalog entdeckte einen offiziellen Grok 4.8-Teaser, der auf einen Dezember-Release hindeutet.",
+      "en": "[Forecast] TestingCatalog spotted an official Grok 4.8 teaser hinting at an imminent December release."
+    },
+    "[Prognose] TestingCatalog spotted an official Grok 4.8 teaser hinting at an imminent December release. [TestingCatalog: https://www.testingcatalog.com/grok-4-8-teaser-hints-at-december-9-release-date/]": {
+      "de": "[Prognose] TestingCatalog entdeckte einen offiziellen Grok 4.8-Teaser, der auf einen Dezember-Release hindeutet.",
+      "en": "[Forecast] TestingCatalog spotted an official Grok 4.8 teaser hinting at an imminent December release."
+    },
+    "[Prognose] World of AI reports DeepSeek V5 is coming soon as DeepSeek V4.1 Engram PRs land in SGLang.": {
+      "de": "[Prognose] World of AI berichtet, dass DeepSeek V5 bald kommt, während DeepSeek V4.1 Engram PRs in SGLang landen.",
+      "en": "[Forecast] World of AI reports DeepSeek V5 is coming soon as DeepSeek V4.1 Engram PRs land in SGLang."
+    },
+    "[Prognose] World of AI reports DeepSeek V5 is coming soon as DeepSeek V4.1 Engram PRs land in SGLang. [World of AI (YouTube): https://www.youtube.com/watch?v=zqB4iJJDYdc]": {
+      "de": "[Prognose] World of AI berichtet, dass DeepSeek V5 bald kommt, während DeepSeek V4.1 Engram PRs in SGLang landen.",
+      "en": "[Forecast] World of AI reports DeepSeek V5 is coming soon as DeepSeek V4.1 Engram PRs land in SGLang."
+    },
+    "o1 successor hallucinates harder": {
+      "de": "o1-Nachfolger halluziniert stärker",
+      "en": "o1 successor hallucinates harder"
+    },
+    "o3-mini counterstrike": {
+      "de": "o3-mini Gegenangriff",
+      "en": "o3-mini counterstrike"
+    }
+  }
 }

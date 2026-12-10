@@ -71,7 +71,7 @@ export const CSV_NOTES_DATA: {
       },
       {
         heading: 'Plot Reading (MMMU-Pro)',
-        text: 'This active benchmark (#9) measures image and chart reading ability in % across 1,730 multi-discipline visual reasoning questions (10 options each). Because the final percentage points toward 100% get progressively harder, MMMU-Pro enters the Final Score with weight 1.0× using quadratic stretching (x² / 100, without subtracting a -29 floor), spreading out top vision models cleanly without pushing weak vision models unfairly close to text-only models (0%). For the legacy OLD Score, the historical baseline rescaling 1.4085 × (X - 29) is preserved.',
+        text: 'This active benchmark (#9) measures image and chart reading ability in % across 1,730 multi-discipline visual reasoning questions (10 options each). Because the final percentage points toward 100% get progressively harder, MMMU-Pro enters the Final Score with weight 1.0× using quadratic stretching (x² / 100, without subtracting a -29 floor), spreading out top vision models cleanly without pushing weak vision models unfairly close to text-only models (0%).',
         link: { url: 'https://artificialanalysis.ai/evaluations/mmmu-pro', label: 'artificialanalysis.ai' },
       },
       {
@@ -85,16 +85,12 @@ export const CSV_NOTES_DATA: {
         text: '',
       },
       {
-        heading: 'OLD',
-        text: 'Averages 5 benchmarks: IQ, non-hallucination, science knowledge, vision/plot reading (MMMU-Pro), and (3D) trick-questions (SimpleBench). The non-hallucination-rate weight is 27.6%.',
-      },
-      {
         heading: 'Final Score',
         text: 'Weighted average of all 9 active benchmarks above (excluding historical SimpleBench): IQ (AA-II v5), Excel Analyst (AA Analyst Agent), and Economic & Legal Work (Vals v2.2) carry 0.5× weight each while the 6 other domain benchmarks—including quadratically stretched MMMU-Pro (x² / 100)—carry 1.0× each (total weight = 7.5).',
       },
       {
         heading: 'Storyline',
-        text: 'Depending on where you read this text - the interactive bar graph or the table where all this data is coming from - in the table you can find the storyline in column O - in the bar graph you can find the link to the table with the storyline via a small button on the top right. The storyline contains how I perceived the bots\' release within the historical context. Further columns in the table should be self explanatory or unimportant. At least not worthy of including them in the interactive visualizer.',
+        text: 'Depending on where you read this text - the interactive bar graph or the table where all this data is coming from - in the table you can find the storyline in column AE - in the bar graph you can find the link to the table with the storyline via a small button on the top right. The storyline contains how I perceived the bots\' release within the historical context. Further columns in the table should be self explanatory or unimportant. At least not worthy of including them in the interactive visualizer.',
       },
     ],
     paragraphsDe: [
@@ -154,7 +150,7 @@ export const CSV_NOTES_DATA: {
       },
       {
         heading: 'Diagrammanalyse (MMMU-Pro)',
-        text: 'Dieser aktive Benchmark (#9) misst die Bild- und Diagrammanalyse in % über 1.730 multidisziplinäre visuelle Fragen (10 Antwortoptionen). Da die letzten Prozentpunkte Richtung 100 % zunehmend schwerer werden, geht MMMU-Pro mit Gewicht 1,0× und quadratischer Streckung (x² / 100, ohne Bodenabzug von -29) in die Finale Punktzahl ein – so differenzieren Spitzenmodelle sauber, ohne schwach sehende Modelle unfair nahe an blinde Textmodelle (0 %) zu drücken. In der historischen Alten Punktzahl bleibt die frühere Reskalierung 1,4085 × (X - 29) erhalten.',
+        text: 'Dieser aktive Benchmark (#9) misst die Bild- und Diagrammanalyse in % über 1.730 multidisziplinäre visuelle Fragen (10 Antwortoptionen). Da die letzten Prozentpunkte Richtung 100 % zunehmend schwerer werden, geht MMMU-Pro mit Gewicht 1,0× und quadratischer Streckung (x² / 100, ohne Bodenabzug von -29) in die Finale Punktzahl ein – so differenzieren Spitzenmodelle sauber, ohne schwach sehende Modelle unfair nahe an blinde Textmodelle (0 %) zu drücken.',
         link: { url: 'https://artificialanalysis.ai/evaluations/mmmu-pro', label: 'artificialanalysis.ai' },
       },
       {
@@ -168,16 +164,12 @@ export const CSV_NOTES_DATA: {
         text: '',
       },
       {
-        heading: 'OLD',
-        text: 'Bildet den Durchschnitt aus 5 Benchmarks (Details siehe oben): IQ, Faktentreue & wissenschaftliches Fachwissen aus der älteren AA-Index-Version 4.3, die für viele, auch jahrealte Modelle vorliegt; ebenso Diagrammanalyse (MMMU-Pro) & (3D) Fangfragen (SimpleBench). Die Gewichtung der Faktentreue beträgt 27,6 %.',
-      },
-      {
         heading: 'Finale Punktzahl',
         text: 'Gewichteter Durchschnitt aller 9 aktiven Benchmarks oben (ohne das historische SimpleBench): IQ (AA-II v5), Excel-Analyst (AA Analyst Agent) und Wirtschaft & Recht (Vals v2.2) zählen jeweils 0,5×, die 6 weiteren Fach-Benchmarks – inklusive des quadratisch gestreckten MMMU-Pro (x² / 100) – jeweils 1,0× (Gesamtgewicht = 7,5).',
       },
       {
         heading: 'Storyline',
-        text: 'Je nachdem, wo Sie diesen Text lesen – im interaktiven Balkendiagramm oder in der Tabelle, aus der all diese Daten stammen: In der Tabelle finden Sie die Einordnung (Storyline) in Spalte O – im Balkendiagramm finden Sie den Link zur Tabelle über eine kleine Schaltfläche oben rechts. Die Einordnung beschreibt, wie ich die Veröffentlichung der Bots im historischen Kontext wahrgenommen habe. Weitere Spalten in der Tabelle sollten selbsterklärend oder unwichtig sein – zumindest nicht wert, in den interaktiven Visualisierer aufgenommen zu werden.',
+        text: 'Je nachdem, wo Sie diesen Text lesen – im interaktiven Balkendiagramm oder in der Tabelle, aus der all diese Daten stammen: In der Tabelle finden Sie die Einordnung (Storyline) in Spalte AE – im Balkendiagramm finden Sie den Link zur Tabelle über eine kleine Schaltfläche oben rechts. Die Einordnung beschreibt, wie ich die Veröffentlichung der Bots im historischen Kontext wahrgenommen habe. Weitere Spalten in der Tabelle sollten selbsterklärend oder unwichtig sein – zumindest nicht wert, in den interaktiven Visualisierer aufgenommen zu werden.',
       },
     ],
   },

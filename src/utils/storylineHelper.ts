@@ -267,7 +267,51 @@ export const STORYLINE_TRANSLATIONS: Record<string, { de: string; en: string }> 
     de: 'Googles Flash-Modell erstaunlich stark',
     en: "Google's Flash model remarkably strong",
   },
+  'TestingCatalog spotted an official Grok 4.8 teaser hinting at an imminent December release.': {
+    de: 'TestingCatalog entdeckte einen offiziellen Grok 4.8-Teaser, der auf einen Dezember-Release hindeutet.',
+    en: 'TestingCatalog spotted an official Grok 4.8 teaser hinting at an imminent December release.',
+  },
+  'Active stealth endpoint subq-savant-1.4-free surfaced across opencode-go, opencode, and Vercel stealth catalogs.': {
+    de: 'Stealth-Endpoint subq-savant-1.4-free in den Katalogen von opencode-go, opencode und Vercel aufgetaucht.',
+    en: 'Stealth endpoint subq-savant-1.4-free surfaced across opencode-go, opencode, and Vercel stealth catalogs.',
+  },
+  'TestingCatalog and World of AI report new Sonnet Next checkpoints in stealth testing with launch imminent.': {
+    de: 'TestingCatalog und World of AI berichten von neuen Sonnet Next-Checkpoints im Stealth-Test kurz vor dem Start.',
+    en: 'TestingCatalog and World of AI report new Sonnet Next checkpoints in stealth testing with launch imminent.',
+  },
+  'OpenAI is silently routing Codex users to GPT-6.3 Astra while Polymarket prices an 87% chance of a Dec 31 release.': {
+    de: 'OpenAI leitet Codex-Nutzer stillschweigend auf GPT-6.3 Astra um; Polymarket sieht 87% Chance für einen Release bis zum 31. Dezember.',
+    en: 'OpenAI is silently routing Codex users to GPT-6.3 Astra while Polymarket prices an 87% chance of a Dec 31 release.',
+  },
+  'Leaked benchmarks and Arena sightings point to Gemini 4 Krypton arriving before Christmas.': {
+    de: 'Geleakte Benchmarks und Arena-Sichtungen deuten auf ein Erscheinen von Gemini 4 Krypton vor Weihnachten hin.',
+    en: 'Leaked benchmarks and Arena sightings point to Gemini 4 Krypton arriving before Christmas.',
+  },
+  'Polymarket prices a 62% chance of Claude Opus 5.6+ by Dec 31 alongside active Opus Next stealth checkpoints.': {
+    de: 'Polymarket sieht 62% Chance für Claude Opus 5.6+ bis zum 31. Dezember, flankiert von aktiven Opus Next Stealth-Checkpoints.',
+    en: 'Polymarket prices a 62% chance of Claude Opus 5.6+ by Dec 31 alongside active Opus Next stealth checkpoints.',
+  },
+  'Stealth endpoint tinsel-alpha-free surfaced on opencode models.dev catalog on Dec 4.': {
+    de: 'Stealth-Endpoint tinsel-alpha-free am 4. Dezember im models.dev-Katalog von opencode aufgetaucht.',
+    en: 'Stealth endpoint tinsel-alpha-free surfaced on opencode models.dev catalog on Dec 4.',
+  },
+  'World of AI reports DeepSeek V5 is coming soon as DeepSeek V4.1 Engram PRs land in SGLang.': {
+    de: 'World of AI berichtet, dass DeepSeek V5 bald kommt, während DeepSeek V4.1 Engram PRs in SGLang landen.',
+    en: 'World of AI reports DeepSeek V5 is coming soon as DeepSeek V4.1 Engram PRs land in SGLang.',
+  },
 };
+
+const TRAILING_SOURCE_CITATION_RE = /\s*\[[^[\]]*https?:\/\/[^\s\]]+\]\s*$/i;
+const LEADING_FORECAST_TAG_RE = /^\[(prognose|forecast|rumor|gerücht)\]\s*/i;
+
+function normalizeForecastPrefix(text: string, lang: 'de' | 'en', forcePrefix: boolean): string {
+  const cleaned = text.replace(TRAILING_SOURCE_CITATION_RE, '').trim();
+  const hasTag = LEADING_FORECAST_TAG_RE.test(cleaned);
+  if (!hasTag && !forcePrefix) return cleaned;
+  const body = cleaned.replace(LEADING_FORECAST_TAG_RE, '').trim();
+  const localizedTag = lang === 'de' ? '[Prognose]' : '[Forecast]';
+  return body ? `${localizedTag} ${body}` : localizedTag;
+}
 
 /**
  * Returns the localized storyline for a model based on the active language.
@@ -283,37 +327,54 @@ export function translateStoryline(
   const trimmed = raw.trim();
   if (!trimmed) return '';
 
+  const hadForecastPrefix = LEADING_FORECAST_TAG_RE.test(trimmed);
+  const withoutTrailingUrl = trimmed.replace(TRAILING_SOURCE_CITATION_RE, '').trim();
+  const coreBody = withoutTrailingUrl.replace(LEADING_FORECAST_TAG_RE, '').trim();
+
   const activeDynamic = dynamicMap ?? dynamicStorylineTranslations;
-  const directDynamic = activeDynamic[trimmed];
-  if (directDynamic) {
-    const val = lang === 'de' ? directDynamic.de : directDynamic.en;
-    if (val) return val;
+
+  const lookupCandidates = Array.from(
+    new Set([trimmed, withoutTrailingUrl, coreBody].filter(Boolean))
+  );
+
+  for (const cand of lookupCandidates) {
+    const directDynamic = activeDynamic[cand];
+    if (directDynamic) {
+      const val = lang === 'de' ? directDynamic.de : directDynamic.en;
+      if (val) return normalizeForecastPrefix(val, lang, hadForecastPrefix);
+    }
   }
 
-  const lower = trimmed.toLowerCase();
+  const lowerCandidates = lookupCandidates.map((c) => c.toLowerCase());
   for (const [key, trans] of Object.entries(activeDynamic)) {
-    if (key.toLowerCase() === lower) {
+    const keyLower = key.toLowerCase();
+    const keyWithoutUrlLower = key.replace(TRAILING_SOURCE_CITATION_RE, '').trim().toLowerCase();
+    if (lowerCandidates.includes(keyLower) || lowerCandidates.includes(keyWithoutUrlLower)) {
       const val = lang === 'de' ? trans.de : trans.en;
-      if (val) return val;
+      if (val) return normalizeForecastPrefix(val, lang, hadForecastPrefix);
     }
   }
 
   // Static dictionary fallback (case-insensitive)
   for (const [key, trans] of Object.entries(STORYLINE_TRANSLATIONS)) {
-    if (key.toLowerCase() === lower) {
-      return lang === 'de' ? trans.de : trans.en;
+    const keyLower = key.toLowerCase();
+    if (lowerCandidates.includes(keyLower)) {
+      const val = lang === 'de' ? trans.de : trans.en;
+      return normalizeForecastPrefix(val, lang, hadForecastPrefix);
     }
   }
 
   // Handle explicit bilingual separator: e.g. "DE Text / EN Text" or "DE Text // EN Text"
-  if (trimmed.includes(' // ') || trimmed.includes(' / ')) {
-    const parts = trimmed.split(/\s*\/\/?\s*/);
+  if (withoutTrailingUrl.includes(' // ') || withoutTrailingUrl.includes(' / ')) {
+    const parts = withoutTrailingUrl.split(/\s*\/\/?\s*/);
     if (parts.length >= 2) {
-      return lang === 'de' ? parts[0].trim() : parts[1].trim();
+      const chosen = lang === 'de' ? parts[0].trim() : parts[1].trim();
+      return normalizeForecastPrefix(chosen, lang, hadForecastPrefix);
     }
   }
 
-  // Fallback directly to the live Google Sheet string
-  return trimmed;
+  // Fallback directly to the live Google Sheet string (with trailing URL citation stripped and forecast prefix localized)
+  return normalizeForecastPrefix(withoutTrailingUrl, lang, hadForecastPrefix);
 }
+
 

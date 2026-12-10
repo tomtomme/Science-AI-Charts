@@ -314,6 +314,39 @@ export function useSheetSyncAndAuth(onSignedOut?: () => void, shouldLoadLabs = f
     refreshData();
   }, [refreshData]);
 
+  // Once Firebase Auth finishes restoring from IndexedDB on initial load,
+  // re-run translation checks with the authenticated Bearer token so any newly
+  // added Sheet storylines (e.g. Future Rumors in Col AE) or C34 edits are translated immediately.
+  useEffect(() => {
+    if (!authUser?.uid || !loadedData.isLive) return;
+    let cancelled = false;
+    fetchWeeklySheetTranslations(loadedData.headerMeta, loadedData.notesMeta)
+      .then((tr) => {
+        if (cancelled || !tr?.translation) return;
+        setLoadedData((prev) => applySheetTranslation(prev, tr));
+      })
+      .catch(() => {
+        // ignore background translation errors
+      });
+
+    const liveStorylines = loadedData.allModels
+      .map((m) => m.storyline?.trim() || '')
+      .filter((s) => s.length > 0);
+    if (liveStorylines.length > 0) {
+      fetchWeeklyStorylineTranslations(liveStorylines)
+        .then((storyTr) => {
+          if (cancelled || !storyTr?.translations) return;
+          registerDynamicStorylineTranslations(storyTr.translations);
+        })
+        .catch(() => {
+          // ignore background storyline translation errors
+        });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [authUser?.uid, loadedData.isLive]);
+
   useEffect(() => {
     const timer = setInterval(() => {
       void refreshData();

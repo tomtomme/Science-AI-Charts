@@ -238,7 +238,7 @@ export interface StorylineTranslationEntry {
 
 export type StorylineTranslationMap = Record<string, StorylineTranslationEntry>;
 
-const STORYLINES_CACHE_KEY = 'science_iq_storylines_translation_cache_v1';
+const STORYLINES_CACHE_KEY = 'science_iq_storylines_translation_cache_v2';
 const STORYLINES_WEEKLY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const STORYLINES_FETCH_TIMEOUT_MS = 35000;
 
@@ -302,11 +302,14 @@ export async function fetchWeeklyStorylineTranslations(
           isFresh &&
           parsed.fingerprint === fingerprint &&
           parsed.translations &&
-          orderedUnique.every((s) => Boolean(parsed.translations[s]?.de))
+          orderedUnique.every((s) => Boolean(parsed.translations[s]?.de || bundled[s]?.de))
         ) {
           return {
             translatedAt: parsed.translatedAt,
-            translations: parsed.translations,
+            translations: {
+              ...bundled,
+              ...parsed.translations,
+            },
           };
         }
       }

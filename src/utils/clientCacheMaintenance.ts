@@ -6,7 +6,7 @@
  * daily auto-check toggle, and monitor ignore/mapping preferences).
  */
 
-const CLIENT_CACHE_SCHEMA_VERSION = 2;
+const CLIENT_CACHE_SCHEMA_VERSION = 3;
 const SCHEMA_VERSION_KEY = 'science_iq_client_cache_schema_v';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -51,7 +51,7 @@ const ACTIVE_TRANSIENT_CACHES: TransientCacheRule[] = [
     timestampField: 'cachedAt',
   },
   {
-    key: 'science_iq_storylines_translation_cache_v1',
+    key: 'science_iq_storylines_translation_cache_v2',
     storage: 'local',
     maxAgeMs: 7 * DAY_MS,
     timestampField: 'translatedAt',

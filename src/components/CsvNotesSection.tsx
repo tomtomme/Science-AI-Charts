@@ -782,27 +782,40 @@ export const CsvNotesSection: React.FC<CsvNotesSectionProps> = React.memo(({ app
       Boolean(notesMeta?.section1ContentDe) &&
       looksLikeGermanText(notesMeta?.section1ContentDe, notesMeta?.section1Content);
 
+    const liveAnchors = new Set(
+      dynamicP1.map((p) => getParagraphAnchorId(p.heading)).filter(Boolean)
+    );
+
     const parsedDeP1 = hasValidGermanSec1
-      ? parseSection1Text(notesMeta!.section1ContentDe!).map((p) => {
-          // Per-paragraph safeguard: if any individual long paragraph wasn't translated,
-          // fall back to the curated German translation for that anchor.
-          if (p.text && p.text.length >= 90 && !looksLikeGermanText(p.text)) {
+      ? parseSection1Text(notesMeta!.section1ContentDe!)
+          .filter((p) => {
+            if (dynamicP1.length === 0 || p.isMajor) return true;
             const anchorId = getParagraphAnchorId(p.heading);
-            if (anchorId) {
-              const curated = columnsGuide.paragraphsDe.find(
-                (c) => getParagraphAnchorId(c.heading) === anchorId
-              );
-              if (curated) {
-                return {
-                  ...curated,
-                  isMajor: p.isMajor ?? curated.isMajor,
-                  link: p.link || curated.link,
-                };
+            if ((anchorId === 'note-col-l' || anchorId === 'note-col-n') && !liveAnchors.has(anchorId)) {
+              return false;
+            }
+            return true;
+          })
+          .map((p) => {
+            // Per-paragraph safeguard: if any individual long paragraph wasn't translated,
+            // fall back to the curated German translation for that anchor.
+            if (p.text && p.text.length >= 90 && !looksLikeGermanText(p.text)) {
+              const anchorId = getParagraphAnchorId(p.heading);
+              if (anchorId) {
+                const curated = columnsGuide.paragraphsDe.find(
+                  (c) => getParagraphAnchorId(c.heading) === anchorId
+                );
+                if (curated) {
+                  return {
+                    ...curated,
+                    isMajor: p.isMajor ?? curated.isMajor,
+                    link: p.link || curated.link,
+                  };
+                }
               }
             }
-          }
-          return p;
-        })
+            return p;
+          })
       : [];
 
     const rawP1 =
