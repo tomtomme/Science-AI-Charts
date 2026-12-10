@@ -2887,7 +2887,12 @@ export async function executeImputationColumnsSetup(params: {
       managedMapCols.add(postLayout.colNewScore);
     }
 
-    const totalHeaderCols = Math.max(row2Post.length, anchorFormulaRow.length);
+    const lookupStartCol =
+      postLayout.colCompany >= 40 ? postLayout.colCompany : 57; // BF = 57
+    const totalHeaderCols = Math.min(
+      lookupStartCol,
+      Math.max(row2Post.length, anchorFormulaRow.length)
+    );
     for (let c = 1; c < totalHeaderCols; c++) {
       if (managedMapCols.has(c)) continue;
       const curCell = (anchorFormulaRow[c] || '').trim();
@@ -2897,6 +2902,7 @@ export async function executeImputationColumnsSetup(params: {
       if (isSpillingFormula) {
         // Keep existing spilling MAP formulas intact (e.g. M35 Integrity & Honesty, S35 Data Analysis),
         // but extend truncated end-rows (e.g. :285 -> :292) and strip any legacy 🔮 skip guard.
+        // Never touch Lookup Table column references (BF, BG, BH).
         let updated = curCell;
         if (updated.includes('🔮')) {
           updated = updated
@@ -2907,7 +2913,9 @@ export async function executeImputationColumnsSetup(params: {
             .replace(/ISNUMBER\(SEARCH\("🔮"\s*[,;]\s*[A-Za-z0-9_]+&""\)\)/gi, 'FALSE');
         }
         const rangeEndMatches = Array.from(
-          updated.matchAll(new RegExp(`(\\$?[A-Z]{1,3}\\$?${anchorRow}:\\$?[A-Z]{1,3}\\$?)(\\d+)`, 'gi'))
+          updated.matchAll(
+            new RegExp(`(\\$?(?!B[FGH]\\b)[A-Z]{1,3}\\$?${anchorRow}:\\$?(?!B[FGH]\\b)[A-Z]{1,3}\\$?)(\\d+)`, 'gi')
+          )
         );
         if (rangeEndMatches.length > 0) {
           const endNums = new Set(rangeEndMatches.map((m) => Number(m[2])));
@@ -2915,7 +2923,10 @@ export async function executeImputationColumnsSetup(params: {
             const existingEnd = Array.from(endNums)[0];
             if (existingEnd >= 100 && existingEnd < lastHistoryRow) {
               updated = updated.replace(
-                new RegExp(`(\\$?[A-Z]{1,3}\\$?${anchorRow}:\\$?[A-Z]{1,3}\\$?)${existingEnd}\\b`, 'gi'),
+                new RegExp(
+                  `(\\$?(?!B[FGH]\\b)[A-Z]{1,3}\\$?${anchorRow}:\\$?(?!B[FGH]\\b)[A-Z]{1,3}\\$?)${existingEnd}\\b`,
+                  'gi'
+                ),
                 `$1${lastHistoryRow}`
               );
             }

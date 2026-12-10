@@ -661,22 +661,25 @@ export async function insertRowAndWriteSparseCells(
   cellUpdates: CellUpdateSpec[],
   boldCells: CellBoldSpec[],
   accessToken: string,
-  formulaCopySpecs: FormulaCopySpec[] = []
+  formulaCopySpecs: FormulaCopySpec[] = [],
+  maxTableColumnExclusive = 56
 ): Promise<{ totalUpdatedCells: number }> {
   const batchUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
     spreadsheetId
   )}:batchUpdate`;
 
+  const safeEndCol = Math.max(30, maxTableColumnExclusive);
   const requests: Array<Record<string, unknown>> = [
     {
-      insertDimension: {
+      insertRange: {
         range: {
           sheetId,
-          dimension: 'ROWS',
-          startIndex: insertAtRow1Based - 1,
-          endIndex: insertAtRow1Based,
+          startRowIndex: insertAtRow1Based - 1,
+          endRowIndex: insertAtRow1Based,
+          startColumnIndex: 0,
+          endColumnIndex: safeEndCol,
         },
-        inheritFromBefore: false,
+        shiftDimension: 'ROWS',
       },
     },
     ...formulaCopySpecs.map((spec) => ({
@@ -739,9 +742,9 @@ export interface InsertedRowsVisualStyle {
 
 /**
  * Atomically deletes an optional contiguous block of existing rows (e.g. previous Future Rumor rows),
- * inserts `rowCount` new rows at `insertAtRow1Based`, optionally copies formula columns (such as Col A logo)
- * from the first released row shifted down below, optionally styles the inserted block (e.g. lavender-silver
- * tint & italic text for Future forecasts), and writes all sparse cell values in one batch.
+ * inserts `rowCount` new rows at `insertAtRow1Based` strictly within the model table columns (`0..maxTableColumnExclusive`,
+ * keeping the Favicon & Link Lookup Table in `BF:BH` completely untouched!), optionally copies formula columns
+ * from the first released row shifted down below, styles the inserted block, and writes all sparse cell values.
  */
 export async function replaceAndInsertMultipleRows(
   spreadsheetId: string,
@@ -753,6 +756,7 @@ export async function replaceAndInsertMultipleRows(
     copyFormulaColsFromRowBelow?: number[]; // 0-based column indices to PASTE_FORMULA from the row directly below the inserted block
     cellUpdates: CellUpdateSpec[];
     rowStyle?: InsertedRowsVisualStyle;
+    maxTableColumnExclusive?: number;
   },
   accessToken: string
 ): Promise<{ totalUpdatedCells: number; insertedStartRow: number; insertedEndRow: number }> {
@@ -763,6 +767,7 @@ export async function replaceAndInsertMultipleRows(
     copyFormulaColsFromRowBelow = [],
     cellUpdates,
     rowStyle,
+    maxTableColumnExclusive = 56,
   } = options;
 
   if (rowCount <= 0) {
@@ -777,6 +782,7 @@ export async function replaceAndInsertMultipleRows(
     spreadsheetId
   )}:batchUpdate`;
 
+  const safeEndCol = Math.max(30, maxTableColumnExclusive);
   const requests: Array<Record<string, unknown>> = [];
 
   if (
@@ -784,26 +790,29 @@ export async function replaceAndInsertMultipleRows(
     deleteRange1Based.endRow1BasedInclusive >= deleteRange1Based.startRow1Based
   ) {
     requests.push({
-      deleteDimension: {
+      deleteRange: {
         range: {
           sheetId,
-          dimension: 'ROWS',
-          startIndex: deleteRange1Based.startRow1Based - 1,
-          endIndex: deleteRange1Based.endRow1BasedInclusive,
+          startRowIndex: deleteRange1Based.startRow1Based - 1,
+          endRowIndex: deleteRange1Based.endRow1BasedInclusive,
+          startColumnIndex: 0,
+          endColumnIndex: safeEndCol,
         },
+        shiftDimension: 'ROWS',
       },
     });
   }
 
   requests.push({
-    insertDimension: {
+    insertRange: {
       range: {
         sheetId,
-        dimension: 'ROWS',
-        startIndex: insertAtRow1Based - 1,
-        endIndex: insertAtRow1Based - 1 + rowCount,
+        startRowIndex: insertAtRow1Based - 1,
+        endRowIndex: insertAtRow1Based - 1 + rowCount,
+        startColumnIndex: 0,
+        endColumnIndex: safeEndCol,
       },
-      inheritFromBefore: false,
+      shiftDimension: 'ROWS',
     },
   });
 
@@ -1036,6 +1045,7 @@ export async function upsertLookupTableEntriesSorted(
     const domain = (rows[r]?.[offDomain] || '').trim();
     const flag = (rows[r]?.[offFlag] || '').trim();
     if (!company && !domain && !flag) continue;
+    if (company.toLowerCase() === 'company' && domain.toLowerCase() === 'domain') continue;
     if (firstDataRowIdx === -1) firstDataRowIdx = r;
     lastDataRowIdx = r;
     if (company) {

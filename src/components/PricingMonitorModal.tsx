@@ -2236,12 +2236,18 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       const templateFormulaOffsets = new Map<number, number>();
       if (newRowInserts.length > 0) {
         try {
-          const maxInspectCol = Math.max(
-            colCreatorIdx,
-            integrityColIdx,
-            layout?.colWorstCaseScore ?? 13,
-            layout?.colFlag ?? 37,
-            45
+          const lookupBoundaryCol =
+            typeof layout?.colCompany === 'number' && layout.colCompany > 40
+              ? layout.colCompany - 1
+              : 55;
+          const maxInspectCol = Math.min(
+            lookupBoundaryCol,
+            Math.max(
+              colCreatorIdx,
+              integrityColIdx,
+              layout?.colWorstCaseScore ?? 13,
+              45
+            )
           );
           const templateRows = await fetchMultiRowFormulas(
             activeSpreadsheetId,
@@ -2509,13 +2515,17 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       // Intentionally skip Col L (Old Score), because new models lack the legacy sub-benchmarks it references.
       const templateFormulaOffsets = new Map<number, number>();
       try {
-        const maxInspectCol = Math.max(
-          colCreatorIdx,
-          integrityColIdx,
-          colApiEndpointUrlIdx,
-          layout?.colWorstCaseScore ?? 13,
-          layout?.colFlag ?? 37,
-          45
+        const lookupBoundaryCol =
+          layout?.colCompany && layout.colCompany > 40 ? layout.colCompany - 1 : 55;
+        const maxInspectCol = Math.min(
+          lookupBoundaryCol,
+          Math.max(
+            colCreatorIdx,
+            integrityColIdx,
+            colApiEndpointUrlIdx,
+            layout?.colWorstCaseScore ?? 13,
+            45
+          )
         );
         const templateRows = await fetchMultiRowFormulas(
           activeSpreadsheetId,

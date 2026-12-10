@@ -913,8 +913,8 @@ async function fetchDecoderAndHackerNews(): Promise<LiveRumorSnippet[]> {
 }
 
 const COUNTRY_FLAG_BY_COMPANY: Array<{ match: RegExp; flag: string }> = [
-  { match: /\b(openai|anthropic|google|deepmind|meta|xai|x\.ai|spacexsi|amazon|nvidia|microsoft|apple|perplexity|inception|mercury|cursor|reflection)\b/i, flag: '🇺🇸' },
-  { match: /\b(deepseek|alibaba|qwen|bytedance|doubao|dola|seed|moonshot|kimi|zhipu|z\.ai|glm|minimax|xiaomi|mimo|stepfun|step|ant\s*group|ling|tencent|hunyuan|baidu|ernie|meituan|longcat|01\.ai|yi|baichuan|sensetime|kuaishou)\b/i, flag: '🇨🇳' },
+  { match: /\b(openai|anthropic|google|deepmind|meta|xai|x\.ai|spacexsi|amazon|nvidia|microsoft|apple|perplexity|inception|mercury|cursor|reflection|subquadratic|subq|allen\s*institute|ai2|cohere|liquid|prime\s*intellect|nous)\b/i, flag: '🇺🇸' },
+  { match: /\b(deepseek|alibaba|qwen|bytedance|doubao|dola|seed|moonshot|kimi|zhipu|z\.ai|glm|minimax|xiaomi|mimo|stepfun|step|ant\s*group|ling|tencent|hunyuan|baidu|ernie|meituan|longcat|01\.ai|yi|baichuan|sensetime|kuaishou|nanbeige)\b/i, flag: '🇨🇳' },
   { match: /\b(mistral|kyutai|h\s*company)\b/i, flag: '🇫🇷' },
   { match: /\b(aleph\s*alpha|black\s*forest)\b/i, flag: '🇩🇪' },
   { match: /\b(cohere)\b/i, flag: '🇨🇦' },
@@ -925,6 +925,23 @@ const COUNTRY_FLAG_BY_COMPANY: Array<{ match: RegExp; flag: string }> = [
   { match: /\b(ai21)\b/i, flag: '🇮🇱' },
   { match: /\b(sarvam|krutrim)\b/i, flag: '🇮🇳' },
 ];
+
+function extractCanonicalRumorCompany(rawCompany: string): string {
+  const trimmed = String(rawCompany || '').trim();
+  if (!trimmed) return '';
+  const stripped = trimmed
+    .replace(/^(?:suspected|rumored|rumoured|probable|likely|attributed\s+to)\s*:\s*/i, '')
+    .replace(
+      /\s*\((?:stealth|cloaked|rumor|rumour|rumored|preview|alpha|beta|leak|unconfirmed)\)\s*/gi,
+      ' '
+    )
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!stripped || /^(?:unknown|stealth|unattributed|tba|n\/a|-)$/i.test(stripped)) {
+    return trimmed;
+  }
+  return stripped;
+}
 
 function inferFlag(companyName: string, rawFlag?: string): string {
   const cleaned = String(rawFlag || '').trim();
@@ -1499,9 +1516,10 @@ Return ONLY valid JSON (no markdown commentary outside the JSON), sorted chronol
       .replace(/^🔮\s*/, '')
       .trim()
       .slice(0, 80);
-    const companyName = String(raw?.companyName || raw?.company || raw?.creator || '')
+    const rawCompanyName = String(raw?.companyName || raw?.company || raw?.creator || '')
       .trim()
       .slice(0, 60);
+    const companyName = extractCanonicalRumorCompany(rawCompanyName);
     const rawStoryline = String(raw?.storyline || raw?.summary || '').trim();
 
     if (!modelName || !companyName) continue;

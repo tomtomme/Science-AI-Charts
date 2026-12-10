@@ -82,6 +82,63 @@ export function computeEstimatedNewScore(s: FutureEstimatedScores): number | nul
 }
 
 /**
+ * Strips rumor/stealth wrappers like "Suspected: Subquadratic (Stealth)" down to the canonical
+ * lab lookup key ("Subquadratic") so Column AV matches the Favicon & Flag Lookup Table in BF:BH,
+ * while preserving "Unknown (Stealth)" when no lab name is present.
+ */
+export function extractCanonicalCompanyName(rawCompany: string): string {
+  const trimmed = (rawCompany || '').trim();
+  if (!trimmed) return '';
+  const stripped = trimmed
+    .replace(/^(?:suspected|rumored|rumoured|probable|likely|attributed\s+to)\s*:\s*/i, '')
+    .replace(
+      /\s*\((?:stealth|cloaked|rumor|rumour|rumored|preview|alpha|beta|leak|unconfirmed)\)\s*/gi,
+      ' '
+    )
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!stripped || /^(?:unknown|stealth|unattributed|tba|n\/a|-)$/i.test(stripped)) {
+    return trimmed;
+  }
+  return stripped;
+}
+
+function a1ColumnLettersToIndex(colLetters: string): number {
+  const clean = colLetters.replace(/\$/g, '').toUpperCase();
+  let idx = 0;
+  for (let i = 0; i < clean.length; i++) {
+    idx = idx * 26 + (clean.charCodeAt(i) - 64);
+  }
+  return idx - 1;
+}
+
+/**
+ * When rows are inserted right at `targetStartRow1Based` (e.g. Row 36), Google Sheets pushes the top
+ * boundary of any Row 35 formula range starting at Row 36 down to `shiftedStartRow1Based` (e.g. `AV44:AV307`).
+ * This helper restores data-column range starts (`0..maxDataColIndexExclusive - 1`, excluding Lookup Table `BF:BH`)
+ * back to `targetStartRow1Based` (`AV36:AV307`) so the newly inserted rows are immediately included in Row 35 MAP spills.
+ */
+export function restoreShiftedTopRowInMapFormula(
+  formula: string,
+  targetStartRow1Based: number,
+  shiftedStartRow1Based: number,
+  maxDataColIndexExclusive = 56
+): string {
+  if (!formula || targetStartRow1Based >= shiftedStartRow1Based) return formula;
+  const re = new RegExp(
+    `(\\$?[A-Za-z]{1,2}\\$?)${shiftedStartRow1Based}(\\s*:\\s*\\$?[A-Za-z]{1,2}\\$?\\d+)`,
+    'g'
+  );
+  return formula.replace(re, (fullMatch, colPrefix: string, rangeTail: string) => {
+    const colIdx = a1ColumnLettersToIndex(colPrefix);
+    if (colIdx < 0 || colIdx >= maxDataColIndexExclusive) {
+      return fullMatch;
+    }
+    return `${colPrefix}${targetStartRow1Based}${rangeTail}`;
+  });
+}
+
+/**
  * Removes legacy `ISNUMBER(SEARCH("🔮", x_lbl&""))` guards from existing Row 35 `=MAP(...)` formulas
  * so that future rumor rows written into the `Raw` columns automatically spill through the `=MAP(...)`
  * formulas in Row 35 without returning blank `""`.
@@ -358,7 +415,7 @@ export async function writeFutureRumorsToSheet(
       const fRow = formulaRows[r0] || [];
       for (let c = 0; c < fRow.length; c++) {
         const cellFormula = (fRow[c] || '').trim();
-        if (/^=\s*(MAP|ARRAYFORMULA|BYROW)\s*\(/i.test(cellFormula)) {
+        if (/^=.*\b(MAP|ARRAYFORMULA|BYROW)\s*\(/i.test(cellFormula)) {
           spillingFormulaCols.add(c);
           if (cellFormula.includes('🔮')) {
             hasLegacyFutureEmojiGuardInHeader = true;
@@ -372,7 +429,7 @@ export async function writeFutureRumorsToSheet(
     for (let c = 0; c < belowRow.length; c++) {
       const cellFormula = (belowRow[c] || '').trim();
       if (!cellFormula.startsWith('=')) continue;
-      if (/^=\s*(MAP|ARRAYFORMULA|BYROW)\s*\(/i.test(cellFormula)) {
+      if (/^=.*\b(MAP|ARRAYFORMULA|BYROW)\s*\(/i.test(cellFormula)) {
         spillingFormulaBelowCols.add(c);
       } else {
         singleRowFormulaBelowCols.add(c);
@@ -432,7 +489,12 @@ export async function writeFutureRumorsToSheet(
 
   rumors.forEach((rumor, idx) => {
     const rowNum = insertAtRow1Based + idx;
-    const cleanFlag = (rumor.flag || '').trim();
+    const canonicalCreator = extractCanonicalCompanyName(rumor.companyName);
+    const rawFlag = (rumor.flag || '').trim();
+    const cleanFlag =
+      (!rawFlag || rawFlag === '🌐') && /\b(subquadratic|subq)\b/i.test(canonicalCreator)
+        ? '🇺🇸'
+        : rawFlag;
     const nameLabel = `${cleanFlag ? `${cleanFlag} ` : ''}🔮 ${rumor.modelName.trim()}`;
     const windowTag = rumor.expectedWindow.trim()
       ? `Est. ${rumor.expectedWindow.trim()}`
@@ -448,12 +510,17 @@ export async function writeFutureRumorsToSheet(
       : '';
     const storylineWithSource = `[Prognose] ${rumor.storyline.trim()}${sourceSuffix}`;
 
+    if (!spillingFormulaCols.has(layout.colNameLabel)) {
+      cellUpdates.push({ range: `${quotedTab}!${colNameLetter}${rowNum}`, value: nameLabel });
+    }
     cellUpdates.push(
-      { range: `${quotedTab}!${colNameLetter}${rowNum}`, value: nameLabel },
       { range: `${quotedTab}!${colCreatorYearLetter}${rowNum}`, value: creatorWindow },
       { range: `${quotedTab}!${colStorylineLetter}${rowNum}`, value: storylineWithSource },
       { range: `${quotedTab}!${colModelNameLetter}${rowNum}`, value: rumor.modelName.trim() },
-      { range: `${quotedTab}!${colModelCreatorLetter}${rowNum}`, value: rumor.companyName.trim() }
+      {
+        range: `${quotedTab}!${colModelCreatorLetter}${rowNum}`,
+        value: canonicalCreator || rumor.companyName.trim(),
+      }
     );
 
     if (/^\d{4}-\d{2}-\d{2}$/.test((rumor.estimatedReleaseDate || '').trim())) {
@@ -626,19 +693,26 @@ export async function writeFutureRumorsToSheet(
           c >= 0 &&
           !spillingFormulaCols.has(c) &&
           !spillingFormulaBelowCols.has(c) &&
-          (c === 0 || singleRowFormulaBelowCols.has(c))
+          singleRowFormulaBelowCols.has(c)
       )
     )
   );
 
-  const maxStyledCol = Math.max(
-    layout.colModelCreator + 1,
-    layout.colReleaseDate + 1,
-    layout.colStoryline + 1,
-    layout.colWorstCaseScore + 1,
-    typeof layout.colAaModelName === 'number' ? layout.colAaModelName + 1 : 0,
-    typeof layout.colApiEndpointUrl === 'number' ? layout.colApiEndpointUrl + 1 : 0,
-    30
+  // Stop row insertions/deletions strictly before the Favicon & Link Lookup Table (BF = index 57)
+  const maxTableColExclusive =
+    typeof layout.colCompany === 'number' && layout.colCompany > 40 ? layout.colCompany : 56;
+
+  const maxStyledCol = Math.min(
+    maxTableColExclusive,
+    Math.max(
+      layout.colModelCreator + 1,
+      layout.colReleaseDate + 1,
+      layout.colStoryline + 1,
+      layout.colWorstCaseScore + 1,
+      typeof layout.colAaModelName === 'number' ? layout.colAaModelName + 1 : 0,
+      typeof layout.colApiEndpointUrl === 'number' ? layout.colApiEndpointUrl + 1 : 0,
+      30
+    )
   );
 
   const result = await replaceAndInsertMultipleRows(
@@ -650,6 +724,7 @@ export async function writeFutureRumorsToSheet(
       rowCount: rumors.length,
       copyFormulaColsFromRowBelow: copyFormulaCols,
       cellUpdates,
+      maxTableColumnExclusive: maxTableColExclusive,
       rowStyle: {
         maxColumnExclusive: maxStyledCol,
         // Pale silver-lavender tint (#F1EEFC) so Future Forecast rows stand out immediately in Google Sheets
@@ -672,39 +747,49 @@ export async function writeFutureRumorsToSheet(
     accessToken
   );
 
-  // Post-insertion only: if any Row 35 MAP formula still had a legacy 🔮 blanking guard, strip it using the
-  // POST-insertion formula (preserving Google Sheets' auto-adjusted end-row!) and exact spreadsheet locale syntax.
-  if (hasLegacyFutureEmojiGuardInHeader) {
-    try {
-      const [meta, postFormulas] = await Promise.all([
-        fetchSpreadsheetMetadata(spreadsheetId, accessToken),
-        fetchSheetValues(spreadsheetId, sheetTitle, accessToken, 'FORMULA'),
-      ]);
-      const useCommaDecimal = isCommaDecimalLocale(meta.locale);
-      const headerUpgrades: CellUpdateSpec[] = [];
-      const scanStart0 = Math.max(0, minProtectedModelRow - 5);
-      const scanEnd0 = Math.min(postFormulas.length - 1, insertAtRow1Based - 2);
-      for (let r0 = scanStart0; r0 <= scanEnd0; r0++) {
-        const fRow = postFormulas[r0] || [];
-        for (let c = 0; c < fRow.length; c++) {
-          const cellFormula = (fRow[c] || '').trim();
-          if (/^=\s*(MAP|ARRAYFORMULA|BYROW)\s*\(/i.test(cellFormula) && cellFormula.includes('🔮')) {
-            const upgraded = stripFutureEmojiSkipFromMapFormula(cellFormula);
-            if (upgraded !== cellFormula) {
-              headerUpgrades.push({
-                range: `${quotedTab}!${columnIndexToA1(c)}${r0 + 1}`,
-                value: localizeFormulaForLocale(upgraded, useCommaDecimal),
-              });
-            }
-          }
+  // Post-insertion:
+  // 1) If Google Sheets pushed any Row 35 MAP/ARRAYFORMULA data-column start row from `insertAtRow1Based` (36)
+  //    down to `insertAtRow1Based + rumors.length` (e.g. `AV44:AV307`), restore it to `insertAtRow1Based` (`AV36:AV307`).
+  // 2) If any Row 35 MAP formula still had a legacy 🔮 blanking guard, strip it using exact spreadsheet locale syntax.
+  try {
+    const [meta, postFormulas] = await Promise.all([
+      fetchSpreadsheetMetadata(spreadsheetId, accessToken),
+      fetchSheetValues(spreadsheetId, sheetTitle, accessToken, 'FORMULA'),
+    ]);
+    const useCommaDecimal = isCommaDecimalLocale(meta.locale);
+    const headerUpgrades: CellUpdateSpec[] = [];
+    const scanStart0 = Math.max(0, minProtectedModelRow - 5);
+    const scanEnd0 = Math.min(postFormulas.length - 1, insertAtRow1Based - 2);
+    const shiftedStartRow1Based = insertAtRow1Based + rumors.length;
+
+    for (let r0 = scanStart0; r0 <= scanEnd0; r0++) {
+      const fRow = postFormulas[r0] || [];
+      for (let c = 0; c < fRow.length; c++) {
+        const cellFormula = (fRow[c] || '').trim();
+        if (!/^=.*\b(MAP|ARRAYFORMULA|BYROW)\s*\(/i.test(cellFormula)) continue;
+
+        let upgraded = restoreShiftedTopRowInMapFormula(
+          cellFormula,
+          insertAtRow1Based,
+          shiftedStartRow1Based,
+          maxTableColExclusive
+        );
+        if (hasLegacyFutureEmojiGuardInHeader && upgraded.includes('🔮')) {
+          upgraded = stripFutureEmojiSkipFromMapFormula(upgraded);
+        }
+        if (upgraded !== cellFormula) {
+          headerUpgrades.push({
+            range: `${quotedTab}!${columnIndexToA1(c)}${r0 + 1}`,
+            value: localizeFormulaForLocale(upgraded, useCommaDecimal),
+          });
         }
       }
-      if (headerUpgrades.length > 0) {
-        await batchUpdateSheetCells(spreadsheetId, headerUpgrades, accessToken);
-      }
-    } catch {
-      // Non-fatal: future rows are already written cleanly
     }
+    if (headerUpgrades.length > 0) {
+      await batchUpdateSheetCells(spreadsheetId, headerUpgrades, accessToken);
+    }
+  } catch {
+    // Non-fatal: future rows are already written cleanly
   }
 
   return result;

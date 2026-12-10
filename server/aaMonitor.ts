@@ -1096,8 +1096,107 @@ const runtime = createMonitorRuntime<
   }),
 });
 
+function backfillOmittedSmallReleasesInReport(report: AaCheckReport): AaCheckReport {
+  if (!Array.isArray(report.models) || !Array.isArray(report.diffs) || report.diffs.length === 0) {
+    return report;
+  }
+  const existingSlugs = new Set(report.diffs.map((d) => d.releaseSlug));
+  const existingIds = new Set(report.diffs.map((d) => d.aaId));
+  const ignoredSet = new Set(report.ignoredIds || []);
+  const { topVariants } = selectHighestReasoningVariantPerRelease(report.models);
+
+  const missingTopReleases = topVariants.filter(
+    (aa) =>
+      !aa.deprecated &&
+      !existingSlugs.has(aa.releaseSlug) &&
+      !existingIds.has(aa.id) &&
+      (ignoredSet.has(aa.id) ||
+        ignoredSet.has(aa.releaseSlug) ||
+        countPopulatedMetrics(aa.scores) >= 1)
+  );
+
+  if (missingTopReleases.length === 0) {
+    return report;
+  }
+
+  const nextDiffs: AaDiffItem[] = [...report.diffs];
+  for (const aa of missingTopReleases) {
+    const isIgnored = ignoredSet.has(aa.id) || ignoredSet.has(aa.releaseSlug);
+    const effectiveLiveScores: AaMetricValues = {
+      ...aa.scores,
+      mmmuPro:
+        aa.scores.mmmuPro !== null
+          ? aa.scores.mmmuPro
+          : aa.hasImageInput === false
+          ? 0
+          : null,
+    };
+    const metricDiffs: AaMetricDiffItem[] = AA_METRIC_KEYS.map((metric) => ({
+      metric,
+      liveScore: effectiveLiveScores[metric],
+      currentScore: null,
+      currentIsBold: null,
+      status: effectiveLiveScores[metric] !== null ? 'missing' : 'unavailable',
+    }));
+
+    nextDiffs.push({
+      aaId: aa.id,
+      aaName: aa.name,
+      releaseSlug: aa.releaseSlug,
+      releaseName: aa.releaseName,
+      suffix: aa.suffix,
+      creator: aa.creator,
+      isOpenWeights: aa.isOpenWeights,
+      hasImageInput: aa.hasImageInput ?? null,
+      rank: aa.rank,
+      liveScores: effectiveLiveScores,
+      status: isIgnored ? 'ignored' : 'new_unmatched',
+      matchedModelId: null,
+      matchedDisplayName: null,
+      sheetRowNumber: null,
+      metricDiffs,
+      actionableMetricCount: countPopulatedMetrics(effectiveLiveScores),
+      reason: isIgnored
+        ? 'Vom Benutzer ignoriert.'
+        : 'Neues Modell auf Artificial Analysis — zuordnen oder komplette Zeile recherchieren.',
+    });
+  }
+
+  const statusOrder: Record<AaDiffStatus, number> = {
+    overwrite_estimate: 0,
+    changed: 1,
+    missing: 2,
+    new_unmatched: 3,
+    unchanged: 4,
+    ignored: 5,
+  };
+  nextDiffs.sort((a, b) => {
+    const oa = statusOrder[a.status];
+    const ob = statusOrder[b.status];
+    if (oa !== ob) return oa - ob;
+    return a.rank - b.rank;
+  });
+
+  const counts = summarizeAaReportCounts(
+    report.totalSourceModels,
+    report.totalUniqueReleases,
+    nextDiffs,
+    true
+  );
+
+  return {
+    ...report,
+    diffs: nextDiffs,
+    ...counts,
+  };
+}
+
 export async function getAaMonitorStatus(): Promise<AaMonitorStatusResponse> {
-  return runtime.getStatus();
+  const status = await runtime.getStatus();
+  if (status.report) {
+    status.report = backfillOmittedSmallReleasesInReport(status.report);
+  }
+  return status;
 }
 
 export async function runAaCheck(options?: {

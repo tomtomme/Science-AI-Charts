@@ -516,7 +516,7 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
   const resolvedNameLabel = colNameLabel ?? 1;
   const resolvedCreatorYear = colCreatorYear ?? 2;
   const resolvedNewScore = colNewScore ?? 12;
-  const resolvedWorstCaseScore = colWorstCaseScore ?? 13;
+  const resolvedWorstCaseScore = colWorstCaseScore ?? resolvedNewScore + 1;
   const resolvedStoryline = colStoryline ?? 14;
   const resolvedChatLink = colChatLink ?? 15;
   const resolvedApiLink = colApiLink ?? 16;
@@ -528,7 +528,7 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
     resolvedCreatorYear,
     ...(colOldScore !== null ? [colOldScore] : []),
     resolvedNewScore,
-    resolvedWorstCaseScore,
+    ...(colWorstCaseScore !== null ? [colWorstCaseScore] : []),
     resolvedStoryline,
     resolvedChatLink,
     resolvedApiLink,
@@ -561,7 +561,7 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
   let colEconLegalImp: number | null = null;
   let colEconLegalRaw: number | null = null;
 
-  const activeScanLimit = Math.max(resolvedModelName, resolvedWorstCaseScore + 1);
+  const activeScanLimit = Math.max(resolvedModelName, resolvedNewScore + 1, resolvedWorstCaseScore + 1);
   for (let c = 0; c < activeScanLimit; c++) {
     if (reservedAnchorCols.has(c)) continue;
     const h0 = norm(row0[c]).toLowerCase();

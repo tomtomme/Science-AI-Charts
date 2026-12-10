@@ -337,6 +337,15 @@ export function useAllMonitors({
           }
         }
       }
+      const diffReleaseSlugs = new Set(report.diffs.map((d) => d.releaseSlug));
+      const diffAaIds = new Set(report.diffs.map((d) => d.aaId));
+      for (const m of report.models || []) {
+        if (m.deprecated || !m.releaseSlug) continue;
+        const hasAnyMetric = AA_METRIC_KEYS.some((k) => m.scores[k] !== null);
+        if (hasAnyMetric && !diffReleaseSlugs.has(m.releaseSlug) && !diffAaIds.has(m.id)) {
+          return false;
+        }
+      }
       return true;
     },
     [extractAa]
