@@ -9,12 +9,43 @@ import {
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { buildAuthJsonHeaders, parseMonitorJsonResponse } from './monitorApiClient';
 import {
+  batchUpdateSheetCells,
   CellUpdateSpec,
   columnIndexToA1,
   fetchSheetValues,
+  fetchSpreadsheetMetadata,
   quoteSheetTitle,
   replaceAndInsertMultipleRows,
 } from './googleSheetsService';
+import { isCommaDecimalLocale, localizeFormulaForLocale } from './imputationSetupService';
+
+const KNOWN_LAB_API_DEFAULTS: Record<string, { source: string; endpoint: string }> = {
+  openai: { source: 'Official API', endpoint: 'https://api.openai.com/v1/chat/completions' },
+  anthropic: { source: 'Official API', endpoint: 'https://api.anthropic.com/v1/messages' },
+  google: {
+    source: 'Official API',
+    endpoint: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+  },
+  xai: { source: 'Official API', endpoint: 'https://api.x.ai/v1/chat/completions' },
+  spacexsi: { source: 'Official API', endpoint: 'https://api.x.ai/v1/chat/completions' },
+  deepseek: { source: 'Official API', endpoint: 'https://api.deepseek.com/chat/completions' },
+  alibaba: {
+    source: 'Hugging Face',
+    endpoint: 'https://router.huggingface.co/v1/chat/completions',
+  },
+  qwen: {
+    source: 'Hugging Face',
+    endpoint: 'https://router.huggingface.co/v1/chat/completions',
+  },
+  mistral: { source: 'Official API', endpoint: 'https://api.mistral.ai/v1/chat/completions' },
+  meta: { source: 'OpenRouter', endpoint: 'https://openrouter.ai/api/v1/chat/completions' },
+  moonshot: { source: 'Official API', endpoint: 'https://api.moonshot.ai/v1/chat/completions' },
+  kimi: { source: 'Official API', endpoint: 'https://api.moonshot.ai/v1/chat/completions' },
+  'z.ai': { source: 'Official API', endpoint: 'https://api.z.ai/api/paas/v4/chat/completions' },
+  zhipu: { source: 'Official API', endpoint: 'https://api.z.ai/api/paas/v4/chat/completions' },
+  minimax: { source: 'Official API', endpoint: 'https://api.minimax.io/v1/chat/completions' },
+  stepfun: { source: 'Official API', endpoint: 'https://api.stepfun.com/v1/chat/completions' },
+};
 
 function normalizeEstimatedScoreTo0100(
   key: keyof FutureEstimatedScores,
@@ -109,7 +140,13 @@ export async function requestFutureRumorsResearch(
         excelAnalyst: m.rawScores.excelAgent,
         gdpx: m.rawScores.trickQuestions,
         vals: m.rawScores.econLegal,
+        trickQuestions: m.rawScores.trickQuestionsOld ?? null,
+        plotReading: m.rawScores.visionPlotOld ?? null,
       },
+      dePrice: m.priceDeMonthly || undefined,
+      usPrice: m.priceUsMonthly || undefined,
+      apiProviderSource: m.apiModelSource || undefined,
+      apiEndpointUrl: m.apiEndpointUrl || undefined,
     });
     if (labTrajectories.length >= 30) break;
   }
@@ -117,7 +154,7 @@ export async function requestFutureRumorsResearch(
   // Extract optional existing Row 36 "Expectations for the next months" storyline note as extra watchlist context
   let existingExpectationsNote: string | undefined;
   if (rawRows && columnLayout) {
-    const startIdx = Math.max(2, (columnLayout.historyStartRow || 36) - 1);
+    const startIdx = Math.max(35, (columnLayout.historyStartRow || 36) - 1);
     for (let r = startIdx; r < Math.min(rawRows.length, startIdx + 5); r++) {
       const row = rawRows[r] || [];
       const b = (row[columnLayout.colNameLabel] || '').trim().toLowerCase();
@@ -156,19 +193,29 @@ export async function requestFutureRumorsResearch(
 
 /**
  * Finds any existing Future Rumor rows currently sitting directly above the first released History row,
- * so re-running the researcher can cleanly replace them without touching released models or Row 36's summary note.
+ * strictly below the History Header Row (Row 35), so replacing them can NEVER delete Row 35 headers/MAPs.
  */
 export function findExistingFutureRowRange(
   models: ModelRecord[],
-  firstReleasedHistoryRow: number
+  firstReleasedHistoryRow: number,
+  minHistoryRow = 36
 ): { startRow1Based: number; endRow1BasedInclusive: number; count: number } | null {
+  const safeMinRow = Math.max(36, minHistoryRow);
   const futureRows = models
-    .filter(
-      (m) =>
-        Boolean(m.isFuture) &&
-        typeof m.sheetRowNumber === 'number' &&
-        m.sheetRowNumber < firstReleasedHistoryRow
-    )
+    .filter((m) => {
+      if (!m.isFuture || typeof m.sheetRowNumber !== 'number') return false;
+      if (m.sheetRowNumber < safeMinRow || m.sheetRowNumber >= firstReleasedHistoryRow) return false;
+      const lowerName = (m.displayName || m.name || '').trim().toLowerCase();
+      if (
+        lowerName === 'full ai timeline' ||
+        lowerName === 'history' ||
+        lowerName === 'model name & version' ||
+        lowerName === 'how to read this'
+      ) {
+        return false;
+      }
+      return true;
+    })
     .map((m) => m.sheetRowNumber as number)
     .sort((a, b) => a - b);
 
@@ -190,19 +237,60 @@ export interface WriteFutureRumorsToSheetParams {
   existingFutureRange: { startRow1Based: number; endRow1BasedInclusive: number; count: number } | null;
   replaceExisting: boolean;
   rumors: FutureRumorModel[];
+  releasedModels?: ModelRecord[];
   accessToken: string;
+}
+
+function resolveLabDefaultsForRumor(
+  rumor: FutureRumorModel,
+  releasedModels?: ModelRecord[]
+): { dePrice: string; usPrice: string; apiProviderSource: string; apiEndpointUrl: string } {
+  const compLow = (rumor.companyName || '').trim().toLowerCase();
+  const isStealth = /stealth|unknown/i.test(compLow);
+
+  const matchingReleased = (releasedModels || [])
+    .filter((m) => !m.isFuture)
+    .sort((a, b) => (b.releaseDate || '').localeCompare(a.releaseDate || ''))
+    .filter((m) => {
+      const mc = (m.companyName || '').trim().toLowerCase();
+      return mc && (mc === compLow || (compLow.length >= 3 && (mc.includes(compLow) || compLow.includes(mc))));
+    });
+
+  const latestWithPrice = matchingReleased.find((m) => m.priceDeMonthly || m.priceUsMonthly);
+  const latestWithApi = matchingReleased.find((m) => m.apiEndpointUrl || m.apiModelSource);
+
+  let knownFallback: { source: string; endpoint: string } | undefined;
+  for (const [k, v] of Object.entries(KNOWN_LAB_API_DEFAULTS)) {
+    if (compLow.includes(k)) {
+      knownFallback = v;
+      break;
+    }
+  }
+
+  return {
+    dePrice:
+      (rumor.dePrice || '').trim() || (!isStealth ? (latestWithPrice?.priceDeMonthly || '').trim() : ''),
+    usPrice:
+      (rumor.usPrice || '').trim() || (!isStealth ? (latestWithPrice?.priceUsMonthly || '').trim() : ''),
+    apiProviderSource:
+      (rumor.apiProviderSource || '').trim() ||
+      (isStealth
+        ? 'Stealth Endpoint'
+        : (latestWithApi?.apiModelSource || knownFallback?.source || 'Official API').trim()),
+    apiEndpointUrl:
+      (rumor.apiEndpointUrl || '').trim() ||
+      (!isStealth ? (latestWithApi?.apiEndpointUrl || knownFallback?.endpoint || '').trim() : ''),
+  };
 }
 
 /**
  * Inserts the selected Future Rumor forecast models into Google Sheets directly above the newest released model.
- * - Inspects live formulas in the History header / anchor rows (e.g. Row 35) to detect which columns are
- *   controlled by spilling `=MAP(...)` / `=ARRAYFORMULA(...)` formulas.
- * - Never writes static values or copies per-row formulas into any column controlled by a Row 35 `=MAP(...)`
- *   formula (eliminating `#REF!` spill collisions at Row 37+). Instead, writes the 8 forecast scores into the
- *   non-formula `Raw` sidecar columns (and any non-MAP primary columns) so Row 35's `=MAP(...)` formulas
- *   automatically spill the 8 scores, Final Score, and Worst-Case Score through Row 37+.
- * - Also automatically upgrades any existing Row 35 `=MAP(...)` formulas that still contain the legacy
- *   `ISNUMBER(SEARCH("🔮", ...))` blanking guard so `🔮` rows pass their `Raw` values through seamlessly.
+ * - Strictly guards the History Header Row (Row 35) so `deleteDimension` / `insertDimension` can NEVER delete or overwrite it.
+ * - Inspects live formulas in Row 35 and in the first released row below to avoid `#REF!` spill collisions with `=MAP(...)`.
+ * - Populates core columns + all 10 extended columns (AJ/AK DE & US price, AO/AQ Trick Questions, AR/AT Plot Reading,
+ *   AW Model Name & Reasoning Level, AY/AZ/BA API model name / provider / endpoint URL).
+ * - Post-insertion, strips any legacy `🔮` blanking guard from Row 35 `=MAP(...)` formulas using Google Sheets'
+ *   auto-adjusted post-insertion ranges and exact spreadsheet locale syntax.
  */
 export async function writeFutureRumorsToSheet(
   params: WriteFutureRumorsToSheetParams
@@ -216,6 +304,7 @@ export async function writeFutureRumorsToSheet(
     existingFutureRange,
     replaceExisting,
     rumors,
+    releasedModels,
     accessToken,
   } = params;
 
@@ -223,31 +312,47 @@ export async function writeFutureRumorsToSheet(
     throw new Error('No future models selected to write.');
   }
 
-  const deleteRange1Based =
-    replaceExisting && existingFutureRange
+  // Hard guard: Row 35 (and anything above layout.historyStartRow) is the History Header Row and MUST NEVER be deleted!
+  const minProtectedModelRow = Math.max(36, layout.historyStartRow || 36);
+  const safeExistingRange =
+    existingFutureRange &&
+    existingFutureRange.endRow1BasedInclusive >= minProtectedModelRow &&
+    existingFutureRange.endRow1BasedInclusive < firstReleasedHistoryRow
       ? {
-          startRow1Based: existingFutureRange.startRow1Based,
+          startRow1Based: Math.max(minProtectedModelRow, existingFutureRange.startRow1Based),
           endRow1BasedInclusive: existingFutureRange.endRow1BasedInclusive,
         }
+      : null;
+
+  const deleteRange1Based =
+    replaceExisting &&
+    safeExistingRange &&
+    safeExistingRange.endRow1BasedInclusive >= safeExistingRange.startRow1Based
+      ? safeExistingRange
       : null;
 
   const deletedCount = deleteRange1Based
     ? deleteRange1Based.endRow1BasedInclusive - deleteRange1Based.startRow1Based + 1
     : 0;
   const insertAtRow1Based = Math.max(
-    layout.historyStartRow || 36,
+    minProtectedModelRow,
     firstReleasedHistoryRow - deletedCount
   );
 
   const quotedTab = quoteSheetTitle(sheetTitle);
   const cellUpdates: CellUpdateSpec[] = [];
 
-  // Inspect live formulas in header/anchor rows (Row 32 .. insertAtRow1Based - 1) to avoid #REF! collisions
-  // with spilling =MAP(...) / =ARRAYFORMULA(...) / =BYROW(...) formulas anchored above Row 37.
+  // Inspect live formulas BEFORE insert ONLY to detect:
+  // 1) Spilling =MAP / =ARRAYFORMULA / =BYROW columns in Row 32..35 (never write static values into them!)
+  // 2) Single-row vs spilling formulas on the first released row below (never PASTE_FORMULA a MAP into 8 rows!)
   const spillingFormulaCols = new Set<number>();
+  const singleRowFormulaBelowCols = new Set<number>();
+  const spillingFormulaBelowCols = new Set<number>();
+  let hasLegacyFutureEmojiGuardInHeader = false;
+
   try {
     const formulaRows = await fetchSheetValues(spreadsheetId, sheetTitle, accessToken, 'FORMULA');
-    const scanStart0 = Math.max(0, (layout.historyStartRow || 36) - 5);
+    const scanStart0 = Math.max(0, minProtectedModelRow - 5);
     const scanEnd0 = Math.min(formulaRows.length - 1, insertAtRow1Based - 2);
     for (let r0 = scanStart0; r0 <= scanEnd0; r0++) {
       const fRow = formulaRows[r0] || [];
@@ -256,15 +361,21 @@ export async function writeFutureRumorsToSheet(
         if (/^=\s*(MAP|ARRAYFORMULA|BYROW)\s*\(/i.test(cellFormula)) {
           spillingFormulaCols.add(c);
           if (cellFormula.includes('🔮')) {
-            const upgraded = stripFutureEmojiSkipFromMapFormula(cellFormula);
-            if (upgraded !== cellFormula) {
-              cellUpdates.push({
-                range: `${quotedTab}!${columnIndexToA1(c)}${r0 + 1}`,
-                value: upgraded,
-              });
-            }
+            hasLegacyFutureEmojiGuardInHeader = true;
           }
         }
+      }
+    }
+
+    const belowRow0 = firstReleasedHistoryRow - 1;
+    const belowRow = formulaRows[belowRow0] || [];
+    for (let c = 0; c < belowRow.length; c++) {
+      const cellFormula = (belowRow[c] || '').trim();
+      if (!cellFormula.startsWith('=')) continue;
+      if (/^=\s*(MAP|ARRAYFORMULA|BYROW)\s*\(/i.test(cellFormula)) {
+        spillingFormulaBelowCols.add(c);
+      } else {
+        singleRowFormulaBelowCols.add(c);
       }
     }
   } catch {
@@ -301,6 +412,22 @@ export async function writeFutureRumorsToSheet(
     { key: 'vals', liveCol: layout.colEconLegal, rawCol: layout.colEconLegalRaw, pattern: '0.00' },
   ];
 
+  // Decide whether AO (Trick Questions) and AR (Plot Reading) should copy their live single-row formula from the row below
+  // (which automatically reads AQ / AT when filled and imputes otherwise!)
+  const copyTrickOldFormula =
+    typeof layout.colTrickOld === 'number' &&
+    layout.colTrickOld >= 0 &&
+    !spillingFormulaCols.has(layout.colTrickOld) &&
+    !spillingFormulaBelowCols.has(layout.colTrickOld) &&
+    singleRowFormulaBelowCols.has(layout.colTrickOld);
+
+  const copyPlotOldFormula =
+    typeof layout.colMmmuProOld === 'number' &&
+    layout.colMmmuProOld >= 0 &&
+    !spillingFormulaCols.has(layout.colMmmuProOld) &&
+    !spillingFormulaBelowCols.has(layout.colMmmuProOld) &&
+    singleRowFormulaBelowCols.has(layout.colMmmuProOld);
+
   const formattedBenchmarkCols = new Map<number, string>();
 
   rumors.forEach((rumor, idx) => {
@@ -336,7 +463,7 @@ export async function writeFutureRumorsToSheet(
       });
     }
 
-    // Write estimated benchmark scores strictly into non-MAP columns (Raw sidecar columns + any non-MAP primary column)
+    // Write the 8 active benchmark scores strictly into non-MAP columns (Raw sidecar + any non-MAP primary column)
     for (const bm of benchmarkSpecs) {
       const norm0100 = normalizeEstimatedScoreTo0100(bm.key, rumor.estimatedScores?.[bm.key]);
       if (norm0100 === null) continue;
@@ -362,14 +489,144 @@ export async function writeFutureRumorsToSheet(
         formattedBenchmarkCols.set(bm.liveCol, bm.pattern);
       }
     }
+
+    // Populate AQ (Trick Questions Raw) & AO (Trick Questions) + AT (Plot Reading Raw) & AR (Plot Reading)
+    const estTrick = normalizeEstimatedScoreTo0100('trickQuestions', rumor.estimatedScores?.trickQuestions);
+    if (estTrick !== null) {
+      if (
+        typeof layout.colTrickOldRaw === 'number' &&
+        layout.colTrickOldRaw >= 0 &&
+        !spillingFormulaCols.has(layout.colTrickOldRaw)
+      ) {
+        cellUpdates.push({
+          range: `${quotedTab}!${columnIndexToA1(layout.colTrickOldRaw)}${rowNum}`,
+          value: estTrick,
+        });
+        formattedBenchmarkCols.set(layout.colTrickOldRaw, '0.0');
+      }
+      if (
+        !copyTrickOldFormula &&
+        typeof layout.colTrickOld === 'number' &&
+        layout.colTrickOld >= 0 &&
+        !spillingFormulaCols.has(layout.colTrickOld)
+      ) {
+        cellUpdates.push({
+          range: `${quotedTab}!${columnIndexToA1(layout.colTrickOld)}${rowNum}`,
+          value: estTrick,
+        });
+        formattedBenchmarkCols.set(layout.colTrickOld, '0.0');
+      }
+    }
+    if (copyTrickOldFormula && typeof layout.colTrickOld === 'number' && layout.colTrickOld >= 0) {
+      formattedBenchmarkCols.set(layout.colTrickOld, '0.0');
+    }
+
+    const estPlot = normalizeEstimatedScoreTo0100('plotReading', rumor.estimatedScores?.plotReading);
+    if (estPlot !== null) {
+      if (
+        typeof layout.colMmmuProOldRaw === 'number' &&
+        layout.colMmmuProOldRaw >= 0 &&
+        !spillingFormulaCols.has(layout.colMmmuProOldRaw)
+      ) {
+        cellUpdates.push({
+          range: `${quotedTab}!${columnIndexToA1(layout.colMmmuProOldRaw)}${rowNum}`,
+          value: estPlot,
+        });
+        formattedBenchmarkCols.set(layout.colMmmuProOldRaw, '0.0');
+      }
+      if (
+        !copyPlotOldFormula &&
+        typeof layout.colMmmuProOld === 'number' &&
+        layout.colMmmuProOld >= 0 &&
+        !spillingFormulaCols.has(layout.colMmmuProOld)
+      ) {
+        cellUpdates.push({
+          range: `${quotedTab}!${columnIndexToA1(layout.colMmmuProOld)}${rowNum}`,
+          value: estPlot,
+        });
+        formattedBenchmarkCols.set(layout.colMmmuProOld, '0.0');
+      }
+    }
+    if (copyPlotOldFormula && typeof layout.colMmmuProOld === 'number' && layout.colMmmuProOld >= 0) {
+      formattedBenchmarkCols.set(layout.colMmmuProOld, '0.0');
+    }
+
+    // Populate AJ (DE Price), AK (US Price), AW (Model Name & Reasoning Level), AY (API model name), AZ (Provider), BA (Endpoint URL)
+    const labDefaults = resolveLabDefaultsForRumor(rumor, releasedModels);
+    if (labDefaults.dePrice && typeof layout.colDePrice === 'number' && layout.colDePrice >= 0) {
+      cellUpdates.push({
+        range: `${quotedTab}!${columnIndexToA1(layout.colDePrice)}${rowNum}`,
+        value: labDefaults.dePrice,
+      });
+    }
+    if (labDefaults.usPrice && typeof layout.colUsPrice === 'number' && layout.colUsPrice >= 0) {
+      cellUpdates.push({
+        range: `${quotedTab}!${columnIndexToA1(layout.colUsPrice)}${rowNum}`,
+        value: labDefaults.usPrice,
+      });
+    }
+
+    const aaNameVal = (rumor.aaModelName || rumor.modelName || '').trim();
+    if (aaNameVal && typeof layout.colAaModelName === 'number' && layout.colAaModelName >= 0) {
+      cellUpdates.push({
+        range: `${quotedTab}!${columnIndexToA1(layout.colAaModelName)}${rowNum}`,
+        value: aaNameVal,
+      });
+    }
+
+    const defaultSlug = rumor.modelName
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9.+-]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+    const apiModelVal = (rumor.apiModelName || defaultSlug).trim();
+    if (apiModelVal && typeof layout.colApiModelName === 'number' && layout.colApiModelName >= 0) {
+      cellUpdates.push({
+        range: `${quotedTab}!${columnIndexToA1(layout.colApiModelName)}${rowNum}`,
+        value: apiModelVal,
+      });
+    }
+
+    if (
+      labDefaults.apiProviderSource &&
+      typeof layout.colApiModelSource === 'number' &&
+      layout.colApiModelSource >= 0
+    ) {
+      cellUpdates.push({
+        range: `${quotedTab}!${columnIndexToA1(layout.colApiModelSource)}${rowNum}`,
+        value: labDefaults.apiProviderSource,
+      });
+    }
+
+    if (
+      labDefaults.apiEndpointUrl &&
+      typeof layout.colApiEndpointUrl === 'number' &&
+      layout.colApiEndpointUrl >= 0
+    ) {
+      cellUpdates.push({
+        range: `${quotedTab}!${columnIndexToA1(layout.colApiEndpointUrl)}${rowNum}`,
+        value: labDefaults.apiEndpointUrl,
+      });
+    }
   });
 
-  // Copy Col A (Logo formula) + Final Score & Worst-Case composite formulas from the first released row below
-  // ONLY for columns that are NOT driven by a spilling Row 35 `=MAP(...)` formula!
+  // Copy ONLY non-MAP single-row formulas from the first released row below (never copy a spilling MAP formula!).
+  const copyFormulaCandidates: number[] = [
+    0,
+    layout.colNewScore,
+    layout.colWorstCaseScore,
+    ...(copyTrickOldFormula ? [layout.colTrickOld] : []),
+    ...(copyPlotOldFormula ? [layout.colMmmuProOld] : []),
+  ];
   const copyFormulaCols = Array.from(
     new Set(
-      [0, layout.colNewScore, layout.colWorstCaseScore].filter(
-        (c) => typeof c === 'number' && c >= 0 && !spillingFormulaCols.has(c)
+      copyFormulaCandidates.filter(
+        (c) =>
+          typeof c === 'number' &&
+          c >= 0 &&
+          !spillingFormulaCols.has(c) &&
+          !spillingFormulaBelowCols.has(c) &&
+          (c === 0 || singleRowFormulaBelowCols.has(c))
       )
     )
   );
@@ -379,10 +636,12 @@ export async function writeFutureRumorsToSheet(
     layout.colReleaseDate + 1,
     layout.colStoryline + 1,
     layout.colWorstCaseScore + 1,
+    typeof layout.colAaModelName === 'number' ? layout.colAaModelName + 1 : 0,
+    typeof layout.colApiEndpointUrl === 'number' ? layout.colApiEndpointUrl + 1 : 0,
     30
   );
 
-  return replaceAndInsertMultipleRows(
+  const result = await replaceAndInsertMultipleRows(
     spreadsheetId,
     sheetId,
     {
@@ -412,4 +671,41 @@ export async function writeFutureRumorsToSheet(
     },
     accessToken
   );
+
+  // Post-insertion only: if any Row 35 MAP formula still had a legacy 🔮 blanking guard, strip it using the
+  // POST-insertion formula (preserving Google Sheets' auto-adjusted end-row!) and exact spreadsheet locale syntax.
+  if (hasLegacyFutureEmojiGuardInHeader) {
+    try {
+      const [meta, postFormulas] = await Promise.all([
+        fetchSpreadsheetMetadata(spreadsheetId, accessToken),
+        fetchSheetValues(spreadsheetId, sheetTitle, accessToken, 'FORMULA'),
+      ]);
+      const useCommaDecimal = isCommaDecimalLocale(meta.locale);
+      const headerUpgrades: CellUpdateSpec[] = [];
+      const scanStart0 = Math.max(0, minProtectedModelRow - 5);
+      const scanEnd0 = Math.min(postFormulas.length - 1, insertAtRow1Based - 2);
+      for (let r0 = scanStart0; r0 <= scanEnd0; r0++) {
+        const fRow = postFormulas[r0] || [];
+        for (let c = 0; c < fRow.length; c++) {
+          const cellFormula = (fRow[c] || '').trim();
+          if (/^=\s*(MAP|ARRAYFORMULA|BYROW)\s*\(/i.test(cellFormula) && cellFormula.includes('🔮')) {
+            const upgraded = stripFutureEmojiSkipFromMapFormula(cellFormula);
+            if (upgraded !== cellFormula) {
+              headerUpgrades.push({
+                range: `${quotedTab}!${columnIndexToA1(c)}${r0 + 1}`,
+                value: localizeFormulaForLocale(upgraded, useCommaDecimal),
+              });
+            }
+          }
+        }
+      }
+      if (headerUpgrades.length > 0) {
+        await batchUpdateSheetCells(spreadsheetId, headerUpgrades, accessToken);
+      }
+    } catch {
+      // Non-fatal: future rows are already written cleanly
+    }
+  }
+
+  return result;
 }

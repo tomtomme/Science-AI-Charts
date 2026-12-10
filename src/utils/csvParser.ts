@@ -1332,35 +1332,97 @@ export function findSheetStructuralRows(rows: string[][]): {
   sourcesNotesRow: number | null;
   notesRow: number;
 } {
-  let historyStartIndex = 35;
-  let matchedHistoryLabel = false;
-  for (let r = 0; r < Math.min(100, rows.length); r++) {
-    const row = rows[r];
-    if (!row) continue;
-    for (let c = 0; c < Math.min(5, row.length); c++) {
-      const val = (row[c] || '').trim().toLowerCase();
-      if (val === 'history') {
-        historyStartIndex = r + 1;
-        matchedHistoryLabel = true;
+  // 1. Locate the top "Sources & Notes" divider row (typically Row 33) and the "How to read this" notes row (typically Row 34) FIRST,
+  //    so Row 33's "↑Present↑ | ↓Full Timeline↓" label is NEVER mistaken for the History Header Row (Row 35).
+  let topDividerRowIdx = -1;
+  for (let i = 5; i < Math.min(120, rows.length); i++) {
+    const r = rows[i] || [];
+    const joined = r.slice(0, 6).join(' ').toLowerCase();
+    if (
+      joined.includes('sources & notes') ||
+      (joined.includes('present') && joined.includes('timeline')) ||
+      (joined.includes('current') && joined.includes('history'))
+    ) {
+      topDividerRowIdx = i;
+      break;
+    }
+  }
+
+  let notesRow = 34;
+  let foundNotesRow = false;
+  for (let i = Math.max(10, topDividerRowIdx + 1); i < Math.min(140, rows.length); i++) {
+    const r = rows[i] || [];
+    let hasCue = false;
+    for (let c = 0; c < Math.min(6, r.length); c++) {
+      const cell = r[c] || '';
+      if (cell.toLowerCase().includes('how to read') || cell.length > 450) {
+        hasCue = true;
         break;
       }
     }
-    if (matchedHistoryLabel) break;
-  }
-  if (!matchedHistoryLabel) {
-    for (let r = 0; r < Math.min(100, rows.length); r++) {
-      const row = rows[r];
-      if (!row) continue;
-      for (let c = 0; c < Math.min(5, row.length); c++) {
-        const val = (row[c] || '').trim().toLowerCase();
-        if (val.includes('full timeline') && val.length < 200) {
-          historyStartIndex = r + 1;
-          matchedHistoryLabel = true;
-          break;
-        }
-      }
-      if (matchedHistoryLabel) break;
+    if (hasCue) {
+      notesRow = i + 1;
+      foundNotesRow = true;
+      break;
     }
+  }
+
+  // 2. Locate the History Header Row (typically Row 35) strictly AFTER notesRow (never Row 33 or Row 34!).
+  const row2Headers = new Set<string>(
+    (rows[1] || [])
+      .map((cell) => (cell || '').replace(/\s+/g, ' ').trim().toLowerCase())
+      .filter((h) => h.length >= 4 && h !== 'logo')
+  );
+
+  const minHeaderSearchIdx = foundNotesRow
+    ? notesRow // 0-based index of notesRow + 1 (e.g. Row 35 => idx 34)
+    : topDividerRowIdx >= 0
+    ? topDividerRowIdx + 2
+    : 34;
+
+  let historyStartIndex = Math.max(35, minHeaderSearchIdx + 1);
+  let matchedHistoryLabel = false;
+
+  for (let r = minHeaderSearchIdx; r < Math.min(minHeaderSearchIdx + 8, rows.length); r++) {
+    const row = rows[r];
+    if (!row) continue;
+
+    let isExplicitHeader = false;
+    let row2HeaderMatchCount = 0;
+
+    for (let c = 0; c < Math.min(45, row.length); c++) {
+      const val = (row[c] || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      if (!val) continue;
+      if (
+        c < 5 &&
+        (val === 'history' ||
+          val === 'full ai timeline' ||
+          val === 'creator | release' ||
+          (val.includes('full timeline') && !val.includes('present') && val.length < 80))
+      ) {
+        isExplicitHeader = true;
+        break;
+      }
+      if (val === 'model name & version') {
+        isExplicitHeader = true;
+        break;
+      }
+      if (row2Headers.has(val)) {
+        row2HeaderMatchCount += 1;
+      }
+    }
+
+    if (isExplicitHeader || row2HeaderMatchCount >= 2) {
+      historyStartIndex = r + 1; // 0-based index of first data row below the History Header Row
+      matchedHistoryLabel = true;
+      break;
+    }
+  }
+
+  // Fallback: if Row 35's header text was temporarily cleared, keep Row 35 (minHeaderSearchIdx) as the header row
+  // so history models still begin at Row 36 (minHeaderSearchIdx + 1) and Row 35 is never treated as a model row.
+  if (!matchedHistoryLabel) {
+    historyStartIndex = minHeaderSearchIdx + 1;
   }
 
   let sourcesNotesRow: number | null = null;
@@ -1377,23 +1439,6 @@ export function findSheetStructuralRows(rows: string[][]): {
     }
     if (hit) {
       sourcesNotesRow = r + 1;
-      break;
-    }
-  }
-
-  let notesRow = 34;
-  for (let i = 10; i < Math.min(140, rows.length); i++) {
-    const r = rows[i] || [];
-    let hasCue = false;
-    for (let c = 0; c < Math.min(6, r.length); c++) {
-      const cell = r[c] || '';
-      if (cell.toLowerCase().includes('how to read') || cell.length > 450) {
-        hasCue = true;
-        break;
-      }
-    }
-    if (hasCue) {
-      notesRow = i + 1;
       break;
     }
   }
@@ -1615,7 +1660,6 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
 
   const allModels: ModelRecord[] = [];
   const seenModelIds = new Map<string, number>();
-  let hasSeenFirstReleased = false;
 
   for (let r = startIndex; r < rows.length; r++) {
     const row = rows[r];
@@ -1643,13 +1687,29 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
       break;
     }
 
-    // Skip section placeholders / summary note rows where canonical Model Name column is empty
+    // Skip section placeholders, header rows, and summary note rows where canonical Model Name column is empty or a header title
     const rawNameLower = rawNameCell.toLowerCase();
+    const colSLower = colS.toLowerCase();
+    const rawCreatorLower = rawCreatorCell.toLowerCase();
     if (
       !colS ||
+      colSLower === 'model name & version' ||
+      rawNameLower === 'full ai timeline' ||
+      rawNameLower === 'history' ||
+      rawNameLower === 'how to read this' ||
+      rawCreatorLower === 'creator | release' ||
       rawNameLower.includes('expectations') ||
+      colSLower.includes('expectations') ||
+      rawNameLower.includes('next months') ||
+      colSLower.includes('next months') ||
+      rawNameLower.includes('placeholder') ||
+      colSLower.includes('placeholder') ||
+      rawNameLower.includes('platzhalter') ||
+      colSLower.includes('platzhalter') ||
       rawNameLower === 'rumors' ||
-      rawNameLower === 'future rumors'
+      colSLower === 'rumors' ||
+      rawNameLower === 'future rumors' ||
+      colSLower === 'future rumors'
     ) {
       continue;
     }
@@ -1733,7 +1793,6 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
 
     // Model badges — isPaid is driven by actual paid subscription prices in DE/US price cells (excluding free-starter ranges like 0-8€ / $0-8)
     const isPaid = hasPaidChatPrice(priceDeMonthly, priceUsMonthly);
-    const isFreeApi = rawNameCell.includes('🌐');
     const isNew =
       rawNameCell.includes('🆕') ||
       rawNameCell.includes('✦') ||
@@ -1885,17 +1944,6 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
     const hasConcreteReleaseDate = /^\d{4}-\d{2}-\d{2}$/.test(normalizedRawRelease);
     const todayIso = new Date().toISOString().slice(0, 10);
     const isFutureReleaseDate = hasConcreteReleaseDate && normalizedRawRelease > todayIso;
-    const hasAnyBenchmarkOrCompositeScore =
-      valD !== null ||
-      valE !== null ||
-      valF !== null ||
-      valG !== null ||
-      valH !== null ||
-      valI !== null ||
-      valJ !== null ||
-      valK !== null ||
-      finalScoreNew !== null ||
-      finalScoreWorstCase !== null;
 
     const hasExplicitFutureMarker =
       rawNameCell.includes('🔮') ||
@@ -1904,14 +1952,21 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
         `${rawNameCell} ${rawCreatorCell} ${rawReleaseDate}`
       );
 
-    const isFuture =
-      hasExplicitFutureMarker ||
-      isFutureReleaseDate ||
-      (!hasConcreteReleaseDate && !hasAnyBenchmarkOrCompositeScore && !hasSeenFirstReleased);
+    const isFuture = hasExplicitFutureMarker || isFutureReleaseDate;
 
-    if (!isFuture && (hasConcreteReleaseDate || hasAnyBenchmarkOrCompositeScore)) {
-      hasSeenFirstReleased = true;
-    }
+    // Leading 🌐 is a country-flag placeholder (e.g. stealth/unknown-origin models), NOT automatically a Free API badge.
+    // However, live-switched stealth/future models with explicit trailing 🌐 or a free endpoint slug (-free / :free / OpenRouter Free)
+    // ARE genuinely usable via Free API right now and should show the Free API globe.
+    const rawApiModelPreview = (row[colApiModelIdx] || '').trim();
+    const rawApiSourcePreview = (row[colApiSourceIdx] || '').trim();
+    const hasFreeEndpointSignal =
+      /:free\b|-free\b|\(free\)|\bfree\s+(?:api|endpoint|tier|access|preview|model)\b|\bkostenlos/i.test(
+        `${rawApiModelPreview} ${rawApiSourcePreview} ${parsedApiLink || ''} ${storyline}`
+      );
+    const hasExplicitTrailingGlobe = rawNameCell.replace(/^\s*🌐\s*/, '').includes('🌐');
+    const isFreeApi = isFuture
+      ? hasExplicitTrailingGlobe || hasFreeEndpointSignal
+      : hasExplicitTrailingGlobe;
 
     // For Future rows (whose Chat/API columns stay blank to protect Google Sheets' Top-30 ISURL formula),
     // fall back to the embedded rumor source URL inside Storyline so clicking the bar/dot still opens the source!

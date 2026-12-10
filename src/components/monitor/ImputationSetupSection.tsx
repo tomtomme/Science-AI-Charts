@@ -316,6 +316,23 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
 
         setShowConfirmDialog(false);
         hasManualSelectionRef.current = false;
+        const writtenVarKeys = IMPUTATION_VARIABLE_SPECS.filter(
+          (spec) => selection[spec.key]?.enabled
+        ).map((spec) => spec.key);
+        const wroteFinalScore = Boolean(compositeSelection.finalScore);
+        const wroteWorstCase = Boolean(compositeSelection.worstCase);
+        setLiveFormulaStatus((prev) => {
+          const next = { ...prev };
+          for (const k of writtenVarKeys) {
+            next[k] = 'up_to_date';
+          }
+          return next;
+        });
+        setLiveCompositeStatus((prev) => ({
+          ...prev,
+          ...(wroteFinalScore ? { finalScore: 'up_to_date' as const } : {}),
+          ...(wroteWorstCase ? { worstCase: 'up_to_date' as const } : {}),
+        }));
         setSelection((prev) => {
           const cleared = { ...prev };
           for (const spec of IMPUTATION_VARIABLE_SPECS) {

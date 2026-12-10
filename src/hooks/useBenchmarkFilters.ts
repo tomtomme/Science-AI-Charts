@@ -14,6 +14,7 @@ import {
 import { LoadedDatasets } from '../services/dataService';
 import { BENCHMARK_COMPONENTS, RETIRED_TIMELINE_BENCHMARKS } from '../data/benchmarks';
 import { matchesSearchQuery } from '../utils/searchUtils';
+import { createModelBreakdown } from '../utils/csvParser';
 import { DEFAULT_BENCHMARK_WEIGHTS, applyBenchmarkWeightsToModels, isCustomWeighted } from '../utils/weighting';
 
 const ERA_ORDER: ModelEra[] = ['past', 'present', 'future'];
@@ -135,10 +136,31 @@ export function useBenchmarkFilters(
   }, [scoreMode, selectedCategoryIndex, loadedData, weightedDataset]);
 
   const futureModelsPool = useMemo(() => {
+    const worstCaseById =
+      scoreMode === 'worstCase'
+        ? new Map(loadedData.worstCaseModels.map((m) => [m.id, m]))
+        : null;
+
     return weightedDataset.allModels
       .filter((m) => Boolean(m.isFuture))
+      .map((m) => {
+        if (scoreMode !== 'worstCase') return m;
+        const wcMatch = worstCaseById?.get(m.id);
+        if (wcMatch) return wcMatch;
+        const wcScore =
+          typeof m.scoreWorstCase === 'number' && Number.isFinite(m.scoreWorstCase) && m.scoreWorstCase > 0
+            ? m.scoreWorstCase
+            : 0;
+        return {
+          ...m,
+          score: wcScore,
+          scoreNewCalculated: wcScore,
+          breakdown:
+            wcScore > 0 ? createModelBreakdown(m.rawScores, wcScore, 'worstCase') : [],
+        };
+      })
       .sort((a, b) => (a.sheetRowNumber ?? 9999) - (b.sheetRowNumber ?? 9999));
-  }, [weightedDataset.allModels]);
+  }, [weightedDataset.allModels, loadedData.worstCaseModels, scoreMode]);
 
   const eraCounts = useMemo(() => {
     const released = activeScoreBase.filter((m) => !m.isFuture);
@@ -268,7 +290,8 @@ export function useBenchmarkFilters(
           }
           if (!hasA) return 1;
           if (!hasB) return -1;
-          return scoreB - scoreA;
+          if (scoreB !== scoreA) return scoreB - scoreA;
+          return (a.sheetRowNumber ?? 9999) - (b.sheetRowNumber ?? 9999);
         });
       }
     }

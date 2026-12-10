@@ -918,15 +918,14 @@ export function buildAaDiffs(
     });
   }
 
-  // Pass 3: Unmatched top releases (strictly highest-reasoning variant per release, non-deprecated, notable IQ/coverage)
+  // Pass 3: All unmatched non-deprecated releases with at least 1 AA metric (including small models like 3B/4B)
+  // so the user can decide case-by-case whether to add or persistently ignore them.
   const candidateUnmatched = topVariants
     .filter((aa) => {
       if (aa.deprecated) return false;
       if (usedReleaseSlugs.has(aa.releaseSlug)) return false;
       if (ignoredSet.has(aa.id) || ignoredSet.has(aa.releaseSlug)) return true;
-      const iq = aa.scores.iq ?? 0;
-      const metricCount = countPopulatedMetrics(aa.scores);
-      return iq >= 22 || (iq >= 15 && metricCount >= 3);
+      return countPopulatedMetrics(aa.scores) >= 1;
     })
     .sort((a, b) => (b.scores.iq ?? -1) - (a.scores.iq ?? -1));
 

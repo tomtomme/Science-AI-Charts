@@ -720,6 +720,43 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
     return map;
   }, [sheetRowsForPicker, loadedData.rawRows, layout, valsColIdx]);
 
+  const IGNORED_PRICING_STORAGE_KEY = 'science-ai-charts:ignored-pricing-models-v1';
+  const [ignoredPriceModels, setIgnoredPriceModels] = useState<Record<string, string>>(() => {
+    try {
+      const raw = window.localStorage.getItem(IGNORED_PRICING_STORAGE_KEY);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const persistIgnoredPriceModels = (next: Record<string, string>) => {
+    setIgnoredPriceModels(next);
+    try {
+      window.localStorage.setItem(IGNORED_PRICING_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+
+  const handleIgnorePriceItem = (modelId: string, displayName: string) => {
+    persistIgnoredPriceModels({ ...ignoredPriceModels, [modelId]: displayName });
+    setSelectedPriceIds((prev) => {
+      if (!prev[modelId]) return prev;
+      const next = { ...prev };
+      delete next[modelId];
+      return next;
+    });
+  };
+
+  const handleUnignorePriceItem = (modelId: string) => {
+    const next = { ...ignoredPriceModels };
+    delete next[modelId];
+    persistIgnoredPriceModels(next);
+  };
+
   // Pre-select changed and missing prices so new 0-5€ / 0-8€ etc. entries are ready to write to Col T/U
   useEffect(() => {
     if (!effectiveDiffReport) {
@@ -728,6 +765,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
     }
     const next: Record<string, boolean> = {};
     for (const item of effectiveDiffReport.diffs) {
+      if (ignoredPriceModels[item.modelId]) continue;
       const hasChange = item.deStatus === 'changed' || item.usStatus === 'changed';
       const hasMissing = item.deStatus === 'missing' || item.usStatus === 'missing';
       if (hasChange || hasMissing) {
@@ -735,7 +773,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       }
     }
     setSelectedPriceIds(next);
-  }, [effectiveDiffReport]);
+  }, [effectiveDiffReport, ignoredPriceModels]);
 
   useEffect(() => {
     if (isOpen) {
@@ -752,9 +790,19 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
   const actionablePriceDiffs = useMemo(() => {
     if (!effectiveDiffReport) return [];
     return effectiveDiffReport.diffs.filter(
-      (d) => d.deStatus !== 'unchanged' || d.usStatus !== 'unchanged'
+      (d) =>
+        !ignoredPriceModels[d.modelId] &&
+        (d.deStatus !== 'unchanged' || d.usStatus !== 'unchanged')
     );
-  }, [effectiveDiffReport]);
+  }, [effectiveDiffReport, ignoredPriceModels]);
+
+  const ignoredPriceRows = useMemo(
+    () =>
+      Object.entries(ignoredPriceModels)
+        .map(([id, name]) => ({ id, name }))
+        .sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })),
+    [ignoredPriceModels]
+  );
 
   // --- Artificial Analysis (6-column) rows, manual target resolution & selection ---
   const aaRows = useMemo((): AaDiffItem[] => {
@@ -2834,10 +2882,13 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
               lang={lang}
               report={effectiveDiffReport}
               actionableDiffs={actionablePriceDiffs}
+              ignoredRows={ignoredPriceRows}
               selectedPriceIds={selectedPriceIds}
               onTogglePriceItem={(modelId) =>
                 setSelectedPriceIds((prev) => ({ ...prev, [modelId]: !prev[modelId] }))
               }
+              onIgnorePriceItem={handleIgnorePriceItem}
+              onUnignorePriceItem={handleUnignorePriceItem}
             />
           )}
 

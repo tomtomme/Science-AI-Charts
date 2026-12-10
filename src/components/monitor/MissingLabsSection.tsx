@@ -4,7 +4,9 @@ import {
   Building2,
   ChevronDown,
   ChevronRight,
+  EyeOff,
   Loader2,
+  RotateCcw,
   Save,
   ShieldCheck,
   Sparkles,
@@ -405,6 +407,8 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
     >();
 
     for (const m of models) {
+      // Ignore unreleased future rumors / stealth forecasts (never add speculative or codename labs to Ecosystem)
+      if (m.isFuture) continue;
       // Ignore unreleased rumors without a concrete release date in Column Z (e.g. SSI 1, GPT-7 Bel)
       if (!m.hasConcreteReleaseDate) continue;
       // Ignore very old historical entries (pre-2025) with few/no modern benchmarks
@@ -414,7 +418,16 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
       const companyName = (m.companyName || '').trim();
       if (!companyName) continue;
       const low = companyName.toLowerCase();
-      if (low === 'unknown' || low === 'human' || low === 'unbekannt') continue;
+      if (
+        low === 'unknown' ||
+        low === 'human' ||
+        low === 'unbekannt' ||
+        low === 'tba' ||
+        low === 'tbd' ||
+        /\b(stealth|codename|suspected|mystery|unreleased|anonymous|cloaked|tarnname)\b/i.test(low)
+      ) {
+        continue;
+      }
 
       const key = low;
       const realFlag = extractRealFlag(m.flag);
@@ -543,6 +556,51 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
     );
   }, [models, lookupMap, ecosystemLabIndex]);
 
+  const IGNORED_LABS_STORAGE_KEY = 'science-ai-charts:ignored-missing-labs-v1';
+  const [ignoredLabsMap, setIgnoredLabsMap] = useState<Record<string, string>>(() => {
+    try {
+      const raw = window.localStorage.getItem(IGNORED_LABS_STORAGE_KEY);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  });
+  const [showIgnoredLabs, setShowIgnoredLabs] = useState(false);
+
+  const persistIgnoredLabs = (next: Record<string, string>) => {
+    setIgnoredLabsMap(next);
+    try {
+      window.localStorage.setItem(IGNORED_LABS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+
+  const handleIgnoreLab = (lab: MissingLabCandidate) => {
+    persistIgnoredLabs({ ...ignoredLabsMap, [lab.key]: lab.companyName });
+  };
+
+  const handleUnignoreLab = (key: string) => {
+    const next = { ...ignoredLabsMap };
+    delete next[key];
+    persistIgnoredLabs(next);
+  };
+
+  const visibleMissingLabs = useMemo(
+    () => missingLabs.filter((lab) => !ignoredLabsMap[lab.key]),
+    [missingLabs, ignoredLabsMap]
+  );
+
+  const ignoredLabEntries = useMemo(
+    () =>
+      Object.entries(ignoredLabsMap)
+        .map(([key, name]) => ({ key, name }))
+        .sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })),
+    [ignoredLabsMap]
+  );
+
   const [isExpanded, setIsExpanded] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, MissingLabDraftRow>>({});
   const [isResearching, setIsResearching] = useState(false);
@@ -554,7 +612,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
   useEffect(() => {
     setDrafts((prev) => {
       const next: Record<string, MissingLabDraftRow> = {};
-      for (const lab of missingLabs) {
+      for (const lab of visibleMissingLabs) {
         const existing = prev[lab.key];
         if (existing) {
           next[lab.key] = {
@@ -588,13 +646,13 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
       }
       return next;
     });
-  }, [missingLabs]);
+  }, [visibleMissingLabs]);
 
-  const missingLookupCount = missingLabs.filter((l) => l.missingInLookup).length;
-  const missingEcosystemCount = missingLabs.filter((l) => l.missingInEcosystem).length;
+  const missingLookupCount = visibleMissingLabs.filter((l) => l.missingInLookup).length;
+  const missingEcosystemCount = visibleMissingLabs.filter((l) => l.missingInEcosystem).length;
 
   const selectedLookupEntries = useMemo<LookupTableEntry[]>(() => {
-    return missingLabs
+    return visibleMissingLabs
       .filter((lab) => lab.missingInLookup && drafts[lab.key]?.writeLookup)
       .map((lab) => {
         const d = drafts[lab.key];
@@ -610,10 +668,10 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
         };
       })
       .filter((e) => Boolean(e.company));
-  }, [missingLabs, drafts]);
+  }, [visibleMissingLabs, drafts]);
 
   const selectedEcosystemDrafts = useMemo<EcosystemLabColumnDraft[]>(() => {
-    return missingLabs
+    return visibleMissingLabs
       .filter((lab) => lab.missingInEcosystem && drafts[lab.key]?.writeEcosystem)
       .map((lab) => {
         const d = drafts[lab.key];
@@ -630,7 +688,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
         };
       })
       .filter((e) => Boolean(e.companyName));
-  }, [missingLabs, drafts]);
+  }, [visibleMissingLabs, drafts]);
 
   const totalSelectedActions =
     selectedLookupEntries.length + selectedEcosystemDrafts.length;
@@ -652,7 +710,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
   };
 
   const handleResearchAll = async () => {
-    if (missingLabs.length === 0 || isResearching) return;
+    if (visibleMissingLabs.length === 0 || isResearching) return;
     setIsExpanded(true);
     setIsResearching(true);
     setResearchError(null);
@@ -664,7 +722,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
           method: 'POST',
           headers,
           body: JSON.stringify({
-            missingLabs: missingLabs.map((l) => {
+            missingLabs: visibleMissingLabs.map((l) => {
               const d = drafts[l.key];
               return {
                 companyName: d?.companyName || l.companyName,
@@ -801,14 +859,13 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
   const colCompanyLetter = columnIndexToA1(colCompany);
   const colDomainLetter = columnIndexToA1(colDomain);
   const colFlagLetter = columnIndexToA1(colFlag);
-  const colReleaseLetter = columnIndexToA1(columnLayout?.colReleaseDate ?? 46);
   const lookupRangeLabel = `${colCompanyLetter}:${colFlagLetter}`;
 
   return (
     <div className="space-y-1.5">
       <div
         className={`px-2.5 py-1.5 rounded-lg border flex flex-wrap items-center justify-between gap-2 ${
-          missingLabs.length > 0
+          visibleMissingLabs.length > 0
             ? 'border-indigo-300 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/25'
             : 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/25'
         }`}
@@ -818,7 +875,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
           onClick={() => setIsExpanded((prev) => !prev)}
           className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer"
         >
-          {missingLabs.length > 0 ? (
+          {visibleMissingLabs.length > 0 ? (
             isExpanded ? (
               <ChevronDown className="w-3.5 h-3.5 text-slate-500 shrink-0" />
             ) : (
@@ -846,7 +903,21 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
               {missingEcosystemCount} {lang === 'de' ? 'Ökosystem fehlt' : 'missing ecosystem'}
             </span>
           )}
-          {missingLabs.length === 0 ? (
+          {ignoredLabEntries.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowIgnoredLabs((prev) => !prev)}
+              className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-700 font-bold cursor-pointer transition-colors"
+              title={
+                lang === 'de'
+                  ? 'Ignorierte Labore anzeigen / wiederherstellen'
+                  : 'Show / restore ignored labs'
+              }
+            >
+              {ignoredLabEntries.length} ign.
+            </button>
+          )}
+          {visibleMissingLabs.length === 0 ? (
             <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 font-bold">
               OK
             </span>
@@ -883,6 +954,30 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
         </div>
       </div>
 
+      {showIgnoredLabs && ignoredLabEntries.length > 0 && (
+        <div className="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 space-y-1.5">
+          <div className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+            {lang === 'de'
+              ? 'Dauerhaft ignorierte Labore (Klick hebt Ignorier-Status wieder auf):'
+              : 'Permanently ignored labs (click to restore):'}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {ignoredLabEntries.map((entry) => (
+              <button
+                key={entry.key}
+                type="button"
+                onClick={() => handleUnignoreLab(entry.key)}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-[11px] font-mono text-slate-700 dark:text-slate-300 hover:border-blue-400 hover:text-blue-700 dark:hover:text-blue-300 cursor-pointer transition-colors"
+                title={lang === 'de' ? 'Wieder anzeigen' : 'Restore'}
+              >
+                <RotateCcw className="w-2.5 h-2.5 shrink-0" />
+                <span>{entry.name}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {researchError && (
         <div className="flex items-start gap-2 px-2.5 py-1.5 rounded-lg border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200 text-xs">
           <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
@@ -890,16 +985,16 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
         </div>
       )}
 
-      {isExpanded && missingLabs.length > 0 && (
+      {isExpanded && visibleMissingLabs.length > 0 && (
         <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
           <div className="px-3 py-1.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 text-[11px] text-slate-600 dark:text-slate-400">
             {lang === 'de'
-              ? `Berücksichtigt nur veröffentlichte, getestete Modelle ab 2025 (unveröffentlichte Gerüchte ohne Veröffentlichungsdatum in Spalte ${colReleaseLetter} werden ignoriert). Zuordnungseinträge werden alphabetisch in ${lookupRangeLabel} einsortiert.`
-              : `Includes only released, benchmarked models from 2025 onward (unreleased rumors without a release date in Col ${colReleaseLetter} are ignored). Lookup entries are sorted alphabetically into ${lookupRangeLabel}.`}
+              ? `Berücksichtigt nur veröffentlichte, getestete Modelle ab 2025 (Zukunfts-/Stealth-Gerüchte und Codenamen werden automatisch ausgeschlossen). Zuordnungseinträge werden alphabetisch in ${lookupRangeLabel} einsortiert.`
+              : `Includes only released, benchmarked models from 2025 onward (future/stealth rumors and codenames are excluded automatically). Lookup entries are sorted alphabetically into ${lookupRangeLabel}.`}
           </div>
 
           <div className="divide-y divide-slate-200/80 dark:divide-slate-800/80 max-h-[420px] overflow-y-auto">
-            {missingLabs.map((lab) => {
+            {visibleMissingLabs.map((lab) => {
               const d = drafts[lab.key];
               if (!d) return null;
               const currentFlag = extractRealFlag(d.flag);
@@ -968,6 +1063,19 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
                           <span>{lang === 'de' ? 'In Ökosystem' : 'To Ecosystem'}</span>
                         </label>
                       )}
+                      <button
+                        type="button"
+                        onClick={() => handleIgnoreLab(lab)}
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-[11px] text-slate-600 dark:text-slate-300 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 dark:hover:border-rose-800 dark:hover:bg-rose-950/40 dark:hover:text-rose-300 cursor-pointer transition-colors"
+                        title={
+                          lang === 'de'
+                            ? 'Labor dauerhaft ignorieren (kann oben über „ign.“ wiederhergestellt werden)'
+                            : 'Permanently ignore lab (can be restored via "ign." above)'
+                        }
+                      >
+                        <EyeOff className="w-3 h-3 shrink-0" />
+                        <span>{lang === 'de' ? 'Ignorieren' : 'Ignore'}</span>
+                      </button>
                     </div>
                   </div>
 

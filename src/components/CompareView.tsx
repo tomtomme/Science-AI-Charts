@@ -101,7 +101,7 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
     const wantPast = scope.includes('past');
     const wantFuture = scope.includes('future');
     const scopeFiltered = allModels.filter((m) => {
-      if (m.isFuture) return wantFuture && (m.score ?? 0) > 0;
+      if (m.isFuture) return wantFuture && (getScoreForMode(m, scoreMode) ?? 0) > 0;
       if (m.era === 'present') return wantPresent;
       return wantPast;
     });

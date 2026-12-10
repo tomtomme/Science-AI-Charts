@@ -950,7 +950,8 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
       const charAdvance = isLongPrice ? priceFontSize * 0.56 : priceFontSize * 0.6;
       const textWidth = displayPrice.length * charAdvance;
 
-      const isBlind = Boolean(model.isBlind || model.rawScores?.visionPlotOld === 0);
+      const isBlind = !isFutureModel && Boolean(model.isBlind || model.rawScores?.visionPlotOld === 0);
+      const showFreeApiGlobe = Boolean(model.isFreeApi);
 
       // Always keep price/note, free-API globe, and text-only (blind) icon horizontally centered
       // directly above their bar, stacking vertically when multiple are present so they never collide.
@@ -993,26 +994,43 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
         return y;
       };
 
+      // Reserve the ~score / expected-release badge above Future bars so a Free API globe stacks cleanly above it
+      const futureBadgeMinY = showFreeApiGlobe ? 31 : 14;
+      const futureBadgeY = isFutureModel
+        ? Math.max(
+            futureBadgeMinY,
+            activeCategoryIndex === 0 && effectiveExploded
+              ? (isHovered ? Math.max(26, barTopY - 26) : Math.max(18, barTopY - 22)) - 17
+              : barTopY - 8
+          )
+        : basePriceY;
+
+      if (isFutureModel) {
+        placedLabels.push({ leftX: barCenterX - 15, rightX: barCenterX + 15, y: futureBadgeY });
+      }
+
       const hasPriceOrNote = priceInfo.type !== 'none';
       if (hasPriceOrNote) {
         const halfW = priceInfo.type === 'price' ? Math.max(8, textWidth / 2) : 8.5;
-        const minPriceY = 15 + (model.isFreeApi ? 17 : 0) + (isBlind ? 16 : 0);
+        const minPriceY = 15 + (showFreeApiGlobe ? 17 : 0) + (isBlind ? 16 : 0);
         priceY = placeBox(basePriceY, priceX - halfW, priceX + halfW, minPriceY, 15);
       }
 
-      if (model.isFreeApi) {
+      if (showFreeApiGlobe) {
         const globeHalfW = 9;
         const stackGap = priceInfo.type === 'note' ? 19 : 17;
-        const globeStartY = hasPriceOrNote
+        const globeStartY = isFutureModel
+          ? futureBadgeY - 17
+          : hasPriceOrNote
           ? (isBelowBar ? priceY + stackGap : priceY - stackGap)
           : basePriceY;
-        const minGlobeY = isBlind ? 31 : 15;
+        const minGlobeY = isBlind ? 31 : 14;
         globeY = placeBox(globeStartY, globeX - globeHalfW, globeX + globeHalfW, minGlobeY, 16);
       }
 
       if (isBlind) {
         const blindHalfW = 8;
-        const blindStartY = model.isFreeApi
+        const blindStartY = showFreeApiGlobe
           ? (isBelowBar ? globeY + 16 : globeY - 16)
           : hasPriceOrNote
             ? (isBelowBar
@@ -1027,6 +1045,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
         index,
         score,
         hasFutureEstimatedScore,
+        futureBadgeY,
         barX,
         barCenterX,
         exploded: effectiveExploded,
@@ -1382,6 +1401,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
             index,
             score,
             hasFutureEstimatedScore,
+            futureBadgeY,
             barX,
             exploded,
             isHovered,
@@ -1933,10 +1953,6 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
 
                 {/* Future / Rumored model forecast badge above bar */}
                 {model.isFuture && (() => {
-                  const aboveLogoY =
-                    activeCategoryIndex === 0 && exploded
-                      ? Math.max(12, (isHovered ? Math.max(26, barTopY - 26) : Math.max(18, barTopY - 22)) - 17)
-                      : barTopY - 8;
                   const labelText =
                     sortBy === 'date' && model.releaseDate
                       ? `~${formatMonthYearShort(model.releaseDate)}`
@@ -1948,7 +1964,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                   return (
                     <text
                       x={localBarCenterX}
-                      y={aboveLogoY}
+                      y={futureBadgeY}
                       textAnchor="middle"
                       className="fill-violet-700 dark:fill-violet-300 font-bold tabular-nums select-none"
                       fontSize="12"
@@ -2268,7 +2284,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                   </g>
                 )}
 
-                {/* Free API blue globe-grid icon: centered above bar (stacked neatly above price/note if present) */}
+                {/* Free API blue globe-grid icon: centered above bar (stacked neatly above price/note or ~score) */}
                 {model.isFreeApi && (() => {
                   const apiHref = toSafeHttpUrl(model.apiLink) || toSafeHttpUrl(model.modelUrl);
                   const tooltipText = apiHref
@@ -2775,8 +2791,10 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
 
                 {activeCategoryIndex === 0 && (() => {
                   const rawScore =
-                    displayedModel.score ??
-                    (displayedModel.scoreNewReported ?? displayedModel.scoreNewCalculated);
+                    scoreMode === 'worstCase'
+                      ? (displayedModel.scoreWorstCase ?? displayedModel.score)
+                      : (displayedModel.score ??
+                        (displayedModel.scoreNewReported ?? displayedModel.scoreNewCalculated));
                   if (rawScore === null || rawScore === undefined || (displayedModel.isFuture && rawScore <= 0)) return null;
                   const formattedScore =
                     typeof rawScore === 'number'
@@ -3044,8 +3062,14 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                 const safeApiHref =
                   displayedModel.apiLink && /^https?:\/\//i.test(displayedModel.apiLink)
                     ? displayedModel.apiLink
+                    : displayedModel.isFuture &&
+                      displayedModel.isFreeApi &&
+                      displayedModel.modelUrl &&
+                      /^https?:\/\//i.test(displayedModel.modelUrl)
+                    ? displayedModel.modelUrl
                     : null;
-                const apiLeadIcon = displayedModel.isFreeApi ? (
+                const isDisplayedFreeApi = Boolean(displayedModel.isFreeApi);
+                const apiLeadIcon = isDisplayedFreeApi ? (
                   <Globe className="w-3 h-3 inline-block align-[-2px] mr-1 shrink-0" aria-hidden="true" />
                 ) : (
                   <Plug
@@ -3055,7 +3079,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                     aria-hidden="true"
                   />
                 );
-                const apiLeadLabel = displayedModel.isFreeApi ? 'Free API' : 'API';
+                const apiLeadLabel = isDisplayedFreeApi ? 'Free API' : 'API';
 
                 return (
                   <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-slate-700 dark:text-slate-300 min-h-[20px] text-xs leading-5 font-sans">
@@ -3065,12 +3089,12 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                         target="_blank"
                         rel="noopener noreferrer"
                         className={`leading-5 font-semibold underline underline-offset-2 shrink-0 transition-colors cursor-pointer ${
-                          displayedModel.isFreeApi
+                          isDisplayedFreeApi
                             ? 'text-blue-700 dark:text-blue-400 decoration-blue-300 dark:decoration-blue-500/60 hover:text-blue-800 dark:hover:text-blue-300'
                             : 'text-slate-800 dark:text-slate-100 decoration-slate-300 dark:decoration-slate-600 hover:text-blue-600 dark:hover:text-blue-400'
                         }`}
                         title={
-                          displayedModel.isFreeApi
+                          isDisplayedFreeApi
                             ? lang === 'de'
                               ? 'Kostenlosen API-Schlüssel öffnen'
                               : 'Open free API key page'
@@ -3086,7 +3110,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                     ) : (
                       <span
                         className={`leading-5 font-semibold shrink-0 ${
-                          displayedModel.isFreeApi
+                          isDisplayedFreeApi
                             ? 'text-blue-700 dark:text-blue-400'
                             : hasApiDetails
                             ? 'text-slate-700 dark:text-slate-200'

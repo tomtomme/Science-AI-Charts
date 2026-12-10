@@ -469,7 +469,10 @@ export default function App() {
   const scoredFutureModels = useMemo(
     () =>
       filters.weightedDataset.allModels.filter(
-        (m) => Boolean(m.isFuture) && Boolean(m.releaseDate) && (m.score ?? 0) > 0
+        (m) =>
+          Boolean(m.isFuture) &&
+          Boolean(m.releaseDate) &&
+          ((m.scoreNew ?? m.scoreWorstCase ?? m.score ?? 0) > 0)
       ),
     [filters.weightedDataset.allModels]
   );

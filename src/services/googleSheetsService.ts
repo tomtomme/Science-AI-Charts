@@ -1551,6 +1551,95 @@ export async function appendLabColumnsToEcosystemSheet(
       geom.nextFreeCol += 1;
     }
 
+    const templateCol = blockEndCol !== -1 ? blockEndCol : Math.max(1, insertCol - 1);
+    const tierRow = resolveClosestTierRow(geom.tierRows, draft.sizeTier);
+
+    // Clone cell formatting (fonts, borders, alignment, text wrap, country-header fill) & column width
+    // from the adjacent column in the same horizontal section so newly inserted columns match seamlessly.
+    if (templateCol >= 1 && templateCol !== insertCol) {
+      const formatRequests: Record<string, unknown>[] = [
+        {
+          copyPaste: {
+            source: {
+              sheetId: tab.sheetId,
+              startRowIndex: geom.headerRow,
+              endRowIndex: geom.sectionEndRow + 1,
+              startColumnIndex: templateCol,
+              endColumnIndex: templateCol + 1,
+            },
+            destination: {
+              sheetId: tab.sheetId,
+              startRowIndex: geom.headerRow,
+              endRowIndex: geom.sectionEndRow + 1,
+              startColumnIndex: insertCol,
+              endColumnIndex: insertCol + 1,
+            },
+            pasteType: 'PASTE_FORMAT',
+          },
+        },
+        {
+          copyPaste: {
+            source: {
+              sheetId: tab.sheetId,
+              startRowIndex: geom.headerRow,
+              endRowIndex: geom.sectionEndRow + 1,
+              startColumnIndex: templateCol,
+              endColumnIndex: templateCol + 1,
+            },
+            destination: {
+              sheetId: tab.sheetId,
+              startRowIndex: geom.headerRow,
+              endRowIndex: geom.sectionEndRow + 1,
+              startColumnIndex: insertCol,
+              endColumnIndex: insertCol + 1,
+            },
+            pasteType: 'PASTE_COLUMN_WIDTHS',
+          },
+        },
+      ];
+
+      // Clear any Open-Weights mint-green background accidentally inherited from the neighbor column's tier rows
+      const tierRowIndices = Object.values(geom.tierRows).filter(
+        (r): r is number => typeof r === 'number' && r >= 0
+      );
+      if (tierRowIndices.length > 0) {
+        const minTierRow = Math.min(...tierRowIndices);
+        const maxTierRow = Math.max(...tierRowIndices);
+        formatRequests.push({
+          repeatCell: {
+            range: {
+              sheetId: tab.sheetId,
+              startRowIndex: minTierRow,
+              endRowIndex: maxTierRow + 1,
+              startColumnIndex: insertCol,
+              endColumnIndex: insertCol + 1,
+            },
+            cell: {
+              userEnteredFormat: {
+                backgroundColor: { red: 1, green: 1, blue: 1 },
+              },
+            },
+            fields: 'userEnteredFormat.backgroundColor',
+          },
+        });
+      }
+
+      const cloneFmtRes = await sheetsFetch(batchUrl, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ requests: formatRequests }),
+      });
+      if (!cloneFmtRes.ok) {
+        throw await parseApiError(
+          cloneFmtRes,
+          `Failed to copy Ecosystem cell formatting for ${draft.companyName}`
+        );
+      }
+    }
+
     const colLetter = columnIndexToA1(insertCol);
     const updates: CellUpdateSpec[] = [];
     const push = (row0: number, val: string) => {
@@ -1573,7 +1662,6 @@ export async function appendLabColumnsToEcosystemSheet(
       push(geom.notesRow, draft.notes);
     }
 
-    const tierRow = resolveClosestTierRow(geom.tierRows, draft.sizeTier);
     if (tierRow !== null && draft.modelLabel.trim()) {
       push(tierRow, draft.modelLabel);
     }

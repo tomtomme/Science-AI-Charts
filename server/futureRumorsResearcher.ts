@@ -1,6 +1,7 @@
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { getGeminiApiKey, sanitizeHttpUrl } from './utils/geminiPolicy.ts';
 import { fetchWithTimeout as baseFetchWithTimeout } from '../src/utils/fetchWithTimeout.ts';
+import { TOP_LLM_RUMOR_SOURCES } from '../src/data/futureRumorSources.ts';
 import type {
   FutureRumorConfidence,
   FutureRumorModel,
@@ -10,88 +11,7 @@ import type {
   RumorSourceDescriptor,
 } from '../src/types/futureRumors';
 
-export const TOP_LLM_RUMOR_SOURCES: RumorSourceDescriptor[] = [
-  {
-    id: 'testingcatalog',
-    name: 'TestingCatalog',
-    category: 'leaks',
-    url: 'https://www.testingcatalog.com/',
-    descriptionDe: 'Web/App-Code-Datamining & geleakte Modell-IDs (OpenAI, Anthropic, Google, xAI)',
-    descriptionEn: 'Web/app bundle datamining & hidden model-ID leaks (OpenAI, Anthropic, Google, xAI)',
-  },
-  {
-    id: 'hackernews',
-    name: 'Hacker News',
-    category: 'community',
-    url: 'https://news.ycombinator.com/',
-    descriptionDe: 'Echtzeit-Frontpage-Threads zu Modell-Leaks, Insider-Posts & Stealth-Tests',
-    descriptionEn: 'Real-time front-page threads on model leaks, insider posts & stealth sightings',
-  },
-  {
-    id: 'reddit_localllama',
-    name: 'Reddit r/LocalLLaMA',
-    category: 'community',
-    url: 'https://www.reddit.com/r/LocalLLaMA/',
-    descriptionDe: 'Open-Weight-Gerüchteküche (DeepSeek, Qwen, Llama, Mistral, Kimi, GLM, MiniMax)',
-    descriptionEn: 'Open-weight rumor hub (DeepSeek, Qwen, Llama, Mistral, Kimi, GLM, MiniMax)',
-  },
-  {
-    id: 'reddit_singularity',
-    name: 'Reddit r/singularity & Lab-Subs',
-    category: 'community',
-    url: 'https://www.reddit.com/r/singularity/',
-    descriptionDe: 'Frontier-Closed-Model-Leaks, r/OpenAI, r/ClaudeAI & r/Bard Stealth-Funde',
-    descriptionEn: 'Frontier closed-model leaks across r/singularity, r/OpenAI, r/ClaudeAI & r/Bard',
-  },
-  {
-    id: 'lmarena',
-    name: 'LMArena / Chatbot Arena Mystery Watch',
-    category: 'arena',
-    url: 'https://lmarena.ai/',
-    descriptionDe: 'Anonyme Stealth-Codenamen in Blindtests vor dem offiziellen Launch',
-    descriptionEn: 'Anonymous stealth codenames tested live in blind evaluations prior to launch',
-  },
-  {
-    id: 'github_prs',
-    name: 'GitHub PRs (vLLM, transformers, llama.cpp, LiteLLM)',
-    category: 'code_commits',
-    url: 'https://github.com/vllm-project/vllm/pulls',
-    descriptionDe: 'Unveröffentlichte Modell-Architekturen & API-IDs in Open-Source-Pull-Requests',
-    descriptionEn: 'Pre-release model architectures & API IDs surfaced in open-source pull requests',
-  },
-  {
-    id: 'the_information',
-    name: 'The Information & Bloomberg Tech',
-    category: 'journalism',
-    url: 'https://www.theinformation.com/topics/ai',
-    descriptionDe: 'Investigative Insider-Berichte zu internen Codenamen, Trainingsläufen & Roadmaps',
-    descriptionEn: 'Investigative insider reporting on internal codenames, training runs & roadmaps',
-  },
-  {
-    id: 'semianalysis_epoch',
-    name: 'SemiAnalysis & Epoch AI',
-    category: 'research',
-    url: 'https://www.semianalysis.com/',
-    descriptionDe: 'Compute-Cluster-Analysen, Trainings-Timelines & Frontier-Release-Prognosen',
-    descriptionEn: 'Compute cluster intelligence, frontier training-run timelines & release forecasts',
-  },
-  {
-    id: 'huggingface_openrouter',
-    name: 'Hugging Face & OpenRouter Watch',
-    category: 'leaks',
-    url: 'https://huggingface.co/models?sort=trending',
-    descriptionDe: 'Gated Repos, Tokenizer-Uploads & vorab eingetragene API-Katalog-Modelle',
-    descriptionEn: 'Gated repo leaks, tokenizer uploads & pre-release API catalog entries',
-  },
-  {
-    id: 'ai_news_video',
-    name: 'Universe of AI, World of AI & Simon Willison',
-    category: 'video',
-    url: 'https://www.youtube.com/@UniverseofAI',
-    descriptionDe: 'Videobeschreibungen & Leak-Quellenlinks von „Universe of AI“ & „World of AI“ sowie Simon Willison',
-    descriptionEn: 'Video descriptions & leak source links from "Universe of AI" & "World of AI" plus Simon Willison',
-  },
-];
+export { TOP_LLM_RUMOR_SOURCES };
 
 interface LiveRumorSnippet {
   sourceId: string;
@@ -99,23 +19,41 @@ interface LiveRumorSnippet {
   title: string;
   url: string;
   publishedAt?: string;
+  isStealth?: boolean;
 }
 
+/**
+ * Evergreen rumor/leak/stealth/pre-release signal matcher (not hardcoded to a single month's model numbers).
+ */
 const RUMOR_KEYWORD_REGEX =
-  /\b(leak|leaked|rumor|rumour|upcoming|unreleased|stealth|codename|spotted|mystery|arena|gpt-?7|gpt-?6\.?[3-9]|claude\s*(?:6|5\.?[3-9]|opus|sonnet|fable|mythos)|gemini\s*(?:5|4\.?[5-9])|deepseek\s*(?:r2|r3|v4|v5|v3\.5)|grok\s*(?:5|4\.[89])|llama\s*(?:5|4\.5)|muse\s*(?:2|spark|wonder)|qwen\s*(?:5|4\.5)|mistral\s*(?:5|large\s*5)|kimi\s*(?:k4|v4)|glm-?[56]|minimax\s*(?:m5|v5)|seed\s*(?:3|2\.5)|nemotron\s*4|inkling\s*3|step\s*6|next-gen|preview|teaser|roadmap|training)\b/i;
+  /\b(leak|leaked|leaks|rumor|rumour|rumored|upcoming|unreleased|stealth|cloaked|codename|spotted|mystery|arena|delayed|delay|incoming|teaser|roadmap|preview|alpha|beta|weights|checkpoint|silent\s+routing|routing\s+you|next\s+(?:gpt|claude|opus|sonnet|gemini|grok|deepseek|qwen|glm|mistral|kimi|muse|llama|minimax)|released\s+(?:by|on)|gpt-?\d|astra|claude\s*\d|sonnet\s*\d|opus\s*\d|opera\s*\d|fable\s*\d|mythos|gemini\s*\d|deepseek\s*[vr]\d|grok\s*\d|qwen\s*\d|glm-?\d|mistral\s*(?:large|medium|small)?\s*\d|devstral|magistral|kimi\s*k?\d|muse\s*(?:spark|wonder|ember)|llama\s*\d|minimax\s*m\d|hunyuan\s*\d|hy\d|amazon.*ergo|nova\s*\d|nemotron|step\s*\d|ling\s*\d)\b/i;
+
+/**
+ * Positive LLM anchor used to rescue multi-topic news roundups & YouTube chapter videos
+ * that mention an image/video tool in one chapter alongside genuine LLM leaks in other chapters.
+ */
+const EXPLICIT_LLM_MENTION_REGEX =
+  /\b(gpt-?\d|astra|claude|sonnet|opus|opera|fable|gemini\s*\d|deepseek|grok\s*\d|qwen\s*\d|glm-?\d|mistral|kimi|muse\s*(?:spark|wonder|ember)|llama\s*\d|minimax|hunyuan|ergo|nemotron|stepfun|stealth\s+model|llm|reasoning\s+model|language\s+model|open-weight|open-source\s+model)\b/i;
+
+/**
+ * Stealth/cloaked/preview model detector across OpenCode, models.dev & OpenRouter.
+ * CRITICAL: Stealth models are HIGH-PRIORITY rumor candidates — NEVER put them in the exclusion list!
+ */
+const STEALTH_MODEL_REGEX =
+  /(^~|\bstealth\b|\bcloaked\b|\balpha\b|\bpreview\b|\bmystery\b|\bexperimental\b|\bexp\b|\/stealth\/|tinsel|flint|hungerg|optimus|quasar|cypher|horizon|sonoma|pickle|crouton|ox-alpha|hunter-alpha|subq-savant)/i;
 
 /**
  * Strictly excludes non-LLM releases:
- * - Video generation models (Sora, Veo, Runway Gen-3/Gen-4, Kling, MovieGen, Pika, Luma, Wan, HunyuanVideo, CogVideo, Seedance, Vidu, Hailuo)
- * - Image generation models (Midjourney, Flux, Imagen, Ideogram, DALL-E, Recraft, Stable Diffusion, SDXL, SD3, Seedream, Aurora)
- * - Audio / speech / music generation models (Lyria, Suno, Udio, ElevenLabs, Whisper, AudioLM, MusicLM)
- * - Standalone agent apps, coding IDEs, harnesses & wrappers (Operator, Mariner, Devin, Claude Code, Claude Cowork, Claude Duet, Manus, Cursor, Windsurf, OpenHands, Aider, Codex CLI, Antigravity, Muse App, Muse Code, Qoder, Kimi Claw, Perplexity Comet)
+ * - Video generation models
+ * - Image generation / diffusion models
+ * - Audio / speech / music generation models
+ * - Standalone agent apps, coding IDEs, harnesses & wrappers
  */
 const NON_LLM_MODEL_EXCLUSION_REGEX =
-  /\b(sora|veo\s*\d*|runway|gen-[345]|kling|movie\s*gen|pika|luma\s*(?:dream|ray)|wan\s*2|hunyuan\s*video|cog\s*video|seedance|vidu|hailuo|midjourney|flux(?:\.\d+|\s+pro|\s+dev|\s+schnell)?|imagen\s*\d*|ideogram|dall-?e|recraft|stable\s*diffusion|sdxl|sd3\.?\d*|seedream|aurora|lyria|suno|udio|elevenlabs|whisper|audiolm|musiclm|operator|project\s*mariner|mariner|devin|claude\s*(?:code|cowork|duet)|manus|cursor|windsurf|openhands|aider|codex\s*(?:cli|harness|agent)|antigravity|muse\s*(?:app|code|hatch)|qoder|kimi\s*(?:claw|code|work)|perplexity\s*comet|notebook\s*lm)\b/i;
+  /\b(sora|veo\s*\d*|runway|gen-[345]|kling|movie\s*gen|pika|luma\s*(?:dream|ray)|wan\s*2|happy\s*wan|magi-?2|higgsfield|black\s*falcon|hunyuan\s*video|cog\s*video|seedance|vidu|hailuo|midjourney|flux(?:\.\d+|\s+pro|\s+dev|\s+schnell)?|imagen\s*\d*|ideogram|dall-?e|recraft|stable\s*diffusion|sdxl|sd3\.?\d*|seedream|aurora|nano\s*banana|lyria|suno|udio|elevenlabs|whisper|audiolm|musiclm|voxtral|operator|project\s*mariner|mariner|devin|claude\s*(?:code|cowork|duet)|manus|cursor|windsurf|openhands|aider|codex\s*(?:cli|harness|agent)|antigravity|muse\s*(?:app|code|hatch)|qoder|kimi\s*(?:claw|code|work)|perplexity\s*comet|notebook\s*lm|dotmail|pixelbots?)\b/i;
 
 const NON_LLM_CATEGORY_EXCLUSION_REGEX =
-  /\b(text-to-video|video\s+generat(?:or|ion)|video\s+model|text-to-image|image\s+generat(?:or|ion)|diffusion\s+model|text-to-speech|music\s+generat(?:or|ion)|voice\s+clon(?:e|ing)|audio\s+generat(?:or|ion)|coding\s+ide|browser\s+agent|standalone\s+agent\s+app)\b/i;
+  /\b(text-to-video|video\s+generat(?:or|ion)|video\s+model|text-to-image|image\s+generat(?:or|ion)|diffusion\s+model|text-to-speech|music\s+generat(?:or|ion)|voice\s+clon(?:e|ing)|audio\s+generat(?:or|ion)|coding\s+ide|browser\s+agent|standalone\s+agent\s+app|embedding\s+model|ocr\s+model)\b/i;
 
 function isExcludedNonLlmText(titleOrName: string, extraContext = ''): boolean {
   const nameClean = titleOrName.trim();
@@ -126,17 +64,46 @@ function isExcludedNonLlmText(titleOrName: string, extraContext = ''): boolean {
   return false;
 }
 
+/**
+ * For multi-topic news headlines / YouTube chapter roundups:
+ * keep the snippet if it explicitly mentions a frontier LLM or stealth model,
+ * even if another chapter/bullet mentions a sponsor or image/video tool.
+ */
+function isExcludedRoundupText(title: string, extraContext = ''): boolean {
+  if (!title.trim()) return true;
+  const combined = `${title} ${extraContext}`.trim();
+  if (EXPLICIT_LLM_MENTION_REGEX.test(combined)) return false;
+  return isExcludedNonLlmText(title, extraContext);
+}
+
+function decodeXmlEntities(str: string): string {
+  return str
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/gi, '$1')
+    .replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;|&#x27;|&#039;/gi, "'")
+    .replace(/&#8217;|&#8216;/gi, "'")
+    .replace(/&#8220;|&#8221;/gi, '"')
+    .replace(/&#8211;|&#8212;/gi, '–')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/[ \t]+/g, ' ')
+    .trim();
+}
+
 async function fetchWithTimeout(
   url: string,
   init: RequestInit = {},
-  timeoutMs = 4500
+  timeoutMs = 5500
 ): Promise<Response> {
   return baseFetchWithTimeout(
     url,
     {
       ...init,
       headers: {
-        'User-Agent': 'AIScienceBenchmark-RumorTracker/1.0 (+https://github.com)',
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
         Accept: 'application/json, application/xml, text/xml, text/plain, */*',
         ...(init.headers || {}),
       },
@@ -145,137 +112,62 @@ async function fetchWithTimeout(
   );
 }
 
-async function fetchHackerNewsSnippets(): Promise<LiveRumorSnippet[]> {
-  const queries = [
-    'LLM leak OR rumor OR codename OR stealth model',
-    'GPT OR Claude OR Gemini OR DeepSeek OR Grok OR Qwen OR Llama unreleased OR upcoming',
-  ];
-  const cutoffTs = Math.floor(Date.now() / 1000) - 90 * 24 * 3600;
-  const snippets: LiveRumorSnippet[] = [];
-  const seenUrls = new Set<string>();
-
-  const results = await Promise.allSettled(
-    queries.map(async (q) => {
-      const apiUrl = `https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(
-        q
-      )}&tags=story&numericFilters=created_at_i>${cutoffTs}&hitsPerPage=15`;
-      const res = await fetchWithTimeout(apiUrl, {}, 4200);
-      if (!res.ok) return [];
-      const data = (await res.json()) as {
-        hits?: Array<{ title?: string; url?: string; objectID?: string; created_at?: string }>;
-      };
-      return Array.isArray(data.hits) ? data.hits : [];
-    })
-  );
-
-  for (const res of results) {
-    if (res.status !== 'fulfilled') continue;
-    for (const hit of res.value) {
-      const title = String(hit.title || '').trim();
-      if (!title || !RUMOR_KEYWORD_REGEX.test(title) || isExcludedNonLlmText(title)) continue;
-      const url =
-        typeof hit.url === 'string' && /^https?:\/\//i.test(hit.url)
-          ? hit.url
-          : hit.objectID
-          ? `https://news.ycombinator.com/item?id=${hit.objectID}`
-          : '';
-      if (!url || seenUrls.has(url)) continue;
-      seenUrls.add(url);
-      snippets.push({
-        sourceId: 'hackernews',
-        sourceName: 'Hacker News',
-        title,
-        url,
-        publishedAt: hit.created_at ? String(hit.created_at).slice(0, 10) : undefined,
-      });
-    }
-  }
-  return snippets.slice(0, 14);
-}
-
-async function fetchTestingCatalogSnippets(): Promise<LiveRumorSnippet[]> {
-  const rssUrls = [
-    'https://www.testingcatalog.com/rss/',
-    'https://www.testingcatalog.com/tag/ai/rss/',
-  ];
-  for (const rssUrl of rssUrls) {
-    try {
-      const res = await fetchWithTimeout(rssUrl, {}, 4200);
-      if (!res.ok) continue;
-      const xml = await res.text();
-      const itemRegex = /<item>([\s\S]*?)<\/item>/gi;
-      const snippets: LiveRumorSnippet[] = [];
-      let match: RegExpExecArray | null;
-      while ((match = itemRegex.exec(xml)) !== null && snippets.length < 12) {
-        const block = match[1];
-        const titleMatch = block.match(/<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/i);
-        const linkMatch = block.match(/<link>([\s\S]*?)<\/link>/i);
-        const dateMatch = block.match(/<pubDate>([\s\S]*?)<\/pubDate>/i);
-        const title = (titleMatch?.[1] || '').replace(/<[^>]+>/g, '').trim();
-        const url = (linkMatch?.[1] || '').trim();
-        if (title && /^https?:\/\//i.test(url) && !isExcludedNonLlmText(title)) {
-          snippets.push({
-            sourceId: 'testingcatalog',
-            sourceName: 'TestingCatalog',
-            title,
-            url,
-            publishedAt: dateMatch?.[1]?.trim().slice(0, 16),
-          });
-        }
-      }
-      if (snippets.length > 0) return snippets;
-    } catch {
-      // Try next RSS URL
-    }
-  }
-  return [];
-}
-
-async function fetchRedditSnippets(
-  subreddit: string,
-  sourceId: string,
-  sourceName: string
-): Promise<LiveRumorSnippet[]> {
-  try {
-    const res = await fetchWithTimeout(
-      `https://www.reddit.com/r/${subreddit}/hot.json?limit=25`,
-      {},
-      4200
+function parseRssOrAtomItems(
+  xml: string,
+  maxItems = 30
+): Array<{ title: string; url: string; publishedAt?: string }> {
+  const out: Array<{ title: string; url: string; publishedAt?: string }> = [];
+  const isAtom = /<entry[\s>]/i.test(xml) && !/<item[\s>]/i.test(xml);
+  const blockRegex = isAtom ? /<entry[\s>]([\s\S]*?)<\/entry>/gi : /<item[\s>]([\s\S]*?)<\/item>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = blockRegex.exec(xml)) !== null && out.length < maxItems) {
+    const block = match[1];
+    const titleMatch = block.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+    const linkMatch = isAtom
+      ? block.match(/<link[^>]+href="([^"]+)"/i)
+      : block.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
+    const dateMatch = block.match(
+      /<(?:pubDate|published|updated)>([\s\S]*?)<\/(?:pubDate|published|updated)>/i
     );
+    const title = decodeXmlEntities(titleMatch?.[1] || '');
+    const url = decodeXmlEntities(linkMatch?.[1] || '').trim();
+    if (!title || !/^https?:\/\//i.test(url)) continue;
+
+    let publishedAt: string | undefined;
+    if (dateMatch?.[1]) {
+      const parsed = Date.parse(dateMatch[1].trim());
+      publishedAt = Number.isFinite(parsed)
+        ? new Date(parsed).toISOString().slice(0, 10)
+        : dateMatch[1].trim().slice(0, 16);
+    }
+    out.push({ title, url, publishedAt });
+  }
+  return out;
+}
+
+/**
+ * 1. TestingCatalog RSS (app/web datamining & hidden model IDs)
+ */
+async function fetchTestingCatalogSnippets(): Promise<LiveRumorSnippet[]> {
+  try {
+    const res = await fetchWithTimeout('https://www.testingcatalog.com/rss/', {}, 5000);
     if (!res.ok) return [];
-    const data = (await res.json()) as {
-      data?: {
-        children?: Array<{
-          data?: {
-            title?: string;
-            permalink?: string;
-            url?: string;
-            created_utc?: number;
-          };
-        }>;
-      };
-    };
-    const children = data?.data?.children || [];
+    const xml = await res.text();
+    const items = parseRssOrAtomItems(xml, 55);
     const snippets: LiveRumorSnippet[] = [];
-    for (const child of children) {
-      const title = String(child?.data?.title || '').trim();
-      if (!title || !RUMOR_KEYWORD_REGEX.test(title) || isExcludedNonLlmText(title)) continue;
-      const permalink = child?.data?.permalink
-        ? `https://www.reddit.com${child.data.permalink}`
-        : '';
-      const url = permalink || String(child?.data?.url || '');
-      if (!/^https?:\/\//i.test(url)) continue;
-      const created = child?.data?.created_utc
-        ? new Date(child.data.created_utc * 1000).toISOString().slice(0, 10)
-        : undefined;
+    for (const item of items) {
+      if (isExcludedRoundupText(item.title)) continue;
+      if (!RUMOR_KEYWORD_REGEX.test(item.title) && !EXPLICIT_LLM_MENTION_REGEX.test(item.title)) {
+        continue;
+      }
       snippets.push({
-        sourceId,
-        sourceName,
-        title,
-        url,
-        publishedAt: created,
+        sourceId: 'testingcatalog',
+        sourceName: 'TestingCatalog',
+        title: item.title,
+        url: item.url,
+        publishedAt: item.publishedAt,
       });
-      if (snippets.length >= 8) break;
+      if (snippets.length >= 10) break;
     }
     return snippets;
   } catch {
@@ -283,24 +175,420 @@ async function fetchRedditSnippets(
   }
 }
 
-async function fetchGithubPrSnippets(): Promise<LiveRumorSnippet[]> {
-  const repos = ['vllm-project/vllm', 'BerriAI/litellm', 'huggingface/transformers'];
-  const snippets: LiveRumorSnippet[] = [];
+interface OpenCodeModelsDevResult {
+  snippets: LiveRumorSnippet[];
+  stealthCandidates: LiveRumorSnippet[];
+  recentlyShippedGa: string[];
+}
 
-  const results = await Promise.allSettled(
-    repos.map(async (repo) => {
+/**
+ * 2. OpenCode & models.dev (live stealth/alpha endpoints + pre-release PRs in anomalyco/opencode & anomalyco/models.dev)
+ */
+async function fetchOpenCodeAndModelsDev(): Promise<OpenCodeModelsDevResult> {
+  const snippets: LiveRumorSnippet[] = [];
+  const stealthCandidates: LiveRumorSnippet[] = [];
+  const recentlyShippedGa: string[] = [];
+  const seen = new Set<string>();
+  const cutoff35dMs = Date.now() - 35 * 86400_000;
+
+  const apiPromise = (async () => {
+    try {
+      const res = await fetchWithTimeout('https://models.dev/api.json', {}, 5500);
+      if (!res.ok) return;
+      const catalog = (await res.json()) as Record<
+        string,
+        {
+          name?: string;
+          models?: Record<
+            string,
+            {
+              name?: string;
+              release_date?: string;
+              last_updated?: string;
+              status?: string;
+            }
+          >;
+        }
+      >;
+
+      const priorityProviders = ['opencode', 'opencode-go', 'vercel', 'openrouter'];
+      const entries: Array<{
+        provider: string;
+        id: string;
+        name: string;
+        date: string;
+        isStealth: boolean;
+      }> = [];
+
+      for (const provKey of priorityProviders) {
+        const prov = catalog?.[provKey];
+        if (!prov?.models) continue;
+        for (const [id, m] of Object.entries(prov.models)) {
+          const name = String(m?.name || id).trim();
+          const date = String(m?.release_date || m?.last_updated || '').slice(0, 10);
+          if (isExcludedNonLlmText(`${id} ${name}`)) continue;
+          const dateMs = date ? Date.parse(`${date}T00:00:00Z`) : 0;
+          const isRecent = Number.isFinite(dateMs) && dateMs >= cutoff35dMs;
+          const isStealth =
+            STEALTH_MODEL_REGEX.test(`${provKey}/${id} ${name}`) ||
+            m?.status === 'alpha' ||
+            m?.status === 'beta';
+          if (isStealth || (isRecent && (provKey === 'opencode' || provKey === 'opencode-go'))) {
+            entries.push({ provider: provKey, id, name, date, isStealth });
+          }
+        }
+      }
+
+      entries.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
+      for (const item of entries) {
+        const dedupKey = `${item.provider}/${item.id}`;
+        if (seen.has(dedupKey)) continue;
+        seen.add(dedupKey);
+        const url = `https://models.dev/?search=${encodeURIComponent(item.id)}`;
+        if (item.isStealth) {
+          const s: LiveRumorSnippet = {
+            sourceId: 'opencode_modelsdev',
+            sourceName: `models.dev (${item.provider} Stealth)`,
+            title: `[STEALTH / PREVIEW] ${item.name} (${item.provider}/${item.id})`,
+            url,
+            publishedAt: item.date || undefined,
+            isStealth: true,
+          };
+          stealthCandidates.push(s);
+          if (snippets.length < 10) snippets.push(s);
+        } else {
+          // Confirmed non-stealth GA model on OpenCode — helps keep exclusion list fresh
+          recentlyShippedGa.push(`${item.provider}: ${item.name} (${item.id}, ${item.date || 'recent'})`);
+        }
+      }
+    } catch {
+      // ignore timeout
+    }
+  })();
+
+  const prsPromise = Promise.allSettled(
+    ['anomalyco/models.dev', 'anomalyco/opencode'].map(async (repo) => {
       const res = await fetchWithTimeout(
-        `https://api.github.com/repos/${repo}/pulls?state=open&sort=updated&direction=desc&per_page=15`,
+        `https://api.github.com/repos/${repo}/pulls?state=all&sort=updated&direction=desc&per_page=15`,
         { headers: { Accept: 'application/vnd.github+json' } },
-        4000
+        4500
       );
       if (!res.ok) return [];
       const prs = (await res.json()) as Array<{
         title?: string;
         html_url?: string;
-        created_at?: string;
+        updated_at?: string;
       }>;
       return Array.isArray(prs) ? prs.map((pr) => ({ repo, ...pr })) : [];
+    })
+  );
+
+  const [, prResults] = await Promise.all([apiPromise, prsPromise]);
+  for (const r of prResults) {
+    if (r.status !== 'fulfilled') continue;
+    for (const pr of r.value) {
+      const title = String(pr.title || '').trim();
+      const url = String(pr.html_url || '').trim();
+      if (!title || !/^https?:\/\//i.test(url) || seen.has(url)) continue;
+      if (isExcludedRoundupText(title)) continue;
+      if (!/\b(add|model|stealth|alpha|beta|preview|feat)\b/i.test(title) && !RUMOR_KEYWORD_REGEX.test(title)) {
+        continue;
+      }
+      seen.add(url);
+      snippets.push({
+        sourceId: 'opencode_modelsdev',
+        sourceName: `GitHub (${pr.repo.split('/')[1]})`,
+        title,
+        url,
+        publishedAt: pr.updated_at ? String(pr.updated_at).slice(0, 10) : undefined,
+      });
+      if (snippets.length >= 14) break;
+    }
+  }
+
+  return {
+    snippets: snippets.slice(0, 14),
+    stealthCandidates: stealthCandidates.slice(0, 8),
+    recentlyShippedGa: recentlyShippedGa.slice(0, 10),
+  };
+}
+
+interface OpenRouterHfResult {
+  snippets: LiveRumorSnippet[];
+  stealthCandidates: LiveRumorSnippet[];
+  recentlyShippedGa: string[];
+}
+
+/**
+ * 3. OpenRouter & Hugging Face Live Watch
+ *    - Cloaked/stealth models -> HIGH-PRIORITY stealthCandidates (NEVER excluded!)
+ *    - Confirmed GA releases (non-stealth) -> recentlyShippedGa exclusion ground truth
+ */
+async function fetchOpenRouterAndHuggingFace(): Promise<OpenRouterHfResult> {
+  const snippets: LiveRumorSnippet[] = [];
+  const stealthCandidates: LiveRumorSnippet[] = [];
+  const recentlyShippedGa: string[] = [];
+  const seenUrls = new Set<string>();
+  const cutoff21dMs = Date.now() - 21 * 86400_000;
+
+  const openRouterPromise = (async () => {
+    try {
+      const res = await fetchWithTimeout('https://openrouter.ai/api/v1/models', {}, 5500);
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        data?: Array<{ id?: string; name?: string; created?: number; description?: string }>;
+      };
+      const sorted = (Array.isArray(data.data) ? data.data : [])
+        .filter((m) => m.id && typeof m.created === 'number')
+        .sort((a, b) => (b.created || 0) - (a.created || 0))
+        .slice(0, 35);
+
+      for (const m of sorted) {
+        const id = String(m.id || '').trim();
+        const name = String(m.name || id).trim();
+        const createdMs = (m.created || 0) * 1000;
+        const createdIso = createdMs > 0 ? new Date(createdMs).toISOString().slice(0, 10) : undefined;
+        const desc = String(m.description || '').slice(0, 160);
+        if (isExcludedNonLlmText(`${id} ${name}`, desc)) continue;
+
+        const isStealth = STEALTH_MODEL_REGEX.test(`${id} ${name} ${desc}`);
+        const url = `https://openrouter.ai/models/${encodeURIComponent(id.replace(/:free$|:tee$/, ''))}`;
+
+        if (isStealth) {
+          // Stealth models are ALWAYS rumor candidates, NEVER in recentlyShippedGa!
+          if (!seenUrls.has(url)) {
+            seenUrls.add(url);
+            const s: LiveRumorSnippet = {
+              sourceId: 'openrouter_hf',
+              sourceName: 'OpenRouter (Stealth Watch)',
+              title: `[STEALTH / CLOAKED] ${name} (${id})${desc ? ` — ${desc}` : ''}`,
+              url,
+              publishedAt: createdIso,
+              isStealth: true,
+            };
+            stealthCandidates.push(s);
+            snippets.push(s);
+          }
+        } else if (createdMs >= cutoff21dMs) {
+          // Confirmed GA release -> exclude from future predictions
+          recentlyShippedGa.push(`OpenRouter GA: ${name} (${id}, ${createdIso || 'recent'})`);
+        }
+      }
+    } catch {
+      // ignore timeout
+    }
+  })();
+
+  const hfOrgs = ['Qwen', 'zai-org', 'deepseek-ai', 'mistralai', 'moonshotai', 'MiniMaxAI', 'stepfun-ai'];
+  const hfPromise = Promise.allSettled(
+    hfOrgs.map(async (org) => {
+      const res = await fetchWithTimeout(
+        `https://huggingface.co/api/models?author=${encodeURIComponent(org)}&sort=lastModified&direction=-1&limit=5`,
+        {},
+        4500
+      );
+      if (!res.ok) return [];
+      const items = (await res.json()) as Array<{
+        id?: string;
+        lastModified?: string;
+        gated?: boolean | string;
+      }>;
+      return Array.isArray(items) ? items.map((item) => ({ org, ...item })) : [];
+    })
+  );
+
+  const [, hfResults] = await Promise.all([openRouterPromise, hfPromise]);
+
+  for (const r of hfResults) {
+    if (r.status !== 'fulfilled') continue;
+    const recentForOrg: string[] = [];
+    for (const item of r.value) {
+      const repoId = String(item.id || '').trim();
+      const modIso = item.lastModified ? String(item.lastModified).slice(0, 10) : undefined;
+      if (!repoId || isExcludedNonLlmText(repoId)) continue;
+
+      const modMs = modIso ? Date.parse(`${modIso}T00:00:00Z`) : 0;
+      const isGatedOrPreview = Boolean(item.gated) || STEALTH_MODEL_REGEX.test(repoId);
+      const url = `https://huggingface.co/${repoId}`;
+
+      if (isGatedOrPreview) {
+        if (!seenUrls.has(url) && snippets.length < 14) {
+          seenUrls.add(url);
+          snippets.push({
+            sourceId: 'openrouter_hf',
+            sourceName: `Hugging Face (${item.org})`,
+            title: `${item.gated ? '[Gated Pre-Release] ' : '[Preview] '}${repoId}`,
+            url,
+            publishedAt: modIso,
+            isStealth: true,
+          });
+        }
+      } else {
+        if (recentForOrg.length < 2) {
+          recentForOrg.push(`${repoId} (${modIso || '?'})`);
+        }
+        if (
+          !seenUrls.has(url) &&
+          Number.isFinite(modMs) &&
+          modMs >= cutoff21dMs &&
+          snippets.length < 12
+        ) {
+          seenUrls.add(url);
+          snippets.push({
+            sourceId: 'openrouter_hf',
+            sourceName: `Hugging Face (${item.org})`,
+            title: `Recent open-weight upload: ${repoId}`,
+            url,
+            publishedAt: modIso,
+          });
+        }
+      }
+    }
+    if (recentForOrg.length > 0) {
+      recentlyShippedGa.push(`HF ${r.value[0]?.org || ''}: ${recentForOrg.join(', ')}`);
+    }
+  }
+
+  return {
+    snippets: snippets.slice(0, 14),
+    stealthCandidates: stealthCandidates.slice(0, 8),
+    recentlyShippedGa: recentlyShippedGa.slice(0, 16),
+  };
+}
+
+/**
+ * 4. Polymarket AI Release Markets (live crowd-priced release dates & confirmed upcoming model names)
+ */
+async function fetchPolymarketAiMarkets(): Promise<LiveRumorSnippet[]> {
+  const snippets: LiveRumorSnippet[] = [];
+  const seen = new Set<string>();
+
+  const urls = [
+    'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=ai&limit=60&order=volume24hr&ascending=false',
+    'https://gamma-api.polymarket.com/public-search?q=model+released',
+  ];
+
+  const results = await Promise.allSettled(
+    urls.map(async (u) => {
+      const res = await fetchWithTimeout(u, {}, 5000);
+      if (!res.ok) return [];
+      const json = (await res.json()) as
+        | Array<{
+            title?: string;
+            slug?: string;
+            active?: boolean;
+            closed?: boolean;
+            endDate?: string;
+            markets?: Array<{
+              groupItemTitle?: string;
+              question?: string;
+              outcomePrices?: string;
+            }>;
+          }>
+        | {
+            events?: Array<{
+              title?: string;
+              slug?: string;
+              active?: boolean;
+              closed?: boolean;
+              endDate?: string;
+              markets?: Array<{
+                groupItemTitle?: string;
+                question?: string;
+                outcomePrices?: string;
+              }>;
+            }>;
+          };
+      return Array.isArray(json) ? json : Array.isArray(json?.events) ? json.events : [];
+    })
+  );
+
+  for (const r of results) {
+    if (r.status !== 'fulfilled') continue;
+    for (const ev of r.value) {
+      if (ev.closed || ev.active === false) continue;
+      const title = String(ev.title || '').trim();
+      if (!title) continue;
+      // Keep only concrete model-release / next-model timing markets (skip IPO/AGI/hardware/stock markets)
+      if (!/\b(released|release|launch|next\s+(?:gpt|claude|opus|sonnet|gemini|grok|deepseek|qwen|glm|mistral|kimi|muse|llama)|gpt\s|claude\s|gemini\s|grok\s|deepseek\s|muse\s|qwen|glm)\b/i.test(title)) {
+        continue;
+      }
+      if (/\b(ipo|agi|acquired|hardware|leave\s+openai|ceo|stock|valuation|best\s+ai\s+model\s+end)\b/i.test(title)) {
+        continue;
+      }
+      const slug = String(ev.slug || '').trim();
+      const url = slug ? `https://polymarket.com/event/${slug}` : 'https://polymarket.com/predictions/ai';
+      if (seen.has(url)) continue;
+      seen.add(url);
+
+      // Extract top 3 active date/probability legs from sub-markets
+      const legs: string[] = [];
+      for (const m of (ev.markets || []).slice(0, 6)) {
+        const label = String(m.groupItemTitle || m.question || '').trim();
+        let yesPct = '';
+        try {
+          const prices = JSON.parse(String(m.outcomePrices || '[]')) as string[];
+          const p = Number(prices[0]);
+          if (Number.isFinite(p) && p > 0.03 && p < 0.99) {
+            yesPct = `${Math.round(p * 100)}%`;
+          }
+        } catch {
+          // ignore
+        }
+        if (label && yesPct) {
+          legs.push(`${label}: ${yesPct}`);
+        }
+        if (legs.length >= 3) break;
+      }
+
+      snippets.push({
+        sourceId: 'polymarket_ai',
+        sourceName: 'Polymarket (AI Release Odds)',
+        title: legs.length > 0 ? `${title} — Market odds: ${legs.join(' | ')}` : title,
+        url,
+        publishedAt: ev.endDate ? String(ev.endDate).slice(0, 10) : undefined,
+      });
+      if (snippets.length >= 8) break;
+    }
+  }
+
+  return snippets;
+}
+
+/**
+ * 5. GitHub PRs across vLLM, llama.cpp, transformers, LiteLLM, SGLang
+ */
+async function fetchGithubPrSnippets(): Promise<LiveRumorSnippet[]> {
+  const sinceDate = new Date(Date.now() - 40 * 86400_000).toISOString().slice(0, 10);
+  const reposQualifier =
+    'repo:vllm-project/vllm repo:ggml-org/llama.cpp repo:huggingface/transformers repo:BerriAI/litellm repo:sgl-project/sglang';
+  const searchQueries = [
+    `${reposQualifier} is:pr updated:>${sinceDate} in:title Qwen OR GLM OR Kimi OR DeepSeek OR Mistral`,
+    `${reposQualifier} is:pr updated:>${sinceDate} in:title Grok OR Claude OR GPT OR Gemini OR Muse`,
+    `${reposQualifier} is:pr updated:>${sinceDate} in:title MiniMax OR Ergo OR Hy4 OR Nemotron OR model`,
+  ];
+
+  const snippets: LiveRumorSnippet[] = [];
+  const seenUrls = new Set<string>();
+
+  const results = await Promise.allSettled(
+    searchQueries.map(async (q) => {
+      const res = await fetchWithTimeout(
+        `https://api.github.com/search/issues?q=${encodeURIComponent(q)}&sort=updated&order=desc&per_page=10`,
+        { headers: { Accept: 'application/vnd.github+json' } },
+        5000
+      );
+      if (!res.ok) return [];
+      const data = (await res.json()) as {
+        items?: Array<{
+          title?: string;
+          html_url?: string;
+          updated_at?: string;
+          repository_url?: string;
+        }>;
+      };
+      return Array.isArray(data.items) ? data.items : [];
     })
   );
 
@@ -309,22 +597,323 @@ async function fetchGithubPrSnippets(): Promise<LiveRumorSnippet[]> {
     for (const pr of res.value) {
       const title = String(pr.title || '').trim();
       const url = String(pr.html_url || '').trim();
-      if (!title || !/^https?:\/\//i.test(url) || isExcludedNonLlmText(title)) continue;
-      if (!/\b(model|support|add)\b/i.test(title) && !RUMOR_KEYWORD_REGEX.test(title)) continue;
+      if (!title || !/^https?:\/\//i.test(url) || seenUrls.has(url)) continue;
+      if (isExcludedRoundupText(title)) continue;
+      if (!RUMOR_KEYWORD_REGEX.test(title) && !/\b(add|support|feat|model)\b/i.test(title)) {
+        continue;
+      }
+      seenUrls.add(url);
+      const repoName = pr.repository_url?.split('/').pop() || 'GitHub';
       snippets.push({
         sourceId: 'github_prs',
-        sourceName: `GitHub (${pr.repo.split('/')[1]})`,
+        sourceName: `GitHub (${repoName})`,
         title,
         url,
-        publishedAt: pr.created_at ? String(pr.created_at).slice(0, 10) : undefined,
+        publishedAt: pr.updated_at ? String(pr.updated_at).slice(0, 10) : undefined,
       });
+      if (snippets.length >= 12) break;
     }
   }
-  return snippets.slice(0, 10);
+
+  return snippets;
+}
+
+/**
+ * 6. YouTube Latest Videos + FULL Chapter Extraction
+ *    Targets @UniverseofAIz (UCYwLV1gDwzGbg7jXQ52bVnQ) and @intheworldofai.
+ *    Extracts the full `Chapters` timestamp section from each video's description (stripping sponsor/outro lines),
+ *    preserving concrete leaked names like "1:01 Reuters: GLM-5.5 and Kimi K4 delayed" or "1:14 Astra Next vs Opus Next".
+ */
+async function fetchYouTubeChaptersSnippets(): Promise<LiveRumorSnippet[]> {
+  const channels = [
+    {
+      channelId: 'UCYwLV1gDwzGbg7jXQ52bVnQ',
+      sourceName: 'Universe of AI (YouTube Chapters)',
+    },
+    {
+      channelId: 'UC2WmuBuFq6gL08QYG-JjXKw',
+      sourceName: 'World of AI (YouTube)',
+    },
+  ];
+
+  const extractChaptersOrSummary = (rawDesc: string): string => {
+    // Preserve newlines when decoding XML entities so chapter lines stay distinct
+    const decoded = rawDesc
+      .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/gi, '$1')
+      .replace(/&amp;/gi, '&')
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;|&apos;|&#x27;|&#039;/gi, "'")
+      .replace(/&lt;/gi, '<')
+      .replace(/&gt;/gi, '>');
+
+    const lines = decoded
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    // 1. Prefer explicit timestamped chapter lines (e.g. "1:01 Reuters: GLM-5.5 and Kimi K4 delayed")
+    const chapterLines = lines.filter((l) => {
+      if (!/^\d{1,2}:\d{2}(?::\d{2})?\s+/.test(l)) return false;
+      // Drop pure sponsor/intro/outro chapter lines
+      if (/\b(sponsor|outro|higgsfield|subscribe|merch|patreon|giveaway)\b/i.test(l)) return false;
+      return true;
+    });
+
+    if (chapterLines.length > 0) {
+      return `Chapters: ${chapterLines.slice(0, 12).join(' | ')}`.slice(0, 560);
+    }
+
+    // 2. Fallback to meaningful non-promotional description lines
+    const cleanLines = lines.filter((l) => {
+      if (l.length < 15) return false;
+      if (
+        /\b(patreon|buymeacoffee|ko-fi|discord\.gg|subscribe|sponsor|business inquiries|follow me on|my twitter|merch|affiliate|referral)\b/i.test(
+          l
+        )
+      ) {
+        return false;
+      }
+      return true;
+    });
+    return cleanLines.slice(0, 5).join(' | ').slice(0, 420);
+  };
+
+  const results = await Promise.allSettled(
+    channels.map(async (ch) => {
+      const feedRes = await fetchWithTimeout(
+        `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(ch.channelId)}`,
+        {},
+        5000
+      );
+      if (!feedRes.ok) return [];
+      const xml = await feedRes.text();
+      const entryRegex = /<entry>([\s\S]*?)<\/entry>/gi;
+      const items: LiveRumorSnippet[] = [];
+      let match: RegExpExecArray | null;
+      while ((match = entryRegex.exec(xml)) !== null && items.length < 6) {
+        const block = match[1];
+        const titleMatch = block.match(/<title>([\s\S]*?)<\/title>/i);
+        const linkMatch = block.match(/<link[^>]+href="([^"]+)"/i);
+        const dateMatch = block.match(/<published>([\s\S]*?)<\/published>/i);
+        const descMatch = block.match(/<media:description>([\s\S]*?)<\/media:description>/i);
+
+        const videoTitle = decodeXmlEntities(titleMatch?.[1] || '');
+        const videoUrl = (linkMatch?.[1] || '').trim();
+        const chaptersText = extractChaptersOrSummary(descMatch?.[1] || '');
+        const combinedText = `${videoTitle} ${chaptersText}`.trim();
+
+        if (!videoTitle || !/^https?:\/\//i.test(videoUrl)) continue;
+        // Rescue multi-topic news videos whenever title OR chapters mention an LLM/leak
+        if (isExcludedRoundupText(videoTitle, chaptersText)) continue;
+        if (
+          !RUMOR_KEYWORD_REGEX.test(combinedText) &&
+          !EXPLICIT_LLM_MENTION_REGEX.test(combinedText)
+        ) {
+          continue;
+        }
+
+        items.push({
+          sourceId: 'youtube_leaks',
+          sourceName: ch.sourceName,
+          title: chaptersText ? `${videoTitle} — [${chaptersText}]` : videoTitle,
+          url: videoUrl,
+          publishedAt: dateMatch?.[1]?.trim().slice(0, 10),
+        });
+      }
+      return items;
+    })
+  );
+
+  const combined: LiveRumorSnippet[] = [];
+  for (const r of results) {
+    if (r.status === 'fulfilled') combined.push(...r.value);
+  }
+  return combined.slice(0, 14);
+}
+
+/**
+ * 7 & 8. Reddit via Arctic Shift live mirror (direct reddit.com blocks datacenter IPs with 403/429)
+ */
+async function fetchRedditViaArcticShift(
+  subreddits: string[],
+  sourceId: string,
+  sourceName: string,
+  perSubLimit = 55
+): Promise<LiveRumorSnippet[]> {
+  const snippets: LiveRumorSnippet[] = [];
+  const seenUrls = new Set<string>();
+
+  const results = await Promise.allSettled(
+    subreddits.map(async (sub) => {
+      const res = await fetchWithTimeout(
+        `https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=${encodeURIComponent(
+          sub
+        )}&limit=${perSubLimit}&sort=desc`,
+        {},
+        5500
+      );
+      if (!res.ok) return [];
+      const json = (await res.json()) as {
+        data?: Array<{
+          title?: string;
+          permalink?: string;
+          url?: string;
+          created_utc?: number;
+          subreddit?: string;
+        }>;
+      };
+      return Array.isArray(json.data) ? json.data : [];
+    })
+  );
+
+  for (const r of results) {
+    if (r.status !== 'fulfilled') continue;
+    for (const post of r.value) {
+      const title = String(post.title || '').trim();
+      if (!title || !RUMOR_KEYWORD_REGEX.test(title) || isExcludedRoundupText(title)) continue;
+      const url = post.permalink
+        ? `https://www.reddit.com${post.permalink}`
+        : String(post.url || '');
+      if (!/^https?:\/\//i.test(url) || seenUrls.has(url)) continue;
+      seenUrls.add(url);
+      const publishedAt =
+        typeof post.created_utc === 'number'
+          ? new Date(post.created_utc * 1000).toISOString().slice(0, 10)
+          : undefined;
+      snippets.push({
+        sourceId,
+        sourceName: post.subreddit ? `Reddit r/${post.subreddit}` : sourceName,
+        title,
+        url,
+        publishedAt,
+      });
+      if (snippets.length >= 10) break;
+    }
+  }
+
+  return snippets;
+}
+
+/**
+ * 9. Insider-Presse & X-Leaker Watch via Google News RSS
+ *    (captures Reuters/Bloomberg/The Information scoops, @btibor91 / Tibor Blaho leaks, and stealth analyses like OrcaRouter)
+ */
+async function fetchInsiderPressAndXLeaks(): Promise<LiveRumorSnippet[]> {
+  try {
+    const query =
+      '("stealth model" OR "model leak" OR "btibor91" OR "Tibor Blaho" OR "TestingCatalog" OR "upcoming LLM" OR "LMArena" OR "OpenCode" OR ("AI model" AND (delayed OR leaked OR codename))) when:21d';
+    const res = await fetchWithTimeout(
+      `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=en-US&gl=US&ceid=US:en`,
+      {},
+      5200
+    );
+    if (!res.ok) return [];
+    const xml = await res.text();
+    const items = parseRssOrAtomItems(xml, 35);
+    const snippets: LiveRumorSnippet[] = [];
+    for (const item of items) {
+      if (isExcludedRoundupText(item.title)) continue;
+      if (!RUMOR_KEYWORD_REGEX.test(item.title) && !EXPLICIT_LLM_MENTION_REGEX.test(item.title)) {
+        continue;
+      }
+      snippets.push({
+        sourceId: 'insider_press_x',
+        sourceName: 'Insider-Presse & X-Watch',
+        title: item.title,
+        url: item.url,
+        publishedAt: item.publishedAt,
+      });
+      if (snippets.length >= 12) break;
+    }
+    return snippets;
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * 10. THE DECODER (RSS) & Hacker News (Algolia) — leak/rumor filtered
+ */
+async function fetchDecoderAndHackerNews(): Promise<LiveRumorSnippet[]> {
+  const snippets: LiveRumorSnippet[] = [];
+  const seenUrls = new Set<string>();
+  const cutoffTs = Math.floor(Date.now() / 1000) - 30 * 24 * 3600;
+
+  const decoderPromise = (async () => {
+    try {
+      const res = await fetchWithTimeout('https://the-decoder.com/feed/', {}, 4800);
+      if (!res.ok) return [];
+      const xml = await res.text();
+      return parseRssOrAtomItems(xml, 18);
+    } catch {
+      return [];
+    }
+  })();
+
+  const hnPromise = (async () => {
+    try {
+      const q = 'LLM leak rumor stealth model upcoming';
+      const apiUrl = `https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(
+        q
+      )}&optionalWords=${encodeURIComponent(
+        q.split(/\s+/).join(',')
+      )}&tags=story&numericFilters=created_at_i>${cutoffTs}&hitsPerPage=20`;
+      const res = await fetchWithTimeout(apiUrl, {}, 4800);
+      if (!res.ok) return [];
+      const data = (await res.json()) as {
+        hits?: Array<{ title?: string; url?: string; objectID?: string; created_at?: string }>;
+      };
+      return Array.isArray(data.hits) ? data.hits : [];
+    } catch {
+      return [];
+    }
+  })();
+
+  const [decoderItems, hnHits] = await Promise.all([decoderPromise, hnPromise]);
+
+  for (const item of decoderItems) {
+    if (seenUrls.has(item.url) || isExcludedRoundupText(item.title)) continue;
+    if (!RUMOR_KEYWORD_REGEX.test(item.title) && !EXPLICIT_LLM_MENTION_REGEX.test(item.title)) {
+      continue;
+    }
+    seenUrls.add(item.url);
+    snippets.push({
+      sourceId: 'the_decoder_hn',
+      sourceName: 'THE DECODER',
+      title: item.title,
+      url: item.url,
+      publishedAt: item.publishedAt,
+    });
+    if (snippets.length >= 5) break;
+  }
+
+  for (const hit of hnHits) {
+    const title = String(hit.title || '').trim();
+    if (!title || isExcludedRoundupText(title)) continue;
+    if (!RUMOR_KEYWORD_REGEX.test(title)) continue;
+    const url =
+      typeof hit.url === 'string' && /^https?:\/\//i.test(hit.url)
+        ? hit.url
+        : hit.objectID
+        ? `https://news.ycombinator.com/item?id=${hit.objectID}`
+        : '';
+    if (!url || seenUrls.has(url)) continue;
+    seenUrls.add(url);
+    snippets.push({
+      sourceId: 'the_decoder_hn',
+      sourceName: 'Hacker News',
+      title,
+      url,
+      publishedAt: hit.created_at ? String(hit.created_at).slice(0, 10) : undefined,
+    });
+    if (snippets.length >= 10) break;
+  }
+
+  return snippets;
 }
 
 const COUNTRY_FLAG_BY_COMPANY: Array<{ match: RegExp; flag: string }> = [
-  { match: /\b(openai|anthropic|google|deepmind|meta|xai|x\.ai|amazon|nvidia|microsoft|apple|cohere|perplexity|inception|mercury|cursor|reflection)\b/i, flag: '🇺🇸' },
+  { match: /\b(openai|anthropic|google|deepmind|meta|xai|x\.ai|spacexsi|amazon|nvidia|microsoft|apple|perplexity|inception|mercury|cursor|reflection)\b/i, flag: '🇺🇸' },
   { match: /\b(deepseek|alibaba|qwen|bytedance|doubao|dola|seed|moonshot|kimi|zhipu|z\.ai|glm|minimax|xiaomi|mimo|stepfun|step|ant\s*group|ling|tencent|hunyuan|baidu|ernie|meituan|longcat|01\.ai|yi|baichuan|sensetime|kuaishou)\b/i, flag: '🇨🇳' },
   { match: /\b(mistral|kyutai|h\s*company)\b/i, flag: '🇫🇷' },
   { match: /\b(aleph\s*alpha|black\s*forest)\b/i, flag: '🇩🇪' },
@@ -357,7 +946,6 @@ function normalizeModelKey(name: string): string {
 
 function extractJsonArrayFromText(rawText: string): unknown[] {
   const trimmed = rawText.trim();
-  // Try direct parse first
   try {
     const parsed = JSON.parse(trimmed);
     if (Array.isArray(parsed)) return parsed;
@@ -365,7 +953,7 @@ function extractJsonArrayFromText(rawText: string): unknown[] {
       return (parsed as { models: unknown[] }).models;
     }
   } catch {
-    // Fall through to fenced / bracket extraction
+    // Fall through
   }
 
   const fenceMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
@@ -454,6 +1042,10 @@ function computeProjectedNewScore(s: {
   return Math.round((sum / totalWeight) * 10) / 10;
 }
 
+/**
+ * Enforces the 2-month (~65 day) imminent horizon (allowing up to ~95 days max if explicitly
+ * backed by a concrete reported delay/quarter, never hallucinating 6–12+ months away).
+ */
 function inferEstimatedFutureDate(
   rawDate: unknown,
   expectedWindow: string,
@@ -461,167 +1053,49 @@ function inferEstimatedFutureDate(
   fallbackIndex: number
 ): string {
   const todayMs = Date.parse(`${todayIso}T00:00:00Z`);
-  const minFutureMs = (Number.isFinite(todayMs) ? todayMs : Date.now()) + 14 * 86400_000;
+  const baseMs = Number.isFinite(todayMs) ? todayMs : Date.now();
+  const minFutureMs = baseMs + 2 * 86400_000;
+  const maxHorizonMs = baseMs + 95 * 86400_000;
 
   const candidate = String(rawDate || '').trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(candidate)) {
     const parsedMs = Date.parse(`${candidate}T00:00:00Z`);
-    if (Number.isFinite(parsedMs) && parsedMs >= minFutureMs) {
+    if (Number.isFinite(parsedMs) && parsedMs >= minFutureMs && parsedMs <= maxHorizonMs) {
       return candidate;
+    }
+    if (Number.isFinite(parsedMs) && parsedMs > maxHorizonMs) {
+      return new Date(baseMs + Math.min(75, 42 + fallbackIndex * 4) * 86400_000)
+        .toISOString()
+        .slice(0, 10);
     }
   }
 
   const w = expectedWindow.toLowerCase();
   const yearMatch = w.match(/\b(20\d{2})\b/);
   const baseYear = yearMatch ? Number(yearMatch[1]) : new Date(minFutureMs).getUTCFullYear();
-  let month = 6;
-  let day = 15;
-  if (/\bq1\b|early|frühjahr|jan|feb|mar/.test(w)) {
-    month = /\bjan/.test(w) ? 1 : /\bfeb/.test(w) ? 2 : /\bmar/.test(w) ? 3 : 2;
-  } else if (/\bq2\b|spring|apr|may|mai|jun/.test(w)) {
-    month = /\bapr/.test(w) ? 4 : /\bma[iy]/.test(w) ? 5 : /\bjun/.test(w) ? 6 : 5;
-  } else if (/\bq3\b|summer|sommer|mid|jul|aug|sep/.test(w)) {
-    month = /\bjul/.test(w) ? 7 : /\baug/.test(w) ? 8 : /\bsep/.test(w) ? 9 : 8;
-  } else if (/\bq4\b|late|fall|autumn|herbst|winter|oct|okt|nov|dec|dez/.test(w)) {
-    month = /\bo[ck]t/.test(w) ? 10 : /\bnov/.test(w) ? 11 : /\bde[cz]/.test(w) ? 12 : 11;
-  } else if (/\bh1\b/.test(w)) {
-    month = 4;
-  } else if (/\bh2\b/.test(w)) {
-    month = 10;
-  } else {
-    month = ((new Date(minFutureMs).getUTCMonth() + 2 + fallbackIndex) % 12) + 1;
-  }
+  let month = -1;
+  if (/\bjan/.test(w)) month = 1;
+  else if (/\bfeb/.test(w)) month = 2;
+  else if (/\bmar|mär/.test(w)) month = 3;
+  else if (/\bapr/.test(w)) month = 4;
+  else if (/\bma[iy]/.test(w)) month = 5;
+  else if (/\bjun/.test(w)) month = 6;
+  else if (/\bjul/.test(w)) month = 7;
+  else if (/\baug/.test(w)) month = 8;
+  else if (/\bsep/.test(w)) month = 9;
+  else if (/\bo[ck]t/.test(w)) month = 10;
+  else if (/\bnov/.test(w)) month = 11;
+  else if (/\bde[cz]/.test(w)) month = 12;
 
-  let guessed = `${baseYear}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-  if (Date.parse(`${guessed}T00:00:00Z`) < minFutureMs) {
-    const dt = new Date(minFutureMs + (30 + fallbackIndex * 22) * 86400_000);
-    guessed = dt.toISOString().slice(0, 10);
-  }
-  return guessed;
-}
-
-async function fetchYouTubeChannelSnippets(): Promise<LiveRumorSnippet[]> {
-  const channels = [
-    {
-      handle: '@UniverseofAI',
-      sourceName: 'Universe of AI (YouTube Description)',
-      fallbackChannelId: 'UCc9ce250v38g23fT3_v4_3Q',
-    },
-    {
-      handle: '@intheworldofai',
-      sourceName: 'World of AI (YouTube Description)',
-      fallbackChannelId: 'UC2WmuBuFq6gL08QYG-JjXKw',
-    },
-  ];
-
-  const decodeXmlEntities = (str: string): string =>
-    str
-      .replace(/&amp;/gi, '&')
-      .replace(/&quot;/gi, '"')
-      .replace(/&#39;|&apos;/gi, "'")
-      .replace(/&lt;/gi, '<')
-      .replace(/&gt;/gi, '>');
-
-  const extractMeaningfulDescription = (rawDesc: string): string => {
-    const decoded = decodeXmlEntities(rawDesc);
-    const lines = decoded
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter((l) => {
-        if (!l || l.length < 15) return false;
-        if (
-          /\b(patreon|buymeacoffee|ko-fi|discord\.gg|subscribe|sponsor|business inquiries|follow me on|my twitter|merch|timestamp|0:00)\b/i.test(
-            l
-          )
-        ) {
-          return false;
-        }
-        return true;
-      });
-    return lines.slice(0, 4).join(' | ').slice(0, 320);
-  };
-
-  const results = await Promise.allSettled(
-    channels.map(async (ch) => {
-      let channelId = '';
-      try {
-        const pageRes = await fetchWithTimeout(
-          `https://www.youtube.com/${ch.handle}`,
-          {
-            headers: {
-              Cookie: 'CONSENT=YES+cb.20210328-17-p0.en+FX+410',
-              'Accept-Language': 'en-US,en;q=0.9',
-            },
-          },
-          4000
-        );
-        if (pageRes.ok) {
-          const html = await pageRes.text();
-          const idMatch =
-            html.match(/channel_id=(UC[a-zA-Z0-9_-]{20,28})/) ||
-            html.match(/"externalId":"(UC[a-zA-Z0-9_-]{20,28})"/) ||
-            html.match(/"browseId":"(UC[a-zA-Z0-9_-]{20,28})"/);
-          if (idMatch?.[1]) {
-            channelId = idMatch[1];
-          }
-        }
-      } catch {
-        // Fall back to known channelId
-      }
-
-      const candidateIds = Array.from(new Set([channelId, ch.fallbackChannelId].filter(Boolean)));
-      for (const cid of candidateIds) {
-        try {
-          const feedRes = await fetchWithTimeout(
-            `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(cid)}`,
-            {},
-            4200
-          );
-          if (!feedRes.ok) continue;
-          const xml = await feedRes.text();
-          const entryRegex = /<entry>([\s\S]*?)<\/entry>/gi;
-          const items: LiveRumorSnippet[] = [];
-          let match: RegExpExecArray | null;
-          while ((match = entryRegex.exec(xml)) !== null && items.length < 7) {
-            const block = match[1];
-            const titleMatch = block.match(/<title>([\s\S]*?)<\/title>/i);
-            const linkMatch = block.match(/<link[^>]+href="([^"]+)"/i);
-            const dateMatch = block.match(/<published>([\s\S]*?)<\/published>/i);
-            const descMatch = block.match(/<media:description>([\s\S]*?)<\/media:description>/i);
-
-            const videoTitle = decodeXmlEntities((titleMatch?.[1] || '').trim());
-            const videoUrl = (linkMatch?.[1] || '').trim();
-            const descExcerpt = extractMeaningfulDescription(descMatch?.[1] || '');
-            const combinedText = `${videoTitle} ${descExcerpt}`.trim();
-
-            if (!videoTitle || !/^https?:\/\//i.test(videoUrl)) continue;
-            if (isExcludedNonLlmText(videoTitle, descExcerpt)) continue;
-            if (!RUMOR_KEYWORD_REGEX.test(combinedText)) continue;
-
-            items.push({
-              sourceId: 'ai_news_video',
-              sourceName: ch.sourceName,
-              title: descExcerpt ? `${videoTitle} — [Desc: ${descExcerpt}]` : videoTitle,
-              url: videoUrl,
-              publishedAt: dateMatch?.[1]?.trim().slice(0, 10),
-            });
-          }
-          if (items.length > 0) return items;
-        } catch {
-          // Try next candidate channel ID
-        }
-      }
-      return [];
-    })
-  );
-
-  const combined: LiveRumorSnippet[] = [];
-  for (const r of results) {
-    if (r.status === 'fulfilled') {
-      combined.push(...r.value);
+  if (month > 0) {
+    const guessed = `${baseYear}-${String(month).padStart(2, '0')}-15`;
+    const guessedMs = Date.parse(`${guessed}T00:00:00Z`);
+    if (Number.isFinite(guessedMs) && guessedMs >= minFutureMs && guessedMs <= maxHorizonMs) {
+      return guessed;
     }
   }
-  return combined.slice(0, 12);
+
+  return new Date(minFutureMs + (6 + fallbackIndex * 6) * 86400_000).toISOString().slice(0, 10);
 }
 
 export async function researchFutureRumoredModels(
@@ -630,17 +1104,44 @@ export async function researchFutureRumoredModels(
   const targetCount = Math.max(5, Math.min(12, Number(input.targetCount) || 10));
   const warnings: string[] = [];
 
-  // 1. Gather live intelligence from public rumor feeds in parallel (including Universe of AI & World of AI video descriptions)
-  const [hnRes, tcRes, llamaRes, singRes, ghRes, ytRes] = await Promise.allSettled([
-    fetchHackerNewsSnippets(),
+  // 1. Gather LIVE intelligence from all 10 verified leak/stealth sources in parallel
+  const [
+    tcRes,
+    ocRes,
+    orHfRes,
+    polyRes,
+    ghRes,
+    ytRes,
+    llamaRes,
+    frontierRes,
+    pressRes,
+    decHnRes,
+  ] = await Promise.allSettled([
     fetchTestingCatalogSnippets(),
-    fetchRedditSnippets('LocalLLaMA', 'reddit_localllama', 'Reddit r/LocalLLaMA'),
-    fetchRedditSnippets('singularity', 'reddit_singularity', 'Reddit r/singularity'),
+    fetchOpenCodeAndModelsDev(),
+    fetchOpenRouterAndHuggingFace(),
+    fetchPolymarketAiMarkets(),
     fetchGithubPrSnippets(),
-    fetchYouTubeChannelSnippets(),
+    fetchYouTubeChaptersSnippets(),
+    fetchRedditViaArcticShift(
+      ['LocalLLaMA', 'opencode', 'LocalLLM'],
+      'reddit_localllama',
+      'Reddit r/LocalLLaMA',
+      45
+    ),
+    fetchRedditViaArcticShift(
+      ['singularity', 'ClaudeAI', 'Bard'],
+      'reddit_frontier',
+      'Reddit r/singularity',
+      40
+    ),
+    fetchInsiderPressAndXLeaks(),
+    fetchDecoderAndHackerNews(),
   ]);
 
   const liveSnippets: LiveRumorSnippet[] = [];
+  const stealthSnippets: LiveRumorSnippet[] = [];
+  const recentlyShippedGa: string[] = [];
   const countBySource = new Map<string, number>();
   const fetchedSources = new Set<string>();
 
@@ -657,17 +1158,40 @@ export async function researchFutureRumoredModels(
     }
   };
 
-  collect(hnRes, 'hackernews');
   collect(tcRes, 'testingcatalog');
-  collect(llamaRes, 'reddit_localllama');
-  collect(singRes, 'reddit_singularity');
+
+  if (ocRes.status === 'fulfilled') {
+    fetchedSources.add('opencode_modelsdev');
+    countBySource.set('opencode_modelsdev', ocRes.value.snippets.length);
+    liveSnippets.push(...ocRes.value.snippets);
+    stealthSnippets.push(...ocRes.value.stealthCandidates);
+    recentlyShippedGa.push(...ocRes.value.recentlyShippedGa);
+  } else {
+    countBySource.set('opencode_modelsdev', 0);
+  }
+
+  if (orHfRes.status === 'fulfilled') {
+    fetchedSources.add('openrouter_hf');
+    countBySource.set('openrouter_hf', orHfRes.value.snippets.length);
+    liveSnippets.push(...orHfRes.value.snippets);
+    stealthSnippets.push(...orHfRes.value.stealthCandidates);
+    recentlyShippedGa.push(...orHfRes.value.recentlyShippedGa);
+  } else {
+    countBySource.set('openrouter_hf', 0);
+  }
+
+  collect(polyRes, 'polymarket_ai');
   collect(ghRes, 'github_prs');
-  collect(ytRes, 'ai_news_video');
+  collect(ytRes, 'youtube_leaks');
+  collect(llamaRes, 'reddit_localllama');
+  collect(frontierRes, 'reddit_frontier');
+  collect(pressRes, 'insider_press_x');
+  collect(decHnRes, 'the_decoder_hn');
 
   const enrichedSources: RumorSourceDescriptor[] = TOP_LLM_RUMOR_SOURCES.map((src) => ({
     ...src,
-    liveFetched: fetchedSources.has(src.id) || src.id === 'lmarena' || src.id === 'the_information' || src.id === 'semianalysis_epoch' || src.id === 'huggingface_openrouter' || src.id === 'ai_news_video',
-    signalCount: countBySource.get(src.id),
+    liveFetched: fetchedSources.has(src.id),
+    signalCount: countBySource.get(src.id) ?? 0,
   }));
 
   // 2. Build exclusion list from already-released Sheet models
@@ -679,7 +1203,7 @@ export async function researchFutureRumoredModels(
     : [];
   const existingNormSet = new Set(existingNames.map(normalizeModelKey));
 
-  const recentReleasedList = existingNames.slice(0, 55).join(', ');
+  const recentReleasedList = existingNames.slice(0, 65).join(', ');
   const expectationsNote = String(input.existingExpectationsNote || '').trim().slice(0, 600);
 
   const labTrajectories = Array.isArray(input.labTrajectories)
@@ -691,23 +1215,70 @@ export async function researchFutureRumoredModels(
       ? labTrajectories
           .map((t) => {
             const s = t.scores;
-            return `- ${t.companyName} | ${t.modelName} (${t.releaseDate || '?'}) -> Final=${t.scoreNew ?? '?'} | IQ=${s.iq ?? '-'}, NonHallu=${s.nonHallucination ?? '-'}, Sci=${s.scienceKnowledge ?? '-'}, Integ=${s.integrity ?? '-'}, Diag=${s.diagnostics ?? '-'}, Excel=${s.excelAnalyst ?? '-'}, GDPx=${s.gdpx ?? '-'}, Vals=${s.vals ?? '-'}`;
+            const priceStr =
+              t.dePrice || t.usPrice ? ` | Price(DE/US)=${t.dePrice || '-'} / ${t.usPrice || '-'}` : '';
+            const apiStr = t.apiEndpointUrl
+              ? ` | API=${t.apiProviderSource || 'Official API'} (${t.apiEndpointUrl})`
+              : '';
+            return `- ${t.companyName} | ${t.modelName} (${t.releaseDate || '?'}) -> Final=${t.scoreNew ?? '?'} | IQ=${s.iq ?? '-'}, NonHallu=${s.nonHallucination ?? '-'}, Sci=${s.scienceKnowledge ?? '-'}, Integ=${s.integrity ?? '-'}, Diag=${s.diagnostics ?? '-'}, Excel=${s.excelAnalyst ?? '-'}, GDPx=${s.gdpx ?? '-'}, Vals=${s.vals ?? '-'}, Trick=${s.trickQuestions ?? '-'}, Plot=${s.plotReading ?? '-'}${priceStr}${apiStr}`;
           })
           .join('\n')
       : '(no historical score baseline provided)';
 
+  // Prioritize stealth models, Polymarket release markets, and YouTube chapter leaks near the top of the context
+  const prioritizedSnippets = [
+    ...liveSnippets.filter((s) => s.sourceId === 'polymarket_ai'),
+    ...stealthSnippets,
+    ...liveSnippets.filter((s) => s.sourceId === 'youtube_leaks'),
+    ...liveSnippets.filter((s) => s.sourceId === 'testingcatalog'),
+    ...liveSnippets.filter((s) => s.sourceId === 'insider_press_x'),
+    ...liveSnippets.filter(
+      (s) =>
+        s.sourceId !== 'polymarket_ai' &&
+        s.sourceId !== 'youtube_leaks' &&
+        s.sourceId !== 'testingcatalog' &&
+        s.sourceId !== 'insider_press_x' &&
+        !s.isStealth
+    ),
+  ];
+
+  const dedupedSnippets: LiveRumorSnippet[] = [];
+  const seenSnippetUrls = new Set<string>();
+  for (const s of prioritizedSnippets) {
+    const key = `${s.sourceId}:${s.url}:${s.title.slice(0, 50)}`;
+    if (seenSnippetUrls.has(key)) continue;
+    seenSnippetUrls.add(key);
+    dedupedSnippets.push(s);
+    if (dedupedSnippets.length >= 60) break;
+  }
+
+  const stealthBlockText =
+    stealthSnippets.length > 0
+      ? stealthSnippets
+          .map(
+            (s, idx) =>
+              `[S${idx + 1}] (${s.sourceName}${s.publishedAt ? `, ${s.publishedAt}` : ''}) ${s.title} — ${s.url}`
+          )
+          .join('\n')
+      : '(no live stealth/cloaked endpoints detected in this scan)';
+
   const liveFeedText =
-    liveSnippets.length > 0
-      ? liveSnippets
-          .slice(0, 36)
+    dedupedSnippets.length > 0
+      ? dedupedSnippets
           .map(
             (s, idx) =>
               `[${idx + 1}] (${s.sourceName}${s.publishedAt ? `, ${s.publishedAt}` : ''}) ${s.title} — ${s.url}`
           )
           .join('\n')
-      : '(No direct RSS/JSON feed hits returned; rely on the user watchlist in Row 36 and recent frontier lab LLM release trajectories.)';
+      : '(No direct live feed hits returned; rely on the Row 36 watchlist and recent lab baselines.)';
+
+  const recentlyShippedText =
+    recentlyShippedGa.length > 0
+      ? Array.from(new Set(recentlyShippedGa)).slice(0, 18).join('\n')
+      : '(none)';
 
   const todayIso = new Date().toISOString().slice(0, 10);
+  const twoMonthHorizonIso = new Date(Date.now() + 65 * 86400_000).toISOString().slice(0, 10);
 
   const ai = new GoogleGenAI({
     apiKey: getGeminiApiKey(),
@@ -718,116 +1289,170 @@ export async function researchFutureRumoredModels(
     },
   });
 
-  const prompt = `You are an investigative frontier-AI intelligence analyst and quantitative forecaster curating the "Future / Upcoming Rumors" section of an AI Science Benchmark tracker.
+  // Evergreen, evidence-first prompt (NO hardcoded Dec-2026 model names!)
+  const prompt = `You are an investigative frontier-AI intelligence analyst curating the "Imminent Leaks & Rumors (Next 2 Months)" tracker of an AI Science Benchmark app.
 Today's date is ${todayIso}.
+Target near-term window: **${todayIso} to ${twoMonthHorizonIso} (next ~2 months)**.
 
-TASK:
-1. Identify the **${targetCount} most credible, high-impact, STILL UNRELEASED upcoming frontier general-purpose LLMs (with vision / image-input capability)** currently discussed in the LLM rumor mill (leaks, stealth Arena codenames, app/API datamines, GitHub PR sightings, insider journalism, lab roadmaps, and the Row 36 watchlist below).
-2. For EACH rumored LLM, provide:
-   - A concrete **estimatedReleaseDate** in YYYY-MM-DD format strictly AFTER ${todayIso} (calibrated to leaked timelines / release cadence).
-   - Realistic, trajectory-calibrated **estimatedScores** across all 8 active science/reasoning benchmarks on the 0–100 scale, extrapolated from that lab's most recent released models below and realistic frontier progress (typically +1.5 to +6 points on major generation jumps, or smaller/mixed gains on mid-tier/fast variants; do NOT lazily assign 95–100 to everything!).
+CORE MISSION — EVIDENCE-BACKED NEAR-TERM RELEASES ONLY:
+1. Identify up to **${targetCount}** concrete, STILL UNRELEASED frontier general-purpose LLMs (text + vision/image input) expected within the **next ~2 months** (${todayIso} to ~${twoMonthHorizonIso}), ordered chronologically from SOONEST to LATEST.
+2. **SUBSTANCE OVER SPECULATION**: Every entry SHOULD be backed by concrete evidence found in the LIVE SIGNALS below — such as:
+   - An active **stealth / cloaked / alpha model** live on OpenCode, models.dev, OpenRouter, or LMArena (HIGH PRIORITY — include these and attribute them to their suspected lab if evidenced, or label the stealth codename clearly!).
+   - An active **Polymarket release-timing market** naming an upcoming model & crowd-priced release window.
+   - A concrete **leaked model name / codename / silent routing report** from TestingCatalog, YouTube video chapters, Reddit, or Insider Press (Reuters / Bloomberg / The Information / @btibor91).
+   - A concrete **pre-release GitHub PR / gated Hugging Face repo** adding a new model architecture or checkpoint.
+   - An official teaser, confirmed delay report, or Row 36 watchlist item with a plausible 2-month window.
+3. **NEVER INVENT FAR-FUTURE MAJOR VERSION JUMPS**:
+   - Do NOT fabricate hypothetical +1/+2 major generation jumps 6–18 months out unless a concrete live signal below explicitly names that exact model!
+   - Always inspect each lab's latest already-released model in BOTH the Baseline Table AND the Recently Shipped GA Catalog below, and strictly preserve each lab's real naming structure (including sub-family tiers).
+4. **STEALTH MODELS ARE INCLUDED, CONFIRMED GA RELEASES ARE EXCLUDED**:
+   - **INCLUDE** active stealth / cloaked / alpha preview endpoints (listed under LIVE STEALTH MODELS below) — they are unreleased/unannounced previews and prime rumor candidates!
+   - **EXCLUDE** any model that has already publicly launched GA on or before ${todayIso}, including everything in:
+     a) User's Benchmark Sheet (already released): ${recentReleasedList || '(none)'}
+     b) Recently Shipped GA Catalog (non-stealth public launches):
+${recentlyShippedText}
+5. **ONLY GENERAL-PURPOSE MULTIMODAL LLMs (+VISION / IMAGE INPUT)**:
+   - STRICTLY FORBIDDEN: NO video generators, NO image/diffusion generators, NO audio/speech/music models, NO embedding/OCR-only models, and NO standalone agent apps / IDEs / harnesses / wrappers.
+6. **DIVERSIFY ACROSS LABS**: At most 2 upcoming LLMs per company.
+7. **CALIBRATED 8-BENCHMARK FORECAST**: For each model, extrapolate realistic 0–100 scores tightly from that lab's predecessor in the Baseline Table below (+1 to +4.5 points for flagship updates; lower/mixed for smaller, fast, or open-weight tiers — never lazily assign 95–100).
 
-CRITICAL SCOPE & EXCLUSION RULES:
-1. **ONLY GENERAL-PURPOSE / FRONTIER LLMs (+VISION / IMAGE INPUT)**:
-   - Every candidate MUST be an upcoming text+vision Large Language Model (chat / reasoning foundation model) that can be evaluated on the 8 science, reasoning, coding, and data-analysis benchmarks.
-   - **STRICTLY FORBIDDEN (DO NOT INCLUDE UNDER ANY CIRCUMSTANCES)**:
-     * NO video generation models (e.g. Sora, Veo, Runway Gen-3/Gen-4, Kling, MovieGen, Pika, Luma, Wan, HunyuanVideo, Seedance, Vidu, Hailuo).
-     * NO image generation / diffusion models (e.g. Midjourney, Flux, Imagen, Ideogram, DALL-E, Recraft, Stable Diffusion, Seedream, Aurora).
-     * NO audio / speech / music generation models (e.g. Lyria, Suno, Udio, ElevenLabs, Whisper).
-     * NO standalone agent apps, coding IDEs, browser agents, or harnesses/wrappers (e.g. Operator, Project Mariner, Devin, Claude Code, Claude Cowork, Claude Duet, Manus, Cursor, Windsurf, OpenHands, Aider, Codex CLI, Antigravity, Muse App, Muse Code, Qoder, Kimi Claw, Perplexity Comet).
-2. NEVER include any model that has ALREADY been publicly released on or before ${todayIso}.
-3. Specifically, NEVER include any of these already-released models from the user's benchmark sheet:
-   ${recentReleasedList || '(none provided)'}
-4. Diversify across labs: include at most 2 upcoming LLMs from the same company so the ${targetCount} slots cover the major global frontier LLM labs (US, China, Europe — e.g. OpenAI, Anthropic, Google DeepMind, DeepSeek, xAI/SpaceXSI, Meta, Alibaba/Qwen, Mistral, Moonshot/Kimi, Zhipu/GLM, ByteDance/Dola-Seed, MiniMax, StepFun, InclusionAI/Ling, Nvidia/Nemotron, Thinking Machines/Inkling).
+CURRENT BENCHMARK SCALE DEFINITIONS (all scores use the 0–100 scale matching the baseline table):
+- iq (AA Intelligence Index v5): 0–100 (top frontier ~50–68)
+- nonHallucination (AA Non-Hallucination Rate v1.1 %): 0–100 (top frontier ~55–95)
+- scienceKnowledge (AA Omniscience Accuracy v1.1 %): 0–100 (top frontier ~45–82)
+- integrity (Integrity-Bench rescaled 0–100 %): 0–100 (top frontier ~65–86)
+- diagnostics (Medical Diagnostics MLCR-AA %): 0–100 (top frontier ~25–50)
+- excelAnalyst (AA Analyst Agent Data Analysis %): 0–100 (top frontier ~48–68)
+- gdpx (Experimenting & Engineering SemiAnalysis GDPx %): 0–100 (top frontier ~8–25)
+- vals (Economic & Legal Work Vals Index v2.2 %): 0–100 (top frontier ~58–74)
+- trickQuestions (SimpleBench.com %): 0–100 (top frontier ~70–95)
+- plotReading (AA-MMMU-Pro %): 0–100 (top frontier ~78–92; set to 0 if strictly text-only / no vision input)
 
-CURRENT BENCHMARK SCALE DEFINITIONS (all 8 scores use the 0 to 100 percentage scale matching the baseline table below!):
-- iq (AA Intelligence Index v5): 0 to 100 (top frontier currently ~50–68)
-- nonHallucination (AA Non-Hallucination Rate v1.1 %): 0 to 100 (top frontier ~55–95)
-- scienceKnowledge (AA Omniscience Accuracy v1.1 %): 0 to 100 (top frontier ~45–82)
-- integrity (Integrity-Bench rescaled 0–100 %): 0 to 100 (top frontier ~65–86)
-- diagnostics (Medical Diagnostics MLCR-AA %): 0 to 100 (top frontier ~25–50)
-- excelAnalyst (AA Analyst Agent Data Analysis %): 0 to 100 (top frontier ~48–68)
-- gdpx (Experimenting & Engineering SemiAnalysis GDPx %): 0 to 100 (top frontier ~8–25)
-- vals (Economic & Legal Work Vals Index v2.2 %): 0 to 100 (top frontier ~58–74)
-
-RECENT RELEASED FRONTIER BENCHMARK BASELINE (from user's sheet — calibrate every forecast tightly against each lab's predecessor!):
+RECENT RELEASED FRONTIER BENCHMARK BASELINE (from user's sheet — calibrate scores, pricing, API endpoints & lab naming against each lab's latest model):
 ${labTrajectoriesText}
 
-USER'S EXISTING WATCHLIST NOTES (from Sheet Row 36, prioritize these expected next-generation LLM families!):
+USER'S EXISTING WATCHLIST NOTES (from Sheet Row 36):
 ${expectationsNote || '(none)'}
 
-LIVE FEED SIGNALS JUST FETCHED (${liveSnippets.length} items):
+LIVE STEALTH / CLOAKED / PREVIEW MODELS (HIGH-PRIORITY CANDIDATES — DO NOT EXCLUDE THESE!):
+${stealthBlockText}
+
+LIVE INTELLIGENCE SIGNALS JUST FETCHED (${dedupedSnippets.length} items across all 10 sources — BASE YOUR OUTPUT ON THESE!):
 ${liveFeedText}
 
 OUTPUT FORMAT:
-Return ONLY valid JSON (no markdown commentary outside the JSON) matching this exact structure:
+Return ONLY valid JSON (no markdown commentary outside the JSON), sorted chronologically by soonest estimatedReleaseDate (within ~2 months of ${todayIso}):
 {
   "models": [
     {
-      "modelName": "Short canonical LLM name (e.g. 'DeepSeek V5', 'ChatGPT-7', 'Claude 6 Opus', 'Gemini 5 Pro', 'Grok 5')",
-      "companyName": "Canonical lab name (e.g. 'OpenAI', 'Anthropic', 'Google', 'DeepSeek', 'SpaceXSI', 'Meta', 'Alibaba', 'Mistral', 'Moonshot', 'Zhipu', 'ByteDance', 'MiniMax')",
-      "flag": "Country flag emoji (🇺🇸, 🇨🇳, 🇫🇷, etc.)",
-      "expectedWindow": "Concise expected timeframe (e.g. 'Q1 2027', 'Feb 2027', 'H1 2027')",
-      "estimatedReleaseDate": "YYYY-MM-DD strictly after ${todayIso}",
+      "modelName": "Exact leaked/rumored model name or stealth codename from the live signals above",
+      "aaModelName": "Model Name & expected reasoning tier (e.g. 'GPT-6.3 Astra (Max)', 'Gemini 4 Krypton (xhigh)', or same as modelName)",
+      "companyName": "Canonical lab name (or 'Suspected: <Lab>' / 'Unknown (Stealth)' if unattributed stealth model)",
+      "flag": "Country flag emoji (🇺🇸, 🇨🇳, 🇫🇷, 🌐)",
+      "expectedWindow": "Concise 2-month window (e.g. 'Mid Dec 2026', 'Late Dec 2026', 'Jan 2027', 'Feb 2027')",
+      "estimatedReleaseDate": "YYYY-MM-DD strictly after ${todayIso} and within the near-term ~2-month window",
       "confidence": "high" | "medium" | "speculative",
-      "storyline": "One crisp English sentence (max 150 chars) summarizing the concrete leak/rumor signal and expected multimodal LLM capability jump",
-      "forecastBasis": "Short note (max 90 chars) explaining which predecessor score trajectory this estimate extrapolates from",
-      "sourceName": "Primary source name (e.g. 'TestingCatalog', 'The Information', 'r/LocalLLaMA', 'Hacker News', 'LMArena', 'GitHub vLLM')",
-      "sourceUrl": "Direct verifiable https:// URL from live feed snippets above or official lab domain",
-      "signals": ["Short evidence point 1", "Short evidence point 2"],
+      "storyline": "One crisp English sentence (max 150 chars) citing the exact leak, stealth sighting, PR, chapter, or Polymarket signal",
+      "forecastBasis": "Short note (max 90 chars) explaining which predecessor baseline this score extrapolates from",
+      "sourceName": "Exact primary source name from the live signals above",
+      "sourceUrl": "Exact verifiable https:// URL copied from the matching live signal above",
+      "signals": ["Concrete evidence point 1 from live feed", "Concrete evidence point 2"],
+      "dePrice": "Expected DE monthly chat price matching that lab's tier (e.g. '20-23€', '107-214€', '14-22€') or '' if free/open-weights/stealth",
+      "usPrice": "Expected US monthly chat price matching that lab's tier (e.g. '$20', '$100-200', '$17-20') or '' if free/open-weights/stealth",
+      "apiModelName": "Exact leaked/stealth API slug if known (e.g. 'tinsel-alpha', 'gpt-6.3-astra', 'claude-sonnet-5-6') or probable kebab-case slug",
+      "apiProviderSource": "Expected API provider ('Official API', 'OpenRouter', 'Hugging Face', 'Stealth Endpoint', etc.)",
+      "apiEndpointUrl": "Expected API chat/messages endpoint URL (matching that lab's baseline endpoint or OpenRouter)",
       "estimatedScores": {
-        "iq": 67.0,
-        "nonHallucination": 86.0,
-        "scienceKnowledge": 72.0,
-        "integrity": 80.0,
-        "diagnostics": 45.0,
-        "excelAnalyst": 65.0,
-        "gdpx": 21.0,
-        "vals": 71.5
+        "iq": 65.0,
+        "nonHallucination": 84.0,
+        "scienceKnowledge": 70.0,
+        "integrity": 79.0,
+        "diagnostics": 43.0,
+        "excelAnalyst": 63.0,
+        "gdpx": 19.5,
+        "vals": 70.0,
+        "trickQuestions": 84.0,
+        "plotReading": 88.5
       }
     }
   ]
 }`;
 
   let rawText = '';
-  let modelNameUsed = 'gemini-3.1-flash-lite';
+  let modelNameUsed = 'gemini-4-hydrogen';
   const attemptErrors: string[] = [];
 
   // Policy: NEVER use Google Search Grounding (no paid Search Grounding subscription).
-  // Synthesize strictly from the live RSS/HN/Reddit/TestingCatalog/GitHub feeds fetched above
-  // using free-tier Gemini JSON output (`gemini-3.1-flash-lite` -> `gemini-4-hydrogen`).
-  const freeTierModels = ['gemini-3.1-flash-lite', 'gemini-4-hydrogen'] as const;
-  for (const fbModel of freeTierModels) {
+  const synthesisAttempts: Array<{
+    model: 'gemini-4-hydrogen' | 'gemini-3.1-flash-lite';
+    thinkingLevel?: ThinkingLevel;
+    timeoutMs: number;
+    delayMs: number;
+  }> = [
+    { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW, timeoutMs: 28_000, delayMs: 0 },
+    { model: 'gemini-3.1-flash-lite', timeoutMs: 22_000, delayMs: 1_500 },
+    { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW, timeoutMs: 28_000, delayMs: 3_000 },
+    { model: 'gemini-3.1-flash-lite', timeoutMs: 22_000, delayMs: 4_500 },
+  ];
+
+  const finalPrompt = `${prompt}\n\nFINAL CHECK: Output ONLY concrete, evidence-backed upcoming multimodal LLMs & active stealth models expected within the next ~2 months (${todayIso} to ~${twoMonthHorizonIso}). Cite real URLs from the live signals above. ZERO already-launched GA models, ZERO video/image/audio/agent-wrapper products, ZERO invented far-future version jumps.`;
+
+  for (const attempt of synthesisAttempts) {
+    if (attempt.delayMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, attempt.delayMs));
+    }
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error(`${attempt.model} timed out after ${attempt.timeoutMs / 1000}s`)),
+        attempt.timeoutMs
+      );
+    });
+
     try {
-      const fbResponse = await ai.models.generateContent({
-        model: fbModel,
-        contents: `${prompt}\n\nNOTE: Rely strictly on the ${liveSnippets.length} LIVE FEED SIGNALS and Row 36 watchlist above plus verified current 2026/2027 frontier LLM lab roadmaps. Output ONLY general-purpose multimodal LLMs (with vision/image input) — NO video models, NO image generators, NO audio models, and NO standalone agent products/harnesses.`,
-        config: {
-          responseMimeType: 'application/json',
-        },
-      });
-      const fbText = fbResponse.text || '';
-      if (fbText.trim()) {
+      const fbResponse = await Promise.race([
+        ai.models.generateContent({
+          model: attempt.model,
+          contents: finalPrompt,
+          config: {
+            responseMimeType: 'application/json',
+            ...(attempt.thinkingLevel
+              ? { thinkingConfig: { thinkingLevel: attempt.thinkingLevel } }
+              : {}),
+          },
+        }),
+        timeoutPromise,
+      ]);
+      const fbText = (fbResponse.text || '').trim();
+      if (fbText && extractJsonArrayFromText(fbText).length > 0) {
         rawText = fbText;
-        modelNameUsed = `${fbModel} (live feeds)`;
+        modelNameUsed = `${attempt.model} (10 live feeds)`;
         break;
       }
+      attemptErrors.push(`${attempt.model}: returned empty or unparseable JSON`);
     } catch (fbErr) {
       const fbMsg = fbErr instanceof Error ? fbErr.message : String(fbErr || '');
-      attemptErrors.push(`${fbModel}: ${fbMsg}`);
+      attemptErrors.push(`${attempt.model}: ${fbMsg}`);
+      if (/GEMINI_API_KEY|API_KEY_INVALID|PERMISSION_DENIED|401|403/i.test(fbMsg)) {
+        break;
+      }
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
 
   if (!rawText.trim()) {
     const combined = attemptErrors.join(' | ');
+    console.warn('[futureRumorsResearcher] All Gemini attempts failed:', combined);
     if (/429|RESOURCE_EXHAUSTED|quota/i.test(combined)) {
       throw new Error(
         'Gemini API Quota vorübergehend ausgeschöpft (HTTP 429). Bitte in ein paar Minuten erneut versuchen.'
       );
     }
-    if (/503|UNAVAILABLE|overloaded|high demand/i.test(combined)) {
+    if (/503|UNAVAILABLE|overloaded|high demand|timed out/i.test(combined)) {
       throw new Error(
-        'Gemini API aktuell überlastet (HTTP 503). Bitte gleich erneut versuchen.'
+        'Gemini API aktuell überlastet (HTTP 503 — auch nach automatischen Wiederholungen). Bitte in 1–2 Minuten erneut versuchen.'
       );
     }
     throw new Error(
@@ -835,15 +1460,14 @@ Return ONLY valid JSON (no markdown commentary outside the JSON) matching this e
     );
   }
 
-  // Expose top live feed URLs as verified sources (no paid Google Search Grounding used)
   const groundingSources: FutureRumorsGroundingSource[] = [];
   const seenGroundingUrls = new Set<string>();
-  for (const snippet of liveSnippets.slice(0, 12)) {
+  for (const snippet of dedupedSnippets.slice(0, 20)) {
     const uri = snippet.url;
     if (typeof uri === 'string' && /^https?:\/\//i.test(uri) && !seenGroundingUrls.has(uri)) {
       seenGroundingUrls.add(uri);
       groundingSources.push({
-        title: `${snippet.sourceId}: ${snippet.title}`.slice(0, 120),
+        title: `${snippet.sourceName}: ${snippet.title}`.slice(0, 120),
         url: uri,
       });
     }
@@ -854,7 +1478,6 @@ Return ONLY valid JSON (no markdown commentary outside the JSON) matching this e
     warnings.push('Gemini response could not be parsed as structured JSON.');
   }
 
-  // Helper to find closest lab baseline in case a sub-benchmark was omitted by Gemini
   const findLabFallbackBaseline = (companyName: string) => {
     const low = companyName.toLowerCase();
     return (
@@ -882,7 +1505,6 @@ Return ONLY valid JSON (no markdown commentary outside the JSON) matching this e
     const rawStoryline = String(raw?.storyline || raw?.summary || '').trim();
 
     if (!modelName || !companyName) continue;
-    // Deterministically reject any video model, image generator, audio model, or standalone agent app
     if (isExcludedNonLlmText(modelName, rawStoryline)) continue;
 
     const norm = normalizeModelKey(modelName);
@@ -899,7 +1521,7 @@ Return ONLY valid JSON (no markdown commentary outside the JSON) matching this e
       'https://www.testingcatalog.com/';
 
     const sourceUrl = sanitizeHttpUrl(raw?.sourceUrl, fallbackUrl);
-    const expectedWindow = String(raw?.expectedWindow || raw?.timeframe || '2027')
+    const expectedWindow = String(raw?.expectedWindow || raw?.timeframe || 'Next 2 Months')
       .trim()
       .slice(0, 32);
     const estimatedReleaseDate = inferEstimatedFutureDate(
@@ -928,7 +1550,8 @@ Return ONLY valid JSON (no markdown commentary outside the JSON) matching this e
       raw?.estimatedScores && typeof raw.estimatedScores === 'object'
         ? (raw.estimatedScores as Record<string, unknown>)
         : {};
-    const labBase = findLabFallbackBaseline(companyName)?.scores;
+    const labEntry = findLabFallbackBaseline(companyName);
+    const labBase = labEntry?.scores;
     const bump = (base: number | null | undefined, delta: number, min: number, max: number, dec = 1) =>
       typeof base === 'number' && Number.isFinite(base)
         ? clampNumber(base + delta, min, max, dec)
@@ -943,29 +1566,59 @@ Return ONLY valid JSON (no markdown commentary outside the JSON) matching this e
         : bump(labBase?.integrity, 1.5, 0, 100, 1);
 
     const estimatedScores = {
-      iq: clampNumber(rawScoresObj.iq, 0, 100, 1) ?? bump(labBase?.iq, 2.5, 0, 100, 1),
+      iq: clampNumber(rawScoresObj.iq, 0, 100, 1) ?? bump(labBase?.iq, 2.0, 0, 100, 1),
       nonHallucination:
         clampNumber(rawScoresObj.nonHallucination, 0, 100, 1) ??
         bump(labBase?.nonHallucination, 1.5, 0, 100, 1),
       scienceKnowledge:
         clampNumber(rawScoresObj.scienceKnowledge, 0, 100, 1) ??
-        bump(labBase?.scienceKnowledge, 2.5, 0, 100, 1),
+        bump(labBase?.scienceKnowledge, 2.0, 0, 100, 1),
       integrity: normIntegVal,
       diagnostics:
         clampNumber(rawScoresObj.diagnostics, 0, 100, 1) ??
-        bump(labBase?.diagnostics, 2.5, 0, 100, 1),
+        bump(labBase?.diagnostics, 2.0, 0, 100, 1),
       excelAnalyst:
         clampNumber(rawScoresObj.excelAnalyst, 0, 100, 1) ??
-        bump(labBase?.excelAnalyst, 2.5, 0, 100, 1),
+        bump(labBase?.excelAnalyst, 2.0, 0, 100, 1),
       gdpx:
         clampNumber(rawScoresObj.gdpx, 0, 100, 1) ??
-        bump(labBase?.gdpx, 2.0, 0, 100, 1),
+        bump(labBase?.gdpx, 1.5, 0, 100, 1),
       vals:
         clampNumber(rawScoresObj.vals, 0, 100, 2) ??
-        bump(labBase?.vals, 2.0, 0, 100, 2),
+        bump(labBase?.vals, 1.5, 0, 100, 2),
+      trickQuestions:
+        clampNumber(rawScoresObj.trickQuestions, 0, 100, 1) ??
+        bump(labBase?.trickQuestions, 1.5, 0, 100, 1),
+      plotReading:
+        clampNumber(rawScoresObj.plotReading, 0, 100, 1) ??
+        bump(labBase?.plotReading, 1.0, 0, 100, 1),
     };
 
     const estimatedNewScore = computeProjectedNewScore(estimatedScores);
+    const isStealthCompany = /stealth|unknown/i.test(companyName);
+    const cleanOptStr = (v: unknown, maxLen: number) => {
+      const s = String(v ?? '').trim();
+      if (!s || /^(-|n\/a|none|null|unknown)$/i.test(s)) return '';
+      return s.slice(0, maxLen);
+    };
+
+    const aaModelName = cleanOptStr(raw?.aaModelName, 90) || modelName;
+    const defaultSlug = modelName
+      .toLowerCase()
+      .replace(/[^a-z0-9.+-]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+    const apiModelName = cleanOptStr(raw?.apiModelName, 90) || defaultSlug;
+    const apiProviderSource =
+      cleanOptStr(raw?.apiProviderSource, 60) ||
+      (isStealthCompany ? 'Stealth Endpoint' : labEntry?.apiProviderSource || 'Official API');
+    const rawEndpoint = cleanOptStr(raw?.apiEndpointUrl, 160);
+    const apiEndpointUrl =
+      (rawEndpoint && /^https?:\/\//i.test(rawEndpoint) ? rawEndpoint : '') ||
+      (!isStealthCompany ? labEntry?.apiEndpointUrl || '' : '');
+    const dePrice =
+      cleanOptStr(raw?.dePrice, 32) || (!isStealthCompany ? labEntry?.dePrice || '' : '');
+    const usPrice =
+      cleanOptStr(raw?.usPrice, 32) || (!isStealthCompany ? labEntry?.usPrice || '' : '');
 
     models.push({
       id: `rumor-${norm.replace(/\s+/g, '-')}-${i + 1}`,
@@ -982,10 +1635,18 @@ Return ONLY valid JSON (no markdown commentary outside the JSON) matching this e
       estimatedScores,
       estimatedNewScore,
       forecastBasis: forecastBasis || undefined,
+      dePrice: dePrice || undefined,
+      usPrice: usPrice || undefined,
+      aaModelName: aaModelName || undefined,
+      apiModelName: apiModelName || undefined,
+      apiProviderSource: apiProviderSource || undefined,
+      apiEndpointUrl: apiEndpointUrl || undefined,
     });
 
     if (models.length >= targetCount) break;
   }
+
+  models.sort((a, b) => a.estimatedReleaseDate.localeCompare(b.estimatedReleaseDate));
 
   return {
     generatedAt: new Date().toISOString(),

@@ -29,6 +29,8 @@ export interface FutureEstimatedScores {
   excelAnalyst: number | null;
   gdpx: number | null;
   vals: number | null;
+  trickQuestions?: number | null;
+  plotReading?: number | null;
 }
 
 export interface FutureRumorModel {
@@ -46,6 +48,12 @@ export interface FutureRumorModel {
   estimatedScores: FutureEstimatedScores;
   estimatedNewScore: number | null;
   forecastBasis?: string;
+  dePrice?: string;
+  usPrice?: string;
+  aaModelName?: string;
+  apiModelName?: string;
+  apiProviderSource?: string;
+  apiEndpointUrl?: string;
 }
 
 export interface FutureRumorsGroundingSource {
@@ -68,6 +76,10 @@ export interface LabTrajectoryBaseline {
   releaseDate: string;
   scoreNew: number | null;
   scores: FutureEstimatedScores;
+  dePrice?: string;
+  usPrice?: string;
+  apiProviderSource?: string;
+  apiEndpointUrl?: string;
 }
 
 export interface FutureRumorsResearchRequest {

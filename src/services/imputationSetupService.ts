@@ -375,8 +375,33 @@ function findHistoryHeaderRows(
       break;
     }
   }
-  let histHeaderRow1Based = -1;
+
+  // Locate the "How to read this" notes row (typically Row 34) strictly after sourcesRow1Based
+  let notesRow1Based = sourcesRow1Based + 1;
   for (let r = sourcesRow1Based; r < Math.min(rows.length, minHistoryRow - 1); r++) {
+    const row = rows[r] || [];
+    const hasNotesCue = row
+      .slice(0, 6)
+      .some((cell) => {
+        const s = (cell || '').trim();
+        return s.toLowerCase().includes('how to read') || s.length > 450;
+      });
+    if (hasNotesCue) {
+      notesRow1Based = r + 1;
+      break;
+    }
+  }
+
+  const row2Headers = new Set<string>(
+    (rows[1] || [])
+      .map((cell) => (cell || '').replace(/\s+/g, ' ').trim().toLowerCase())
+      .filter((h) => h.length >= 4 && h !== 'logo')
+  );
+
+  // Search for the History Header Row (typically Row 35) strictly AFTER notesRow1Based and BEFORE minHistoryRow
+  const searchStart0 = Math.max(sourcesRow1Based, notesRow1Based);
+  let histHeaderRow1Based = -1;
+  for (let r = searchStart0; r < Math.min(rows.length, minHistoryRow - 1); r++) {
     const row = rows[r] || [];
     const nameCell = (row[layout.colModelName] || '').trim().toLowerCase();
     const labelCell = (row[layout.colNameLabel] || '').trim().toLowerCase();
@@ -384,13 +409,49 @@ function findHistoryHeaderRows(
     if (
       nameCell === 'model name & version' ||
       labelCell === 'model name & version' ||
+      labelCell === 'full ai timeline' ||
+      labelCell === 'history' ||
       creatorCell === 'full ai timeline' ||
-      creatorCell === 'history'
+      creatorCell === 'history' ||
+      creatorCell === 'creator | release'
     ) {
       histHeaderRow1Based = r + 1;
       break;
     }
+
+    // Even if text headers in B/C/AI were temporarily cleared, Row 35 still matches if >=2 cells mirror Row 2 headers
+    // (e.g., primary MAP columns outputting "Integrity & Honesty" and "Data Analysis" in Row 35)
+    let matchedHeaders = 0;
+    for (let c = 1; c < Math.min(48, row.length); c++) {
+      const val = (row[c] || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      if (val && row2Headers.has(val)) {
+        matchedHeaders += 1;
+        if (matchedHeaders >= 2) break;
+      }
+    }
+    if (matchedHeaders >= 2) {
+      histHeaderRow1Based = r + 1;
+      break;
+    }
   }
+
+  // Recovery fallback: if Row 35 was completely cleared (0 headers left), still anchor at Row `notesRow1Based + 1` (Row 35)
+  // as long as that row sits strictly between the notes row and the first released model and is NOT a model/future row.
+  if (histHeaderRow1Based < 0 && notesRow1Based >= sourcesRow1Based && notesRow1Based + 1 < minHistoryRow) {
+    const candIdx = notesRow1Based; // 0-based index of notesRow1Based + 1
+    const candRow = rows[candIdx] || [];
+    const candLabel = (candRow[layout.colNameLabel] || '').trim();
+    const candModel = (candRow[layout.colModelName] || '').trim();
+    const candRelease = (candRow[layout.colReleaseDate] || '').trim();
+    const looksLikeModelRow =
+      candLabel.includes('🔮') ||
+      parseReleaseIsoDate(candRelease) !== null ||
+      (Boolean(candModel) && candModel.toLowerCase() !== 'model name & version');
+    if (!looksLikeModelRow) {
+      histHeaderRow1Based = candIdx + 1;
+    }
+  }
+
   const anchorRow =
     histHeaderRow1Based > sourcesRow1Based && histHeaderRow1Based < minHistoryRow
       ? histHeaderRow1Based
@@ -412,6 +473,10 @@ function resolveAnchorHeaderLabel(
     const raw = (rows[anchorRow1Based - 1]?.[col0Based] || '').trim();
     if (raw && !raw.startsWith('=') && !SHEET_ERROR_TOKENS.has(raw.toUpperCase())) {
       return raw;
+    }
+    const row2 = (rows[1]?.[col0Based] || '').trim();
+    if (row2 && !row2.startsWith('=') && !SHEET_ERROR_TOKENS.has(row2.toUpperCase())) {
+      return row2;
     }
   }
   return fallback;
@@ -2105,14 +2170,122 @@ export interface ImputationLiveCheckResult {
   changedCompositeKeys: CompositeScoreUpdateKey[];
 }
 
+const GERMAN_TO_US_FUNC_MAP: Array<[RegExp, string]> = [
+  [/\bWENN\(/g, 'IF('],
+  [/\bISTZAHL\(/g, 'ISNUMBER('],
+  [/\bRUNDEN\(/g, 'ROUND('],
+  [/\bUND\(/g, 'AND('],
+  [/\bODER\(/g, 'OR('],
+  [/\bZEILEN\(/g, 'ROWS('],
+  [/\bSEQUENZ\(/g, 'SEQUENCE('],
+  [/\bSUCHEN\(/g, 'SEARCH('],
+];
+
+function canonicalizeFormulaLocale(formula: string): string {
+  const trimmed = (formula || '').trim();
+  if (!trimmed.startsWith('=')) return trimmed;
+
+  const body = trimmed.slice(1);
+  // Detect whether ';' is used as argument separator outside quotes and array braces
+  let usesSemicolonArgs = false;
+  {
+    let inDoubleQ = false;
+    let inSingleQ = false;
+    let braceDepth = 0;
+    for (let i = 0; i < body.length; i++) {
+      const ch = body[i];
+      if (inDoubleQ) {
+        if (ch === '"' && body[i + 1] === '"') i += 1;
+        else if (ch === '"') inDoubleQ = false;
+      } else if (inSingleQ) {
+        if (ch === "'" && body[i + 1] === "'") i += 1;
+        else if (ch === "'") inSingleQ = false;
+      } else if (ch === '"') {
+        inDoubleQ = true;
+      } else if (ch === "'") {
+        inSingleQ = true;
+      } else if (ch === '{') {
+        braceDepth += 1;
+      } else if (ch === '}') {
+        braceDepth = Math.max(0, braceDepth - 1);
+      } else if (ch === ';' && braceDepth === 0) {
+        usesSemicolonArgs = true;
+        break;
+      }
+    }
+  }
+
+  let out = '';
+  let inDoubleQ = false;
+  let inSingleQ = false;
+
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i];
+    if (inDoubleQ) {
+      if (!/\s/.test(ch)) out += ch.toUpperCase();
+      if (ch === '"' && body[i + 1] === '"') {
+        out += '"';
+        i += 1;
+      } else if (ch === '"') {
+        inDoubleQ = false;
+      }
+      continue;
+    }
+    if (inSingleQ) {
+      if (!/\s/.test(ch)) out += ch.toUpperCase();
+      if (ch === "'" && body[i + 1] === "'") {
+        out += "'";
+        i += 1;
+      } else if (ch === "'") {
+        inSingleQ = false;
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      inDoubleQ = true;
+      out += ch;
+      continue;
+    }
+    if (ch === "'") {
+      inSingleQ = true;
+      out += ch;
+      continue;
+    }
+    if (/\s/.test(ch)) continue;
+
+    if (usesSemicolonArgs) {
+      if (ch === ';') {
+        out += ',';
+        continue;
+      }
+      if (ch === '\\') {
+        out += ',';
+        continue;
+      }
+      if (ch === ',' && i > 0 && /\d/.test(body[i - 1]) && i + 1 < body.length && /\d/.test(body[i + 1])) {
+        out += '.';
+        continue;
+      }
+    }
+
+    out += ch.toUpperCase();
+  }
+
+  let canonical = `=${out}`;
+  for (const [re, replacement] of GERMAN_TO_US_FUNC_MAP) {
+    canonical = canonical.replace(re, replacement);
+  }
+  return canonical;
+}
+
 function normalizeFormulaForDiff(formula: string): string {
-  return (formula || '')
-    .trim()
-    .replace(/\s+/g, '')
-    .toUpperCase()
+  return canonicalizeFormulaLocale(formula)
+    .replace(/\$(?=[A-Z]+\$?\d+|\d+)/g, '')
     .replace(/\+-/g, '-')
     .replace(/--/g, '+')
-    .replace(/(\d+)\.0+(?![0-9])/g, '$1');
+    .replace(/(\d+)\.0+(?![0-9])/g, '$1')
+    .replace(/(\d+\.\d*[1-9])0+(?![0-9])/g, '$1');
 }
 
 const SHEET_ERROR_TOKENS = new Set(['#ERROR!', '#NAME?', '#REF!', '#VALUE!', '#N/A', '#DIV/0!']);
@@ -2130,33 +2303,44 @@ export async function checkLiveImputationFormulaUpdates(params: {
   layout?: SheetColumnLayout;
 }): Promise<ImputationLiveCheckResult> {
   const { spreadsheetId, sheetTitle, accessToken, rawRows, layout } = params;
-  const effectiveLayout = layout ?? detectSheetColumns(rawRows);
+  const [liveFormulas, liveFormattedValues] = await Promise.all([
+    fetchSheetValues(spreadsheetId, sheetTitle, accessToken, 'FORMULA'),
+    fetchSheetValues(spreadsheetId, sheetTitle, accessToken, 'FORMATTED_VALUE').catch(
+      () => [] as string[][]
+    ),
+  ]);
+
+  const effectiveRows = liveFormattedValues.length > 0 ? liveFormattedValues : rawRows;
+  const effectiveLayout =
+    liveFormattedValues.length > 0 ? detectSheetColumns(effectiveRows) : layout ?? detectSheetColumns(rawRows);
   const { minHistoryRow, lastHistoryRow, modelRowNumbers } = findHistoryRowBounds(
-    rawRows,
+    effectiveRows,
     effectiveLayout
   );
   const { histHeaderRow1Based, anchorRow } = findHistoryHeaderRows(
-    rawRows,
+    effectiveRows,
     effectiveLayout,
     minHistoryRow
   );
   const hasHeaderAnchor = histHeaderRow1Based > 0 && anchorRow === histHeaderRow1Based;
-  const liveFormulas = await fetchSheetValues(spreadsheetId, sheetTitle, accessToken, 'FORMULA');
-  const integrityEb = fitIntegrityEmpiricalBayes(rawRows, effectiveLayout, modelRowNumbers);
+  const integrityEb = fitIntegrityEmpiricalBayes(effectiveRows, effectiveLayout, modelRowNumbers);
 
   const checkColumnSpillingFormula = (
     col0Based: number,
     expectedFormula: string
   ): ImputationFormulaDiffStatus => {
     for (let rowNum = anchorRow; rowNum <= lastHistoryRow; rowNum++) {
-      const val = (rawRows[rowNum - 1]?.[col0Based] || '').trim().toUpperCase();
+      const val = (effectiveRows[rowNum - 1]?.[col0Based] || '').trim().toUpperCase();
       if (SHEET_ERROR_TOKENS.has(val)) {
         return 'formula_error';
       }
     }
 
     const anchorCell = liveFormulas[anchorRow - 1]?.[col0Based] ?? '';
-    if (normalizeFormulaForDiff(anchorCell) !== normalizeFormulaForDiff(expectedFormula)) {
+    const normAnchor = normalizeFormulaForDiff(anchorCell);
+    const normExpectedUs = normalizeFormulaForDiff(expectedFormula);
+    const normExpectedDe = normalizeFormulaForDiff(localizeFormulaForLocale(expectedFormula, true));
+    if (normAnchor !== normExpectedUs && normAnchor !== normExpectedDe) {
       return 'formula_changed';
     }
 
@@ -2183,7 +2367,7 @@ export async function checkLiveImputationFormulaUpdates(params: {
     }
 
     const headerLabel = hasHeaderAnchor
-      ? resolveAnchorHeaderLabel(rawRows, anchorRow, impCol, spec.impHeader)
+      ? resolveAnchorHeaderLabel(effectiveRows, anchorRow, impCol, spec.impHeader)
       : undefined;
 
     const expectedFormula = spec.defaultWriteFormula
@@ -2224,7 +2408,7 @@ export async function checkLiveImputationFormulaUpdates(params: {
 
   if (effectiveLayout.colNewScore >= 0) {
     const headerLabel = hasHeaderAnchor
-      ? resolveAnchorHeaderLabel(rawRows, anchorRow, effectiveLayout.colNewScore, 'Final Score')
+      ? resolveAnchorHeaderLabel(effectiveRows, anchorRow, effectiveLayout.colNewScore, 'Final Score')
       : undefined;
     const expectedFinal = buildFinalScoreArrayFormula(
       anchorRow,
@@ -2240,7 +2424,7 @@ export async function checkLiveImputationFormulaUpdates(params: {
   if (effectiveLayout.colWorstCaseScore >= 0) {
     const headerLabel = hasHeaderAnchor
       ? resolveAnchorHeaderLabel(
-          rawRows,
+          effectiveRows,
           anchorRow,
           effectiveLayout.colWorstCaseScore,
           'Worst Case Score'
@@ -2762,6 +2946,93 @@ export async function executeImputationColumnsSetup(params: {
     updatedCompositeScoresCount += 1;
   }
 
+  // 4c. Auto-restore any vanished static column headers in the History Header Row (Row 35) from Row 2
+  //     and extend any truncated primary-column spilling MAP formulas in Row 35 (e.g. M35/S35 stuck at :285 -> :lastHistoryRow).
+  let cachedPostFormulas: string[][] | null = null;
+  const loadPostFormulas = async (): Promise<string[][]> => {
+    if (!cachedPostFormulas) {
+      cachedPostFormulas = await fetchSheetValues(spreadsheetId, sheetTitle, accessToken, 'FORMULA');
+    }
+    return cachedPostFormulas;
+  };
+
+  if (hasHeaderAnchor && anchorRow > sourcesRow1Based && anchorRow < minHistoryRow) {
+    const postFormulas = await loadPostFormulas();
+    const row2Post = postFormulas[1] || [];
+    const anchorFormulaRow = postFormulas[anchorRow - 1] || [];
+    const managedMapCols = new Set<number>();
+    for (const spec of selectedSpecs) {
+      const impCol = spec.getImpCol(postLayout);
+      if (impCol !== undefined) managedMapCols.add(impCol);
+    }
+    if (updateFinalScore && postLayout.colNewScore >= 0) {
+      managedMapCols.add(postLayout.colNewScore);
+    }
+    if (updateWorstCase && postLayout.colWorstCaseScore >= 0) {
+      managedMapCols.add(postLayout.colWorstCaseScore);
+    }
+
+    const totalHeaderCols = Math.max(row2Post.length, anchorFormulaRow.length);
+    for (let c = 1; c < totalHeaderCols; c++) {
+      if (managedMapCols.has(c)) continue;
+      const curCell = (anchorFormulaRow[c] || '').trim();
+      const row2Title = (row2Post[c] || '').trim();
+
+      const isSpillingFormula = /^=\s*(MAP|ARRAYFORMULA|BYROW)\s*\(/i.test(curCell);
+      if (isSpillingFormula) {
+        // Keep existing spilling MAP formulas intact (e.g. M35 Integrity & Honesty, S35 Data Analysis),
+        // but extend truncated end-rows (e.g. :285 -> :292) and strip any legacy 🔮 skip guard.
+        let updated = curCell;
+        if (updated.includes('🔮')) {
+          updated = updated
+            .replace(
+              /OR\(\s*([A-Za-z0-9_]+="")\s*[,;]\s*ISNUMBER\(SEARCH\("🔮"\s*[,;]\s*[A-Za-z0-9_]+&""\)\)\s*\)/gi,
+              '$1'
+            )
+            .replace(/ISNUMBER\(SEARCH\("🔮"\s*[,;]\s*[A-Za-z0-9_]+&""\)\)/gi, 'FALSE');
+        }
+        const rangeEndMatches = Array.from(
+          updated.matchAll(new RegExp(`(\\$?[A-Z]{1,3}\\$?${anchorRow}:\\$?[A-Z]{1,3}\\$?)(\\d+)`, 'gi'))
+        );
+        if (rangeEndMatches.length > 0) {
+          const endNums = new Set(rangeEndMatches.map((m) => Number(m[2])));
+          if (endNums.size === 1) {
+            const existingEnd = Array.from(endNums)[0];
+            if (existingEnd >= 100 && existingEnd < lastHistoryRow) {
+              updated = updated.replace(
+                new RegExp(`(\\$?[A-Z]{1,3}\\$?${anchorRow}:\\$?[A-Z]{1,3}\\$?)${existingEnd}\\b`, 'gi'),
+                `$1${lastHistoryRow}`
+              );
+            }
+          }
+        }
+        if (updated !== curCell) {
+          cellBlocks.push({
+            startRow0Based: anchorRow - 1,
+            startCol0Based: c,
+            rows: [[localizeFormulaForLocale(updated, useCommaDecimalSyntax)]],
+          });
+        }
+        continue;
+      }
+
+      if (!row2Title || row2Title.startsWith('=')) continue;
+      const isSimpleRef = /^=\s*\$?[A-Z]{1,3}\$?\d+\s*$/i.test(curCell);
+      if (isSimpleRef) continue;
+
+      const curFormattedVal = (freshGrid.rows[anchorRow - 1]?.[c] || '').trim();
+      const isStrayBlankDataFormula = curCell.startsWith('=') && !curFormattedVal;
+      if (!curCell || isStrayBlankDataFormula) {
+        const restoredTitle = c === postLayout.colNameLabel ? 'Full AI Timeline' : row2Title;
+        cellBlocks.push({
+          startRow0Based: anchorRow - 1,
+          startCol0Based: c,
+          rows: [[restoredTitle]],
+        });
+      }
+    }
+  }
+
   // 5. Inspect remaining live OLD / NEW / Worst Case formulas (post-insertion), strip any swallowed Imp/Raw sidecar columns,
   //    and ensure formulas match the spreadsheet's locale (skipping columns just upgraded to spilling MAP formulas).
   const repairedScoreBreakdown = { old: 0, new: 0, worstCase: 0 };
@@ -2770,7 +3041,7 @@ export async function executeImputationColumnsSetup(params: {
   if (repairCompositeScores) {
     const sidecarCols = collectSidecarColumns(postLayout);
     if (sidecarCols.size > 0) {
-      const liveFormulas = await fetchSheetValues(spreadsheetId, sheetTitle, accessToken, 'FORMULA');
+      const liveFormulas = await loadPostFormulas();
       const scoreCols: Array<{ key: 'old' | 'new' | 'worstCase'; colIdx: number }> = [
         ...(postLayout.colOldScore !== undefined && postLayout.colOldScore >= 0
           ? [{ key: 'old' as const, colIdx: postLayout.colOldScore }]

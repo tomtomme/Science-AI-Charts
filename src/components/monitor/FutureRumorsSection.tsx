@@ -27,6 +27,7 @@ import {
 } from '../../services/futureRumorsService';
 import { GoogleSheetsApiError } from '../../services/googleSheetsService';
 import type { FutureEstimatedScores } from '../../types/futureRumors';
+import { TOP_LLM_RUMOR_SOURCES } from '../../data/futureRumorSources';
 
 const FORECAST_BENCH_FIELDS: Array<{
   key: keyof FutureEstimatedScores;
@@ -79,7 +80,6 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
   }) => {
     const isDe = lang === 'de';
     const [isExpanded, setIsExpanded] = useState(false);
-    const [showSources, setShowSources] = useState(false);
     const [isResearching, setIsResearching] = useState(false);
     const [researchError, setResearchError] = useState<string | null>(null);
     const [report, setReport] = useState<FutureRumorsReport | null>(null);
@@ -90,8 +90,13 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
     const [isWriting, setIsWriting] = useState(false);
 
     const existingFutureRange = useMemo(
-      () => findExistingFutureRowRange(models, firstReleasedHistoryRow),
-      [models, firstReleasedHistoryRow]
+      () =>
+        findExistingFutureRowRange(
+          models,
+          firstReleasedHistoryRow,
+          Math.max(36, columnLayout?.historyStartRow || 36)
+        ),
+      [models, firstReleasedHistoryRow, columnLayout?.historyStartRow]
     );
 
     const existingFutureModels = useMemo(
@@ -193,13 +198,14 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
           existingFutureRange,
           replaceExisting,
           rumors: selectedModels,
+          releasedModels: models.filter((m) => !m.isFuture),
           accessToken,
         });
         setConfirmingWrite(false);
         onWriteSuccess(
           isDe
-            ? `${selectedModels.length} Zukunfts-Prognosen (inkl. geschätztem Datum, 8 Punktzahlen & Lavendel-Markierung) in Zeilen ${res.insertedStartRow}–${res.insertedEndRow} eingefügt.`
-            : `Inserted ${selectedModels.length} future forecasts (estimated date, 8 scores & lavender highlight) into rows ${res.insertedStartRow}–${res.insertedEndRow}.`
+            ? `${selectedModels.length} Zukunfts-Prognosen (inkl. Scores, Preise & API-Metadaten) in Zeilen ${res.insertedStartRow}–${res.insertedEndRow} eingefügt.`
+            : `Inserted ${selectedModels.length} future forecasts (scores, pricing & API metadata) into rows ${res.insertedStartRow}–${res.insertedEndRow}.`
         );
         if (onRefreshFromSheets) {
           await onRefreshFromSheets();
@@ -262,8 +268,8 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-violet-700 dark:group-hover:text-violet-300 transition-colors">
                   {isDe
-                    ? 'Zukunfts-Modelle & Prognosen (Gerüchteküche · Top 10 · Manuell auf Klick)'
-                    : 'Future Models & Forecasts (Rumor Mill · Top 10 · Manual on Click)'}
+                    ? 'Zukunfts-Modelle & Prognosen (Nächste 2 Monate · Manuell auf Klick)'
+                    : 'Future Models & Forecasts (Next 2 Months · Manual on Click)'}
                 </span>
                 <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-violet-100 dark:bg-violet-900/50 text-violet-700 dark:text-violet-300">
                   {existingFutureModels.length}{' '}
@@ -330,70 +336,44 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
               </div>
             )}
 
-            {/* Top 10 Rumor Sources Overview */}
-            {report && (
-              <div className="rounded-md border border-slate-200/90 dark:border-slate-800 bg-white/80 dark:bg-slate-900/70 overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => setShowSources((p) => !p)}
-                  className="w-full flex items-center justify-between px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer"
-                >
-                  <span className="inline-flex items-center gap-1.5">
-                    <Globe className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
-                    {isDe
-                      ? `Durchsuchte Top-${report.sources.length} LLM-Gerüchteküche-Quellen & Web-Grounding (${report.groundingSources.length} Treffer)`
-                      : `Searched Top-${report.sources.length} LLM Rumor Sources & Web Grounding (${report.groundingSources.length} citations)`}
-                  </span>
-                  {showSources ? (
-                    <ChevronDown className="w-3.5 h-3.5" />
+            {/* Compact Linked Sources Bar (always visible & clickable, no prose) */}
+            <div className="rounded-md border border-slate-200/90 dark:border-slate-800 bg-white/80 dark:bg-slate-900/70 px-2.5 py-2">
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span className="inline-flex items-center gap-1 font-semibold text-slate-600 dark:text-slate-300 mr-1 shrink-0">
+                  <Globe className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
+                  {isDe ? 'Quellen:' : 'Sources:'}
+                </span>
+                {(report?.sources || TOP_LLM_RUMOR_SOURCES).map((src) => {
+                  const safeUrl = toSafeHttpUrl(src.url);
+                  const hasLive = typeof src.signalCount === 'number' && src.signalCount > 0;
+                  return safeUrl ? (
+                    <a
+                      key={src.id}
+                      href={safeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={isDe ? src.descriptionDe : src.descriptionEn}
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 hover:border-violet-400 hover:text-violet-700 dark:hover:text-violet-300 transition-colors"
+                    >
+                      <span>{src.name}</span>
+                      {hasLive && (
+                        <span className="font-mono text-[10px] text-emerald-700 dark:text-emerald-400 font-semibold">
+                          ({src.signalCount})
+                        </span>
+                      )}
+                      <ExternalLink className="w-2.5 h-2.5 opacity-60 shrink-0" />
+                    </a>
                   ) : (
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  )}
-                </button>
-                {showSources && (
-                  <div className="px-2.5 pb-2.5 pt-1 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 md:grid-cols-2 gap-1.5">
-                    {report.sources.map((src, idx) => {
-                      const safeUrl = toSafeHttpUrl(src.url);
-                      return (
-                        <div
-                          key={src.id}
-                          className="text-[11px] rounded border border-slate-200/70 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 px-2 py-1.5 flex items-start justify-between gap-2"
-                        >
-                          <div className="min-w-0">
-                            <div className="font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1">
-                              <span className="font-mono text-[10px] text-slate-400">
-                                {idx + 1}.
-                              </span>
-                              {safeUrl ? (
-                                <a
-                                  href={safeUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="hover:text-violet-600 dark:hover:text-violet-400 inline-flex items-center gap-1 truncate"
-                                >
-                                  <span className="truncate">{src.name}</span>
-                                  <ExternalLink className="w-2.5 h-2.5 shrink-0 opacity-70" />
-                                </a>
-                              ) : (
-                                <span className="truncate">{src.name}</span>
-                              )}
-                            </div>
-                            <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
-                              {isDe ? src.descriptionDe : src.descriptionEn}
-                            </p>
-                          </div>
-                          {typeof src.signalCount === 'number' && src.signalCount > 0 && (
-                            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 shrink-0">
-                              {src.signalCount} live
-                            </span>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
+                    <span
+                      key={src.id}
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200"
+                    >
+                      {src.name}
+                    </span>
+                  );
+                })}
               </div>
-            )}
+            </div>
 
             {/* Researched Future Models Editable Table */}
             {report && editableModels.length > 0 && (
@@ -675,10 +655,10 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
             )}
 
             {!report && !isResearching && !researchError && (
-              <div className="text-[11px] text-slate-600 dark:text-slate-400">
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">
                 {isDe
-                  ? 'Klicke auf „Gerüchte recherchieren“, um die Top 10 unveröffentlichten Spitzenmodelle aus TestingCatalog, Hacker News, Reddit (r/LocalLLaMA, r/singularity), LMArena, GitHub-PRs (vLLM/LiteLLM/transformers), The Information, Bloomberg, SemiAnalysis, Hugging Face & KI-YouTube-Quellen zu sammeln.'
-                  : 'Click "Research Rumors" to gather the Top 10 unreleased frontier models across TestingCatalog, Hacker News, Reddit, LMArena, GitHub PRs, insider press, SemiAnalysis, Hugging Face & AI YouTube.'}
+                  ? 'Klicke oben auf „Gerüchte & Prognosen“, um konkrete Leaks, Stealth-Modelle und Release-Termine der nächsten 2 Monate abzurufen.'
+                  : 'Click "Research Forecasts" above to fetch concrete leaks, stealth models & release windows for the next 2 months.'}
               </div>
             )}
           </div>
