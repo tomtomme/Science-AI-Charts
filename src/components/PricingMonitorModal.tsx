@@ -7,10 +7,6 @@ import {
   AlertTriangle,
   Save,
   LogOut,
-  Trophy,
-  Scale,
-  Briefcase,
-  HelpCircle,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { useModalDialog } from '../hooks/useModalDialog';
@@ -82,16 +78,15 @@ import { ApiTokenPricingSection } from './monitor/ApiTokenPricingSection';
 import { PricingDiffSection } from './monitor/PricingDiffSection';
 import {
   BenchmarkDiffRowViewModel,
-  BenchmarkDiffSection,
   BenchmarkPickerOption,
   ResolvedBenchmarkTarget,
   useBenchmarkSelectionState,
 } from './monitor/BenchmarkDiffSection';
 import {
   AA_METRIC_LABELS,
-  ArtificialAnalysisDiffSection,
   ResolvedAaTarget,
 } from './monitor/ArtificialAnalysisDiffSection';
+import { UnifiedScoreDiffSection } from './monitor/UnifiedScoreDiffSection';
 import { NewModelRowDraftDialog } from './monitor/NewModelRowDraftDialog';
 import { SheetWriteConfirmDialog } from './monitor/SheetWriteConfirmDialog';
 import { MissingLabsSection } from './monitor/MissingLabsSection';
@@ -2938,34 +2933,28 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                 getPickerOptionsForRow={getFreeApiPickerOptions}
               />
 
-              {/* Score Checkers — sorted in exact Google Sheet column order:
-                  1. Artificial Analysis (D–L, P–U, AR–AT)
-                  2. Integrity-Bench (M–O)
-                  3. GDPx (V–X)
-                  4. Vals Index (Y–AA)
-                  5. SimpleBench (AO–AQ) */}
-              <ArtificialAnalysisDiffSection
+              {/* Unified Score Checker — combines all 5 score sources (AA 6-col, Integrity, GDPx, Vals, SimpleBench)
+                  into a single table with source filter pills while keeping per-source ignore & mapping lists separate */}
+              <UnifiedScoreDiffSection
                 lang={lang}
-                isChecking={isCheckingAa}
                 isSheetsConnected={isSheetsConnected}
-                rawReport={aaReport}
-                effectiveReport={effectiveAaDiffReport}
-                actionableRows={aaRows}
-                ignoredRows={aaIgnored}
-                mappedRows={aaMapped}
-                selectedCells={selectedAaCells}
-                manualRowOverrides={aaManualOverrides}
-                showIgnored={aaShowIgnored}
                 minHistoryRow={minHistoryRow}
                 researchingRowId={researchingRowId}
-                onToggleShowIgnored={() => setAaShowIgnored((prev) => !prev)}
-                onToggleMetricCell={handleToggleAaMetricCell}
-                onToggleRowAllMetrics={handleToggleAaRowAllMetrics}
-                onToggleSectionAll={handleToggleAaSectionAll}
-                onAssignManualRow={handleAssignAaManualRow}
-                onRestoreModel={onRestoreAaModel}
-                onRemoveManualMapping={onRemoveAaMapping}
-                onResearchNewModel={(item) =>
+                isCheckingAa={isCheckingAa}
+                aaRawReport={aaReport}
+                aaEffectiveReport={effectiveAaDiffReport}
+                aaActionableRows={aaRows}
+                aaIgnoredRows={aaIgnored}
+                aaMappedRows={aaMapped}
+                selectedAaCells={selectedAaCells}
+                aaManualOverrides={aaManualOverrides}
+                onToggleAaMetricCell={handleToggleAaMetricCell}
+                onToggleAaRowAllMetrics={handleToggleAaRowAllMetrics}
+                onToggleAaSectionAll={handleToggleAaSectionAll}
+                onAssignAaManualRow={handleAssignAaManualRow}
+                onRestoreAaModel={onRestoreAaModel}
+                onRemoveAaManualMapping={onRemoveAaMapping}
+                onResearchAaNewModel={(item) =>
                   void handleResearchNewModel({
                     sourceMonitor: 'aa',
                     sourceId: item.aaId,
@@ -2982,318 +2971,152 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                     },
                   })
                 }
-                resolveTarget={(item) => resolveAaTarget(item)}
-                getPickerOptionsForRow={getAaPickerOptions}
-              />
-
-              {/* Integrity-Bench Section (Cols M–O) */}
-              <BenchmarkDiffSection<IntegrityDiffItem>
-                lang={lang}
-                accent="teal"
-                icon={<Scale className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />}
-                title={
-                  lang === 'de' ? 'Integrity (Täglich / 24 Std.)' : 'Integrity (Daily / 24h)'
-                }
-                sourceUrl="https://integrity-bench.com/"
-                sourceDomainLabel="integrity-bench.com"
-                headerCountText={
-                  integrityReport
-                    ? `${integrityReport.totalSourceModels} LLMs${
-                        integrityReport.sourceUpdatedAt
-                          ? ` · ${formatMonitorTimestamp(integrityReport.sourceUpdatedAt, lang)}`
-                          : ''
-                      }`
-                    : undefined
-                }
-                modelColumnHeader={lang === 'de' ? 'Integrity-Modell' : 'Integrity Model'}
-                scoreColumnHeader={lang === 'de' ? 'Vergleich' : 'Comparison'}
-                checkingText={
-                  lang === 'de'
-                    ? 'Prüfe integrity-bench.com ("Table")…'
-                    : 'Checking integrity-bench.com ("Table")…'
-                }
-                bannerPrefixActionable={
-                  effectiveIntegrityDiffReport
-                    ? lang === 'de'
-                      ? `Integrity: ${effectiveIntegrityDiffReport.actionableCount} Änderung(en):`
-                      : `Integrity: ${effectiveIntegrityDiffReport.actionableCount} update(s):`
-                    : ''
-                }
-                bannerPrefixOk="Integrity OK:"
-                unmatchedPillLabel={lang === 'de' ? 'Offen' : 'Unmatched'}
-                unmatchedBadgeLabel={lang === 'de' ? 'Offen' : 'Unmatched'}
-                missingBadgeLabel={lang === 'de' ? 'Fehlt' : 'Missing'}
-                estimateBadgeLabel={lang === 'de' ? 'Schätzwert' : 'Estimate'}
-                changedBadgeLabel={lang === 'de' ? 'Geändert' : 'Changed'}
-                unchangedOkLabel="OK"
-                supportsBoldState={true}
-                showSelectAllToggle={true}
-                showRankInRow={true}
-                minHistoryRow={minHistoryRow}
-                assignPlaceholder={lang === 'de' ? '— Zuordnen —' : '— Assign —'}
-                isChecking={isCheckingIntegrity}
-                isSheetsConnected={isSheetsConnected}
-                rawReport={integrityReport}
-                effectiveReport={effectiveIntegrityDiffReport}
-                actionableRows={integrityRows}
-                ignoredRows={integrityIgnored}
-                mappedRows={integrityMapped}
-                selectedIds={intSel.selectedIds}
-                manualRowOverrides={intSel.manualRowOverrides}
-                showIgnored={intSel.showIgnored}
-                onToggleShowIgnored={intSel.toggleShowIgnored}
-                onToggleItem={intSel.toggleItem}
-                onToggleAll={intSel.toggleAll}
-                onAssignManualRow={(id, val) => intSel.assignManualRow(id, val, false)}
-                onRestoreModel={onRestoreIntegrityModel}
-                onRemoveManualMapping={onRemoveIntegrityMapping}
-                resolveTarget={(row) => resolveIntegrityTarget(row.raw, intSel.manualRowOverrides)}
-                getPickerOptionsForRow={getIntegrityPickerOptions}
-                defaultLiveDecimals={1}
-                researchingRowId={researchingRowId}
-                researchKeyPrefix="integrity"
-                onResearchNewModel={(row) =>
-                  void handleResearchNewModel({
-                    sourceMonitor: 'integrity',
-                    sourceId: row.id,
-                    modelName: row.name,
-                    knownScores: { integrity: row.liveScore },
-                  })
-                }
-              />
-
-              {/* GDPx Section (Cols V–X) */}
-              <BenchmarkDiffSection<GdpxDiffItem>
-                lang={lang}
-                accent="indigo"
-                icon={<Trophy className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />}
-                title={lang === 'de' ? 'GDPx (Täglich / 24 Std.)' : 'GDPx (Daily / 24h)'}
-                sourceUrl="https://gdpx.semianalysis.com/"
-                sourceDomainLabel="gdpx.semianalysis.com"
-                headerCountText={
-                  gdpxReport
-                    ? `${gdpxReport.totalSourceModels} LLMs${
-                        gdpxReport.sourceUpdatedAt ? ` · ${gdpxReport.sourceUpdatedAt}` : ''
-                      }`
-                    : undefined
-                }
-                modelColumnHeader={lang === 'de' ? 'GDPx-Modell' : 'GDPx Model'}
-                scoreColumnHeader={lang === 'de' ? 'Vergleich' : 'Comparison'}
-                checkingText={
-                  lang === 'de'
-                    ? 'Prüfe gdpx.semianalysis.com…'
-                    : 'Checking gdpx.semianalysis.com…'
-                }
-                bannerPrefixActionable={
-                  effectiveGdpxDiffReport
-                    ? lang === 'de'
-                      ? `GDPx: ${effectiveGdpxDiffReport.actionableCount} Änderung(en):`
-                      : `GDPx: ${effectiveGdpxDiffReport.actionableCount} update(s):`
-                    : ''
-                }
-                bannerPrefixOk="GDPx OK:"
-                unmatchedPillLabel={lang === 'de' ? 'Neu' : 'New'}
-                unmatchedBadgeLabel={lang === 'de' ? 'Neues LLM' : 'New LLM'}
-                missingBadgeLabel={lang === 'de' ? 'Fehlt' : 'Missing'}
-                estimateBadgeLabel={lang === 'de' ? 'Schätzwert' : 'Estimate'}
-                changedBadgeLabel={lang === 'de' ? 'Geändert' : 'Changed'}
-                unchangedOkLabel="OK"
-                supportsBoldState={true}
-                showSelectAllToggle={false}
-                showRankInRow={false}
-                minHistoryRow={minHistoryRow}
-                assignPlaceholder={lang === 'de' ? '— Zuordnen —' : '— Assign —'}
-                isChecking={isCheckingGdpx}
-                isSheetsConnected={isSheetsConnected}
-                rawReport={gdpxReport}
-                effectiveReport={effectiveGdpxDiffReport}
-                actionableRows={gdpxRows}
-                ignoredRows={gdpxIgnored}
-                mappedRows={gdpxMapped}
-                selectedIds={gdpxSel.selectedIds}
-                manualRowOverrides={gdpxSel.manualRowOverrides}
-                showIgnored={gdpxSel.showIgnored}
-                onToggleShowIgnored={gdpxSel.toggleShowIgnored}
-                onToggleItem={gdpxSel.toggleItem}
-                onToggleAll={gdpxSel.toggleAll}
-                onAssignManualRow={(id, val) => gdpxSel.assignManualRow(id, val, false)}
-                onRestoreModel={onRestoreGdpxModel}
-                onRemoveManualMapping={onRemoveGdpxMapping}
-                resolveTarget={(row) => resolveGdpxTarget(row.raw, gdpxSel.manualRowOverrides)}
-                getPickerOptionsForRow={getGdpxPickerOptions}
-                defaultLiveDecimals={1}
-                researchingRowId={researchingRowId}
-                researchKeyPrefix="gdpx"
-                onResearchNewModel={(row) =>
-                  void handleResearchNewModel({
-                    sourceMonitor: 'gdpx',
-                    sourceId: row.id,
-                    modelName: row.name,
-                    creatorHint: row.raw.lab || undefined,
-                    knownScores: { gdpx: row.liveScore },
-                  })
-                }
-              />
-
-              {/* Vals Index Section (Cols Y–AA) */}
-              <BenchmarkDiffSection<ValsDiffItem>
-                lang={lang}
-                accent="cyan"
-                icon={<Briefcase className="w-3.5 h-3.5 text-cyan-700 dark:text-cyan-400 shrink-0" />}
-                title={
-                  lang === 'de'
-                    ? `Vals ${valsReport?.versionLabel || 'v2.2'} (Täglich / 24 Std.)`
-                    : `Vals ${valsReport?.versionLabel || 'v2.2'} (Daily / 24h)`
-                }
-                sourceUrl="https://www.vals.ai/benchmarks/vals_index"
-                sourceDomainLabel="vals.ai/benchmarks/vals_index"
-                headerCountText={
-                  valsReport
-                    ? `${valsReport.totalSourceModels} ${lang === 'de' ? 'Einträge' : 'entries'}${
-                        valsReport.sourceUpdatedAt ? ` · ${valsReport.sourceUpdatedAt}` : ''
-                      }`
-                    : undefined
-                }
-                modelColumnHeader={lang === 'de' ? 'Vals-Modell' : 'Vals Model'}
-                scoreColumnHeader={lang === 'de' ? 'Vergleich' : 'Comparison'}
-                checkingText={
-                  lang === 'de'
-                    ? 'Prüfe vals.ai (Vals Index v2.2)…'
-                    : 'Checking vals.ai (Vals Index v2.2)…'
-                }
-                bannerPrefixActionable={
-                  effectiveValsDiffReport
-                    ? lang === 'de'
-                      ? `Vals ${effectiveValsDiffReport.versionLabel}: ${effectiveValsDiffReport.actionableCount} Änderung(en):`
-                      : `Vals ${effectiveValsDiffReport.versionLabel}: ${effectiveValsDiffReport.actionableCount} update(s):`
-                    : ''
-                }
-                bannerPrefixOk={`Vals ${effectiveValsDiffReport?.versionLabel || 'v2.2'} OK:`}
-                unmatchedPillLabel={lang === 'de' ? 'Neu' : 'New'}
-                unmatchedBadgeLabel={lang === 'de' ? 'Neu / Ergänzen' : 'New / Insert'}
-                missingBadgeLabel={lang === 'de' ? 'Fehlt' : 'Missing'}
-                estimateBadgeLabel={lang === 'de' ? 'Schätzwert' : 'Estimate'}
-                changedBadgeLabel={lang === 'de' ? 'Geändert' : 'Changed'}
-                unchangedOkLabel="OK"
-                supportsBoldState={true}
-                supportsInsertNewRow={true}
-                showSelectAllToggle={true}
-                showRankInRow={true}
-                minHistoryRow={minHistoryRow}
-                assignPlaceholder={
-                  lang === 'de' ? '— Zuordnen / ergänzen —' : '— Assign / Add —'
-                }
-                isChecking={isCheckingVals}
-                isSheetsConnected={isSheetsConnected}
-                rawReport={valsReport}
-                effectiveReport={effectiveValsDiffReport}
-                actionableRows={valsRows}
-                ignoredRows={valsIgnored}
-                mappedRows={valsMapped}
-                selectedIds={valsSel.selectedIds}
-                manualRowOverrides={valsSel.manualRowOverrides}
-                showIgnored={valsSel.showIgnored}
-                onToggleShowIgnored={valsSel.toggleShowIgnored}
-                onToggleItem={valsSel.toggleItem}
-                onToggleAll={valsSel.toggleAll}
-                onAssignManualRow={(id, val) => valsSel.assignManualRow(id, val, true)}
-                onRestoreModel={onRestoreValsModel}
-                onRemoveManualMapping={onRemoveValsMapping}
-                resolveTarget={(row) => resolveValsTarget(row.raw, valsSel.manualRowOverrides)}
-                getPickerOptionsForRow={getValsPickerOptions}
-                defaultLiveDecimals={2}
-                researchingRowId={researchingRowId}
-                researchKeyPrefix="vals"
-                onResearchNewModel={(row) =>
-                  void handleResearchNewModel({
-                    sourceMonitor: 'vals',
-                    sourceId: row.id,
-                    modelName: row.name,
-                    creatorHint: row.raw.company || undefined,
-                    knownScores: { vals: row.liveScore },
-                  })
-                }
-              />
-
-              {/* SimpleBench Section (Cols AO–AQ) */}
-              <BenchmarkDiffSection<SimpleBenchDiffItem>
-                lang={lang}
-                accent="amber"
-                icon={<HelpCircle className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 shrink-0" />}
-                title={
-                  lang === 'de' ? 'SimpleBench (Täglich / 24 Std.)' : 'SimpleBench (Daily / 24h)'
-                }
-                sourceUrl="https://simple-bench.com/"
-                sourceDomainLabel="simple-bench.com"
-                headerCountText={
-                  simpleBenchReport
-                    ? `${simpleBenchReport.totalSourceModels} LLMs${
-                        simpleBenchReport.sourceUpdatedAt
-                          ? ` · ${simpleBenchReport.sourceUpdatedAt}`
-                          : ''
-                      }`
-                    : undefined
-                }
-                modelColumnHeader={lang === 'de' ? 'SimpleBench-Modell' : 'SimpleBench Model'}
-                scoreColumnHeader={lang === 'de' ? 'Vergleich' : 'Comparison'}
-                checkingText={
-                  lang === 'de'
-                    ? 'Prüfe simple-bench.com…'
-                    : 'Checking simple-bench.com…'
-                }
-                bannerPrefixActionable={
-                  effectiveSimpleBenchDiffReport
-                    ? lang === 'de'
-                      ? `SimpleBench: ${effectiveSimpleBenchDiffReport.actionableCount} Änderung(en):`
-                      : `SimpleBench: ${effectiveSimpleBenchDiffReport.actionableCount} update(s):`
-                    : ''
-                }
-                bannerPrefixOk="SimpleBench OK:"
-                unmatchedPillLabel={lang === 'de' ? 'Neu' : 'New'}
-                unmatchedBadgeLabel={lang === 'de' ? 'Neu / Ergänzen' : 'New / Insert'}
-                missingBadgeLabel={lang === 'de' ? 'Fehlt' : 'Missing'}
-                estimateBadgeLabel={lang === 'de' ? 'Schätzwert' : 'Estimate'}
-                changedBadgeLabel={lang === 'de' ? 'Geändert' : 'Changed'}
-                unchangedOkLabel="OK"
-                supportsBoldState={true}
-                supportsInsertNewRow={true}
-                showSelectAllToggle={true}
-                showRankInRow={true}
-                minHistoryRow={minHistoryRow}
-                assignPlaceholder={
-                  lang === 'de' ? '— Zuordnen / ergänzen —' : '— Assign / Add —'
-                }
-                isChecking={isCheckingSimpleBench}
-                isSheetsConnected={isSheetsConnected}
-                rawReport={simpleBenchReport}
-                effectiveReport={effectiveSimpleBenchDiffReport}
-                actionableRows={simpleBenchRows}
-                ignoredRows={simpleBenchIgnored}
-                mappedRows={simpleBenchMapped}
-                selectedIds={sbSel.selectedIds}
-                manualRowOverrides={sbSel.manualRowOverrides}
-                showIgnored={sbSel.showIgnored}
-                onToggleShowIgnored={sbSel.toggleShowIgnored}
-                onToggleItem={sbSel.toggleItem}
-                onToggleAll={sbSel.toggleAll}
-                onAssignManualRow={(id, val) => sbSel.assignManualRow(id, val, true)}
-                onRestoreModel={onRestoreSimpleBenchModel}
-                onRemoveManualMapping={onRemoveSimpleBenchMapping}
-                resolveTarget={(row) => resolveSimpleBenchTarget(row.raw, sbSel.manualRowOverrides)}
-                getPickerOptionsForRow={getSimpleBenchPickerOptions}
-                defaultLiveDecimals={1}
-                researchingRowId={researchingRowId}
-                researchKeyPrefix="simpleBench"
-                onResearchNewModel={(row) =>
-                  void handleResearchNewModel({
-                    sourceMonitor: 'simpleBench',
-                    sourceId: row.id,
-                    modelName: row.name,
-                    creatorHint: row.raw.organization || undefined,
-                    releaseDateHint: row.raw.dateAdded || undefined,
-                    knownScores: { simpleBench: row.liveScore },
-                  })
-                }
+                resolveAaTarget={(item) => resolveAaTarget(item)}
+                getAaPickerOptionsForRow={getAaPickerOptions}
+                integritySource={{
+                  key: 'integrity',
+                  shortLabel: 'Integrity',
+                  colHintDe: `Spalte ${integrityColLetter}`,
+                  colHintEn: `Col ${integrityColLetter}`,
+                  sourceUrl: 'https://integrity-bench.com/',
+                  sourceDomain: 'integrity-bench.com',
+                  badgeClass: '',
+                  checkboxClass: 'text-teal-600 focus:ring-teal-500',
+                  isChecking: isCheckingIntegrity,
+                  rawReport: integrityReport,
+                  effectiveReport: effectiveIntegrityDiffReport,
+                  actionableRows: integrityRows,
+                  ignoredRows: integrityIgnored,
+                  mappedRows: integrityMapped,
+                  selectedIds: intSel.selectedIds,
+                  manualRowOverrides: intSel.manualRowOverrides,
+                  supportsInsertNewRow: false,
+                  showRankInRow: true,
+                  defaultLiveDecimals: 1,
+                  onToggleItem: intSel.toggleItem,
+                  onToggleAll: intSel.toggleAll,
+                  onAssignManualRow: (id, val) => intSel.assignManualRow(id, val, false),
+                  onRestoreModel: onRestoreIntegrityModel,
+                  onRemoveManualMapping: onRemoveIntegrityMapping,
+                  resolveTarget: (row) => resolveIntegrityTarget(row.raw, intSel.manualRowOverrides),
+                  getPickerOptionsForRow: getIntegrityPickerOptions,
+                  onResearchNewModel: (row) =>
+                    void handleResearchNewModel({
+                      sourceMonitor: 'integrity',
+                      sourceId: row.id,
+                      modelName: row.name,
+                      knownScores: { integrity: row.liveScore },
+                    }),
+                }}
+                gdpxSource={{
+                  key: 'gdpx',
+                  shortLabel: 'GDPx',
+                  colHintDe: `Spalte ${gdpxColLetter}`,
+                  colHintEn: `Col ${gdpxColLetter}`,
+                  sourceUrl: 'https://gdpx.semianalysis.com/',
+                  sourceDomain: 'gdpx.semianalysis.com',
+                  badgeClass: '',
+                  checkboxClass: 'text-indigo-600 focus:ring-indigo-500',
+                  isChecking: isCheckingGdpx,
+                  rawReport: gdpxReport,
+                  effectiveReport: effectiveGdpxDiffReport,
+                  actionableRows: gdpxRows,
+                  ignoredRows: gdpxIgnored,
+                  mappedRows: gdpxMapped,
+                  selectedIds: gdpxSel.selectedIds,
+                  manualRowOverrides: gdpxSel.manualRowOverrides,
+                  supportsInsertNewRow: false,
+                  showRankInRow: false,
+                  defaultLiveDecimals: 1,
+                  onToggleItem: gdpxSel.toggleItem,
+                  onToggleAll: gdpxSel.toggleAll,
+                  onAssignManualRow: (id, val) => gdpxSel.assignManualRow(id, val, false),
+                  onRestoreModel: onRestoreGdpxModel,
+                  onRemoveManualMapping: onRemoveGdpxMapping,
+                  resolveTarget: (row) => resolveGdpxTarget(row.raw, gdpxSel.manualRowOverrides),
+                  getPickerOptionsForRow: getGdpxPickerOptions,
+                  onResearchNewModel: (row) =>
+                    void handleResearchNewModel({
+                      sourceMonitor: 'gdpx',
+                      sourceId: row.id,
+                      modelName: row.name,
+                      creatorHint: row.raw.lab || undefined,
+                      knownScores: { gdpx: row.liveScore },
+                    }),
+                }}
+                valsSource={{
+                  key: 'vals',
+                  shortLabel: `Vals ${valsReport?.versionLabel || 'v2.2'}`,
+                  colHintDe: `Spalte ${valsColLetter}`,
+                  colHintEn: `Col ${valsColLetter}`,
+                  sourceUrl: 'https://www.vals.ai/benchmarks/vals_index',
+                  sourceDomain: 'vals.ai/benchmarks/vals_index',
+                  badgeClass: '',
+                  checkboxClass: 'text-cyan-600 focus:ring-cyan-500',
+                  isChecking: isCheckingVals,
+                  rawReport: valsReport,
+                  effectiveReport: effectiveValsDiffReport,
+                  actionableRows: valsRows,
+                  ignoredRows: valsIgnored,
+                  mappedRows: valsMapped,
+                  selectedIds: valsSel.selectedIds,
+                  manualRowOverrides: valsSel.manualRowOverrides,
+                  supportsInsertNewRow: true,
+                  showRankInRow: true,
+                  defaultLiveDecimals: 2,
+                  onToggleItem: valsSel.toggleItem,
+                  onToggleAll: valsSel.toggleAll,
+                  onAssignManualRow: (id, val) => valsSel.assignManualRow(id, val, true),
+                  onRestoreModel: onRestoreValsModel,
+                  onRemoveManualMapping: onRemoveValsMapping,
+                  resolveTarget: (row) => resolveValsTarget(row.raw, valsSel.manualRowOverrides),
+                  getPickerOptionsForRow: getValsPickerOptions,
+                  onResearchNewModel: (row) =>
+                    void handleResearchNewModel({
+                      sourceMonitor: 'vals',
+                      sourceId: row.id,
+                      modelName: row.name,
+                      creatorHint: row.raw.company || undefined,
+                      knownScores: { vals: row.liveScore },
+                    }),
+                }}
+                simpleBenchSource={{
+                  key: 'simpleBench',
+                  shortLabel: 'SimpleBench',
+                  colHintDe: `Spalte ${simpleBenchColLetter}`,
+                  colHintEn: `Col ${simpleBenchColLetter}`,
+                  sourceUrl: 'https://simple-bench.com/',
+                  sourceDomain: 'simple-bench.com',
+                  badgeClass: '',
+                  checkboxClass: 'text-amber-600 focus:ring-amber-500',
+                  isChecking: isCheckingSimpleBench,
+                  rawReport: simpleBenchReport,
+                  effectiveReport: effectiveSimpleBenchDiffReport,
+                  actionableRows: simpleBenchRows,
+                  ignoredRows: simpleBenchIgnored,
+                  mappedRows: simpleBenchMapped,
+                  selectedIds: sbSel.selectedIds,
+                  manualRowOverrides: sbSel.manualRowOverrides,
+                  supportsInsertNewRow: true,
+                  showRankInRow: true,
+                  defaultLiveDecimals: 1,
+                  onToggleItem: sbSel.toggleItem,
+                  onToggleAll: sbSel.toggleAll,
+                  onAssignManualRow: (id, val) => sbSel.assignManualRow(id, val, true),
+                  onRestoreModel: onRestoreSimpleBenchModel,
+                  onRemoveManualMapping: onRemoveSimpleBenchMapping,
+                  resolveTarget: (row) => resolveSimpleBenchTarget(row.raw, sbSel.manualRowOverrides),
+                  getPickerOptionsForRow: getSimpleBenchPickerOptions,
+                  onResearchNewModel: (row) =>
+                    void handleResearchNewModel({
+                      sourceMonitor: 'simpleBench',
+                      sourceId: row.id,
+                      modelName: row.name,
+                      creatorHint: row.raw.organization || undefined,
+                      releaseDateHint: row.raw.dateAdded || undefined,
+                      knownScores: { simpleBench: row.liveScore },
+                    }),
+                }}
               />
             </>
           )}

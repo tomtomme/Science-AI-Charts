@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { Suspense, lazy, useState, useCallback, useMemo, useRef, useEffect } from 'react';
+import React, { Suspense, useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { ScoreMode, ModelScope, ModelEra } from './types';
 import { BENCHMARK_COMPONENTS, RETIRED_TIMELINE_BENCHMARKS } from './data/benchmarks';
 import { mergePricingPlansWithDefaults } from './data/pricingPlansFallback';
@@ -21,12 +21,17 @@ import { CsvNotesSection } from './components/CsvNotesSection';
 import { AppHeader } from './components/AppHeader';
 import { TabControlBar } from './components/TabControlBar';
 import { AppFooter } from './components/AppFooter';
-import type { LabGroup } from './components/LabMatrixView';
+import { LabMatrixView, type LabGroup } from './components/LabMatrixView';
+import { TimelineScatterplot } from './components/TimelineScatterplot';
+import { CorrelationsScatterplot } from './components/CorrelationsScatterplot';
+import { CompareView } from './components/CompareView';
+import { PricingMonitorModal } from './components/PricingMonitorModal';
+import { ImputationMethodologyModal } from './components/ImputationMethodologyModal';
 import { useAutoTheme } from './hooks/useAutoTheme';
 import { useSheetSyncAndAuth } from './hooks/useSheetSyncAndAuth';
 import { useBenchmarkFilters } from './hooks/useBenchmarkFilters';
 import { useAllMonitors } from './hooks/useAllMonitors';
-import { AppErrorBoundary, CHUNK_RELOAD_GUARD_KEY } from './components/AppErrorBoundary';
+import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { getPreferredScrollBehavior } from './utils/dateUtils';
 import { runClientCacheMaintenance } from './utils/clientCacheMaintenance';
 
@@ -34,61 +39,6 @@ runClientCacheMaintenance();
 
 export type { ThemePreference, GeoCoords, AutoThemeResult } from './hooks/useAutoTheme';
 export { getSolarDayNight, computeAutoTheme } from './hooks/useAutoTheme';
-
-function lazyWithRetry<T extends React.ComponentType<any>>(
-  factory: () => Promise<{ default: T }>
-): React.LazyExoticComponent<T> {
-  return lazy(async () => {
-    try {
-      return await factory();
-    } catch (firstError) {
-      // Transient server restart / network hiccup: retry once after a short delay
-      await new Promise((resolve) => setTimeout(resolve, 350));
-      try {
-        return await factory();
-      } catch (secondError) {
-        // Stale ES module graph (dev server restart without HMR) or rotated Vite chunk hash after deploy:
-        // Perform a single guarded reload so the browser fetches the fresh module graph.
-        if (typeof window !== 'undefined') {
-          try {
-            const lastReload = Number(window.sessionStorage.getItem(CHUNK_RELOAD_GUARD_KEY) || '0');
-            if (!Number.isFinite(lastReload) || Date.now() - lastReload > 15_000) {
-              window.sessionStorage.setItem(CHUNK_RELOAD_GUARD_KEY, String(Date.now()));
-              window.location.reload();
-              return new Promise<{ default: T }>(() => {});
-            }
-          } catch {
-            // Ignore sessionStorage errors and fall through to error boundary
-          }
-        }
-        throw secondError ?? firstError;
-      }
-    }
-  });
-}
-
-const LabMatrixView = lazyWithRetry(() =>
-  import('./components/LabMatrixView').then((m) => ({ default: m.LabMatrixView }))
-);
-const TimelineScatterplot = lazyWithRetry(() =>
-  import('./components/TimelineScatterplot').then((m) => ({ default: m.TimelineScatterplot }))
-);
-const CorrelationsScatterplot = lazyWithRetry(() =>
-  import('./components/CorrelationsScatterplot').then((m) => ({
-    default: m.CorrelationsScatterplot,
-  }))
-);
-const CompareView = lazyWithRetry(() =>
-  import('./components/CompareView').then((m) => ({ default: m.CompareView }))
-);
-const PricingMonitorModal = lazyWithRetry(() =>
-  import('./components/PricingMonitorModal').then((m) => ({ default: m.PricingMonitorModal }))
-);
-const ImputationMethodologyModal = lazyWithRetry(() =>
-  import('./components/ImputationMethodologyModal').then((m) => ({
-    default: m.ImputationMethodologyModal,
-  }))
-);
 
 const LANGUAGE_STORAGE_KEY = 'science_iq_language';
 
