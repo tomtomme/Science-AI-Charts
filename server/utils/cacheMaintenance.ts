@@ -21,7 +21,7 @@ export const ACTIVE_SERVER_CACHE_FILES: Record<string, { maxAgeMs: number }> = {
   'science-iq-aa-modality-cache-v2.json': { maxAgeMs: 14 * DAY_MS },
   'science-iq-free-api-monitor-cache-v1.json': { maxAgeMs: 7 * DAY_MS },
   // Translation & weekly fallback caches (auto-expire after 14 days if stale)
-  'science-iq-weekly-translations-v3.json': { maxAgeMs: 14 * DAY_MS },
+  'science-iq-weekly-translations-v4.json': { maxAgeMs: 14 * DAY_MS },
   'science-iq-lab-tiers-en-v1.json': { maxAgeMs: 14 * DAY_MS },
   'science-iq-weekly-storylines-v1.json': { maxAgeMs: 14 * DAY_MS },
   'science-iq-weekly-fallback-snapshots-v1.json': { maxAgeMs: 14 * DAY_MS },

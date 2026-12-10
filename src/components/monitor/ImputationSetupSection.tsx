@@ -93,7 +93,6 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
     );
     const [compositeSelection, setCompositeSelection] = useState<CompositeScoreSelection>({
       finalScore: false,
-      worstCase: false,
     });
     const [liveFormulaStatus, setLiveFormulaStatus] = useState<
       Partial<Record<ImputationVariableKey, ImputationFormulaDiffStatus>>
@@ -137,7 +136,6 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
         checkCols.add(columnLayout.colOldScore);
       }
       if (columnLayout.colNewScore >= 0) checkCols.add(columnLayout.colNewScore);
-      if (columnLayout.colWorstCaseScore >= 0) checkCols.add(columnLayout.colWorstCaseScore);
 
       let errs = 0;
       const startIdx = Math.max(2, (plan.minHistoryRow || 36) - 1);
@@ -214,7 +212,6 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
             const changedCompSet = new Set<CompositeScoreUpdateKey>(res.changedCompositeKeys);
             setCompositeSelection({
               finalScore: changedCompSet.has('finalScore'),
-              worstCase: changedCompSet.has('worstCase'),
             });
           }
           if (res.changedKeys.length > 0 || res.changedCompositeKeys.length > 0) {
@@ -246,8 +243,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
       [plan.previews, selection]
     );
     const selectedCompositeCount =
-      (compositeSelection.finalScore && Boolean(plan.finalScoreColLetter) ? 1 : 0) +
-      (compositeSelection.worstCase && Boolean(plan.worstCaseColLetter) ? 1 : 0);
+      compositeSelection.finalScore && Boolean(plan.finalScoreColLetter) ? 1 : 0;
     const totalSelectedFormulaCols = selectedPreviews.length + selectedCompositeCount;
 
     const canExecute = Boolean(
@@ -320,7 +316,6 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
           (spec) => selection[spec.key]?.enabled
         ).map((spec) => spec.key);
         const wroteFinalScore = Boolean(compositeSelection.finalScore);
-        const wroteWorstCase = Boolean(compositeSelection.worstCase);
         setLiveFormulaStatus((prev) => {
           const next = { ...prev };
           for (const k of writtenVarKeys) {
@@ -331,7 +326,6 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
         setLiveCompositeStatus((prev) => ({
           ...prev,
           ...(wroteFinalScore ? { finalScore: 'up_to_date' as const } : {}),
-          ...(wroteWorstCase ? { worstCase: 'up_to_date' as const } : {}),
         }));
         setSelection((prev) => {
           const cleared = { ...prev };
@@ -343,7 +337,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
           }
           return cleared;
         });
-        setCompositeSelection({ finalScore: false, worstCase: false });
+        setCompositeSelection({ finalScore: false });
         const newColsDe =
           res.insertedColumnsCount > 0 ? `${res.insertedColumnsCount} neue Spalte(n), ` : '';
         const newColsEn =
@@ -631,16 +625,16 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                     );
                   })}
 
-                  {/* Composite Final Score & Worst Case Score MAP-Array update rows */}
-                  {(plan.finalScoreColLetter || plan.worstCaseColLetter) && (
+                  {/* Composite Final Score MAP-Array update row */}
+                  {plan.finalScoreColLetter && (
                     <tr className="bg-indigo-50/70 dark:bg-indigo-950/35">
                       <td
                         colSpan={5}
                         className="py-1 px-2 text-[10px] font-mono font-bold uppercase tracking-wide text-indigo-800 dark:text-indigo-300"
                       >
                         {lang === 'de'
-                          ? 'Gesamtpunktzahlen (Standardgewichtung: 0,5× IQ & Vals · 1,0× übrige 6 · MAP-Array)'
-                          : 'Composite Scores (Default weighting: 0.5× IQ & Vals · 1.0× other 6 · MAP Array)'}
+                          ? 'Gesamtpunktzahl (9 Benchmarks: 0,5× IQ/Excel/Vals · 1,0× übrige 6 inkl. MMMU²/100 · /7,5)'
+                          : 'Composite Score (9 benchmarks: 0.5× IQ/Excel/Vals · 1.0× other 6 incl. MMMU²/100 · /7.5)'}
                       </td>
                     </tr>
                   )}
@@ -672,8 +666,8 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                         <div className="mt-0.5">
                           <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300">
                             {lang === 'de'
-                              ? '(0,5×IQ + NH + Sci + Int + Diag + DA + GDPx + 0,5×Vals) / 7'
-                              : '(0.5×IQ + NH + Sci + Int + Diag + DA + GDPx + 0.5×Vals) / 7'}
+                              ? '(0,5×IQ + NH + Sci + Int + Diag + 0,5×DA + GDPx + 0,5×Vals + MMMU²/100) / 7,5'
+                              : '(0.5×IQ + NH + Sci + Int + Diag + 0.5×DA + GDPx + 0.5×Vals + MMMU²/100) / 7.5'}
                           </span>
                         </div>
                       </td>
@@ -695,71 +689,11 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                         </div>
                       </td>
                       <td className="py-1.5 px-2 align-middle font-mono text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                        {lang === 'de' ? '8 aktive Spalten' : '8 live cols'}
+                        {lang === 'de' ? '9 aktive Spalten' : '9 live cols'}
                       </td>
                       <td className="py-1.5 px-2 align-middle whitespace-nowrap">
                         <span className="px-2 py-0.5 rounded text-[11px] font-semibold border border-indigo-300 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-200">
-                          {lang === 'de' ? 'MAP-Array (0,5× IQ/Vals)' : 'MAP Array (0.5× IQ/Vals)'}
-                        </span>
-                      </td>
-                    </tr>
-                  )}
-                  {plan.worstCaseColLetter && (
-                    <tr
-                      className={
-                        compositeSelection.worstCase
-                          ? 'bg-white dark:bg-slate-900/60'
-                          : 'bg-slate-50/60 dark:bg-slate-950/40 opacity-55'
-                      }
-                    >
-                      <td className="py-1.5 px-2 align-middle">
-                        <input
-                          type="checkbox"
-                          checked={compositeSelection.worstCase}
-                          onChange={() => toggleComposite('worstCase')}
-                          className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
-                        />
-                      </td>
-                      <td className="py-1.5 px-2 align-middle">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="font-mono text-[11px] font-bold px-1 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/70 text-indigo-800 dark:text-indigo-200">
-                            {plan.worstCaseColLetter}
-                          </span>
-                          <span className="font-semibold text-slate-900 dark:text-white">
-                            {lang === 'de' ? 'Worst-Case-Punktzahl' : 'Worst Case Score'}
-                          </span>
-                        </div>
-                        <div className="mt-0.5">
-                          <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300">
-                            {lang === 'de'
-                              ? '((0,5×IQ + Sci + Int + Diag + DA + GDPx + 0,5×Vals) / 6) × Non-Hallu%'
-                              : '((0.5×IQ + Sci + Int + Diag + DA + GDPx + 0.5×Vals) / 6) × Non-Hallu%'}
-                          </span>
-                        </div>
-                      </td>
-                      <td className="py-1.5 px-2 align-middle font-mono text-[11px] whitespace-nowrap">
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
-                            ✓ {plan.worstCaseColLetter}
-                          </span>
-                          {liveCompositeStatus.worstCase === 'formula_changed' && (
-                            <span className="px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold">
-                              {lang === 'de' ? 'Neue Formel' : 'New formula'}
-                            </span>
-                          )}
-                          {liveCompositeStatus.worstCase === 'formula_error' && (
-                            <span className="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 text-[10px] font-bold">
-                              #ERROR!
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="py-1.5 px-2 align-middle font-mono text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                        {lang === 'de' ? '8 aktive Spalten' : '8 live cols'}
-                      </td>
-                      <td className="py-1.5 px-2 align-middle whitespace-nowrap">
-                        <span className="px-2 py-0.5 rounded text-[11px] font-semibold border border-indigo-300 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-200">
-                          {lang === 'de' ? 'MAP-Array (0,5× IQ/Vals)' : 'MAP Array (0.5× IQ/Vals)'}
+                          {lang === 'de' ? 'MAP-Array (9 Benchmarks /7,5)' : 'MAP Array (9 benchmarks /7.5)'}
                         </span>
                       </td>
                     </tr>
@@ -925,24 +859,9 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                         </span>
                       </div>
                       <div className="font-mono text-[11px] text-indigo-700 dark:text-indigo-300">
-                        {lang === 'de' ? 'MAP-Array · 0,5× IQ & Vals (/7)' : 'MAP Array · 0.5× IQ & Vals (/7)'}
-                      </div>
-                    </div>
-                  )}
-                  {compositeSelection.worstCase && plan.worstCaseColLetter && (
-                    <div className="px-3 py-2 rounded-lg border border-indigo-200 dark:border-indigo-900 bg-indigo-50/50 dark:bg-indigo-950/30 flex items-center justify-between gap-2 flex-wrap">
-                      <div>
-                        <span className="font-mono font-bold text-indigo-700 dark:text-indigo-300 mr-1.5">
-                          {plan.worstCaseColLetter}
-                        </span>
-                        <span className="font-semibold text-slate-900 dark:text-white">
-                          {lang === 'de' ? 'Worst-Case-Punktzahl' : 'Worst Case Score'}
-                        </span>
-                      </div>
-                      <div className="font-mono text-[11px] text-indigo-700 dark:text-indigo-300">
                         {lang === 'de'
-                          ? 'MAP-Array · 0,5× IQ & Vals (/6 × NH%)'
-                          : 'MAP Array · 0.5× IQ & Vals (/6 × NH%)'}
+                          ? 'MAP-Array · 0,5× IQ/Excel/Vals + MMMU²/100 (/7,5)'
+                          : 'MAP Array · 0.5× IQ/Excel/Vals + MMMU²/100 (/7.5)'}
                       </div>
                     </div>
                   )}

@@ -18,18 +18,18 @@ export const CSV_NOTES_DATA: {
       {
         heading: 'Chatbot Ranking',
         isMajor: true,
-        text: 'You can display only currently available chatbots or the whole history / timeline. In more detail:',
+        text: 'You can display only currently available chatbots or the full timeline. In more detail:',
       },
       {
         heading: 'Current',
         text: 'Current is limited to chatbots that are currently accessible from Germany (free or via subscription). Also the list is limited to bots with "vision" capabilities aka image input. This means that the bot actually can analyze all kinds of images, not just scan the text that might be within the image. Beware: Free chat does not mean free API – to use a bot for free via API (e.g. in JASP), look out for the blue 🌐 planet-grid icon.',
       },
       {
-        heading: 'History',
-        text: 'History shows the full timeline of chatbots. It is not restricted to being free and having vision. Non-Bold numbers there are estimates based on earlier results within the model family and / or results of correlated evals (evaluations). Sometimes the numbers are white, sometimes black: This is just for readability.',
+        heading: 'Timeline',
+        text: 'Timeline shows the full chronological trajectory of chatbots. It is not restricted to being free and having vision. Non-Bold numbers there are estimates based on earlier results within the model family and / or results of correlated evals (evaluations). Sometimes the numbers are white, sometimes black: This is just for readability.',
       },
       {
-        heading: 'The different benchmarks which result in the "Final Scores" explained below',
+        heading: 'The different benchmarks which result in the "Final Score" explained below',
         isMajor: true,
         text: 'All of the benchmark scores were measured at max reasoning setting where often times xhigh or even high give almost the same result while burning through a lot less tokens (word syllables) so they cost less and answer faster.',
       },
@@ -70,17 +70,17 @@ export const CSV_NOTES_DATA: {
         link: { url: 'https://vals.ai', label: 'Vals.ai' },
       },
       {
-        heading: 'SimpleBench',
-        text: 'A benchmark consisting of 200 single-choice (1 of 6) trick questions covering spatial (3D) reasoning and common sense tasks - easy for humans to solve, but notoriously challenging for bots because they require physical 3D spatial imagination. Formerly Benchmark #7 (now replaced in the active 8 benchmarks by Experimenting & Engineering / GDPx), SimpleBench is preserved as a historical benchmark in the Timeline & Correlation tabs. Because guessing purely yields 16.67%, the score is rescaled (1.2 × (X - 16.67)) so 16.67% represents 0.',
-        link: { url: 'https://simple-bench.com', label: 'SimpleBench.com' },
-      },
-      {
         heading: 'Plot Reading (MMMU-Pro)',
-        text: 'This historical benchmark contains the MMMU-Pro image and chart reading score in % across 1,730 multi-discipline visual reasoning questions. Formerly active Benchmark #4 (now replaced in the Final & Worst-Case scores by Integrity / Anti-Arrogance as top models increasingly saturate MMMU-Pro), it remains preserved for the OLD Score, Timeline, and Correlation tabs. Because the lowest non-zero baseline is 29%, it is rescaled via 1.4085 × (X - 29) for the OLD Score.',
+        text: 'This active benchmark (#9) measures image and chart reading ability in % across 1,730 multi-discipline visual reasoning questions (10 options each). Because the final percentage points toward 100% get progressively harder, MMMU-Pro enters the Final Score with weight 1.0× using quadratic stretching (x² / 100, without subtracting a -29 floor), spreading out top vision models cleanly without pushing weak vision models unfairly close to text-only models (0%). For the legacy OLD Score, the historical baseline rescaling 1.4085 × (X - 29) is preserved.',
         link: { url: 'https://artificialanalysis.ai/evaluations/mmmu-pro', label: 'artificialanalysis.ai' },
       },
       {
-        heading: 'The "Final Scores" which are comprised of the benchmarks above',
+        heading: 'SimpleBench',
+        text: 'A benchmark consisting of 200 single-choice (1 of 6) trick questions covering spatial (3D) reasoning and common sense tasks - easy for humans to solve, but notoriously challenging for bots because they require physical 3D spatial imagination. Replaced in the active 9 benchmarks by Experimenting & Engineering / GDPx, SimpleBench is preserved as a historical benchmark in the Timeline & Correlation tabs. Because guessing purely yields 16.67%, the score is rescaled (1.2 × (X - 16.67)) so 16.67% represents 0.',
+        link: { url: 'https://simple-bench.com', label: 'SimpleBench.com' },
+      },
+      {
+        heading: 'The "Final Score" which is comprised of the benchmarks above',
         isMajor: true,
         text: '',
       },
@@ -90,11 +90,7 @@ export const CSV_NOTES_DATA: {
       },
       {
         heading: 'Final Score',
-        text: 'Weighted average of all 8 active benchmarks above (excluding historical SimpleBench and MMMU-Pro): IQ (AA-II v5) and Economic & Legal Work (Vals v2.2) carry 0.5× weight each while the 6 domain benchmarks carry 1.0× each (total weight = 7).',
-      },
-      {
-        heading: 'Worst-Case',
-        text: 'Averages 7 of the 8 benchmarks. The exception is non-hallucination-Rate. Instead the 7-bench average is multiplied by it.\n\nWhy? Imagine you have a complicated project (like a thesis) that involves a couple of hard tasks you try to solve with the bot. The mean percentage of tasks the bot should solve is given by the average of the 7 capability benchmarks. Imagine now that the worst case kicks in: That is the situation that there is no real solution yet developed by mankind for all of these tasks (so the bot can solve 0% instead of e.g. 50%). That may be, because bots in many cases cannot yet generalize, or develop completely new techniques on their own. Heck, the tasks might in themselves not be solvable at all - ever -, because they would need to violate some kind of physics law, or because the task is not formulated precisely enough, or contains a logical error etc. In this situation the full hallucination rate will kick in (e.g. 20%) and the bot will start to make things up (it will lie to you). But because of public benchmarks like this one the Bot still thinks that he is a big brain who can solve 50% of the tasks (arrogance par excellence). This leaves the percentage of tasks covered by the non-hallucination-rate (e.g. 80%), where the bot honestly trys to develop a solution but in the end tells you that this is not known to mankind / not solvable yet. So 50% IQ times 80% non-hallucination rate gives you 40% honest „Sorry, cannot do this yet“ answers and 10% hallucinated bullshit "solutions". What about the rest of the tasks, the other 50%? The Bot will try but fail more obvious because he expects to fail at 50% of hard tasks on average. You might want to rate them as more honest attempts, but the result will still be wrong and thus can be added to the 10% hallucinated bullshit "solutions". In the end you have 40% "Sorry, no solution for this", and 60% stuff which might or might not look like a solution. You still need to read / check these and then realize it was all a waste of time and resources!',
+        text: 'Weighted average of all 9 active benchmarks above (excluding historical SimpleBench): IQ (AA-II v5), Excel Analyst (AA Analyst Agent), and Economic & Legal Work (Vals v2.2) carry 0.5× weight each while the 6 other domain benchmarks—including quadratically stretched MMMU-Pro (x² / 100)—carry 1.0× each (total weight = 7.5).',
       },
       {
         heading: 'Storyline',
@@ -105,18 +101,18 @@ export const CSV_NOTES_DATA: {
       {
         heading: 'Chatbot-Rangliste',
         isMajor: true,
-        text: 'Sie können nur aktuell verfügbare Chatbots oder die gesamte Historie / Zeitleiste anzeigen. Im Detail:',
+        text: 'Sie können nur aktuell verfügbare Chatbots oder die gesamte Zeitreihe anzeigen. Im Detail:',
       },
       {
-        heading: 'Current',
+        heading: 'Gegenwart',
         text: 'Beschränkt auf Chatbots, die derzeit aus Deutschland erreichbar sind. Die Liste ist überwiegend auf Bots mit „Vision“-Fähigkeiten (Bildeingabe) beschränkt. Das bedeutet, dass der Bot tatsächlich alle Arten von Bildern analysieren kann und nicht bloß darin enthaltene Texte und Zahlen scannt. Achtung: Kostenloser Chat bedeutet nicht kostenlose API – um einen Bot kostenlos z. B. in JASP zu nutzen, achten Sie auf das blaue 🌐 Planetenraster-Symbol.',
       },
       {
-        heading: 'History',
-        text: 'Zeigt die vollständige Zeitleiste der Chatbots. Sie ist nicht auf Bildverstehen beschränkt. Wenn Sie diesen Text in der Originaltabelle lesen: Nicht fettgedruckte Zahlen sind Schätzungen basierend auf früheren Ergebnissen innerhalb der Modellfamilie und / oder Ergebnissen korrelierter Evaluationen. Manchmal sind die Zahlen weiß, manchmal schwarz: Dies dient rein der besseren Lesbarkeit. Im interaktiven Visualisierer gelangen Sie über die kleine Schaltfläche oben rechts zur Originaltabelle.',
+        heading: 'Zeitreihe',
+        text: 'Zeigt die vollständige zeitliche Entwicklung der Chatbots. Sie ist nicht auf Bildverstehen beschränkt. Wenn Sie diesen Text in der Originaltabelle lesen: Nicht fettgedruckte Zahlen sind Schätzungen basierend auf früheren Ergebnissen innerhalb der Modellfamilie und / oder Ergebnissen korrelierter Evaluationen. Manchmal sind die Zahlen weiß, manchmal schwarz: Dies dient rein der besseren Lesbarkeit. Im interaktiven Visualisierer gelangen Sie über die kleine Schaltfläche oben rechts zur Originaltabelle.',
       },
       {
-        heading: 'Die verschiedenen Benchmarks, die die unten erklärten „Finalen Punktzahlen“ ergeben',
+        heading: 'Die verschiedenen Benchmarks, die die unten erklärte „Finale Punktzahl“ ergeben',
         isMajor: true,
         text: 'Die meisten Chatbots im Browser oder in der App lassen sich üblicherweise auf unterschiedliche Denkstufen einstellen. Alle oben genannten Benchmark-Punktzahlen wurden bei der höchsten Stufe gemessen (oft „max“ genannt). Eine Stufe knapp darunter – oft „xhigh“ genannt – kann ähnliche Ergebnisse liefern, arbeitet jedoch deutlich effizienter. Bei manchen Bots kann „xhigh“ sogar leicht bessere Resultate erzielen, da der Bot auf maximaler Stufe dazu neigt, Dinge zu „überdenken“ und an interne Token-/Wortgrenzen stößt. Dies hängt jedoch stark vom jeweiligen Bot ab: Claude Sonnet 5.5 beispielsweise nutzt die Maximalstufe hervorragend aus und erzielt höhere Punktzahlen als auf „xhigh“, verbraucht dabei jedoch auch erheblich mehr Token/Wortsilben, sodass das kostenlose Nutzungslimit sehr rasch erreicht ist.',
       },
@@ -157,17 +153,17 @@ export const CSV_NOTES_DATA: {
         link: { url: 'https://vals.ai', label: 'Vals.ai' },
       },
       {
-        heading: 'SimpleBench',
-        text: 'Ein Benchmark aus 200 Einfachauswahl-Fangfragen (1 aus 6) zu räumlichem (3D) Vorstellungsvermögen und gesundem Menschenverstand – für Menschen mühelos, für Bots jedoch besonders schwer, da ihnen die physische 3D-Erfahrung fehlt. Ursprünglich Benchmark #7 (im aktuellen 8-Benchmark-Set durch Experimenting & Engineering / GDPx abgelöst), bleibt SimpleBench als historischer Benchmark in Zeitreihe und Korrelationen erhalten. Da reines Raten 16,67 % ergibt, wird die Punktzahl umskaliert (1,2 × (X - 16,67)), sodass 16,67 % die echte 0 darstellen.',
-        link: { url: 'https://simple-bench.com', label: 'SimpleBench.com' },
-      },
-      {
         heading: 'Diagrammanalyse (MMMU-Pro)',
-        text: 'Dieser historische Benchmark enthält die MMMU-Pro-Punktzahl für Bild- und Diagrammanalyse in % über 1.730 multidisziplinäre visuelle Fragen. Ursprünglich Benchmark #4 (in der Finalen Punktzahl und Worst-Case-Punktzahl aufgrund zunehmender Sättigung durch Integrität / Anti-Arroganz abgelöst), bleibt MMMU-Pro für die Alte Punktzahl, die Zeitreihe und die Korrelationen erhalten. Da der niedrigste Wert neben 0 bei 29 % liegt, wird er in der Alten Punktzahl über 1,4085 × (X - 29) umskaliert.',
+        text: 'Dieser aktive Benchmark (#9) misst die Bild- und Diagrammanalyse in % über 1.730 multidisziplinäre visuelle Fragen (10 Antwortoptionen). Da die letzten Prozentpunkte Richtung 100 % zunehmend schwerer werden, geht MMMU-Pro mit Gewicht 1,0× und quadratischer Streckung (x² / 100, ohne Bodenabzug von -29) in die Finale Punktzahl ein – so differenzieren Spitzenmodelle sauber, ohne schwach sehende Modelle unfair nahe an blinde Textmodelle (0 %) zu drücken. In der historischen Alten Punktzahl bleibt die frühere Reskalierung 1,4085 × (X - 29) erhalten.',
         link: { url: 'https://artificialanalysis.ai/evaluations/mmmu-pro', label: 'artificialanalysis.ai' },
       },
       {
-        heading: 'Die „Finalen Punktzahlen“, die sich aus den obigen Benchmarks zusammensetzen',
+        heading: 'SimpleBench',
+        text: 'Ein Benchmark aus 200 Einfachauswahl-Fangfragen (1 aus 6) zu räumlichem (3D) Vorstellungsvermögen und gesundem Menschenverstand – für Menschen mühelos, für Bots jedoch besonders schwer, da ihnen die physische 3D-Erfahrung fehlt. Im aktuellen 9-Benchmark-Set durch Experimenting & Engineering / GDPx abgelöst, bleibt SimpleBench als historischer Benchmark in Zeitreihe und Korrelationen erhalten. Da reines Raten 16,67 % ergibt, wird die Punktzahl umskaliert (1,2 × (X - 16,67)), sodass 16,67 % die echte 0 darstellen.',
+        link: { url: 'https://simple-bench.com', label: 'SimpleBench.com' },
+      },
+      {
+        heading: 'Die „Finale Punktzahl“, die sich aus den obigen Benchmarks zusammensetzt',
         isMajor: true,
         text: '',
       },
@@ -177,11 +173,7 @@ export const CSV_NOTES_DATA: {
       },
       {
         heading: 'Finale Punktzahl',
-        text: 'Gewichteter Durchschnitt aller 8 aktiven Benchmarks oben (ohne die historischen Benchmarks SimpleBench und MMMU-Pro): IQ (AA-II v5) und Wirtschaft & Recht (Vals v2.2) zählen jeweils 0,5×, die 6 spezifischen Fach-Benchmarks jeweils 1,0× (Gesamtgewicht = 7).',
-      },
-      {
-        heading: 'Worst-Case',
-        text: 'Bildet den Durchschnitt aus 7 der 8 Benchmarks (Details oben) – ebenfalls auf Basis des aktualisierten AA-Index v5. Der 7-Benchmark-Durchschnitt wird mit der Faktentreue (Nicht-Halluzinations-Rate) multipliziert.\n\nWarum? Stellen Sie sich vor, Sie haben ein kompliziertes Projekt (wie eine Abschlussarbeit), das einige schwierige Aufgaben beinhaltet, die Sie mit dem Bot zu lösen versuchen. Der durchschnittliche Prozentsatz an Aufgaben, die der Bot lösen sollte, ergibt sich aus dem Mittelwert der 7 Fähigkeits-Benchmarks. Stellen Sie sich nun vor, dass der schlimmste Fall (Worst Case) eintritt: Das ist die Situation, dass von der Menschheit für alle diese Aufgaben noch gar keine wirkliche Lösung entwickelt wurde (der Bot kann also 0 % statt z. B. 50 % lösen). Das kann daran liegen, dass Bots in vielen Fällen noch nicht generalisieren oder völlig neue Techniken eigenständig entwickeln können. Verflixt, die Aufgaben könnten an sich überhaupt nicht lösbar sein – jemals –, weil sie irgendein physikalisches Gesetz verletzen müssten, oder weil die Aufgabe nicht präzise genug formuliert ist, einen logischen Fehler enthält usw. In dieser Situation schlägt die volle Halluzinationsrate zu (z. B. 20 %) und der Bot fängt an, Dinge zu erfinden (er lügt Sie an). Doch aufgrund öffentlicher Benchmarks wie diesem hier glaubt der Bot immer noch, er sei ein Superhirn, das 50 % der Aufgaben lösen kann (Arroganz par excellence). Dies hinterlässt den Prozentsatz an Aufgaben, der durch die Faktentreue abgedeckt ist (z. B. 80 %), bei denen der Bot ehrlich versucht, eine Lösung zu entwickeln, Ihnen aber am Ende sagt, dass dies der Menschheit nicht bekannt bzw. noch nicht lösbar ist. 50 % IQ mal 80 % Faktentreue ergibt also 40 % ehrliche „Tut mir leid, kann ich noch nicht“-Antworten und 10 % halluzinierte Schein-„Lösungen“. Was ist mit den restlichen Aufgaben, den anderen 50 %? Der Bot wird es versuchen, aber offensichtlicher scheitern, weil er erwartet, bei durchschnittlich 50 % der schwierigen Aufgaben zu scheitern. Man könnte diese als ehrlichere Versuche werten, aber das Ergebnis ist dennoch falsch und kann somit zu den 10 % halluzinierten Schein-„Lösungen“ hinzugezählt werden. Am Ende haben Sie 40 % „Tut mir leid, keine Lösung dafür“ und 60 % Material, das wie eine Lösung aussehen könnte oder auch nicht. Sie müssen diese immer noch lesen / prüfen und dann feststellen, dass alles eine Verschwendung von Zeit und Ressourcen war!',
+        text: 'Gewichteter Durchschnitt aller 9 aktiven Benchmarks oben (ohne das historische SimpleBench): IQ (AA-II v5), Excel-Analyst (AA Analyst Agent) und Wirtschaft & Recht (Vals v2.2) zählen jeweils 0,5×, die 6 weiteren Fach-Benchmarks – inklusive des quadratisch gestreckten MMMU-Pro (x² / 100) – jeweils 1,0× (Gesamtgewicht = 7,5).',
       },
       {
         heading: 'Storyline',
@@ -245,7 +237,7 @@ export const CSV_NOTES_DATA: {
       },
       {
         heading: 'Sparfuchs-Tipp',
-        text: 'Kostenpflichtige Modelle (Plus / Pro / Ultra / Max / Super) bringen großzügigere Nutzungsgrenzen und teils mehr IQ. Sie finden jene in der Historie unter den „Top 10“ der kostenlosen Bots. Ich empfehle nicht zu zahlen, außer es geht um Datenschutz. Meiden Sie zudem Drittanbieter, welche z. B. vorgeben, dass Sie das teure Modell XY auch viel günstiger nutzen können. Das ist meist Betrug und es antworten dann heimlich günstigere Modelle, auch wenn es oberflächlich nicht so aussieht. Es gibt genügend kostenlose Bots, sodass man beim Erreichen der Nutzungsgrenze zum nächsten offiziellen Anbieter wechseln kann.',
+        text: 'Kostenpflichtige Modelle (Plus / Pro / Ultra / Max / Super) bringen großzügigere Nutzungsgrenzen und teils mehr IQ. Sie finden jene in der Zeitreihe unter den „Top 10“ der kostenlosen Bots. Ich empfehle nicht zu zahlen, außer es geht um Datenschutz. Meiden Sie zudem Drittanbieter, welche z. B. vorgeben, dass Sie das teure Modell XY auch viel günstiger nutzen können. Das ist meist Betrug und es antworten dann heimlich günstigere Modelle, auch wenn es oberflächlich nicht so aussieht. Es gibt genügend kostenlose Bots, sodass man beim Erreichen der Nutzungsgrenze zum nächsten offiziellen Anbieter wechseln kann.',
       },
       {
         heading: 'Sättigungs-Problem',

@@ -590,8 +590,8 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
                           </div>
                           <div className="text-[11px] opacity-85">
                             {isDe
-                              ? 'Schreibt geschätztes Datum, 8 geschätzte Punktzahlen (kursiv, nicht fett), Logo-/Final-/Worst-Case-Formeln & hebt die Zeilen sanft lavendel-silber hervor. Chat-/API-Links bleiben leer (Top 30 bleibt geschützt); Quellen-Link steht in der Storyline.'
-                              : 'Writes estimated date, 8 estimated scores (italic, non-bold), Logo/Final/Worst-Case formulas & tints rows soft lavender-silver. Chat/API links stay blank (Top 30 stays protected); source link is stored in Storyline.'}
+                              ? 'Schreibt geschätztes Datum, 9 geschätzte Punktzahlen (kursiv, nicht fett), Logo- & Final-Formeln & hebt die Zeilen sanft lavendel-silber hervor. Chat-/API-Links bleiben leer (Top 30 bleibt geschützt); Quellen-Link steht in der Storyline.'
+                              : 'Writes estimated date, 9 estimated scores (italic, non-bold), Logo & Final Score formulas & tints rows soft lavender-silver. Chat/API links stay blank (Top 30 stays protected); source link is stored in Storyline.'}
                           </div>
                         </div>
                       </div>

@@ -784,18 +784,18 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
   const dataSource = propDataSource ?? internalDataSource;
   const setDataSource = onDataSourceChange ?? setInternalDataSource;
 
-  // Unified Imputation & Raw Stepper (maxImputed in 0..8):
-  // 0    : 0 imputed (strictly raw measured values — 8/8 measured for composites, raw measurement for single benchmarks)
-  // 1..8 : Up to k of 8 benchmarks imputed (equivalent to >= (8 - k)/8 measured raw)
+  // Unified Imputation & Raw Stepper (maxImputed in 0..9):
+  // 0    : 0 imputed (strictly raw measured values — 9/9 measured for Final Score, raw measurement for single benchmarks; Future excluded)
+  // 1..9 : Up to k of 9 benchmarks imputed (equivalent to >= (9 - k)/9 measured raw; Future included)
   const [internalImputationSliderStep, setInternalImputationSliderStep] = useState<number>(() =>
-    dataSource === 'raw' ? 0 : 8
+    dataSource === 'raw' ? 0 : 9
   );
   const imputationSliderStep =
     propImputationStep !== undefined ? propImputationStep : internalImputationSliderStep;
 
   const handleImputationSliderChange = useCallback(
     (nextStep: number) => {
-      const clamped = Math.max(0, Math.min(8, Math.round(nextStep)));
+      const clamped = Math.max(0, Math.min(9, Math.round(nextStep)));
       if (onImputationStepChange) {
         onImputationStepChange(clamped);
       } else {
@@ -820,18 +820,22 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
 
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Active benchmark component if category index is 1..8 (active) or 9..10 (retired: SimpleBench, Plot Reading)
+  // Active benchmark component if category index is 1..9 (active) or 10 (retired: SimpleBench)
   const activeComponent = useMemo(() => {
-    if (selectedCategoryIndex >= 1 && selectedCategoryIndex <= 8) {
+    if (selectedCategoryIndex >= 1 && selectedCategoryIndex <= BENCHMARK_COMPONENTS.length) {
       return BENCHMARK_COMPONENTS[selectedCategoryIndex - 1];
     }
-    if (selectedCategoryIndex >= 9 && selectedCategoryIndex < 9 + RETIRED_TIMELINE_BENCHMARKS.length) {
-      return RETIRED_TIMELINE_BENCHMARKS[selectedCategoryIndex - 9];
+    const retiredStart = BENCHMARK_COMPONENTS.length + 1;
+    if (
+      selectedCategoryIndex >= retiredStart &&
+      selectedCategoryIndex < retiredStart + RETIRED_TIMELINE_BENCHMARKS.length
+    ) {
+      return RETIRED_TIMELINE_BENCHMARKS[selectedCategoryIndex - retiredStart];
     }
     return null;
   }, [selectedCategoryIndex]);
 
-  // Evaluate a model's score for any maxImputed step (0..8)
+  // Evaluate a model's score for any maxImputed step (0..9)
   const evaluateModelAtStep = useCallback(
     (m: ModelRecord, maxImputed: number): { score: number; dateStr: string; timestamp: number } | null => {
       const dateStr = m.releaseDate || (m.isFuture ? '' : '2024-01-01');
@@ -843,38 +847,36 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
         return null;
       }
 
-      const k = Math.max(0, Math.min(8, Math.round(maxImputed)));
+      const k = Math.max(0, Math.min(9, Math.round(maxImputed)));
+      // Future forecast models are purely estimated -> consistently hidden at 0 imputed
+      if (m.isFuture && k === 0) {
+        return null;
+      }
+
       const rawMeasuredCount = countActiveRawSubBenchmarks(m);
       let score: number | null = null;
 
       if (selectedCategoryIndex === 0) {
         if (k === 0) {
-          // Strict 0 imputed = all 8/8 active benchmarks measured raw
-          score = computePartialRawComposite(
-            m,
-            scoreMode === 'worstCase' ? 'worst_case' : 'new',
-            8
-          );
+          // Strict 0 imputed = all 9/9 active benchmarks measured raw
+          score = computePartialRawComposite(m, 9);
         } else {
-          // Up to k of 8 benchmarks imputed (equivalent to >= 8 - k measured raw)
-          const minMeasuredRequired = 8 - k;
-          if (rawMeasuredCount < minMeasuredRequired) return null;
-          score =
-            scoreMode === 'worstCase'
-              ? m.scoreWorstCase
-              : (m.scoreNew ?? m.scoreNewReported);
+          // Up to k of 9 benchmarks imputed (equivalent to >= 9 - k measured raw; Future included)
+          const minMeasuredRequired = 9 - k;
+          if (!m.isFuture && rawMeasuredCount < minMeasuredRequired) return null;
+          score = m.scoreNew ?? m.scoreNewReported;
         }
       } else if (activeComponent) {
         const rawSubVal = m.unimputedScores?.[activeComponent.key];
         const hasRawSubVal = typeof rawSubVal === 'number' && !isNaN(rawSubVal);
 
         if (hasRawSubVal) {
-          // Directly measured raw value is always included at every step 0..8
+          // Directly measured raw value is always included at every step 0..9
           score = activeComponent.transform(rawSubVal!);
         } else if (k > 0) {
-          // Imputed sub-benchmark value allowed if at least (8 - k) active benchmarks are measured raw
-          const minMeasuredRequired = 8 - k;
-          if (rawMeasuredCount < minMeasuredRequired) return null;
+          // Imputed sub-benchmark value allowed if future forecast or at least (9 - k) active benchmarks measured raw
+          const minMeasuredRequired = 9 - k;
+          if (!m.isFuture && rawMeasuredCount < minMeasuredRequired) return null;
           const impVal = m.rawScores?.[activeComponent.key];
           score = typeof impVal === 'number' && !isNaN(impVal) ? activeComponent.transform(impVal) : null;
         }
@@ -886,13 +888,13 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
 
       return { score, dateStr, timestamp };
     },
-    [selectedCategoryIndex, scoreMode, activeComponent]
+    [selectedCategoryIndex, activeComponent]
   );
 
-  // Precompute sample size n for every maxImputed step (0..8) for exact step & cumulative deltas
+  // Precompute sample size n for every maxImputed step (0..9) for exact step & cumulative deltas
   const countsByStep = useMemo(() => {
     const map: Record<number, number> = {};
-    for (let k = 0; k <= 8; k++) {
+    for (let k = 0; k <= 9; k++) {
       let c = 0;
       for (const m of allModels) {
         if (evaluateModelAtStep(m, k) !== null) {
@@ -1284,29 +1286,24 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
   }, [minScore, maxScore]);
 
   // Unified Score Slider Value:
-  // 0 = New Score (scoreMode='new', category=0)
-  // 1 = Worst Case (scoreMode='worstCase', category=0)
-  // 2..9 = Categories 1..8
-  // 10..11 = Retired Benchmarks (SimpleBench, Plot Reading)
-  const maxUnifiedSliderVal = 9 + RETIRED_TIMELINE_BENCHMARKS.length;
+  // 0 = Final Score (scoreMode='new', category=0)
+  // 1..9 = Active Benchmark Categories 1..9
+  // 10 = Retired Benchmark (SimpleBench)
+  const maxUnifiedSliderVal = BENCHMARK_COMPONENTS.length + RETIRED_TIMELINE_BENCHMARKS.length;
   const unifiedSliderValue = useMemo(() => {
     if (selectedCategoryIndex === 0) {
-      if (scoreMode === 'worstCase') return 1;
       return 0;
     }
-    return selectedCategoryIndex + 1;
-  }, [selectedCategoryIndex, scoreMode]);
+    return Math.min(maxUnifiedSliderVal, selectedCategoryIndex);
+  }, [selectedCategoryIndex, maxUnifiedSliderVal]);
 
   const handleUnifiedSliderChange = (newVal: number) => {
     if (newVal === 0) {
       onScoreModeChange('new');
       onCategoryIndexChange(0);
-    } else if (newVal === 1) {
-      onScoreModeChange('worstCase');
-      onCategoryIndexChange(0);
     } else {
-      const catIdx = newVal - 1;
-      onCategoryIndexChange(catIdx);
+      onScoreModeChange('new');
+      onCategoryIndexChange(newVal);
     }
   };
 
@@ -1350,9 +1347,9 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
   };
 
   const activeCategoryName = activeComponent
-    ? selectedCategoryIndex >= 9
+    ? selectedCategoryIndex > BENCHMARK_COMPONENTS.length
       ? getBenchmarkCategoryLabel(
-          retiredCategoryNames?.[selectedCategoryIndex - 9],
+          retiredCategoryNames?.[selectedCategoryIndex - BENCHMARK_COMPONENTS.length - 1],
           lang,
           activeComponent,
           isPreTranslatedRetiredCategoryNames
@@ -1372,33 +1369,24 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
     t.scoreModeNew,
     isPreTranslatedCompositeScoreNames
   );
-  const worstCaseLabel = getCompositeScoreLabel(
-    1,
-    compositeScoreNames?.[1],
-    lang,
-    t.scoreModeWorstCase,
-    isPreTranslatedCompositeScoreNames
-  );
 
   // Bilingual Y-Axis label matching the score slider labels without superfluous points suffix
   const yAxisLabel = useMemo(() => {
     if (selectedCategoryIndex === 0) {
-      if (scoreMode === 'worstCase') return worstCaseLabel;
       return newScoreLabel;
     }
     if (activeCategoryName) {
       return activeCategoryName;
     }
     return t.score;
-  }, [selectedCategoryIndex, scoreMode, t.score, newScoreLabel, worstCaseLabel, activeCategoryName]);
+  }, [selectedCategoryIndex, t.score, newScoreLabel, activeCategoryName]);
 
-  // Scroll targets for composite scores + all 8 benchmark categories + retired benchmarks
+  // Scroll targets for Final Score + all 9 active benchmark categories + retired benchmark
   const scoreScrollTargets = useMemo(() => {
     if (unifiedSliderValue === 0) return { targetId: 'note-col-m' };
-    if (unifiedSliderValue === 1) return { targetId: 'note-col-n' };
 
-    const catIdx = unifiedSliderValue - 1; // 1..8 active, 9..10 retired
-    if (catIdx <= 8) {
+    const catIdx = unifiedSliderValue; // 1..9 active, 10 retired
+    if (catIdx <= BENCHMARK_COMPONENTS.length) {
       const colTargets = [
         'note-col-d',
         'note-col-e',
@@ -1408,17 +1396,15 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
         'note-col-i',
         'note-col-j',
         'note-col-k',
+        'note-col-mmmu',
       ];
       return {
         targetId: colTargets[catIdx - 1] || 'final-scores-section',
       };
     }
-    const retiredTargets = [
-      'note-col-simplebench',
-      'note-col-mmmu',
-    ];
+    const retiredTargets = ['note-col-simplebench'];
     return {
-      targetId: retiredTargets[catIdx - 9] || 'note-col-simplebench',
+      targetId: retiredTargets[catIdx - BENCHMARK_COMPONENTS.length - 1] || 'note-col-simplebench',
     };
   }, [unifiedSliderValue]);
 
@@ -1466,27 +1452,13 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
       return {
         title: newScoreLabel,
         badge: renderSyncedBadge(
-          item?.text || (lang === 'de' ? '8 Benchmarks' : '8 Benchmarks'),
+          item?.text || (lang === 'de' ? '9 Benchmarks' : '9 Benchmarks'),
           item?.sourceUrl || '#note-col-m'
         ),
         desc:
           lang === 'de'
-            ? 'Mittelt 8 unabhängige Benchmarks zu Denkvermögen, Faktentreue, Fachwissen, Anti-Arroganz sowie anspruchsvoller Praxisarbeit (Diagnostik, Excel, Engineering, Wirtschaft & Recht) — ausgelegt auf verlässliche wissenschaftliche und berufliche Nutzung.'
-            : 'Averages 8 independent benchmarks spanning reasoning, non-hallucination, scientific knowledge, anti-arrogance, and real-world work (diagnostics, Excel, engineering, finance & legal) — built to measure reliable scientific and professional utility.',
-      };
-    }
-    if (unifiedSliderValue === 1) {
-      const item = row33Meta?.scoreWorstCaseColN;
-      return {
-        title: worstCaseLabel,
-        badge: renderSyncedBadge(
-          item?.text || (lang === 'de' ? 'Straf-Punktzahl' : 'Penalty Score'),
-          item?.sourceUrl || '#note-col-n'
-        ),
-        desc:
-          lang === 'de'
-            ? 'Worst-Case-Punktzahl: Der 7-Benchmark-Durchschnitt wird mit der Nicht-Halluzinations-Rate multipliziert. Bestraft unzuverlässige und fabulierende Modelle drastisch.'
-            : 'Worst-case penalty score: 7-benchmark average multiplied by non-hallucination rate. Heavily penalizes fabricating models.',
+            ? 'Mittelt 9 unabhängige Benchmarks (Gesamtgewicht 7,5×) zu Denkvermögen, Faktentreue, Fachwissen, Integrität, Praxisarbeit (Diagnostik, Excel, Engineering, Wirtschaft & Recht) sowie Diagrammanalyse (MMMU-Pro quadratisch gestreckt).'
+            : 'Averages 9 independent benchmarks (total weight 7.5×) spanning reasoning, non-hallucination, scientific knowledge, integrity, real-world work (diagnostics, Excel, engineering, finance & legal), and plot reading (MMMU-Pro quadratically stretched).',
       };
     }
     if (activeComponent) {
@@ -1512,7 +1484,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
       };
     }
     return null;
-  }, [unifiedSliderValue, activeComponent, activeCategoryName, lang, newScoreLabel, worstCaseLabel, row33Meta]);
+  }, [unifiedSliderValue, activeComponent, activeCategoryName, lang, newScoreLabel, row33Meta]);
 
   return (
     <div className="w-full space-y-3.5">
@@ -1564,7 +1536,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                   <Minus className="w-3 h-3" />
                 </button>
 
-                {/* Feste Box für das Badge: New Score / Worst Case oder Kategorie 1..8/9..10 (klickbar als Sprungmarke) */}
+                {/* Feste Box für das Badge: Final Score oder Kategorie 1..9 / 10 (klickbar als Sprungmarke) */}
                 <div className="w-[140px] sm:w-[170px] shrink-0 overflow-hidden flex items-center">
                   {unifiedSliderValue === 0 && (
                     <button
@@ -1578,19 +1550,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                       <span className="truncate">{newScoreLabel}</span>
                     </button>
                   )}
-                  {unifiedSliderValue === 1 && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleScroll('note-col-n');
-                      }}
-                      className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-rose-600 text-white shadow-2xs flex items-center justify-center truncate w-full cursor-pointer hover:bg-rose-500 transition-colors"
-                    >
-                      <span className="truncate">{worstCaseLabel}</span>
-                    </button>
-                  )}
-                  {unifiedSliderValue >= 2 && activeComponent && (
+                  {unifiedSliderValue >= 1 && activeComponent && (
                     <button
                       type="button"
                       onClick={(e) => {
@@ -1920,11 +1880,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
             <span className="text-xs font-mono font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
               <Calendar className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
               <span>
-                {activeCategoryName
-                  ? activeCategoryName
-                  : scoreMode === 'worstCase'
-                  ? worstCaseLabel
-                  : newScoreLabel}
+                {activeCategoryName ? activeCategoryName : newScoreLabel}
               </span>
             </span>
 

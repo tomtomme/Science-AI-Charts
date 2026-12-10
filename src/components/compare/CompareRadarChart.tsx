@@ -188,7 +188,7 @@ export const CompareRadarChart: React.FC<CompareRadarChartProps> = React.memo(({
   const cx = 370;
   const cy = 250;
   const R = 178;
-  const axisCount = categoryComparisons.length || 8;
+  const axisCount = categoryComparisons.length || 9;
   const ringValues = useMemo(() => {
     const steps = 5;
     const arr: number[] = [];
@@ -390,9 +390,10 @@ export const CompareRadarChart: React.FC<CompareRadarChartProps> = React.memo(({
               );
             })}
 
-            {/* Model Polygons (2 to 8 models, gaps dashed cleanly for null values) */}
-            {orderedSlotsForRender.map(({ slot }) => {
+            {/* Model Polygons (2 to 8 models, gaps dashed cleanly for null values, Future models pulse silver) */}
+            {orderedSlotsForRender.map(({ slot, model }) => {
               const theme = slotThemes[slot];
+              const isFuture = Boolean(model.isFuture);
               const isFocused = focusedSlot === slot;
               const isDimmed = focusedSlot !== null && !isFocused;
 
@@ -411,8 +412,8 @@ export const CompareRadarChart: React.FC<CompareRadarChartProps> = React.memo(({
                 .map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`)
                 .join(' ');
 
-              const strokeWidth = isFocused ? 2.8 : isDimmed ? 1.3 : 2.0;
-              const strokeOpacity = isFocused ? 1 : isDimmed ? 0.22 : 0.9;
+              const strokeWidth = isFocused ? 2.8 : isDimmed ? 1.3 : isFuture ? 2.3 : 2.0;
+              const strokeOpacity = isFocused ? 1 : isDimmed ? 0.22 : 0.92;
               const fillOpacity = isFocused ? 0.22 : isDimmed ? 0.025 : defaultFillOpacity;
 
               // Build individual segments so missing axes show as dashed bridges
@@ -445,7 +446,7 @@ export const CompareRadarChart: React.FC<CompareRadarChartProps> = React.memo(({
               return (
                 <g
                   key={slot}
-                  className="transition-opacity duration-150"
+                  className={`transition-opacity duration-150 ${isFuture && !isDimmed ? 'animate-future-silver-glow' : ''}`}
                   style={{ pointerEvents: 'none' }}
                 >
                   {validPts.length >= 3 && (
@@ -457,18 +458,32 @@ export const CompareRadarChart: React.FC<CompareRadarChartProps> = React.memo(({
                     />
                   )}
                   {segments.map((seg) => (
-                    <line
-                      key={seg.key}
-                      x1={seg.x1}
-                      y1={seg.y1}
-                      x2={seg.x2}
-                      y2={seg.y2}
-                      stroke={theme.hex}
-                      strokeWidth={strokeWidth}
-                      strokeOpacity={strokeOpacity}
-                      strokeDasharray={seg.isGap ? '4 4' : undefined}
-                      strokeLinecap="round"
-                    />
+                    <React.Fragment key={seg.key}>
+                      {isFuture && !isDimmed && (
+                        <line
+                          x1={seg.x1}
+                          y1={seg.y1}
+                          x2={seg.x2}
+                          y2={seg.y2}
+                          stroke="#E2E8F0"
+                          strokeWidth={strokeWidth + 2.2}
+                          strokeOpacity={0.55}
+                          strokeDasharray="6 3"
+                          strokeLinecap="round"
+                        />
+                      )}
+                      <line
+                        x1={seg.x1}
+                        y1={seg.y1}
+                        x2={seg.x2}
+                        y2={seg.y2}
+                        stroke={theme.hex}
+                        strokeWidth={strokeWidth}
+                        strokeOpacity={strokeOpacity}
+                        strokeDasharray={seg.isGap ? '4 4' : isFuture ? '6 3' : undefined}
+                        strokeLinecap="round"
+                      />
+                    </React.Fragment>
                   ))}
                   {validPts.map((pt) => {
                     const isAxisHovered = inspectedAxisIdx === pt.idx;
@@ -489,8 +504,8 @@ export const CompareRadarChart: React.FC<CompareRadarChartProps> = React.memo(({
                         r={dotR}
                         fill={theme.hex}
                         fillOpacity={isDimmed ? 0.3 : 1}
-                        stroke="white"
-                        strokeWidth={isDimmed ? 0.6 : 1.3}
+                        stroke={isFuture ? '#E2E8F0' : 'white'}
+                        strokeWidth={isDimmed ? 0.6 : isFuture ? 1.8 : 1.3}
                       />
                     );
                   })}
@@ -745,8 +760,9 @@ export const CompareRadarChart: React.FC<CompareRadarChartProps> = React.memo(({
                       cy={by}
                       r={badgeR}
                       fill="#FFFFFF"
-                      stroke={theme.hex}
+                      stroke={model.isFuture ? '#C4B5FD' : theme.hex}
                       strokeWidth={isFocused ? 2.5 : 2}
+                      className={model.isFuture && !isDimmed ? 'animate-future-silver-glow' : undefined}
                       style={{ filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.22))' }}
                     />
                     {model.faviconUrl ? (
@@ -927,9 +943,13 @@ export const CompareRadarChart: React.FC<CompareRadarChartProps> = React.memo(({
                           {entry.slot}
                         </span>
                         <span className="w-28 sm:w-32 truncate font-medium text-slate-700 dark:text-slate-300">
-                          {entry.model.displayName}
+                          {entry.model.isFuture ? `🔮 ${entry.model.displayName}` : entry.model.displayName}
                         </span>
-                        <div className="flex-1 h-2.5 bg-slate-100 dark:bg-slate-800 rounded overflow-hidden">
+                        <div
+                          className={`flex-1 h-2.5 bg-slate-100 dark:bg-slate-800 rounded overflow-hidden ${
+                            entry.model.isFuture ? 'ring-1 ring-violet-400/70 animate-future-silver-glow' : ''
+                          }`}
+                        >
                           {entry.val !== null && (
                             <div
                               className={`h-full rounded-r-xs ${
@@ -943,12 +963,18 @@ export const CompareRadarChart: React.FC<CompareRadarChartProps> = React.memo(({
                           className={`w-14 text-right font-mono tabular-nums font-bold shrink-0 ${
                             entry.val === null
                               ? 'text-slate-400 dark:text-slate-500'
+                              : entry.model.isFuture
+                              ? 'text-violet-700 dark:text-violet-300'
                               : isWinner
                               ? theme.text
                               : 'text-slate-700 dark:text-slate-300'
                           }`}
                         >
-                          {entry.val !== null ? `${formatNumber(entry.val, 1)}%` : '—'}
+                          {entry.val !== null
+                            ? entry.model.isFuture
+                              ? `~${formatNumber(entry.val, 1)}%`
+                              : `${formatNumber(entry.val, 1)}%`
+                            : '—'}
                         </span>
                       </div>
                     );
@@ -996,8 +1022,8 @@ export const CompareRadarChart: React.FC<CompareRadarChartProps> = React.memo(({
                       ? 'Skaliert von 16,7% Rate-Basis auf 0–100%'
                       : 'Rescaled from 16.7% guessing floor to 0–100%'
                     : lang === 'de'
-                    ? 'Skaliert von 29% Rate-Basis auf 0–100%'
-                    : 'Rescaled from 29% guessing floor to 0–100%'}
+                    ? 'Quadratisch gestreckt (x² / 100) gegen Sättigung'
+                    : 'Quadratically stretched (x² / 100) against saturation'}
                 </span>
               )}
             </div>

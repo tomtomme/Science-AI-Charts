@@ -1087,7 +1087,6 @@ export function extractRow33Metadata(rows: string[][]): Row33Metadata {
   const colK = getCell(layout.colEconLegal, 'Vals Econ Index 2.2 in %');
 
   const colM = getCell(layout.colNewScore, 'if hallus are a small problem');
-  const colN = getCell(layout.colWorstCaseScore, 'times non hallu-rate');
 
   const colY = getCell(layout.colTrickOld, 'simple-bench in %');
   const colZ = getCell(layout.colMmmuProOld, 'AA-MMMU-Pro');
@@ -1095,10 +1094,6 @@ export function extractRow33Metadata(rows: string[][]): Row33Metadata {
   return {
     scoreNewColM: {
       text: colM,
-      sourceUrl: '#final-scores-section',
-    },
-    scoreWorstCaseColN: {
-      text: colN,
       sourceUrl: '#final-scores-section',
     },
     benchmarks: {
@@ -1134,15 +1129,15 @@ export function extractRow33Metadata(rows: string[][]): Row33Metadata {
         text: colK,
         sourceUrl: resolveUrl(colK, 'https://www.vals.ai'),
       },
+      visionPlotOld: {
+        text: colZ,
+        sourceUrl: resolveUrl(colZ, 'https://artificialanalysis.ai/evaluations/mmmu-pro'),
+      },
     },
     retiredBenchmarks: {
       trickQuestionsOld: {
         text: colY,
         sourceUrl: resolveUrl(colY, 'https://epoch.ai/benchmarks/simplebench?view=graph&tab=leaderboard'),
-      },
-      visionPlotOld: {
-        text: colZ,
-        sourceUrl: resolveUrl(colZ, 'https://artificialanalysis.ai/evaluations/mmmu-pro'),
       },
     },
     moreSourcesText,
@@ -1180,21 +1175,20 @@ export function extractHeaderMetadataFromRows(
     layout.colExcelAgent,
     layout.colTrickQuestions,
     layout.colEconLegal,
+    layout.colMmmuProOld,
   ];
   const categoryNames = activeCols
     .map((colIdx) => (row1[colIdx] || '').replace(/\s+/g, ' ').trim())
     .filter(Boolean);
 
-  // Slider indices 0, 1 map to Final Score (NEW), Worst Case Score
+  // Slider index 0 maps to Final Score
   const compositeScoreNames = [
     cleanHeader(layout.colNewScore, 'Final Score'),
-    cleanHeader(layout.colWorstCaseScore, 'Worst Case Score'),
   ];
 
-  // Additional historical benchmarks kept for Timeline, Compare & Correlations (SimpleBench, Plot Reading)
+  // Additional historical benchmark kept for Timeline, Compare & Correlations (SimpleBench)
   const retiredCategoryNames = [
-    cleanHeader(layout.colTrickOld, 'Trick Questions old'),
-    cleanHeader(layout.colMmmuProOld, 'Plot Reading old'),
+    cleanHeader(layout.colTrickOld, 'SimpleBench'),
   ];
 
   const { titleDe, subtitleDe } = translateHeaderToDe(combinedTitle, cellC1);
@@ -1209,7 +1203,7 @@ export function extractHeaderMetadataFromRows(
     subtitle: cellC1,
     titleDe,
     subtitleDe,
-    categoryNames: categoryNames.length === 8 ? categoryNames : undefined,
+    categoryNames: categoryNames.length === 9 ? categoryNames : undefined,
     compositeScoreNames,
     retiredCategoryNames,
     translationSource: 'local_fallback',
@@ -1290,8 +1284,11 @@ export function extractCsvNotesMetadataFromRows(rows: string[][]): CsvNotesMetad
     }
   }
 
+  const rawTitleAtNewScore = (notesRow?.[layout.colNewScore] || '').trim();
+  const rawTitleAtLegacyWorstCase = (notesRow?.[layout.colWorstCaseScore] || '').trim();
   let section2Title = (
-    notesRow?.[layout.colWorstCaseScore] ||
+    (rawTitleAtNewScore.length > 0 && rawTitleAtNewScore.length < 120 ? rawTitleAtNewScore : '') ||
+    (rawTitleAtLegacyWorstCase.length > 0 && rawTitleAtLegacyWorstCase.length < 120 ? rawTitleAtLegacyWorstCase : '') ||
     notesRow?.[13] ||
     "What Bots can & can't do for you"
   ).trim();
@@ -1300,12 +1297,14 @@ export function extractCsvNotesMetadataFromRows(rows: string[][]): CsvNotesMetad
   // If section 2 content is empty at detected colStoryline, scan adjacent columns in notesRow
   if (notesRow && section2Content.length < 50) {
     const minSearch = Math.max(layout.colOldScore ?? layout.colNewScore, 8);
-    const maxSearch = Math.min(notesRow.length, Math.max(layout.colModelName + 2, 24));
+    const maxSearch = Math.min(notesRow.length, Math.max(layout.colModelName + 2, 36));
     for (let c = minSearch; c < maxSearch; c++) {
       if (notesRow[c] && notesRow[c].length > 150) {
         section2Content = notesRow[c].trim();
-        if (c > 0 && notesRow[c - 1] && notesRow[c - 1].length < 80) {
+        if (c > 0 && notesRow[c - 1] && notesRow[c - 1].length < 120) {
           section2Title = notesRow[c - 1].trim();
+        } else if (c > 1 && notesRow[c - 2] && notesRow[c - 2].length < 120) {
+          section2Title = notesRow[c - 2].trim();
         }
         break;
       }
@@ -1811,9 +1810,12 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
     const valJ = parseNum(row[layout.colTrickQuestions]);
     const valK = parseNum(row[layout.colEconLegal]);
 
-    // Parse additional historical benchmark columns kept in the app (SimpleBench & Plot Reading / MMMU-Pro)
+    // Parse Plot Reading / MMMU-Pro (active #9) and SimpleBench (retired)
     const valX = parseNum(row[layout.colTrickOld]);
-    const valZ = parseNum(row[layout.colMmmuProOld]);
+    const valZPrimary = parseNum(row[layout.colMmmuProOld]);
+    const valZImp =
+      layout.colMmmuProOldImp !== undefined ? parseNum(row[layout.colMmmuProOldImp]) : null;
+    const valZ = valZPrimary ?? valZImp;
     const valZRaw =
       layout.colMmmuProOldRaw !== layout.colMmmuProOld
         ? parseNum(row[layout.colMmmuProOldRaw])
@@ -1849,8 +1851,8 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
       excelAgent: valI,
       trickQuestions: valJ,
       econLegal: valK,
-      trickQuestionsOld: valX,
       visionPlotOld: valZ,
+      trickQuestionsOld: valX,
     };
 
     // Un-imputed measured scores from dedicated Raw columns
@@ -1863,8 +1865,8 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
       excelAgent: valIRaw,
       trickQuestions: valJRaw,
       econLegal: valKRaw,
-      trickQuestionsOld: valXRaw,
       visionPlotOld: valZRaw,
+      trickQuestionsOld: valXRaw,
     };
 
     // Transformed benchmark values (0-100 scale)
@@ -1876,33 +1878,26 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
     const tI = valI !== null ? Math.max(0, Math.min(100, valI)) : null;
     const tJ = valJ !== null ? Math.max(0, Math.min(100, valJ)) : null;
     const tK = valK !== null ? Math.max(0, Math.min(100, valK)) : null;
+    const tZ = valZ !== null ? (Math.max(0, Math.min(100, valZ)) ** 2) / 100 : null;
 
-    const hasAll8 =
+    const hasAll9 =
       tD !== null && tE !== null && tF !== null && tG !== null &&
-      tH !== null && tI !== null && tJ !== null && tK !== null;
+      tH !== null && tI !== null && tJ !== null && tK !== null && tZ !== null;
 
-    // Dynamically calculate NEW score from all 8 active benchmarks (0.5x IQ & Vals, 1.0x other 6 -> / 7)
-    const scoreNewCalculated = hasAll8
-      ? Math.round((0.5 * tD! + tE! + tF! + tG! + tH! + tI! + tJ! + 0.5 * tK!) / 7)
-      : null;
-
-    // Dynamically calculate Worst Case score (weighted 7-benchmark capacity average / 6 multiplied by non-hallucination rate)
-    const scoreWorstCaseCalculated = hasAll8
-      ? Math.round((((0.5 * tD! + tF! + tG! + tH! + tI! + tJ! + 0.5 * tK!) / 6) * tE!) / 100)
+    // Dynamically calculate Final Score from all 9 active benchmarks:
+    // 0.5x IQ, Excel & Vals; 1.0x Non-Hallu, Science, Integrity, Diagnostics, GDPx & MMMU-Pro (x²/100) -> / 7.5
+    const scoreNewCalculated = hasAll9
+      ? Math.round(((0.5 * tD! + tE! + tF! + tG! + tH! + 0.5 * tI! + tJ! + 0.5 * tK! + tZ!) / 7.5) * 10) / 10
       : null;
 
     const scoreNewReported = parseNum(row[layout.colNewScore]);
-    const scoreWorstCaseReported = parseNum(row[layout.colWorstCaseScore]);
 
-    // When score cells in the CSV are emptied (e.g. updating AA-Intelligence-Index to v5),
-    // empty cells must strictly remain empty / null rather than falling back to synthetic calculations:
+    // When score cells in the CSV are emptied, keep them strictly null rather than synthesizing
     const finalScoreNew = scoreNewReported;
-    const finalScoreWorstCase = scoreWorstCaseReported;
 
-    const activeScore = finalScoreNew ?? finalScoreWorstCase ?? 0;
-    const activeMode: ScoreMode = finalScoreNew !== null ? 'new' : 'worstCase';
+    const activeScore = finalScoreNew ?? 0;
 
-    const breakdown = createModelBreakdown(rawScores, activeScore, activeMode);
+    const breakdown = createModelBreakdown(rawScores, activeScore, 'new');
 
     const storyline = (row[layout.colStoryline] || '').trim();
     const chatLinkRaw = (row[layout.colChatLink] || '').trim();
@@ -2079,15 +2074,12 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
       releaseText: cleanedCreator,
       rawScores,
       unimputedScores,
-      hasAll8Benchmarks: hasAll8,
+      hasAll9Benchmarks: hasAll9,
       breakdown,
       score: activeScore,
       scoreNew: finalScoreNew,
       scoreNewCalculated: scoreNewCalculated ?? activeScore,
       scoreNewReported,
-      scoreWorstCase: finalScoreWorstCase,
-      scoreWorstCaseReported,
-      scoreWorstCaseCalculated,
       storyline,
       chatLink: parsedChatLink,
       apiLink: parsedApiLink,
@@ -2115,27 +2107,27 @@ export function parseAllModels(csvText: string): ModelRecord[] {
 }
 
 /**
- * Calculates the 8-component segment breakdown strictly tailored to the selected score mode:
- * - 'new': strictly proportional to all 8 benchmarks (Col D through K, 12.5% each), normalized to targetScore.
- * - 'worstCase': strictly proportional to all 8 benchmarks scaled down to match the conservative Worst Case score.
+ * Calculates the 9-component segment breakdown for the Final Score:
+ * Standard weights: 0.5x for IQ, Excel Agent & Vals, 1.0x for the other 6 (incl. MMMU-Pro x²/100), total weight = 7.5.
  */
 export function createModelBreakdown(
   rawScores: RawBenchmarkScores,
   targetScore: number,
-  mode: ScoreMode = 'new',
+  _mode: ScoreMode = 'new',
   weights?: BenchmarkWeights
 ): ComponentBreakdown[] {
-  if (mode === 'new' && weights && isCustomWeighted(weights)) {
+  if (weights && isCustomWeighted(weights)) {
     return computeWeightedBreakdown(rawScores, targetScore, weights);
   }
 
-  // mode === 'new' or 'worstCase'
-  // Standard weights: 0.5x for IQ (actCodeReason) & Vals (econLegal), 1.0x for the other 6 (total = 7).
   const rawContributions = BENCHMARK_COMPONENTS.map((comp) => {
     const raw = rawScores[comp.key] ?? 0;
     const transformed = comp.transform(raw);
-    const stdWeight = comp.key === 'actCodeReason' || comp.key === 'econLegal' ? 0.5 : 1;
-    const pts = (transformed * stdWeight) / 7;
+    const stdWeight =
+      comp.key === 'actCodeReason' || comp.key === 'excelAgent' || comp.key === 'econLegal'
+        ? 0.5
+        : 1;
+    const pts = (transformed * stdWeight) / 7.5;
     return { comp, raw, transformed, pts };
   });
 
@@ -2157,37 +2149,20 @@ export function createModelBreakdown(
 }
 
 /**
- * Parses models filtered and ranked by specific score mode:
- * - 'new': strictly models with NEW Score, recalculating segment breakdown to match target score
- * - 'worstCase': strictly models with Worst Case Score, recalculating segment breakdown to match target score
+ * Parses models filtered and ranked by Final Score, recalculating segment breakdown to match target score.
  */
-export function buildScoreDatasetFromAll(all: ModelRecord[], mode: ScoreMode = 'new'): ModelRecord[] {
-  let filtered: ModelRecord[] = [];
-  if (mode === 'worstCase') {
-    filtered = all
-      .filter((m) => m.scoreWorstCase !== null && m.scoreWorstCase > 0)
-      .map((m) => {
-        const score = m.scoreWorstCase as number;
-        return {
-          ...m,
-          score,
-          scoreNewCalculated: score,
-          breakdown: createModelBreakdown(m.rawScores, score, 'worstCase'),
-        };
-      });
-  } else {
-    filtered = all
-      .filter((m) => m.scoreNew !== null && m.scoreNew > 0)
-      .map((m) => {
-        const score = m.scoreNew as number;
-        return {
-          ...m,
-          score,
-          scoreNewCalculated: score,
-          breakdown: createModelBreakdown(m.rawScores, score, 'new'),
-        };
-      });
-  }
+export function buildScoreDatasetFromAll(all: ModelRecord[], _mode: ScoreMode = 'new'): ModelRecord[] {
+  const filtered = all
+    .filter((m) => m.scoreNew !== null && m.scoreNew > 0)
+    .map((m) => {
+      const score = m.scoreNew as number;
+      return {
+        ...m,
+        score,
+        scoreNewCalculated: score,
+        breakdown: createModelBreakdown(m.rawScores, score, 'new'),
+      };
+    });
 
   // Sort descending by target score
   filtered.sort((a, b) => b.score - a.score);

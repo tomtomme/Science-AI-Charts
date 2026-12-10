@@ -49,7 +49,7 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
   row2Labels,
   headerToggle,
 }) => {
-  const imputationStep = propImputationStep ?? (dataSource === 'raw' ? 0 : 8);
+  const imputationStep = propImputationStep ?? (dataSource === 'raw' ? 0 : 9);
   const [hoveredCell, setHoveredCell] = useState<{
     rowIdx: number;
     colIdx: number;
@@ -118,21 +118,26 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
     };
   }, []);
 
+  // Ground pairwise correlation heatmap strictly in released empirical models
+  // (fall back to all only if the user exclusively selected Future models).
   const scopedModels = useMemo(() => {
+    const released = allModels.filter((m) => !m.isFuture);
+    const pool = released.length > 0 ? released : allModels;
     if (scope === 'frontier') {
-      return allModels.filter((m) => frontierPointIds.has(m.id));
+      return pool.filter((m) => frontierPointIds.has(m.id));
     }
-    return allModels;
+    return pool;
   }, [allModels, scope, frontierPointIds]);
 
-  const heatmapDims = useMemo(() => CORRELATION_DIMENSIONS.slice(2), []);
-  const retiredDimCount = Math.max(1, heatmapDims.length - 8);
-  const gridTemplateColumns = `132px repeat(8, minmax(0, 1fr)) 4px repeat(${retiredDimCount}, minmax(0, 1fr))`;
+  const heatmapDims = useMemo(() => CORRELATION_DIMENSIONS.slice(1), []);
+  const activeDimCount = 9;
+  const retiredDimCount = Math.max(1, heatmapDims.length - activeDimCount);
+  const gridTemplateColumns = `132px repeat(${activeDimCount}, minmax(0, 1fr)) 4px repeat(${retiredDimCount}, minmax(0, 1fr))`;
 
-  // Precompute eligible model count across all maxImputed steps (0..8) for models contributing at least 1 active benchmark pair
+  // Precompute eligible model count across all maxImputed steps (0..9) for models contributing at least 1 active benchmark pair
   const countsByStep = useMemo(() => {
     const map: Record<number, number> = {};
-    for (let k = 0; k <= 8; k++) {
+    for (let k = 0; k <= 9; k++) {
       let c = 0;
       for (const m of scopedModels) {
         let validDims = 0;
@@ -293,7 +298,7 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
                 const isColHovered = hoveredCell?.colIdx === cIdx;
                 return (
                   <React.Fragment key={colDim.id}>
-                    {cIdx === 8 && <div />}
+                    {cIdx === activeDimCount && <div />}
                     <div className="relative h-[92px] flex items-end justify-center">
                       <div
                         className={`absolute bottom-1 left-1/2 -rotate-45 origin-bottom-left whitespace-nowrap flex items-center gap-1 text-xs font-sans transition-colors ${
@@ -314,14 +319,14 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
               })}
             </div>
 
-            {/* 13 Matrix Rows (8 active categories + 5 retired categories) */}
+            {/* Matrix Rows (9 active categories + 1 retired category) */}
             <div className="space-y-[2px]">
               {heatmapDims.map((rowDim, rIdx) => {
                 const isRowHovered = hoveredCell?.rowIdx === rIdx;
                 const rowDimFull = getResolvedDimensionName(rowDim, lang, row2Labels);
                 return (
                   <React.Fragment key={rowDim.id}>
-                    {rIdx === 8 && (
+                    {rIdx === activeDimCount && (
                       <div className="h-[4px]" />
                     )}
                     <div
@@ -363,7 +368,7 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
 
                         return (
                           <React.Fragment key={`${rowDim.id}-${colDim.id}`}>
-                            {cIdx === 8 && <div />}
+                            {cIdx === activeDimCount && <div />}
                             {isDiag ? (
                               <div className="aspect-square w-full" aria-hidden="true" />
                             ) : (

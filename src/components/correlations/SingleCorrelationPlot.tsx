@@ -104,6 +104,13 @@ const CorrelationSvgBase = memo<CorrelationSvgBaseProps>(function CorrelationSvg
 
   return (
     <>
+      <defs>
+        <linearGradient id="corrFutureSilverDotGrad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#ffffff" />
+          <stop offset="48%" stopColor="#e2e8f0" />
+          <stop offset="100%" stopColor="#94a3b8" />
+        </linearGradient>
+      </defs>
       {/* X Grid Lines */}
       {xTicks.map((val) => {
         const x = scaleX(val);
@@ -216,28 +223,57 @@ const CorrelationSvgBase = memo<CorrelationSvgBaseProps>(function CorrelationSvg
         >
           <circle cx={dot.cx} cy={dot.cy} r={20} fill="transparent" />
 
-          {dot.isFrontier && (
-            <circle
-              cx={dot.cx}
-              cy={dot.cy}
-              r={9.5}
-              fill="none"
-              stroke="#f59e0b"
-              strokeWidth={1.8}
-              strokeDasharray={scope === 'frontier' ? undefined : '2,2'}
-              pointerEvents="none"
-            />
-          )}
+          {dot.point.isFuture ? (
+            <g className="animate-future-silver-glow" pointerEvents="none">
+              <circle
+                cx={dot.cx}
+                cy={dot.cy}
+                r={11}
+                fill="none"
+                stroke="#cbd5e1"
+                strokeWidth={1.6}
+                strokeDasharray="3,2.5"
+                opacity={0.95}
+              />
+              <polygon
+                points={`${dot.cx},${dot.cy - 7.5} ${dot.cx + 7.5},${dot.cy} ${dot.cx},${dot.cy + 7.5} ${dot.cx - 7.5},${dot.cy}`}
+                fill="url(#corrFutureSilverDotGrad)"
+                stroke="#475569"
+                strokeWidth={1.5}
+              />
+              <circle
+                cx={dot.cx}
+                cy={dot.cy}
+                r={2.1}
+                fill="#ffffff"
+              />
+            </g>
+          ) : (
+            <>
+              {dot.isFrontier && (
+                <circle
+                  cx={dot.cx}
+                  cy={dot.cy}
+                  r={9.5}
+                  fill="none"
+                  stroke="#f59e0b"
+                  strokeWidth={1.8}
+                  strokeDasharray={scope === 'frontier' ? undefined : '2,2'}
+                  pointerEvents="none"
+                />
+              )}
 
-          <circle
-            cx={dot.cx}
-            cy={dot.cy}
-            r={dot.isFrontier ? 6.5 : 5.5}
-            fill={dot.isFrontier ? '#d97706' : xDimColor}
-            stroke="#ffffff"
-            strokeWidth={1.4}
-            pointerEvents="none"
-          />
+              <circle
+                cx={dot.cx}
+                cy={dot.cy}
+                r={dot.isFrontier ? 6.5 : 5.5}
+                fill={dot.isFrontier ? '#d97706' : xDimColor}
+                stroke="#ffffff"
+                strokeWidth={1.4}
+                pointerEvents="none"
+              />
+            </>
+          )}
         </g>
       ))}
     </>
@@ -265,7 +301,7 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
   onScrollToParagraph,
   headerToggle,
 }) => {
-  const imputationStep = propImputationStep ?? (dataSource === 'raw' ? 0 : 8);
+  const imputationStep = propImputationStep ?? (dataSource === 'raw' ? 0 : 9);
   const xDim: CorrelationDimension = CORRELATION_DIMENSIONS[xAxisDimIndex] || CORRELATION_DIMENSIONS[0];
   const yDim: CorrelationDimension = CORRELATION_DIMENSIONS[yAxisDimIndex] || CORRELATION_DIMENSIONS[1];
   const xDimLabel = getResolvedDimensionName(xDim, lang, row2Labels);
@@ -309,23 +345,25 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
         name: m.name,
         displayName: m.displayName,
         company: m.creatorClean || m.companyName || 'LLM Lab',
-        releaseDate: m.releaseDate || '2024-01-01',
+        releaseDate: m.releaseDate || (m.isFuture ? '' : '2024-01-01'),
         x: xVal,
         y: yVal,
         flag: m.flag,
         chatUrl: m.chatLink || m.modelUrl,
         isPaid: m.isPaid,
         isBlind: Boolean(m.isBlind || m.rawScores?.visionPlotOld === 0),
+        isFuture: Boolean(m.isFuture),
+        expectedRelease: m.expectedRelease,
       });
     }
     return list.sort((a, b) => a.x - b.x);
   }, [allModels, xDim, yDim, imputationStep]);
 
-  // Precompute plotted n across all maxImputed steps (0..8) for live step-delta display
+  // Precompute plotted n across all maxImputed steps (0..9) for live step-delta display
   const countsByStep = useMemo(() => {
     const map: Record<number, number> = {};
     const scoped = scope === 'frontier' ? allModels.filter((m) => frontierPointIds.has(m.id)) : allModels;
-    for (let k = 0; k <= 8; k++) {
+    for (let k = 0; k <= 9; k++) {
       let c = 0;
       for (const m of scoped) {
         const xv = evaluateCorrelationDimensionAtStep(xDim, m, k);
@@ -346,8 +384,15 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
     return allCorrelationPoints;
   }, [allCorrelationPoints, scope, frontierPointIds]);
 
-  const pearsonResult = useMemo(() => calculatePearson(activePoints), [activePoints]);
-  const spearmanResult = useMemo(() => calculateSpearman(activePoints), [activePoints]);
+  // Ground Pearson r, Spearman Rho & regression curves strictly in released empirical models
+  // (fall back to all activePoints only if the user exclusively selected Future models).
+  const empiricalActivePoints = useMemo(() => {
+    const released = activePoints.filter((p) => !p.isFuture);
+    return released.length > 0 ? released : activePoints;
+  }, [activePoints]);
+
+  const pearsonResult = useMemo(() => calculatePearson(empiricalActivePoints), [empiricalActivePoints]);
+  const spearmanResult = useMemo(() => calculateSpearman(empiricalActivePoints), [empiricalActivePoints]);
 
   // Quadratic 1:1 aspect ratio: 780 x 780 matches desktop column width (~780px) at ~1.0x for 15px axis parity
   const svgWidth = 780;
@@ -420,7 +465,7 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
   }, [deferredRegressionId, deferredPolyDegree, deferredLoessSpan]);
 
   const regressionInput: TimelineDataPoint[] = useMemo(() => {
-    return activePoints.map((p) => ({
+    return empiricalActivePoints.map((p) => ({
       id: p.id,
       name: p.name,
       displayName: p.displayName,
@@ -432,7 +477,7 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
       chatUrl: p.chatUrl,
       isPaid: p.isPaid,
     }));
-  }, [activePoints]);
+  }, [empiricalActivePoints]);
 
   const regression = useMemo(() => {
     return calculateRegression(regressionInput, deferredRegressionId, 50, regressionParam, lang);
@@ -648,7 +693,7 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
               }`}
             >
               <span className="text-[11px] sm:text-xs font-extrabold tabular-nums" style={{ color: activeMetricResult.color }}>
-                {activePoints.length >= 3 ? formatCorrelationDecimal(activeMetricResult.value, 1, lang) : '—'}
+                {empiricalActivePoints.length >= 3 ? formatCorrelationDecimal(activeMetricResult.value, 1, lang) : '—'}
               </span>
               <span className="text-xs text-slate-600 dark:text-slate-300 hidden sm:inline">
                 ({lang === 'de' ? activeMetricResult.strengthDe : activeMetricResult.strengthEn})
@@ -888,7 +933,13 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
                     <EyeOff className="w-2.5 h-2.5" />
                   </span>
                 )}
-                {hoveredPoint.dot.isFrontier && (
+                {hoveredPoint.dot.point.isFuture && (
+                  <span className="text-xs font-mono px-1 py-0.2 bg-violet-500/25 text-violet-200 border border-violet-400/50 rounded flex items-center gap-0.5 shrink-0">
+                    <span>🔮</span>
+                    <span>{lang === 'de' ? 'Prognose' : 'Forecast'}</span>
+                  </span>
+                )}
+                {hoveredPoint.dot.isFrontier && !hoveredPoint.dot.point.isFuture && (
                   <span className="text-xs font-mono px-1 py-0.2 bg-amber-500/20 text-amber-300 border border-amber-500/40 rounded flex items-center gap-0.5 shrink-0">
                     <Sparkles className="w-2.5 h-2.5 text-amber-300" />
                     <span>{lang === 'de' ? 'Pionier' : 'Pioneer'}</span>
@@ -904,7 +955,13 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
                   className="px-1.5 py-0.5 bg-blue-600 hover:bg-blue-500 text-white rounded text-xs font-semibold flex items-center gap-0.5 shrink-0 transition-colors"
                   onClick={(e) => e.stopPropagation()}
                 >
-                  <span>Chat</span>
+                  <span>
+                    {hoveredPoint.dot.point.isFuture
+                      ? lang === 'de'
+                        ? 'Quelle'
+                        : 'Source'
+                      : 'Chat'}
+                  </span>
                   <ExternalLink className="w-2.5 h-2.5" />
                 </a>
               )}
@@ -916,7 +973,15 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
                 {hoveredPoint.dot.point.company}
               </span>
               <span className="shrink-0 text-slate-400 font-mono">
-                {hoveredPoint.dot.point.releaseDate ? hoveredPoint.dot.point.releaseDate.slice(0, 7) : ''}
+                {hoveredPoint.dot.point.isFuture
+                  ? hoveredPoint.dot.point.expectedRelease
+                    ? `~${hoveredPoint.dot.point.expectedRelease}`
+                    : hoveredPoint.dot.point.releaseDate
+                      ? `~${hoveredPoint.dot.point.releaseDate.slice(0, 7)}`
+                      : ''
+                  : hoveredPoint.dot.point.releaseDate
+                    ? hoveredPoint.dot.point.releaseDate.slice(0, 7)
+                    : ''}
                 {hoveredPoint.dot.point.isPaid ? (lang === 'de' ? ' · Bezahlt' : ' · Paid') : ''}
               </span>
             </div>
@@ -932,8 +997,9 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
                 </span>
                 <span
                   className="font-mono text-xs font-extrabold shrink-0"
-                  style={{ color: xDim.color }}
+                  style={{ color: hoveredPoint.dot.point.isFuture ? '#c4b5fd' : xDim.color }}
                 >
+                  {hoveredPoint.dot.point.isFuture ? '~' : ''}
                   {lang === 'de'
                     ? hoveredPoint.dot.point.x.toFixed(1).replace('.', ',')
                     : hoveredPoint.dot.point.x.toFixed(1)}
@@ -948,8 +1014,9 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
                 </span>
                 <span
                   className="font-mono text-xs font-extrabold shrink-0"
-                  style={{ color: yDim.color }}
+                  style={{ color: hoveredPoint.dot.point.isFuture ? '#c4b5fd' : yDim.color }}
                 >
+                  {hoveredPoint.dot.point.isFuture ? '~' : ''}
                   {lang === 'de'
                     ? hoveredPoint.dot.point.y.toFixed(1).replace('.', ',')
                     : hoveredPoint.dot.point.y.toFixed(1)}

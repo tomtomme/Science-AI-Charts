@@ -14,8 +14,8 @@ import {
 import { LoadedDatasets } from '../services/dataService';
 import { BENCHMARK_COMPONENTS, RETIRED_TIMELINE_BENCHMARKS } from '../data/benchmarks';
 import { matchesSearchQuery } from '../utils/searchUtils';
-import { createModelBreakdown } from '../utils/csvParser';
 import { DEFAULT_BENCHMARK_WEIGHTS, applyBenchmarkWeightsToModels, isCustomWeighted } from '../utils/weighting';
+import { countActiveRawSubBenchmarks } from '../utils/correlationUtils';
 
 const ERA_ORDER: ModelEra[] = ['past', 'present', 'future'];
 
@@ -23,8 +23,9 @@ function getCategoryComponentByIndex(index: number): BenchmarkComponent | null {
   if (index >= 1 && index <= BENCHMARK_COMPONENTS.length) {
     return BENCHMARK_COMPONENTS[index - 1];
   }
-  if (index >= 9 && index < 9 + RETIRED_TIMELINE_BENCHMARKS.length) {
-    return RETIRED_TIMELINE_BENCHMARKS[index - 9];
+  const retiredIdx = index - BENCHMARK_COMPONENTS.length - 1;
+  if (retiredIdx >= 0 && retiredIdx < RETIRED_TIMELINE_BENCHMARKS.length) {
+    return RETIRED_TIMELINE_BENCHMARKS[retiredIdx];
   }
   return null;
 }
@@ -37,13 +38,14 @@ export function useBenchmarkFilters(
   const [modelScope, setModelScope] = useState<ModelScope>(['present']);
   const [priceFilter, setPriceFilter] = useState<PriceFilter>('paid');
   const [categoryInfoComp, setCategoryInfoComp] = useState<BenchmarkComponent | null>(null);
+  const [rankingImputationStep, setRankingImputationStepState] = useState<number>(9);
 
   const [explosionMode, setExplosionMode] = useState<ExplosionMode>('hover');
   const [sortBy, setSortBy] = useState<SortField>('score');
   const [selectedCategoryIndex, setSelectedCategoryIndex] = useState<number>(0);
   const [showAdvanced, setShowAdvanced] = useState<boolean>(false);
 
-  // Global custom benchmark weighting (shared across Ranking, Compare, History, Analysis & Ecosystem)
+  // Global custom benchmark weighting (shared across Ranking, Compare, Timeline, Analysis & Ecosystem)
   const [showWeighting, setShowWeighting] = useState<boolean>(false);
   const [benchmarkWeights, setBenchmarkWeights] = useState<BenchmarkWeights>(() => ({
     ...DEFAULT_BENCHMARK_WEIGHTS,
@@ -52,6 +54,10 @@ export function useBenchmarkFilters(
   const [searchFilter, setSearchFilter] = useState<string>('');
   const [selectedFamilies, setSelectedFamilies] = useState<string[]>([]);
   const [selectedCompany, setSelectedCompany] = useState<string | null>(null);
+
+  const setRankingImputationStep = useCallback((next: number) => {
+    setRankingImputationStepState(Math.max(0, Math.min(9, Math.round(next))));
+  }, []);
 
   const handleBenchmarkWeightChange = useCallback(
     (key: ActiveBenchmarkKey, value: number) => {
@@ -105,26 +111,62 @@ export function useBenchmarkFilters(
     [loadedData.newModels, loadedData.allModels, deferredBenchmarkWeights]
   );
 
+  const hasAnyUnimputedScores = useMemo(
+    () =>
+      weightedDataset.allModels.some(
+        (m) =>
+          m.unimputedScores &&
+          BENCHMARK_COMPONENTS.some((c) => typeof m.unimputedScores?.[c.key] === 'number')
+      ),
+    [weightedDataset.allModels]
+  );
+
   // When searching by text, search across all eras (past, present & future)
   const effectiveModelScope: ModelScope =
     deferredSearchFilter.trim().length > 0 ? ERA_ORDER : modelScope;
 
   const activeScoreBase = useMemo(() => {
+    const k = Math.max(0, Math.min(9, Math.round(rankingImputationStep)));
+    const minMeasured = 9 - k;
+
     if (selectedCategoryIndex === 0) {
-      return scoreMode === 'new'
-        ? weightedDataset.newModels
-        : loadedData.worstCaseModels;
+      if (!hasAnyUnimputedScores || k >= 9) {
+        return weightedDataset.newModels;
+      }
+      const filtered = weightedDataset.newModels.filter(
+        (m) => !m.isFuture && countActiveRawSubBenchmarks(m) >= minMeasured
+      );
+      return filtered.map((m, idx) => ({ ...m, rank: idx + 1 }));
     }
+
     const comp = getCategoryComponentByIndex(selectedCategoryIndex);
     if (!comp) return weightedDataset.newModels;
+
     const ranked = weightedDataset.allModels
-      .filter(
-        (m) => !m.isFuture && m.rawScores[comp.key] !== null && m.rawScores[comp.key] !== undefined
-      )
-      .map((m) => ({
-        model: m,
-        val: comp.transform(m.rawScores[comp.key] as number),
-      }));
+      .filter((m) => {
+        if (m.isFuture) return false;
+        const val =
+          k === 0 && hasAnyUnimputedScores
+            ? m.unimputedScores?.[comp.key]
+            : m.rawScores[comp.key];
+        if (typeof val !== 'number' || isNaN(val)) return false;
+        if (!hasAnyUnimputedScores || k >= 9) return true;
+        if (k === 0) return true; // already verified unimputedScores[comp.key] is numeric
+        const isDirectlyMeasured =
+          typeof m.unimputedScores?.[comp.key] === 'number' &&
+          !isNaN(m.unimputedScores[comp.key] as number);
+        return isDirectlyMeasured || countActiveRawSubBenchmarks(m) >= minMeasured;
+      })
+      .map((m) => {
+        const rawVal =
+          k === 0 && hasAnyUnimputedScores
+            ? (m.unimputedScores?.[comp.key] as number)
+            : (m.rawScores[comp.key] as number);
+        return {
+          model: m,
+          val: comp.transform(rawVal),
+        };
+      });
     ranked.sort((a, b) => {
       if (b.val !== a.val) return b.val - a.val;
       return (b.model.score ?? 0) - (a.model.score ?? 0);
@@ -133,34 +175,14 @@ export function useBenchmarkFilters(
       ...model,
       rank: idx + 1,
     }));
-  }, [scoreMode, selectedCategoryIndex, loadedData, weightedDataset]);
+  }, [selectedCategoryIndex, weightedDataset, rankingImputationStep, hasAnyUnimputedScores]);
 
   const futureModelsPool = useMemo(() => {
-    const worstCaseById =
-      scoreMode === 'worstCase'
-        ? new Map(loadedData.worstCaseModels.map((m) => [m.id, m]))
-        : null;
-
+    if (rankingImputationStep <= 0) return [];
     return weightedDataset.allModels
       .filter((m) => Boolean(m.isFuture))
-      .map((m) => {
-        if (scoreMode !== 'worstCase') return m;
-        const wcMatch = worstCaseById?.get(m.id);
-        if (wcMatch) return wcMatch;
-        const wcScore =
-          typeof m.scoreWorstCase === 'number' && Number.isFinite(m.scoreWorstCase) && m.scoreWorstCase > 0
-            ? m.scoreWorstCase
-            : 0;
-        return {
-          ...m,
-          score: wcScore,
-          scoreNewCalculated: wcScore,
-          breakdown:
-            wcScore > 0 ? createModelBreakdown(m.rawScores, wcScore, 'worstCase') : [],
-        };
-      })
       .sort((a, b) => (a.sheetRowNumber ?? 9999) - (b.sheetRowNumber ?? 9999));
-  }, [weightedDataset.allModels, loadedData.worstCaseModels, scoreMode]);
+  }, [weightedDataset.allModels, rankingImputationStep]);
 
   const eraCounts = useMemo(() => {
     const released = activeScoreBase.filter((m) => !m.isFuture);
@@ -328,6 +350,7 @@ export function useBenchmarkFilters(
     setScoreMode('new');
     setModelScope(['present']);
     setPriceFilter('paid');
+    setRankingImputationStepState(9);
     setExplosionMode('hover');
     setSortBy('score');
     setSelectedCategoryIndex(0);
@@ -359,6 +382,8 @@ export function useBenchmarkFilters(
     eraCounts,
     priceFilter,
     setPriceFilter,
+    rankingImputationStep,
+    setRankingImputationStep,
     categoryInfoComp,
     setCategoryInfoComp,
     explosionMode,

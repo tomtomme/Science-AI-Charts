@@ -89,12 +89,12 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
   );
 
   // Plot 1 Dimension selection (Default: X = #1 IQ, Y = #2 Non-Hallucination)
-  const [plot1XDimIndex, setPlot1XDimIndex] = useState<number>(2);
-  const [plot1YDimIndex, setPlot1YDimIndex] = useState<number>(3);
+  const [plot1XDimIndex, setPlot1XDimIndex] = useState<number>(1);
+  const [plot1YDimIndex, setPlot1YDimIndex] = useState<number>(2);
 
   // Plot 2 Dimension selection (Default: X = #7 Experimenting & Engineering, Y = #2 Non-Hallucination)
-  const [plot2XDimIndex, setPlot2XDimIndex] = useState<number>(8);
-  const [plot2YDimIndex, setPlot2YDimIndex] = useState<number>(3);
+  const [plot2XDimIndex, setPlot2XDimIndex] = useState<number>(7);
+  const [plot2YDimIndex, setPlot2YDimIndex] = useState<number>(2);
 
   // Plot 1 & Plot 2 Mode Toggles: Left defaults to Correlation Heatmap, Right defaults to Scatterplot
   const [plot1Mode, setPlot1Mode] = useState<'scatter' | 'heatmap'>('heatmap');
@@ -108,7 +108,7 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
   const [internalLoessSpan, setInternalLoessSpan] = useState<number>(50); // Default 50%
   const [internalDataSource, setInternalDataSource] = useState<CorrelationDataSource>('imputed');
   const [internalImputationStep, setInternalImputationStep] = useState<number>(() =>
-    controlledDataSource === 'raw' ? 0 : 8
+    controlledDataSource === 'raw' ? 0 : 9
   );
 
   const regressionIndex = controlledRegressionIndex ?? internalRegressionIndex;
@@ -126,7 +126,7 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
   const imputationStep = controlledImputationStep ?? internalImputationStep;
   const handleImputationStepChange = useCallback(
     (nextStep: number) => {
-      const clamped = Math.max(0, Math.min(8, Math.round(nextStep)));
+      const clamped = Math.max(0, Math.min(9, Math.round(nextStep)));
       if (onImputationStepChange) {
         onImputationStepChange(clamped);
       } else {
@@ -192,10 +192,11 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
     });
   }, []);
 
-  // Identify genuine historical SOTA breakthrough models
+  // Identify genuine historical SOTA breakthrough models (empirical released models only)
   const frontierPointIds = useMemo(() => {
     const eligible = allModels
       .filter((m) => {
+        if (m.isFuture) return false;
         const sc = m.scoreNewReported ?? m.scoreNew;
         return typeof sc === 'number' && sc > 0;
       })

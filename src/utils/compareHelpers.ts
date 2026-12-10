@@ -376,9 +376,8 @@ export interface CompareSummaryStats {
   bestEdge: Record<CompareSlot, { label: string; margin: number; color: string } | null>;
 }
 
-export function getScoreForMode(model: ModelRecord, mode: ScoreMode): number | null {
-  if (mode === 'worstCase') return model.scoreWorstCase ?? model.scoreWorstCaseReported ?? null;
-  return model.scoreNew ?? model.scoreNewReported ?? (model.hasAll8Benchmarks ? model.scoreNewCalculated : null);
+export function getScoreForMode(model: ModelRecord, _mode: ScoreMode): number | null {
+  return model.scoreNew ?? model.scoreNewReported ?? (model.hasAll9Benchmarks ? model.scoreNewCalculated : null);
 }
 
 export function formatNumber(val: number | null | undefined, decimals = 1): string {
@@ -454,6 +453,7 @@ export function getRow33Source(
     excelAgent: 'excelAgent',
     trickQuestions: 'trickQuestions',
     econLegal: 'econLegal',
+    visionPlotOld: 'visionPlotOld',
   };
   const key = map[compId];
   if (key && row33Meta.benchmarks) {
@@ -463,7 +463,6 @@ export function getRow33Source(
   if (row33Meta.retiredBenchmarks) {
     const retiredMap: Record<string, keyof NonNullable<Row33Metadata['retiredBenchmarks']>> = {
       trickQuestionsOld: 'trickQuestionsOld',
-      visionPlotOld: 'visionPlotOld',
     };
     const retiredKey = retiredMap[compId];
     if (retiredKey) {

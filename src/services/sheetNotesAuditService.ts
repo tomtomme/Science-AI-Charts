@@ -270,65 +270,41 @@ function auditHowToReadText(
     });
   }
 
-  // 2. Full Timeline bullet: fix grammar typo "based imputation formulas" + mention Raw/Imputed toggle & X/8 coverage
+  // 2. Full Timeline bullet: fix grammar typo "based imputation formulas" + mention Raw/Imputed toggle & X/9 coverage
   if (next.includes('estimates based imputation formulas.')) {
     next = next.replace(
       'estimates based imputation formulas. This means they are based on earlier results within the model family and/or results of correlated evals (evaluations).',
-      'estimates based on automatic MAP imputation formulas (each benchmark uses Live / Imp / Raw columns, calibrated from measured raw values of correlated benchmarks and prior versions). In the app you can switch between imputed and raw-only scores anytime and inspect each model\'s measurement coverage (e.g. 7/8 measured) in the tooltip.'
+      'estimates based on automatic MAP imputation formulas (each benchmark uses Live / Imp / Raw columns, calibrated from measured raw values of correlated benchmarks and prior versions). In the app you can switch between imputed and raw-only scores anytime and inspect each model\'s measurement coverage (e.g. 8/9 measured) in the tooltip.'
     );
     reasons.push({
       id: 'how-imputation',
-      labelDe: 'Tippfehler behoben + Live/Imp/Raw, Rohdaten-Umschalter & X/8-Abdeckung ergänzt',
-      labelEn: 'Fix typo + document Live/Imp/Raw columns, Raw toggle & X/8 coverage',
+      labelDe: 'Tippfehler behoben + Live/Imp/Raw, Rohdaten-Umschalter & X/9-Abdeckung ergänzt',
+      labelEn: 'Fix typo + document Live/Imp/Raw columns, Raw toggle & X/9 coverage',
     });
   }
 
-  // 3. Final Score (formerly NEW) weighting: rename NEW -> Final Score & update outdated 13.1% equal-weight description to 0.5x IQ & Vals (/7 -> 14.3% Non-Hallu)
+  // 3. Final Score (formerly NEW) weighting: update outdated 8-benchmark or 13.1% description to 9 benchmarks (0.5x IQ, Excel & Vals + MMMU-Pro²/100 -> /7.5)
   const oldNewPattern =
     /- NEW: Averages all benchmarks detailed above except SimpleBench and MMMU-Pro, as those two are saturated\.([^\n]*?)The non-hallucination-rate weight is 13\.1%\./;
   if (oldNewPattern.test(next)) {
     next = next.replace(
       oldNewPattern,
-      '- Final Score: Weighted average of all 8 active benchmarks above (excluding the saturated SimpleBench and MMMU-Pro). IQ (AA-II v5) and Economic & Legal Work (Vals v2.2) each carry 0.5× weight to avoid double-counting broad meta-indices, while the 6 domain benchmarks carry 1.0× each (total weight = 7).$1The direct non-hallucination-rate weight is 14.3% (1/7), and together with Integrity & Honesty (1/7), truthfulness accounts for 28.6%.'
+      '- Final Score: Weighted average of all 9 active benchmarks above (excluding SimpleBench). IQ (AA-II v5), Data Analysis (Excel) and Economic & Legal Work (Vals v2.2) each carry 0.5× weight to avoid double-counting overlapping measures, while the other 6 domain benchmarks carry 1.0× each (with MMMU-Pro power-stretched via x²/100; total weight = 7.5).$1The direct non-hallucination-rate weight is 13.3% (1/7.5), and together with Integrity & Honesty (1/7.5), truthfulness accounts for 26.7%.'
     );
     reasons.push({
       id: 'how-new-weights',
-      labelDe: 'Finale Punktzahl aktualisiert (statt „NEW“): 0,5× für IQ & Vals (/7), Non-Hallu 14,3 % statt 13,1 %',
-      labelEn: 'Update Final Score (was "NEW"): 0.5× weight for IQ & Vals (/7), Non-Hallu 14.3% instead of 13.1%',
+      labelDe: 'Finale Punktzahl aktualisiert: 9 Benchmarks (0,5× IQ/Excel/Vals + MMMU²/100, /7,5)',
+      labelEn: 'Update Final Score: 9 benchmarks (0.5× IQ/Excel/Vals + MMMU²/100, /7.5)',
     });
-  } else if (/- NEW:\s+Weighted average of all 8 active benchmarks/i.test(next)) {
+  } else if (/- NEW:\s+Weighted average of all [89] active benchmarks/i.test(next)) {
     next = next.replace(
-      /- NEW:(\s+Weighted average of all 8 active benchmarks)/i,
+      /- NEW:(\s+Weighted average of all [89] active benchmarks)/i,
       '- Final Score:$1'
     );
     reasons.push({
       id: 'how-rename-final-score',
       labelDe: 'Bezeichnung „NEW“ → „Final Score“ angepasst',
       labelEn: 'Rename "NEW" label to "Final Score"',
-    });
-  }
-
-  // 4. Worst-Case wording: update NEW score reference -> Final Score & reflect weighted 6-unit denominator
-  let worstCaseUpdated = false;
-  if (/Same as the NEW score,/i.test(next)) {
-    next = next.replace(/Same as the NEW score,/gi, 'Same as the Final Score,');
-    worstCaseUpdated = true;
-  }
-  if (
-    next.includes('given by the average of the seven capability benchmarks.') &&
-    !next.includes('weighted average')
-  ) {
-    next = next.replace(
-      'given by the average of the seven capability benchmarks.',
-      'given by the weighted average of the seven capability benchmarks (with IQ and Vals weighted at 0.5× each, total weight = 6).'
-    );
-    worstCaseUpdated = true;
-  }
-  if (worstCaseUpdated) {
-    reasons.push({
-      id: 'how-worst-case',
-      labelDe: 'Worst-Case-Beschreibung angepasst („Final Score“ statt „NEW“ & 0,5×-Gewichtung, Nenner 6)',
-      labelEn: 'Update Worst-Case wording ("Final Score" instead of "NEW" & 0.5× IQ/Vals weighting, denominator 6)',
     });
   }
 

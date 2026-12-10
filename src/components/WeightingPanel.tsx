@@ -63,8 +63,8 @@ export const WeightingPanel: React.FC<WeightingPanelProps> = React.memo(({
           </div>
           <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5 leading-snug">
             {isDe
-              ? 'Gewichten Sie die 8 Faktoren von 0 % bis 100 %. Die Finale Punktzahl berechnet sich in Echtzeit neu und sortiert die Rangliste automatisch um.'
-              : 'Weight each of the 8 factors from 0% to 100%. The Final Score recalculates in real time and smoothly re-sorts the ranking.'}
+              ? 'Gewichten Sie die 9 Faktoren von 0 % bis 100 %. Die Finale Punktzahl berechnet sich in Echtzeit neu und sortiert die Rangliste automatisch um.'
+              : 'Weight each of the 9 factors from 0% to 100%. The Final Score recalculates in real time and smoothly re-sorts the ranking.'}
           </p>
         </div>
 
@@ -109,8 +109,8 @@ export const WeightingPanel: React.FC<WeightingPanelProps> = React.memo(({
         <div className="mt-3 px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200 flex items-center justify-between gap-2">
           <span>
             {isDe
-              ? 'Alle 8 Faktoren stehen auf 0 %. Erhöhen Sie mindestens einen Regler über 0 %, um eine gewichtete Punktzahl zu berechnen.'
-              : 'All 8 factors are at 0%. Increase at least one slider above 0% to compute a weighted score.'}
+              ? 'Alle 9 Faktoren stehen auf 0 %. Erhöhen Sie mindestens einen Regler über 0 %, um eine gewichtete Punktzahl zu berechnen.'
+              : 'All 9 factors are at 0%. Increase at least one slider above 0% to compute a weighted score.'}
           </span>
           <button
             type="button"
@@ -122,8 +122,8 @@ export const WeightingPanel: React.FC<WeightingPanelProps> = React.memo(({
         </div>
       )}
 
-      {/* 8 Criterion Sliders Grid (flat layout, no nested card borders) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-3.5 pt-3">
+      {/* 9 Criterion Sliders Grid (flat 3×3 layout, no nested card borders) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-3.5 pt-3">
         {BENCHMARK_COMPONENTS.map((comp, idx) => {
           const key = comp.key as ActiveBenchmarkKey;
           const weightVal = Math.round(weights[key] ?? 100);

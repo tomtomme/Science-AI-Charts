@@ -125,7 +125,7 @@ export const CompareModelSelector: React.FC<CompareModelSelectorProps> = ({
                   <span className="text-xs shrink-0 leading-none">{selectedModel.flag}</span>
                 )}
                 <span className="font-bold text-xs text-slate-900 dark:text-white truncate">
-                  {selectedModel.displayName}
+                  {selectedModel.isFuture ? `🔮 ${selectedModel.displayName}` : selectedModel.displayName}
                 </span>
                 {(selectedModel.isBlind || selectedModel.rawScores?.visionPlotOld === 0) && (
                   <span
@@ -139,11 +139,15 @@ export const CompareModelSelector: React.FC<CompareModelSelectorProps> = ({
                     <EyeOff className="w-3 h-3" />
                   </span>
                 )}
-                {selectedModel.isNew && (
+                {selectedModel.isFuture ? (
+                  <span className="text-[11px] font-mono font-bold text-violet-700 dark:text-violet-300 animate-future-silver-glow shrink-0">
+                    {lang === 'de' ? 'ZUKUNFT' : 'FUTURE'}
+                  </span>
+                ) : selectedModel.isNew ? (
                   <span className="text-xs font-mono font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 shrink-0">
                     NEW
                   </span>
-                )}
+                ) : null}
               </div>
             </>
           ) : (
@@ -278,7 +282,7 @@ export const CompareModelSelector: React.FC<CompareModelSelectorProps> = ({
                             <span className="text-xs shrink-0 leading-none">{m.flag}</span>
                           )}
                           <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
-                            {m.displayName}
+                            {m.isFuture ? `🔮 ${m.displayName}` : m.displayName}
                           </span>
                           {(m.isBlind || m.rawScores?.visionPlotOld === 0) && (
                             <span
@@ -292,12 +296,16 @@ export const CompareModelSelector: React.FC<CompareModelSelectorProps> = ({
                               <EyeOff className="w-3 h-3" />
                             </span>
                           )}
-                          {m.isNew && (
+                          {m.isFuture ? (
+                            <span className="text-[11px] font-mono font-bold text-violet-700 dark:text-violet-300 animate-future-silver-glow shrink-0">
+                              {lang === 'de' ? 'Zukunft' : 'Future'}
+                            </span>
+                          ) : m.isNew ? (
                             <span className="text-xs font-mono font-bold text-amber-700 dark:text-amber-400 shrink-0">
                               NEW
                             </span>
-                          )}
-                          {!m.isAvailable && (
+                          ) : null}
+                          {!m.isFuture && !m.isAvailable && (
                             <span className="text-xs font-mono text-slate-600 dark:text-slate-400 shrink-0">
                               (Hist.)
                             </span>
@@ -305,7 +313,13 @@ export const CompareModelSelector: React.FC<CompareModelSelectorProps> = ({
                         </div>
                         <div className="text-xs text-slate-600 dark:text-slate-400 truncate">
                           {m.companyName}
-                          {m.releaseDate ? ` · ${m.releaseDate}` : ''}
+                          {m.isFuture
+                            ? m.expectedRelease
+                              ? ` · ~${m.expectedRelease}`
+                              : ''
+                            : m.releaseDate
+                            ? ` · ${m.releaseDate}`
+                            : ''}
                         </div>
                       </div>
                     </div>
@@ -317,8 +331,18 @@ export const CompareModelSelector: React.FC<CompareModelSelectorProps> = ({
                         </span>
                       )}
                       {isSelected && <Check className={`w-3.5 h-3.5 ${theme.text}`} />}
-                      <span className="w-12 text-right font-mono tabular-nums text-xs font-bold text-slate-800 dark:text-slate-200">
-                        {activeScore !== null ? formatNumber(activeScore, 1) : '—'}
+                      <span
+                        className={`w-12 text-right font-mono tabular-nums text-xs font-bold ${
+                          m.isFuture
+                            ? 'text-violet-700 dark:text-violet-300'
+                            : 'text-slate-800 dark:text-slate-200'
+                        }`}
+                      >
+                        {activeScore !== null
+                          ? m.isFuture
+                            ? `~${formatNumber(activeScore, 1)}`
+                            : formatNumber(activeScore, 1)
+                          : '—'}
                       </span>
                     </div>
                   </button>

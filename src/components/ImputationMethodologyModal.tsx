@@ -290,18 +290,52 @@ const FORMULA_ENTRIES: FormulaEntry[] = [
       'Priority order v2.1 → v2.0 → IQ Raw avoids double-counting general intelligence.',
   },
   {
+    id: 'plotReading',
+    group: 'active',
+    numberLabel: '#9',
+    nameDe: 'Diagrammanalyse (MMMU-Pro · x²/100)',
+    nameEn: 'Plot Reading (MMMU-Pro · x²/100)',
+    qualityTier: 'excellent',
+    statsDe: 'n = 83 · LOOCV R² = 0,88 · MAE 4,3',
+    statsEn: 'n = 83 · LOOCV R² = 0.88 · MAE 4.3',
+    summaryDe:
+      'Aktiver Bild-/Diagramm-Benchmark (Gewicht 1,0×, quadratisch gestreckt via x²/100 in der Finalen Punktzahl). Reine Textmodelle (🕶️) erhalten 0 % statt einer Schätzung.',
+    summaryEn:
+      'Active vision benchmark (weight 1.0×, quadratically stretched via x²/100 in Final Score). Text-only models (🕶️) receive 0% instead of an estimate.',
+    simpleDe:
+      'Diagramm-Lese-Test (im Gesamtwert quadratisch gestreckt via x²/100, damit Spitzenwerte besser unterscheiden). Modelle ohne Bildfunktion (🕶️) bekommen konsequent 0 %, weil sie Diagramme nicht sehen können.',
+    simpleEn:
+      'Chart-reading test (quadratically stretched via x²/100 in the Final Score to separate top vision models). Text-only models (🕶️) strictly receive 0% because they cannot view images.',
+    chainDe: [
+      '1. Gemessen: Plot Reading Raw (MMMU-Pro)',
+      '2. Text-only (🕶️): 0 %',
+      '3. IQ Raw > 0: clamp(21,54 + 16,580 × ln(IQ_Raw), 0..100)',
+      '4. IQ old > 0: clamp(-14,61 + 24,578 × ln(IQ_old), 0..100)',
+    ],
+    chainEn: [
+      '1. Measured: Plot Reading Raw (MMMU-Pro)',
+      '2. Text-only (🕶️): 0%',
+      '3. IQ Raw > 0: clamp(21.54 + 16.580 × ln(IQ_Raw), 0..100)',
+      '4. IQ old > 0: clamp(-14.61 + 24.578 × ln(IQ_old), 0..100)',
+    ],
+    noteDe:
+      'In der Finalen Punktzahl wird der MMMU-Pro-Wert über (x² / 100) gestreckt (ohne -29-Bodenabzug), damit das Sättigungsproblem im oberen Prozentbereich entschärft wird und schwach sehende Modelle nicht unfair auf 0 % gedrückt werden.',
+    noteEn:
+      'In the Final Score, MMMU-Pro is quadratically stretched via (x² / 100) without a -29 floor shift, relieving top-end saturation without pushing weak vision models unfairly down toward 0%.',
+  },
+  {
     id: 'simpleBench',
     group: 'historical',
-    numberLabel: '#9',
+    numberLabel: '#10',
     nameDe: 'SimpleBench (Trick Questions · Archiv / OLD)',
     nameEn: 'SimpleBench (Trick Questions · Archive / OLD)',
     qualityTier: 'good',
     statsDe: 'n = 48 · LOOCV R² = 0,78 · MAE 7,4',
     statsEn: 'n = 48 · LOOCV R² = 0.78 · MAE 7.4',
     summaryDe:
-      'Archivierter Benchmark (nur Alte Punktzahl & Historie). Logarithmische Kalibrierung über IQ Raw oder IQ old.',
+      'Archivierter Benchmark (nur Alte Punktzahl & Zeitreihe). Logarithmische Kalibrierung über IQ Raw oder IQ old.',
     summaryEn:
-      'Archived benchmark (OLD score & History only). Logarithmic calibration from IQ Raw or IQ old.',
+      'Archived benchmark (OLD score & Timeline only). Logarithmic calibration from IQ Raw or IQ old.',
     simpleDe:
       'Historischer Fangfragen-Test (heute gesättigt, daher nur noch im Archiv). Fehlende Werte werden aus dem IQ geschätzt.',
     simpleEn:
@@ -315,36 +349,6 @@ const FORMULA_ENTRIES: FormulaEntry[] = [
       '1. Measured: SimpleBench Raw',
       '2. IQ Raw > 0: clamp(-30.11 + 29.296 × ln(IQ_Raw), 0..100)',
       '3. IQ old > 0: clamp(-71.36 + 38.530 × ln(IQ_old), 0..100)',
-    ],
-  },
-  {
-    id: 'plotReading',
-    group: 'historical',
-    numberLabel: '#10',
-    nameDe: 'Plot Reading (MMMU-Pro · Archiv / OLD)',
-    nameEn: 'Plot Reading (MMMU-Pro · Archive / OLD)',
-    qualityTier: 'excellent',
-    statsDe: 'n = 83 · LOOCV R² = 0,88 · MAE 4,3',
-    statsEn: 'n = 83 · LOOCV R² = 0.88 · MAE 4.3',
-    summaryDe:
-      'Archivierter Bild-/Diagramm-Benchmark (nur Alte Punktzahl & Historie). Reine Textmodelle (🕶️) erhalten 0 % statt einer Schätzung.',
-    summaryEn:
-      'Archived vision benchmark (OLD score & History only). Text-only models (🕶️) receive 0% instead of an estimate.',
-    simpleDe:
-      'Historischer Diagramm-Lese-Test (Archiv). Modelle ohne Bildfunktion (🕶️) bekommen konsequent 0 %, weil sie Diagramme nicht sehen können.',
-    simpleEn:
-      'Historical chart-reading test (archive). Text-only models (🕶️) strictly receive 0% because they cannot view images.',
-    chainDe: [
-      '1. Gemessen: Plot Reading Raw (MMMU-Pro)',
-      '2. Text-only (🕶️): 0 %',
-      '3. IQ Raw > 0: clamp(21,54 + 16,580 × ln(IQ_Raw), 0..100)',
-      '4. IQ old > 0: clamp(-14,61 + 24,578 × ln(IQ_old), 0..100)',
-    ],
-    chainEn: [
-      '1. Measured: Plot Reading Raw (MMMU-Pro)',
-      '2. Text-only (🕶️): 0%',
-      '3. IQ Raw > 0: clamp(21.54 + 16.580 × ln(IQ_Raw), 0..100)',
-      '4. IQ old > 0: clamp(-14.61 + 24.578 × ln(IQ_old), 0..100)',
     ],
   },
 ];
@@ -575,8 +579,8 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
                     {isDe ? 'Klausur-Metapher: ' : 'Semester-exam analogy: '}
                   </span>
                   {isDe
-                    ? 'Stell dir vor, alle Erstsemester schreiben 8 Prüfungen – darunter die gefürchtete Statistik-Klausur, in der fast alle niedrige Punktzahlen erzielen. Fehlt eine Person genau bei dieser schweren Klausur und wir mitteln einfach ihre 7 leichteren Noten, rutscht sie unfair auf Platz 1. Durch Imputation schätzen wir anhand ihrer anderen, verwandten Noten, wo sie voraussichtlich gelandet wäre – und kennzeichnen diesen Wert deutlich als Schätzung.'
-                    : 'Imagine every student takes 8 exams—including a brutal Statistics exam where almost everyone scores low. If one student misses that tough exam and we only average their 7 easier grades, they unfairly jump to 1st place. Imputation estimates where they would likely have landed using their related exams—and marks that grade transparently as an estimate.'}
+                    ? 'Stell dir vor, alle Erstsemester schreiben 9 Prüfungen – darunter die gefürchtete Statistik-Klausur, in der fast alle niedrige Punktzahlen erzielen. Fehlt eine Person genau bei dieser schweren Klausur und wir mitteln einfach ihre 8 leichteren Noten, rutscht sie unfair auf Platz 1. Durch Imputation schätzen wir anhand ihrer anderen, verwandten Noten, wo sie voraussichtlich gelandet wäre – und kennzeichnen diesen Wert deutlich als Schätzung.'
+                    : 'Imagine every student takes 9 exams—including a brutal Statistics exam where almost everyone scores low. If one student misses that tough exam and we only average their 8 easier grades, they unfairly jump to 1st place. Imputation estimates where they would likely have landed using their related exams—and marks that grade transparently as an estimate.'}
                 </div>
               </section>
 
@@ -608,45 +612,45 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
                   </div>
                   <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/30 space-y-1">
                     <div className="text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
-                      {isDe ? 'Regel 3 · Transparenz (z. B. 7/8)' : 'Rule 3 · Transparency (e.g. 7/8)'}
+                      {isDe ? 'Regel 3 · Transparenz (z. B. 8/9)' : 'Rule 3 · Transparency (e.g. 8/9)'}
                     </div>
                     <p className="text-slate-700 dark:text-slate-300">
                       {isDe
-                        ? 'Im Infokasten siehst du sofort, wie viele der 8 Prüfungen echt gemessen wurden (z. B. 7/8 gemessen vs. 3/8) – und in der Ansicht kannst du jederzeit auf reine Rohdaten umschalten.'
-                        : 'Tooltips show immediately how many of the 8 exams were actually measured (e.g. 7/8 vs. 3/8)—and you can switch to Raw-only mode anytime.'}
+                        ? 'Im Infokasten siehst du sofort, wie viele der 9 Prüfungen echt gemessen wurden (z. B. 8/9 gemessen vs. 4/9) – und über den Imputations-Regler (0–9) kannst du jederzeit auf reine Messwerte filtern.'
+                        : 'Tooltips show immediately how many of the 9 exams were actually measured (e.g. 8/9 vs. 4/9)—and the Imputed stepper (0–9) lets you filter down to strictly measured scores anytime.'}
                     </p>
                   </div>
                 </div>
               </section>
 
-              {/* 3. Why IQ & Vals count half */}
+              {/* 3. Why IQ, Excel Analyst & Vals count half */}
               <section className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2.5">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                   <Scale className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <span>
                     {isDe
-                      ? 'Warum zählen IQ und Wirtschaft/Recht (Vals) nur halb (0,5×)?'
-                      : 'Why do IQ and Economic/Legal (Vals) count half (0.5×)?'}
+                      ? 'Warum zählen IQ, Excel-Analyst und Wirtschaft/Recht (Vals) nur halb (0,5×)?'
+                      : 'Why do IQ, Excel Analyst, and Economic/Legal (Vals) count half (0.5×)?'}
                   </span>
                 </h3>
                 <p>
                   {isDe
-                    ? 'Stell dir ein Eignungszeugnis aus 6 konkreten Fachprüfungen plus 2 breiten Sammeltests (IQ & Vals) vor. Beide Sammeltests messen zu einem großen Teil dieselbe „allgemeine Denkfähigkeit“ (in der Psychologie nennt man das den g-Faktor).'
-                    : 'Picture a transcript with 6 specific subject exams plus 2 broad aptitude batteries (IQ & Vals). Both broad tests largely measure the same general reasoning ability (what psychology calls the g-factor).'}
+                    ? 'Stell dir ein Eignungszeugnis aus 6 eigenständigen Fachprüfungen (inkl. quadratisch gestrecktem Diagrammlesen MMMU-Pro) plus 3 stark miteinander korrelierenden Sammel-/Analyse-Tests (IQ, Excel-Analyst & Vals) vor. Diese drei messen zu einem großen Teil dieselbe „allgemeine Denk- & Analysefähigkeit“ (in der Psychologie der g-Faktor).'
+                    : 'Picture a transcript with 6 distinct subject exams (including quadratically stretched chart reading MMMU-Pro) plus 3 strongly correlated general/analysis batteries (IQ, Excel Analyst & Vals). Those three largely measure the same general reasoning ability (what psychology calls the g-factor).'}
                 </p>
                 <p>
                   {isDe
-                    ? 'Würden beide voll zählen, würde allgemeine Rechenpower doppelt so schwer wiegen wie Ehrlichkeit, Diagnostik oder wissenschaftliche Genauigkeit. Mit 0,5× pro Sammeltest ergeben beide zusammen genau 1 volles Gewicht – die Gesamtnote bleibt ausgewogen.'
-                    : 'Counting both at full weight would double-count general intelligence over honesty, diagnostics, or scientific accuracy. Giving each 0.5× makes the pair equal 1 full subject weight, keeping the overall ranking balanced.'}
+                    ? 'Würden alle drei voll zählen, hätte allgemeine Rechenpower ein Übergewicht gegenüber Ehrlichkeit, Diagnostik, Forschung oder Bildverstehen. Mit 0,5× je Test ergeben sie zusammen 1,5 Gewichte (Gesamtsumme = 7,5) – die Rangliste bleibt ausgewogen.'
+                    : 'Counting all three at full weight would overweight general intelligence over honesty, diagnostics, research, or vision. Giving each 0.5× yields 1.5 combined weight (total weight = 7.5), keeping the overall ranking balanced.'}
                 </p>
               </section>
 
-              {/* 4. Plain-language table of all 8 tests */}
+              {/* 4. Plain-language table of all 9 tests */}
               <section className="space-y-2.5">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                   {isDe
-                    ? 'Kurzübersicht: Was passiert, wenn einer der 8 Tests fehlt?'
-                    : 'Quick guide: What happens when one of the 8 tests is missing?'}
+                    ? 'Kurzübersicht: Was passiert, wenn einer der 9 Tests fehlt?'
+                    : 'Quick guide: What happens when one of the 9 tests is missing?'}
                 </h3>
                 <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
                   <table className="w-full text-left border-collapse">
@@ -724,8 +728,8 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
                 </h3>
                 <p>
                   {isDe
-                    ? 'Nicht jedes Modell liegt in allen acht Benchmarks gemessen vor. Unimputierte Zeilenmittel verzerren den Gesamtrang systematisch: Fehlt ein Benchmark mit niedrigem Skalenmittel (z. B. GDPx, typisch 2–19 %), steigt der Durchschnitt der verbleibenden Werte künstlich. Die Imputation schätzt fehlende Zellen aus stark korrelierten Rohwerten derselben Zeile und hält so den Vergleichsmaßstab konstant.'
-                    : 'Not every model has measured scores across all eight benchmarks. Unimputed row averages introduce selection bias: omitting a low-mean benchmark (e.g., GDPx, typically 2–19%) inflates the mean of the remaining columns. Imputation estimates missing cells from strongly correlated raw measurements in the same row to keep rankings comparable.'}
+                    ? 'Nicht jedes Modell liegt in allen neun Benchmarks gemessen vor. Unimputierte Zeilenmittel verzerren den Gesamtrang systematisch: Fehlt ein Benchmark mit niedrigem Skalenmittel (z. B. GDPx, typisch 2–19 %), steigt der Durchschnitt der verbleibenden Werte künstlich. Die Imputation schätzt fehlende Zellen aus stark korrelierten Rohwerten derselben Zeile und hält so den Vergleichsmaßstab konstant.'
+                    : 'Not every model has measured scores across all nine benchmarks. Unimputed row averages introduce selection bias: omitting a low-mean benchmark (e.g., GDPx, typically 2–19%) inflates the mean of the remaining columns. Imputation estimates missing cells from strongly correlated raw measurements in the same row to keep rankings comparable.'}
                 </p>
               </section>
 
@@ -781,31 +785,31 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
                   <Scale className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <span>
                     {isDe
-                      ? 'Standardgewichtung (Finale Punktzahl & Worst-Case)'
-                      : 'Default Weighting (Final Score & Worst-Case)'}
+                      ? 'Standardgewichtung (Finale Punktzahl · 9 Benchmarks)'
+                      : 'Default Weighting (Final Score · 9 Benchmarks)'}
                   </span>
                 </h3>
                 <p>
                   {isDe
-                    ? 'Die sechs spezifischen Benchmarks zählen jeweils 1,0×, während die beiden breiten Meta-Indizes IQ (AA-II v5) und Economic & Legal Work (Vals v2.2) mit jeweils 0,5× eingehen. Das Gesamtgewicht sinkt damit von 8 auf 7 und reduziert die g-Faktor-Redundanz.'
-                    : 'The six domain-specific benchmarks carry weight 1.0× each; the two broad composite indices IQ (AA-II v5) and Economic & Legal Work (Vals v2.2) carry 0.5× each. Total weight sums to 7 instead of 8, reducing g-factor redundancy.'}
+                    ? 'Sechs spezifische Benchmarks zählen jeweils 1,0× (inkl. quadratisch gestrecktem MMMU-Pro via x²/100), während die drei hoch korrelierten Meta-/Analyse-Indizes IQ (AA-II v5), Excel-Analyst (AA Analyst Agent) und Economic & Legal Work (Vals v2.2) jeweils 0,5× eingehen. Das Gesamtgewicht beträgt 7,5 und reduziert die g-Faktor-Redundanz.'
+                    : 'Six domain-specific benchmarks carry weight 1.0× each (including quadratically stretched MMMU-Pro via x²/100), while the three tightly correlated meta/analysis indices IQ (AA-II v5), Excel Analyst (AA Analyst Agent), and Economic & Legal Work (Vals v2.2) carry 0.5× each. Total weight sums to 7.5, reducing g-factor redundancy.'}
                 </p>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 font-mono text-[11px] leading-relaxed tabular-nums">
                     <div className="font-sans font-semibold text-slate-900 dark:text-white mb-1">
-                      {isDe ? 'Finale Punktzahl (Gewichtssumme = 7)' : 'Final Score (weight sum = 7)'}
+                      {isDe ? 'Finale Punktzahl (Gewichtssumme = 7,5)' : 'Final Score (weight sum = 7.5)'}
                     </div>
                     <div className="text-slate-700 dark:text-slate-300">
-                      (0,5·IQ + NonHallu + Sci + Integ + Diag + Data + GDPx + 0,5·Vals) / 7
+                      (0,5·IQ + NonHallu + Sci + Integ + Diag + 0,5·Data + GDPx + 0,5·Vals + MMMU²/100) / 7,5
                     </div>
                   </div>
                   <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 font-mono text-[11px] leading-relaxed tabular-nums">
                     <div className="font-sans font-semibold text-slate-900 dark:text-white mb-1">
-                      {isDe ? 'Worst-Case-Punktzahl (Gewichtssumme = 6)' : 'Worst-Case Score (weight sum = 6)'}
+                      {isDe ? 'MMMU-Pro Streckung (kein Bodenabzug)' : 'MMMU-Pro Stretching (no floor shift)'}
                     </div>
                     <div className="text-slate-700 dark:text-slate-300">
-                      [(0,5·IQ + Sci + Integ + Diag + Data + GDPx + 0,5·Vals) / 6] × (NonHallu / 100)
+                      f(x) = x² / 100 · (50 % → 25, 80 % → 64, 90 % → 81, 🕶️ 0 % → 0)
                     </div>
                   </div>
                 </div>
@@ -816,7 +820,7 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
                       {isDe ? 'Wahrheit (NH + Int)' : 'Truth (NH + Int)'}
                     </div>
                     <div className="font-bold text-slate-900 dark:text-white">
-                      2 / 7 = 28,6 %
+                      2 / 7,5 = 26,7 %
                     </div>
                   </div>
                   <div className="p-2 rounded border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40">
@@ -824,15 +828,15 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
                       {isDe ? 'Fach-Tests (4×1)' : 'Domain (4×1)'}
                     </div>
                     <div className="font-bold text-slate-900 dark:text-white">
-                      4 / 7 = 57,1 %
+                      4 / 7,5 = 53,3 %
                     </div>
                   </div>
                   <div className="p-2 rounded border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40">
                     <div className="text-slate-500 dark:text-slate-400">
-                      {isDe ? 'Meta (IQ + Vals)' : 'Meta (IQ + Vals)'}
+                      {isDe ? 'Meta/Excel (3×0,5)' : 'Meta/Excel (3×0.5)'}
                     </div>
                     <div className="font-bold text-slate-900 dark:text-white">
-                      1 / 7 = 14,3 %
+                      1,5 / 7,5 = 20,0 %
                     </div>
                   </div>
                   <div className="p-2 rounded border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40">
@@ -840,7 +844,7 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
                       {isDe ? 'Messabdeckung' : 'Coverage'}
                     </div>
                     <div className="font-bold text-slate-900 dark:text-white">
-                      {isDe ? 'In Kurzinfo (X/8)' : 'In tooltip (X/8)'}
+                      {isDe ? 'In Kurzinfo (X/9)' : 'In tooltip (X/9)'}
                     </div>
                   </div>
                 </div>
@@ -858,7 +862,7 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
 
               <div className="space-y-2">
                 <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  {isDe ? 'Aktive 8 Benchmarks (Finale Punktzahl & Worst-Case)' : 'Active 8 Benchmarks (Final Score & Worst-Case)'}
+                  {isDe ? 'Aktive 9 Benchmarks (Finale Punktzahl)' : 'Active 9 Benchmarks (Final Score)'}
                 </h3>
                 {activeFormulas.map((entry) => {
                   const isExpanded = Boolean(expandedFormulaIds[entry.id]);
@@ -920,7 +924,7 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
 
               <div className="space-y-2 pt-1">
                 <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  {isDe ? 'Archivierte 2 Benchmarks (nur OLD & Historie)' : 'Archived 2 Benchmarks (OLD & History only)'}
+                  {isDe ? 'Archivierter Benchmark (nur OLD & Zeitreihe)' : 'Archived Benchmark (OLD & Timeline only)'}
                 </h3>
                 {historicalFormulas.map((entry) => {
                   const isExpanded = Boolean(expandedFormulaIds[entry.id]);

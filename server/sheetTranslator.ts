@@ -7,9 +7,51 @@ import { writeFileAtomic } from './utils/atomicFileWrite.ts';
 import { getOptionalGeminiClient as getGeminiClient } from './utils/geminiPolicy.ts';
 import { readJsonCacheFile } from './utils/monitorBase.ts';
 
-const CACHE_FILE_PATH = path.join(os.tmpdir(), 'science-iq-weekly-translations-v3.json');
+const CACHE_FILE_PATH = path.join(os.tmpdir(), 'science-iq-weekly-translations-v4.json');
 const REPO_SNAPSHOT_PATH = path.resolve(process.cwd(), 'src/data/sheetTranslationSnapshot.json');
 const WEEKLY_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+
+/**
+ * Heuristic guard ensuring translated German prose actually contains German
+ * instead of an untranslated English passthrough from an LLM glitch.
+ */
+export function looksLikeGermanText(text: string | undefined, sourceEn?: string): boolean {
+  const trimmed = (text || '').trim();
+  if (!trimmed) return false;
+  const srcTrimmed = (sourceEn || '').trim();
+  if (srcTrimmed.length > 40 && trimmed.toLowerCase() === srcTrimmed.toLowerCase()) {
+    return false;
+  }
+  if (trimmed.length < 80) return true;
+
+  const withoutUrls = trimmed.replace(/https?:\/\/\S+/gi, ' ');
+  const deWords =
+    withoutUrls.match(
+      /\b(der|die|das|und|ist|sind|für|mit|auf|nicht|wird|werden|ein|eine|einer|einem|einen|oder|auch|sich|bei|wie|über|dass|durch|nur|noch|aber|wenn|als|von|zu|zum|zur|dieser|diese|dieses|welche|welcher|können|kann|sowie|jedoch)\b/gi
+    )?.length ?? 0;
+  const umlauts = withoutUrls.match(/[äöüßÄÖÜ]/g)?.length ?? 0;
+  const enWords =
+    withoutUrls.match(
+      /\b(the|and|is|are|for|with|this|that|from|which|have|has|not|can|more|than|into|only|also|about|because|however|while|when|where|their|these|those|they|your|you|above|below|measured|scores)\b/gi
+    )?.length ?? 0;
+
+  const deSignal = deWords + umlauts * 0.4;
+  return deSignal >= 4 && deSignal >= enWords * 1.15;
+}
+
+function isTranslatedCacheUsable(
+  translated: TranslatedSheetContent | undefined,
+  sourceC34?: string
+): boolean {
+  if (!translated?.titleDe) return false;
+  if (translated.section1ContentDe && !looksLikeGermanText(translated.section1ContentDe, sourceC34)) {
+    return false;
+  }
+  if (translated.subtitleDe && translated.subtitleDe.length > 80 && !looksLikeGermanText(translated.subtitleDe)) {
+    return false;
+  }
+  return true;
+}
 
 export interface SheetTranslationPayload {
   a1: string;
@@ -47,11 +89,14 @@ let inFlightTranslation: Promise<PersistedTranslationCache | null> | null = null
 
 async function readCacheFile(filePath: string): Promise<PersistedTranslationCache | null> {
   const parsed = await readJsonCacheFile<PersistedTranslationCache>(filePath);
-  return parsed && parsed.translatedAt && parsed.translated ? parsed : null;
+  if (!parsed?.translatedAt || !isTranslatedCacheUsable(parsed.translated)) {
+    return null;
+  }
+  return parsed;
 }
 
 async function readCache(): Promise<PersistedTranslationCache | null> {
-  if (inMemoryCache) {
+  if (inMemoryCache && isTranslatedCacheUsable(inMemoryCache.translated)) {
     return inMemoryCache;
   }
   const parsed = (await readCacheFile(CACHE_FILE_PATH)) || (await readCacheFile(REPO_SNAPSHOT_PATH));
@@ -181,12 +226,13 @@ export async function getOrRefreshWeeklyTranslation(
       const prompt = `Translate the following spreadsheet header, category labels, and explanatory notes for a scientific AI chatbot benchmark dashboard.
 
 RULES:
-1. Translate a1, c1, categoryNames (exact same array length: ${payload.categoryNames.length}; prefer concise established German dashboard labels like "IQ-Punktzahl", "Faktentreue", "Faktenwissen", "Integrität & Ehrlichkeit", "Diagnostik", "Datenanalyse", "Experimentieren & Engineering", "Wirtschaft & Recht"), compositeScoreNames (exact same array length: ${(payload.compositeScoreNames || []).length}, concise German slider labels like "Finale Punktzahl", "Alte Punktzahl", "Worst-Case-Punktzahl"), retiredCategoryNames (exact same array length: ${(payload.retiredCategoryNames || []).length}), b34, c34, and n34 from English into clear, natural, idiomatic German without unnecessary Denglisch/Anglicisms. ALWAYS translate English "Score"/"Scores" as "Punktzahl"/"Punktzahlen" (never "Score"/"Gesamt-Score"), and translate "Final Score"/"NEW Score" as "Finale Punktzahl". Prefer natural German equivalents over Denglisch (e.g., "Denkschritte"/"Gedankengänge" instead of "Reasoning-Ketten", "Schlussfolgern"/"logisches Denken" instead of "Reasoning", "Arbeitsabläufe" instead of "Workflows", "Veröffentlichung" instead of "Release", "Schaltfläche" instead of "Button"). If a1 is "AI For Science", translate titleDe verbatim as "KI für die Wissenschaft". If a1 is "Science IQ of AI / Chatbots: An Interactive Info Graph", translate titleDe verbatim as "Wissenschaftlicher IQ von KI bzw. Chatbots: Eine Interaktive Infografik". If b34 is "How to read this", translate section1TitleDe verbatim as "Lesehilfe".
-2. For o34: keep/ensure a natural German version in section2ContentDe (if o34 is already German, keep it verbatim without rewriting/shortening it), AND provide a natural English translation in section2ContentEn (if o34 is already English, keep it verbatim).
-3. CRITICAL STRUCTURE PRESERVATION for c34 and o34:
+1. Translate a1, c1, categoryNames (exact same array length: ${payload.categoryNames.length}; prefer concise established German dashboard labels like "IQ-Punktzahl", "Faktentreue", "Faktenwissen", "Integrität & Ehrlichkeit", "Diagnostik", "Datenanalyse", "Experimentieren & Engineering", "Wirtschaft & Recht", "Diagrammanalyse"), compositeScoreNames (exact same array length: ${(payload.compositeScoreNames || []).length}, concise German slider label like "Finale Punktzahl"), retiredCategoryNames (exact same array length: ${(payload.retiredCategoryNames || []).length}), b34, c34, and n34 from English into clear, natural, idiomatic German without unnecessary Denglisch/Anglicisms. ALWAYS translate English "Score"/"Scores" as "Punktzahl"/"Punktzahlen" (never "Score"/"Gesamt-Score"), and translate "Final Score"/"NEW Score" as "Finale Punktzahl". Prefer natural German equivalents over Denglisch (e.g., "Denkschritte"/"Gedankengänge" instead of "Reasoning-Ketten", "Schlussfolgern"/"logisches Denken" instead of "Reasoning", "Arbeitsabläufe" instead of "Workflows", "Veröffentlichung" instead of "Release", "Schaltfläche" instead of "Button", "Zeitreihe" for Timeline). If a1 is "AI For Science", translate titleDe verbatim as "KI für die Wissenschaft". If a1 is "Science IQ of AI / Chatbots: An Interactive Info Graph", translate titleDe verbatim as "Wissenschaftlicher IQ von KI bzw. Chatbots: Eine Interaktive Infografik". If b34 is "How to read this", translate section1TitleDe verbatim as "Lesehilfe".
+2. CRITICAL: section1ContentDe MUST be translated completely from English into German. NEVER copy the English source text of c34 verbatim into section1ContentDe.
+3. For o34: keep/ensure a natural German version in section2ContentDe (if o34 is already German, keep it verbatim without rewriting/shortening it), AND provide a natural English translation in section2ContentEn (if o34 is already English, keep it verbatim).
+4. CRITICAL STRUCTURE PRESERVATION for c34 and o34:
    - Keep ALL line breaks, dashed divider lines ("---" / "------------------"), and "- " bullet prefixes intact.
    - Keep every URL (https://..., http://...) completely unchanged.
-   - Keep recognizable label/column cues before ":" on bullet lines in c34 (e.g., "- IQ:", "- Faktentreue:", "- Faktenwissen:", "- Integrität / Anti-Arroganz:", "- Diagrammanalyse:", "- Diagnostik:", "- Datenanalyse:", "- Experimentieren & Engineering:", "- Wirtschaft & Recht:", "- SimpleBench:", "- ALT:", "- Finale Punktzahl:", "- Worst-Case:", "- Storyline:", "- Aktuell:", "- Verlauf:").
+   - Keep recognizable label/column cues before ":" on bullet lines in c34 (e.g., "- IQ:", "- Faktentreue:", "- Faktenwissen:", "- Integrität / Anti-Arroganz:", "- Diagnostik:", "- Datenanalyse:", "- Experimentieren & Engineering:", "- Wirtschaft & Recht:", "- Diagrammanalyse:", "- SimpleBench:", "- Finale Punktzahl:", "- Storyline:", "- Gegenwart:", "- Zeitreihe:").
    - Do not summarize or omit any paragraphs, bullet points, or links.
 
 INPUT DATA (JSON):
@@ -245,14 +291,29 @@ ${JSON.stringify(payload, null, 2)}`;
         { model: 'gemini-3.1-flash-lite', useThinking: false, delayMs: 1200 },
       ];
 
-      let response;
+      let parsed: TranslatedSheetContent | null = null;
       let lastTranslationErr: unknown;
       for (const attempt of translationAttempts) {
         if (attempt.delayMs > 0) {
           await new Promise((r) => setTimeout(r, attempt.delayMs));
         }
         try {
-          response = await runTranslationModel(attempt.model, attempt.useThinking);
+          const response = await runTranslationModel(attempt.model, attempt.useThinking);
+          const rawJson = (response.text || '').trim();
+          if (!rawJson) continue;
+          const candidate = JSON.parse(rawJson) as TranslatedSheetContent;
+          if (
+            !candidate.titleDe ||
+            !Array.isArray(candidate.categoryNamesDe) ||
+            candidate.categoryNamesDe.length !== payload.categoryNames.length ||
+            !isTranslatedCacheUsable(candidate, payload.c34)
+          ) {
+            console.warn(
+              `[SheetTranslator] Rejecting invalid/untranslated response from ${attempt.model}; trying fallback model.`
+            );
+            continue;
+          }
+          parsed = candidate;
           break;
         } catch (err) {
           lastTranslationErr = err;
@@ -262,19 +323,8 @@ ${JSON.stringify(payload, null, 2)}`;
           }
         }
       }
-      if (!response) {
-        throw lastTranslationErr;
-      }
-
-      const rawJson = (response.text || '').trim();
-      if (!rawJson) return cached;
-
-      const parsed = JSON.parse(rawJson) as TranslatedSheetContent;
-      if (
-        !parsed.titleDe ||
-        !Array.isArray(parsed.categoryNamesDe) ||
-        parsed.categoryNamesDe.length !== payload.categoryNames.length
-      ) {
+      if (!parsed) {
+        if (lastTranslationErr) throw lastTranslationErr;
         return cached;
       }
 

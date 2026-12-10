@@ -21,9 +21,9 @@ export const TRANSLATIONS = {
     stepPlusChatbots: '+5',
     maxLabel: 'Max.',
 
-    // Kategorie-Slider (0 = Alles, 1..8 = Einzelkategorie)
+    // Kategorie-Slider (0 = Alles, 1..9 = Einzelkategorie)
     categorySliderLabel: 'Kategorie:',
-    categoryAll: 'Alles (8 Benchmarks)',
+    categoryAll: 'Alles (9 Benchmarks)',
     categoryAllShort: 'Alles',
     categoryStepMinus: '-1 Kategorie',
     categoryStepPlus: '+1 Kategorie',
@@ -39,11 +39,9 @@ export const TRANSLATIONS = {
 
     // Punktzahl-Modi
     scoreModeNew: 'Finale Punktzahl',
-    scoreModeWorstCase: 'Worst-Case-Punktzahl',
-    scoreModeNewDesc: 'Finale Punktzahl: 8 Benchmarks',
-    scoreModeWorstCaseDesc: 'Worst-Case-Punktzahl: 7-Benchmark-Durchschnitt multipliziert mit der Nicht-Halluzinations-Rate',
-    scoreModeHintTitle: 'Bedeutung der Punktzahlen',
-    scoreModeHintText: 'Mehr Infos zur Bedeutung & Berechnung der Punktzahlen finden Sie im Text unter dem Diagramm.',
+    scoreModeNewDesc: 'Finale Punktzahl: 9 Benchmarks (Gewichtssumme 7,5)',
+    scoreModeHintTitle: 'Bedeutung der Punktzahl',
+    scoreModeHintText: 'Mehr Infos zur Bedeutung & Berechnung der Punktzahl finden Sie im Text unter dem Diagramm.',
     scoreModeHintClick: 'Klicken für mehr Infos',
 
     // Scope: Past / Present / Future
@@ -51,7 +49,7 @@ export const TRANSLATIONS = {
     scopeCurrent: 'Gegenwart',
     scopeCurrentDesc: 'Aktuelle Top-30-Modelle (Zeile 3–32 im Sheet)',
     scopeAll: 'Alle',
-    scopeAllDesc: 'Alle Chatbots der Tabelle (inkl. Historie)',
+    scopeAllDesc: 'Alle Chatbots der Tabelle (inkl. Zeitreihe)',
     eraPast: 'Vergangenheit',
     eraPastDesc: 'Alle veröffentlichten Modelle außerhalb der aktuellen Top 30',
     eraPresent: 'Gegenwart',
@@ -108,9 +106,9 @@ export const TRANSLATIONS = {
     hoverBarPrompt: 'Bewege den Mauszeiger über die einzelnen Segmente des Balkens, um Kriterien-Details und Quellen anzuzeigen.',
     openWebsite: 'Website öffnen',
     openChatbotApp: 'Chatbot / App öffnen',
-    allBenchmarksOverall: 'Alle 8 Benchmarks (Gesamtbewertung)',
-    hoverHelp: 'Beim Darüberfahren mit dem Mauszeiger fächert ein Balken samt seiner Nachbarn in 8 Benchmark-Komponenten auf.',
-    fullExplosionHelp: 'Volle Explosion aktiv: Alle Balken sind in ihre 8 Benchmark-Kriterien aufgefächert.',
+    allBenchmarksOverall: 'Alle 9 Benchmarks (Gesamtbewertung)',
+    hoverHelp: 'Beim Darüberfahren mit dem Mauszeiger fächert ein Balken samt seiner Nachbarn in 9 Benchmark-Komponenten auf.',
+    fullExplosionHelp: 'Volle Explosion aktiv: Alle Balken sind in ihre 9 Benchmark-Kriterien aufgefächert.',
     disabledHelp: 'Explosionsansicht deaktiviert.',
 
     // Synchronisation & externe Links
@@ -140,9 +138,9 @@ export const TRANSLATIONS = {
     stepPlusChatbots: '+5',
     maxLabel: 'Max',
 
-    // Category Slider (0 = All, 1..8 = Single Category)
+    // Category Slider (0 = All, 1..9 = Single Category)
     categorySliderLabel: 'Category:',
-    categoryAll: 'All (8 Benchmarks)',
+    categoryAll: 'All (9 Benchmarks)',
     categoryAllShort: 'All',
     categoryStepMinus: '-1 Category',
     categoryStepPlus: '+1 Category',
@@ -158,11 +156,9 @@ export const TRANSLATIONS = {
 
     // Score Modes
     scoreModeNew: 'Final Score',
-    scoreModeWorstCase: 'Worst Case Score',
-    scoreModeNewDesc: 'Final Score: 8 benchmarks',
-    scoreModeWorstCaseDesc: 'Worst Case Score: 7-benchmark average multiplied by Non-Hallucination Rate',
-    scoreModeHintTitle: 'Meaning of the Scores',
-    scoreModeHintText: 'More info on the meaning & calculation of the scores can be found in the text below the chart.',
+    scoreModeNewDesc: 'Final Score: 9 benchmarks (weight sum 7.5)',
+    scoreModeHintTitle: 'Meaning of the Score',
+    scoreModeHintText: 'More info on the meaning & calculation of the score can be found in the text below the chart.',
     scoreModeHintClick: 'Click for more info',
 
     // Scope: Past / Present / Future
@@ -170,7 +166,7 @@ export const TRANSLATIONS = {
     scopeCurrent: 'Present',
     scopeCurrentDesc: 'Current Top 30 models (Sheet rows 3–32)',
     scopeAll: 'All',
-    scopeAllDesc: 'All chatbots in CSV (including historical)',
+    scopeAllDesc: 'All chatbots in CSV (including timeline)',
     eraPast: 'Past',
     eraPastDesc: 'All released models outside the current Top 30',
     eraPresent: 'Present',
@@ -227,9 +223,9 @@ export const TRANSLATIONS = {
     hoverBarPrompt: 'Hover over individual bar segments to view benchmark criteria & source links.',
     openWebsite: 'Open website',
     openChatbotApp: 'Open Chatbot / App',
-    allBenchmarksOverall: 'All 8 benchmarks (overall score)',
-    hoverHelp: 'Mouse-over a bar to explode it and its neighbors into 8 benchmark components.',
-    fullExplosionHelp: 'Full explosion active: All bars are fanned out into their 8 benchmark criteria.',
+    allBenchmarksOverall: 'All 9 benchmarks (overall score)',
+    hoverHelp: 'Mouse-over a bar to explode it and its neighbors into 9 benchmark components.',
+    fullExplosionHelp: 'Full explosion active: All bars are fanned out into their 9 benchmark criteria.',
     disabledHelp: 'Explosion view disabled.',
 
     // Sync & External Links

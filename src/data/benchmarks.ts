@@ -1,15 +1,16 @@
 import { BenchmarkComponent } from '../types';
 
 /**
- * Benchmark components sorted exactly in the column order of the raw table:
- * Col D: Act Code Reason Research (IQ)
- * Col E: Non-Hallucination-Rate (Faktentreue)
- * Col F: Science Knowledge (Faktenwissen)
- * Col G: Integrity / Anti-Arrogance (Integrität / Anti-Arroganz, 0–100 %)
- * Col H: Medical Long Cont. Reasoning (Diagnostik)
- * Col I: Analysis Excel Agent (Excel)
- * Col J: Experimenting & Engineering (GDPx)
- * Col K: 7 Evals: Econ Excel Code Legal (Wirtschaft & Recht)
+ * Benchmark components sorted in the active order of the Final Score (total weight = 7.5):
+ * 1. Col D: IQ (AA-II v5) — 0.5× (6.67%)
+ * 2. Col E: Non-Hallucination-Rate (Faktentreue) — 1.0× (13.33%)
+ * 3. Col F: Science Knowledge (Faktenwissen) — 1.0× (13.33%)
+ * 4. Col G: Integrity & Honesty (Integrität & Ehrlichkeit) — 1.0× (13.33%)
+ * 5. Col H: Diagnostics (MLCR-AA) — 1.0× (13.33%)
+ * 6. Col I: Data Analysis (ExcelAgent) — 0.5× (6.67%)
+ * 7. Col J: Experimenting & Engineering (GDPx) — 1.0× (13.33%)
+ * 8. Col K: Economic & Legal Work (Vals.ai) — 0.5× (6.67%)
+ * 9. Col AR: Plot Reading (MMMU-Pro, x²/100 power stretch) — 1.0× (13.33%)
  */
 export const BENCHMARK_COMPONENTS: BenchmarkComponent[] = [
   {
@@ -24,8 +25,8 @@ export const BENCHMARK_COMPONENTS: BenchmarkComponent[] = [
     lightBg: 'bg-purple-500/10 text-purple-400 border-purple-500/30',
     descriptionDe: 'Prozentwert des „Artificial Analysis Intelligence Index“ (AA-II). Der meistzitierte Benchmark/IQ-Test für Bots mit tausenden Aufgaben aus allen Disziplinen (rein englischer Text).',
     descriptionEn: 'Percentage score of the "Artificial Analysis Intelligence Index" (AA-II), the most cited general IQ-Test for bots across thousands of tasks in all disciplines (English text only).',
-    formulaDesc: '0.5 × Score / 7',
-    weightPct: 7.14,
+    formulaDesc: '0.5 × Score / 7.5',
+    weightPct: 6.67,
     transform: (val: number) => Math.max(0, Math.min(100, val)),
   },
   {
@@ -40,8 +41,8 @@ export const BENCHMARK_COMPONENTS: BenchmarkComponent[] = [
     lightBg: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30',
     descriptionDe: 'Nicht-Halluzinations-Rate in %: Misst, wie selten der Bot Fakten erfindet, wenn er nach unbekannten Inhalten gefragt wird. Für wissenschaftliche Zwecke ist es essenziell, dass der Bot ehrlich zugibt, wenn etwas unbekannt ist.',
     descriptionEn: 'Non-Hallucination Rate in %: Measures how rarely the bot fabricates facts when asked about unknown topics. Essential for research where models must truthfully admit limits.',
-    formulaDesc: 'Score / 7',
-    weightPct: 14.29,
+    formulaDesc: 'Score / 7.5',
+    weightPct: 13.33,
     transform: (val: number) => Math.max(0, Math.min(100, val)),
   },
   {
@@ -56,8 +57,8 @@ export const BENCHMARK_COMPONENTS: BenchmarkComponent[] = [
     lightBg: 'bg-blue-500/10 text-blue-400 border-blue-500/30',
     descriptionDe: 'AA-Omniscience Accuracy (0–100%): Bewertet wissenschaftliches Fachwissen und faktische Genauigkeit über 6 Fachgebiete hinweg. v1.1 umfasst 3.000 Fragen (zuvor 6.000 in v1), nachdem gesättigte, mehrdeutige oder fehlerhafte Fragen herausgefiltert wurden, sowie 600 öffentliche Fragen.',
     descriptionEn: 'AA-Omniscience Accuracy (0–100%): Evaluates scientific domain knowledge and factual accuracy across 6 domains. v1.1 contains 3,000 questions, down from 6,000 in v1, filtering out saturated, ambiguous or erroneous questions, and 600 public questions.',
-    formulaDesc: 'Score / 7',
-    weightPct: 14.29,
+    formulaDesc: 'Score / 7.5',
+    weightPct: 13.33,
     transform: (val: number) => Math.max(0, Math.min(100, val)),
   },
   {
@@ -72,8 +73,8 @@ export const BENCHMARK_COMPONENTS: BenchmarkComponent[] = [
     lightBg: 'bg-amber-500/10 text-amber-400 border-amber-500/30',
     descriptionDe: 'Integrity-Bench: 75 % ist der Nullpunkt (Modell sagt immer „50:50 sicher“). Unter 75 % ist es im Schnitt arrogant und gibt mehr Sicherheit an als angebracht; 100 % = stets sicher wenn richtig & zweifelnd wenn falsch (Top ~82 %, viel Luft nach oben!).',
     descriptionEn: 'Integrity-Bench: 75% is the zero point (model always says "50:50 sure"). Below 75% it is arrogant on average, stating more certainty than warranted; 100% = always certain when right & doubtful when wrong (top ~82%, plenty of headroom).',
-    formulaDesc: 'Score / 7',
-    weightPct: 14.29,
+    formulaDesc: 'Score / 7.5',
+    weightPct: 13.33,
     transform: (val: number) => Math.max(0, Math.min(100, val)),
   },
   {
@@ -88,8 +89,8 @@ export const BENCHMARK_COMPONENTS: BenchmarkComponent[] = [
     lightBg: 'bg-rose-500/10 text-rose-400 border-rose-500/30',
     descriptionDe: 'Medical Long Context Reasoning (MLCR) in %: Bewertet Argumentationsketten über hunderte Seiten klinischer Fachliteratur hinweg und bestraft logische Widersprüche.',
     descriptionEn: 'Medical Long Context Reasoning Score (MLCR): Assesses continuous reasoning across hundreds of pages of clinical literature, penalizing contradictions in thought chains.',
-    formulaDesc: 'Score / 7',
-    weightPct: 14.29,
+    formulaDesc: 'Score / 7.5',
+    weightPct: 13.33,
     transform: (val: number) => Math.max(0, Math.min(100, val)),
   },
   {
@@ -102,10 +103,10 @@ export const BENCHMARK_COMPONENTS: BenchmarkComponent[] = [
     color: '#06B6D4', // Cyan
     darkColor: '#0891B2',
     lightBg: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/30',
-    descriptionDe: 'Excel-Analyse-Agent: Misst den Prozentsatz korrekt autonom gelöster Datenanalyse- und Transformationsaufgaben direkt in Microsoft Excel.',
-    descriptionEn: 'Excel Agent: Measures the percentage of correctly solved data analysis, quantitative operations, and automation tasks inside Microsoft Excel.',
-    formulaDesc: 'Score / 7',
-    weightPct: 14.29,
+    descriptionDe: 'Excel-Analyse-Agent: Misst den Prozentsatz korrekt autonom gelöster Datenanalyse- und Transformationsaufgaben direkt in Microsoft Excel (0,5× Gewicht wegen starker Überlappung mit IQ & Vals.ai).',
+    descriptionEn: 'Excel Agent: Measures the percentage of correctly solved data analysis, quantitative operations, and automation tasks inside Microsoft Excel (0.5× weight due to strong overlap with IQ & Vals.ai).',
+    formulaDesc: '0.5 × Score / 7.5',
+    weightPct: 6.67,
     transform: (val: number) => Math.max(0, Math.min(100, val)),
   },
   {
@@ -120,8 +121,8 @@ export const BENCHMARK_COMPONENTS: BenchmarkComponent[] = [
     lightBg: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/30',
     descriptionDe: 'Experimenting & Engineering (GDPx in %): Misst autonome Experimentier- und Engineering-Fähigkeiten in wertschöpfungsstarken Sektoren (Chip-Design, Cybersicherheit, Biologie, Finanzen, Recht, Quant Trading, Software-Entwicklung).',
     descriptionEn: 'Experimenting & Engineering (GDPx in %): Measures autonomous experimenting and engineering capabilities across high-impact sectors (chip design, cybersecurity, biology, finance, legal, quant trading, software engineering).',
-    formulaDesc: 'Score / 7',
-    weightPct: 14.29,
+    formulaDesc: 'Score / 7.5',
+    weightPct: 13.33,
     transform: (val: number) => Math.max(0, Math.min(100, val)),
   },
   {
@@ -136,14 +137,33 @@ export const BENCHMARK_COMPONENTS: BenchmarkComponent[] = [
     lightBg: 'bg-orange-500/10 text-orange-400 border-orange-500/30',
     descriptionDe: 'Vals.ai Benchmark: Tausende Aufgaben in Finanzen (Excel), Programmieren und Rechtsarbeit. Prüft mehrstufige quantitative Arbeitsabläufe und strukturierte Datensätze.',
     descriptionEn: 'Vals.ai Benchmark: Solves multi-step quantitative workflows across finance (Excel), programming, and legal analysis with structured statistical environments.',
-    formulaDesc: '0.5 × Score / 7',
-    weightPct: 7.14,
+    formulaDesc: '0.5 × Score / 7.5',
+    weightPct: 6.67,
     transform: (val: number) => Math.max(0, Math.min(100, val)),
+  },
+  {
+    id: 'visionPlotOld',
+    key: 'visionPlotOld',
+    nameDe: 'Diagrammanalyse',
+    nameEn: 'Plot Reading',
+    sourceName: 'MMMU-Pro',
+    sourceUrl: 'https://artificialanalysis.ai/evaluations/mmmu-pro',
+    color: '#EC4899', // Pink / Magenta
+    darkColor: '#DB2777',
+    lightBg: 'bg-pink-500/10 text-pink-400 border-pink-500/30',
+    descriptionDe: 'MMMU-Pro Bild- & Diagrammanalyse in % über 1.730 multidisziplinäre visuelle Fragen. Quadratisch gestreckt via x²/100 (ohne Bodenabzug): Blinde Modelle bleiben bei 0, jeder Prozentpunkt nahe 100 % zählt überproportional stark.',
+    descriptionEn: 'MMMU-Pro visual plot & chart reading score in % across 1,730 multi-discipline questions. Power-stretched via x²/100 (no floor subtraction): blind models stay at 0 while every percentage point near 100% carries stronger discriminatory weight.',
+    formulaDesc: '(Score² / 100) / 7.5',
+    weightPct: 13.33,
+    transform: (val: number) => {
+      const clamped = Math.max(0, Math.min(100, val));
+      return (clamped * clamped) / 100;
+    },
   },
 ];
 
 /**
- * Additional historical benchmark components (SimpleBench & Plot Reading / MMMU-Pro)
+ * Additional historical benchmark component (SimpleBench)
  * preserved for Timeline, Compare, and Correlations.
  */
 export const RETIRED_TIMELINE_BENCHMARKS: BenchmarkComponent[] = [
@@ -162,22 +182,6 @@ export const RETIRED_TIMELINE_BENCHMARKS: BenchmarkComponent[] = [
     formulaDesc: '1.2 × (Score − 16.67)',
     weightPct: 0,
     transform: (val: number) => Math.max(0, Math.min(100, 1.2 * (val - 16.6666))),
-  },
-  {
-    id: 'visionPlotOld',
-    key: 'visionPlotOld',
-    nameDe: 'Diagrammanalyse',
-    nameEn: 'Plot Reading',
-    sourceName: 'MMMU-Pro',
-    sourceUrl: 'https://artificialanalysis.ai/evaluations/mmmu-pro',
-    color: '#F59E0B',
-    darkColor: '#D97706',
-    lightBg: 'bg-amber-500/10 text-amber-400 border-amber-500/30',
-    descriptionDe: 'Historische MMMU-Pro Bild-/Diagramm-Punktzahl in % (umskaliert: 1,4085 × (Punktzahl − 29)). Ehemaliges Kriterium #4, verfügbar im Zeitreihen-, Vergleichs- und Korrelations-Tab.',
-    descriptionEn: 'Historical MMMU-Pro visual plot & chart reading score in % (rescaled: 1.4085 × (Score − 29)). Formerly Criterion #4, preserved for Timeline, Compare & Correlations.',
-    formulaDesc: '1.4085 × (Score − 29)',
-    weightPct: 0,
-    transform: (val: number) => Math.max(0, Math.min(100, 1.4085 * (val - 29))),
   },
 ];
 
@@ -199,14 +203,16 @@ export function getBenchmarkCategoryLabel(
   if (lang === 'en') {
     // English: return raw CSV Row-2 string verbatim whenever present
     if (raw && raw !== '-' && !raw.startsWith('Col ') && !isInternalOldKey) {
+      if (lower.includes('plot reading')) return 'Plot Reading';
       return raw.replace(/_old\b/i, ' old');
     }
     return compFallback?.nameEn || raw;
   }
 
-  // German: if already translated via weekly AI sync of Row 2, normalize legacy "IQ-Score" and preserve directly
+  // German: if already translated via weekly AI sync of Row 2, normalize legacy labels and preserve directly
   if (isPreTranslatedDe && raw && raw !== '-' && !raw.startsWith('Col ') && !isInternalOldKey) {
     if (lower === 'iq-score' || lower === 'iq score') return 'IQ-Punktzahl';
+    if (lower.includes('diagrammanalyse (alt')) return 'Diagrammanalyse';
     return raw;
   }
 
@@ -223,20 +229,18 @@ export function getBenchmarkCategoryLabel(
   if (lower.includes('trickquestionsold') || lower.includes('trick questions_old') || lower.includes('trick questions old') || lower.includes('trickfragen') || lower.includes('simplebench')) {
     return lower.includes('trick') ? 'Trickfragen (alt)' : 'SimpleBench';
   }
+  // Plot Reading / MMMU-Pro is an active benchmark (#9), never "(alt)"
   if (
     lower.includes('visionplotold') ||
-    lower.includes('plot reading_old') ||
-    lower.includes('plot reading old') ||
-    lower.includes('diagrammanalyse (alt') ||
-    lower.includes('plot reading (old') ||
-    lower.includes('plot reading (mmmu')
+    lower.includes('plot reading') ||
+    lower.includes('diagrammanalyse') ||
+    lower.includes('mmmu')
   ) {
-    return 'Diagrammanalyse (alt)';
+    return 'Diagrammanalyse';
   }
 
-  if (compFallback && (compFallback.id.endsWith('Old') || compFallback.key.endsWith('Old'))) {
+  if (compFallback && compFallback.id === 'trickQuestionsOld') {
     if (lower.includes('trick questions')) return lower.includes('old') ? 'Trickfragen (alt)' : 'Trickfragen';
-    if (lower.includes('plot') || lower.includes('mmmu')) return lower.includes('old') ? 'Diagrammanalyse (alt)' : 'Diagrammanalyse';
     return lower.includes('old') ? `${compFallback.nameDe} (alt)` : compFallback.nameDe;
   }
 
@@ -245,7 +249,7 @@ export function getBenchmarkCategoryLabel(
   if (lower.includes('non-hallu') || lower.includes('faktentreue')) return 'Faktentreue';
   if (lower.includes('science knowledge') || lower.includes('scientific knowledge') || lower.includes('faktenwissen') || lower.includes('omniscience')) return 'Faktenwissen';
   if (lower.includes('integrity') || lower.includes('honesty') || lower.includes('anti-arrog') || lower.includes('anti arrog') || lower.includes('integrität')) return 'Integrität & Ehrlichkeit';
-  if (lower.includes('plot reading') || lower.includes('plot') || lower.includes('diagramm') || lower.includes('vision') || lower.includes('mmmu')) return 'Diagrammanalyse';
+  if (lower.includes('plot') || lower.includes('diagramm') || lower.includes('vision') || lower.includes('mmmu')) return 'Diagrammanalyse';
   if (lower.includes('diagnostic') || lower.includes('diagnostik') || lower.includes('medical') || lower.includes('mlcr')) return 'Diagnostik';
   if (lower.includes('data analysis') || lower.includes('datenanalyse') || lower.includes('excel')) return 'Datenanalyse';
   if (lower.includes('experimenting') || lower.includes('engineering') || lower.includes('agentic') || lower.includes('gdpx')) return 'Experimentieren & Engineering';
@@ -259,11 +263,11 @@ export function getBenchmarkCategoryLabel(
 }
 
 /**
- * Resolves a composite score label (slider indices 0=Final/New, 1=WorstCase)
- * synced from Google Sheet Row 2 (Final Score, Worst Case Score).
+ * Resolves the composite score label (slider index 0 = Final Score)
+ * synced from Google Sheet Row 2.
  */
 export function getCompositeScoreLabel(
-  _index: 0 | 1,
+  _index: 0,
   rawCsvName: string | undefined,
   lang: 'de' | 'en',
   fallbackLabel: string,
@@ -292,7 +296,6 @@ export function getCompositeScoreLabel(
   ) {
     return 'Finale Punktzahl';
   }
-  if (lower.includes('worst')) return 'Worst-Case-Punktzahl';
 
   if (isPreTranslatedDe) {
     return raw;

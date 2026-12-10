@@ -149,11 +149,15 @@ export const CompareModelsCard: React.FC<CompareModelsCardProps> = ({
                 if (!isHidden) onHoverSlot(slot);
               }}
               onMouseLeave={() => onHoverSlot(null)}
-              className={`px-2.5 py-2 space-y-1 border-l-2 ${theme.borderLeft} transition-colors ${
+              className={`px-2.5 py-2 space-y-1 border-l-2 ${
+                model.isFuture ? 'border-l-violet-500' : theme.borderLeft
+              } transition-colors ${
                 isFocused
                   ? theme.rowSelected
                   : isHidden
                   ? 'opacity-45 bg-slate-50/40 dark:bg-slate-950/30'
+                  : model.isFuture
+                  ? 'bg-violet-50/40 dark:bg-violet-950/20 hover:bg-violet-50/75 dark:hover:bg-violet-950/35'
                   : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/35'
               }`}
             >
@@ -213,15 +217,25 @@ export const CompareModelsCard: React.FC<CompareModelsCardProps> = ({
                 )}
 
                 <div className="flex items-baseline gap-1 shrink-0 pl-0.5">
-                  <span className={`font-mono tabular-nums text-sm font-extrabold ${theme.text}`}>
-                    {score !== null ? formatNumber(score, 1) : '—'}
-                    {scoreMode === 'new' && !model.hasAll8Benchmarks && score !== null && (
+                  <span
+                    className={`font-mono tabular-nums text-sm font-extrabold ${
+                      model.isFuture
+                        ? 'text-violet-700 dark:text-violet-300 animate-future-silver-glow'
+                        : theme.text
+                    }`}
+                  >
+                    {score !== null
+                      ? model.isFuture
+                        ? `~${formatNumber(score, 1)}`
+                        : formatNumber(score, 1)
+                      : '—'}
+                    {!model.isFuture && !model.hasAll9Benchmarks && score !== null && (
                       <span
                         className="text-[11px] font-normal text-amber-600 dark:text-amber-400 ml-0.5 align-top"
                         title={
                           lang === 'de'
-                            ? 'Nicht alle 8 Benchmarks vorhanden'
-                            : 'Not all 8 benchmarks available'
+                            ? 'Nicht alle 9 Benchmarks direkt gemessen'
+                            : 'Not all 9 benchmarks directly measured'
                         }
                       >
                         *
@@ -353,14 +367,21 @@ export const CompareModelsCard: React.FC<CompareModelsCardProps> = ({
                     </span>
                   </>
                 )}
-                {!model.isAvailable && (
+                {model.isFuture ? (
+                  <>
+                    <span className="text-slate-300 dark:text-slate-700">·</span>
+                    <span className="font-mono text-violet-700 dark:text-violet-300 font-semibold animate-future-silver-glow">
+                      🔮 {model.expectedRelease || (lang === 'de' ? 'Zukunft' : 'Future')}
+                    </span>
+                  </>
+                ) : !model.isAvailable ? (
                   <>
                     <span className="text-slate-300 dark:text-slate-700">·</span>
                     <span className="font-mono text-amber-600 dark:text-amber-400 font-semibold">
                       Hist.
                     </span>
                   </>
-                )}
+                ) : null}
                 {edge && (
                   <>
                     <span className="text-slate-300 dark:text-slate-700">·</span>

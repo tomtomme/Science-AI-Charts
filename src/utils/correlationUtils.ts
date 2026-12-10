@@ -28,6 +28,8 @@ export interface CorrelationPoint {
   chatUrl?: string;
   isPaid: boolean;
   isBlind?: boolean;
+  isFuture?: boolean;
+  expectedRelease?: string;
 }
 
 export interface CorrelationMetricResult {
@@ -39,7 +41,7 @@ export interface CorrelationMetricResult {
   color: string;
 }
 
-const COMPOSITE_COMPONENT_WEIGHTS = [0.5, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.5] as const;
+const COMPOSITE_COMPONENT_WEIGHTS = [0.5, 1.0, 1.0, 1.0, 1.0, 0.5, 1.0, 0.5, 1.0] as const;
 
 export function countActiveRawSubBenchmarks(m: ModelRecord): number {
   const u = m.unimputedScores;
@@ -56,8 +58,7 @@ export function countActiveRawSubBenchmarks(m: ModelRecord): number {
 
 export function computePartialRawComposite(
   m: ModelRecord,
-  mode: 'new' | 'worst_case',
-  minMeasured = 8
+  minMeasured = 9
 ): number | null {
   const u = m.unimputedScores;
   if (!u) return null;
@@ -65,9 +66,6 @@ export function computePartialRawComposite(
   let measuredCount = 0;
   let weightedSum = 0;
   let weightSum = 0;
-  let otherWeightedSum = 0;
-  let otherWeightSum = 0;
-  let nonHalluVal: number | null = null;
 
   for (let i = 0; i < BENCHMARK_COMPONENTS.length; i++) {
     const comp = BENCHMARK_COMPONENTS[i];
@@ -78,43 +76,22 @@ export function computePartialRawComposite(
     const w = COMPOSITE_COMPONENT_WEIGHTS[i] ?? 1.0;
     weightedSum += w * val;
     weightSum += w;
-    if (i === 1) {
-      nonHalluVal = val;
-    } else {
-      otherWeightedSum += w * val;
-      otherWeightSum += w;
-    }
   }
 
   if (measuredCount < minMeasured || weightSum <= 0) {
     return null;
   }
 
-  if (mode === 'new') {
-    return Math.round((weightedSum / weightSum) * 10) / 10;
-  }
-
-  // For strict 8/8 worst_case, nonHallucination is guaranteed present.
-  // For relaxed partial raw (1..7 of 8), if nonHallucination is missing, use the measured average as conservative multiplier.
-  const baseAvg = otherWeightSum > 0 ? otherWeightedSum / otherWeightSum : weightedSum / weightSum;
-  const multiplier = nonHalluVal !== null ? nonHalluVal : baseAvg;
-  return Math.round(((baseAvg * multiplier) / 100) * 10) / 10;
+  return Math.round((weightedSum / weightSum) * 10) / 10;
 }
 
-function computeUnimputedComposite(
-  m: ModelRecord,
-  mode: 'new' | 'worst_case'
-): number | null {
-  return computePartialRawComposite(m, mode, 8);
-}
-
-// 12 selectable dimensions: 2 composite scores + 8 active categories + 2 additional categories (SimpleBench, Plot Reading)
+// 11 selectable dimensions: 1 composite score + 9 active categories + 1 retired category (SimpleBench)
 export const CORRELATION_DIMENSIONS: CorrelationDimension[] = [
   {
     id: 'new_score',
     index: 0,
-    nameDe: 'Finale Punktzahl (8 Benchmarks)',
-    nameEn: 'Final Score (8 Benchmarks)',
+    nameDe: 'Finale Punktzahl (9 Benchmarks)',
+    nameEn: 'Final Score (9 Benchmarks)',
     shortDe: 'Finale Punktzahl',
     shortEn: 'Final Score',
     color: '#059669', // Emerald
@@ -122,29 +99,12 @@ export const CORRELATION_DIMENSIONS: CorrelationDimension[] = [
     targetId: 'note-col-m',
     getValue: (m, dataSource = 'imputed') =>
       dataSource === 'raw'
-        ? computeUnimputedComposite(m, 'new')
+        ? computePartialRawComposite(m, 9)
         : typeof m.scoreNewReported === 'number'
           ? m.scoreNewReported
           : typeof m.scoreNew === 'number'
             ? m.scoreNew
             : null,
-  },
-  {
-    id: 'worst_case',
-    index: 1,
-    nameDe: 'Worst-Case-Punktzahl (Konservativ)',
-    nameEn: 'Worst-Case Score (Conservative)',
-    shortDe: 'Worst Case',
-    shortEn: 'Worst Case',
-    color: '#e11d48', // Rose
-    bgColor: '#fff1f2',
-    targetId: 'note-col-n',
-    getValue: (m, dataSource = 'imputed') =>
-      dataSource === 'raw'
-        ? computeUnimputedComposite(m, 'worst_case')
-        : typeof m.scoreWorstCase === 'number'
-          ? m.scoreWorstCase
-          : null,
   },
   ...BENCHMARK_COMPONENTS.map((comp: BenchmarkComponent, i: number) => {
     const colTargets = [
@@ -156,10 +116,11 @@ export const CORRELATION_DIMENSIONS: CorrelationDimension[] = [
       'note-col-i',
       'note-col-j',
       'note-col-k',
+      'note-col-mmmu',
     ];
     return {
       id: comp.id,
-      index: i + 2,
+      index: i + 1,
       nameDe: `#${i + 1} ${comp.nameDe}`,
       nameEn: `#${i + 1} ${comp.nameEn}`,
       shortDe: `#${i + 1} ${comp.nameDe.split(' ')[0]}`,
@@ -176,10 +137,7 @@ export const CORRELATION_DIMENSIONS: CorrelationDimension[] = [
     };
   }),
   ...RETIRED_TIMELINE_BENCHMARKS.map((comp: BenchmarkComponent, i: number) => {
-    const retiredTargets = [
-      'note-col-simplebench',
-      'note-col-mmmu',
-    ];
+    const retiredTargets = ['note-col-simplebench'];
     return {
       id: comp.id,
       index: i + 10,
@@ -201,11 +159,13 @@ export const CORRELATION_DIMENSIONS: CorrelationDimension[] = [
 ];
 
 /**
- * Evaluates a CorrelationDimension for a maximum allowed number of imputed benchmarks (maxImputed in 0..8):
- * - maxImputed === 0 : Pure raw measurements only (0 imputed). For 8-benchmark composites, requires all 8/8 measured;
+ * Evaluates a CorrelationDimension for a maximum allowed number of imputed benchmarks (maxImputed in 0..9):
+ * - maxImputed === 0 : Pure raw measurements only (0 imputed). Future forecast models are excluded.
+ *                      For the Final Score composite, requires all 9/9 measured;
  *                      for individual sub-benchmarks, requires that specific sub-benchmark to be measured raw.
- * - maxImputed 1..8  : Includes raw measurements plus imputed estimates for models with at most maxImputed
- *                      imputed benchmarks out of 8 (i.e., at least 8 - maxImputed active benchmarks measured raw).
+ * - maxImputed 1..9  : Includes raw measurements plus imputed estimates for models with at most maxImputed
+ *                      imputed benchmarks out of 9 (i.e., at least 9 - maxImputed active benchmarks measured raw),
+ *                      plus Future forecast models.
  * Strictly monotonic: any model included at maxImputed = k-1 is guaranteed to be included at maxImputed = k.
  */
 export function evaluateCorrelationDimensionAtStep(
@@ -213,25 +173,30 @@ export function evaluateCorrelationDimensionAtStep(
   m: ModelRecord,
   maxImputed: number
 ): number | null {
-  const clampedMax = Math.max(0, Math.min(8, Math.round(maxImputed)));
+  const clampedMax = Math.max(0, Math.min(9, Math.round(maxImputed)));
+
+  // Future forecast models are purely estimated -> consistently hidden at 0 imputed
+  if (m.isFuture && clampedMax === 0) {
+    return null;
+  }
+
   const rawMeasuredCount = countActiveRawSubBenchmarks(m);
 
-  // Composite scores: index 0 = Final Score (new), index 1 = Worst-Case Score (8 active benchmarks)
-  if (dim.index === 0 || dim.index === 1) {
-    const mode = dim.index === 1 ? 'worst_case' : 'new';
+  // Composite score: index 0 = Final Score (9 active benchmarks)
+  if (dim.index === 0) {
     if (clampedMax === 0) {
-      return computePartialRawComposite(m, mode, 8);
+      return computePartialRawComposite(m, 9);
     }
-    const minMeasuredRequired = 8 - clampedMax;
-    if (rawMeasuredCount < minMeasuredRequired) return null;
+    const minMeasuredRequired = 9 - clampedMax;
+    if (!m.isFuture && rawMeasuredCount < minMeasuredRequired) return null;
     return dim.getValue(m, 'imputed');
   }
 
-  // Individual active (2..9) or retired (10..11) benchmark component
+  // Individual active (1..9) or retired (10) benchmark component
   const rawVal = dim.getValue(m, 'raw');
   const hasRawVal = typeof rawVal === 'number' && !isNaN(rawVal);
 
-  // Pure raw values are always valid at every threshold 0..8
+  // Pure raw values are always valid at every threshold 0..9 (for non-future models)
   if (hasRawVal) {
     return rawVal;
   }
@@ -241,9 +206,9 @@ export function evaluateCorrelationDimensionAtStep(
     return null;
   }
 
-  // Allow imputed estimate if the model has at least (8 - maxImputed) active benchmarks measured raw
-  const minMeasuredRequired = 8 - clampedMax;
-  if (rawMeasuredCount < minMeasuredRequired) return null;
+  // Allow imputed estimate if future forecast or model has at least (9 - maxImputed) active benchmarks measured raw
+  const minMeasuredRequired = 9 - clampedMax;
+  if (!m.isFuture && rawMeasuredCount < minMeasuredRequired) return null;
   return dim.getValue(m, 'imputed');
 }
 

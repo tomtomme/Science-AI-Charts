@@ -12,6 +12,34 @@ interface CsvNotesSectionProps {
 }
 
 /**
+ * Client-side language guard so a stale or untranslated English cached string
+ * never overrides German translations in "How to read this".
+ */
+function looksLikeGermanText(text: string | undefined, sourceEn?: string): boolean {
+  const trimmed = (text || '').trim();
+  if (!trimmed) return false;
+  const srcTrimmed = (sourceEn || '').trim();
+  if (srcTrimmed.length > 40 && trimmed.toLowerCase() === srcTrimmed.toLowerCase()) {
+    return false;
+  }
+  if (trimmed.length < 70) return true;
+
+  const withoutUrls = trimmed.replace(/https?:\/\/\S+/gi, ' ');
+  const deWords =
+    withoutUrls.match(
+      /\b(der|die|das|und|ist|sind|für|mit|auf|nicht|wird|werden|ein|eine|einer|einem|einen|oder|auch|sich|bei|wie|über|dass|durch|nur|noch|aber|wenn|als|von|zu|zum|zur|dieser|diese|dieses|welche|welcher|können|kann|sowie|jedoch)\b/gi
+    )?.length ?? 0;
+  const umlauts = withoutUrls.match(/[äöüßÄÖÜ]/g)?.length ?? 0;
+  const enWords =
+    withoutUrls.match(
+      /\b(the|and|is|are|for|with|this|that|from|which|have|has|not|can|more|than|into|only|also|about|because|however|while|when|where|their|these|those|they|your|you|above|below|measured|scores)\b/gi
+    )?.length ?? 0;
+
+  const deSignal = deWords + umlauts * 0.4;
+  return deSignal >= 3 && deSignal >= enWords * 1.1;
+}
+
+/**
  * Helper to render text with automatically clickable URLs
  */
 function renderTextWithLinks(text: string) {
@@ -66,17 +94,23 @@ function getBenchmarkHeadingColor(heading?: string): string {
     return '#3B82F6';
   }
 
-  // 4. Integrity / Anti-Arrogance (Col G) & retired Plot Reading / MMMU-Pro (Col Z)
+  // 4. Integrity / Anti-Arrogance (Col G)
   if (
     clean.includes('integrity') ||
     clean.includes('anti-arrog') ||
     clean.includes('anti arrog') ||
-    clean.includes('integrität') ||
+    clean.includes('integrität')
+  ) {
+    return '#F59E0B';
+  }
+
+  // 9. Active Plot Reading / Diagrammanalyse / MMMU-Pro (Col Z)
+  if (
     clean.includes('plot reading') ||
     clean.includes('diagrammanalyse') ||
     clean.includes('mmmu')
   ) {
-    return '#F59E0B';
+    return '#EC4899';
   }
 
   // 5. Diagnostics (Col H)
@@ -136,7 +170,7 @@ export function getParagraphAnchorId(heading?: string): string | undefined {
   if (h === 'past' || h.startsWith('past') || h === 'vergangenheit' || h.startsWith('vergangenheit')) return 'note-past';
   if (h === 'present' || h.startsWith('present') || h === 'gegenwart' || h.startsWith('gegenwart') || h === 'current' || h.startsWith('current') || h === 'aktuell' || h.startsWith('aktuell')) return 'note-current';
   if (h === 'future' || h.startsWith('future') || h === 'zukunft' || h.startsWith('zukunft')) return 'note-future';
-  if (h === 'history' || h.startsWith('history') || h === 'verlauf' || h.startsWith('verlauf') || h === 'historie' || h.includes('full timeline') || h.includes('gesamthistorie')) return 'note-history';
+  if (h === 'history' || h.startsWith('history') || h === 'timeline' || h.startsWith('timeline') || h === 'zeitreihe' || h.startsWith('zeitreihe') || h === 'verlauf' || h.startsWith('verlauf') || h === 'historie' || h.includes('full timeline') || h.includes('gesamthistorie')) return 'note-history';
 
   // Major section: Benchmarks explainer ("The different benchmarks which result in the Final Scores")
   if (
@@ -216,13 +250,15 @@ export function getParagraphAnchorId(heading?: string): string | undefined {
   // Plot Reading / MMMU-Pro (historical Benchmark / Col Z, located right under SimpleBench)
   if (h.includes('plot reading') || h.includes('mmmu') || h.includes('diagrammanalyse')) return 'note-col-mmmu';
 
-  // Major section: Final Scores explainer ("The Final Scores which are comprised of the different benchmarks")
+  // Major section: Final Score(s) explainer ("The Final Score composed of benchmarks")
   if (
-    (h.includes('final scores') ||
+    (h.includes('final score') ||
+      h.includes('final scores') ||
+      h.includes('finale score') ||
       h.includes('finale scores') ||
       h.includes('finalen scores') ||
-      h.includes('finale punktzahlen') ||
-      h.includes('finalen punktzahlen') ||
+      h.includes('finale punktzahl') ||
+      h.includes('finalen punktzahl') ||
       h.includes('gesamtwerte')) &&
     !h.includes('result in') &&
     !h.includes('führen') &&
@@ -230,8 +266,8 @@ export function getParagraphAnchorId(heading?: string): string | undefined {
     (h.includes('comprise') ||
       h.includes('comprised') ||
       h.includes('composed') ||
-      h.includes('zusammensetzen') ||
-      (!h.includes('old') && !h.includes('new') && !h.includes('worst')))
+      h.includes('zusammensetz') ||
+      (!h.includes('old') && !h.includes('new') && !h.includes('worst') && h.length > 22))
   ) {
     return 'final-scores-section';
   }
@@ -741,9 +777,37 @@ export const CsvNotesSection: React.FC<CsvNotesSectionProps> = React.memo(({ app
       ? parseSection2Text(notesMeta.section2Content)
       : [];
 
+    const hasValidGermanSec1 =
+      isDe &&
+      Boolean(notesMeta?.section1ContentDe) &&
+      looksLikeGermanText(notesMeta?.section1ContentDe, notesMeta?.section1Content);
+
+    const parsedDeP1 = hasValidGermanSec1
+      ? parseSection1Text(notesMeta!.section1ContentDe!).map((p) => {
+          // Per-paragraph safeguard: if any individual long paragraph wasn't translated,
+          // fall back to the curated German translation for that anchor.
+          if (p.text && p.text.length >= 90 && !looksLikeGermanText(p.text)) {
+            const anchorId = getParagraphAnchorId(p.heading);
+            if (anchorId) {
+              const curated = columnsGuide.paragraphsDe.find(
+                (c) => getParagraphAnchorId(c.heading) === anchorId
+              );
+              if (curated) {
+                return {
+                  ...curated,
+                  isMajor: p.isMajor ?? curated.isMajor,
+                  link: p.link || curated.link,
+                };
+              }
+            }
+          }
+          return p;
+        })
+      : [];
+
     const rawP1 =
-      isDe && notesMeta?.section1ContentDe
-        ? parseSection1Text(notesMeta.section1ContentDe)
+      parsedDeP1.length > 0
+        ? parsedDeP1
         : getBilingualSection1Paragraphs(
             dynamicP1,
             columnsGuide.paragraphsDe,
@@ -753,7 +817,7 @@ export const CsvNotesSection: React.FC<CsvNotesSectionProps> = React.memo(({ app
 
     // Adapt the Sheet-centric "- Current" & "- History" intro bullets to the App's
     // three-state global header toggle: Vergangenheit / Gegenwart / Zukunft (Past / Present / Future).
-    // All live-synced benchmark, Final Scores, and Storyline paragraphs from Cell C34 remain untouched.
+    // All live-synced benchmark, Final Score, and Storyline paragraphs from Cell C34 remain untouched.
     const hasNativeFuture = rawP1.some(
       (p) => !p.isMajor && getParagraphAnchorId(p.heading) === 'note-future'
     );
@@ -771,7 +835,7 @@ export const CsvNotesSection: React.FC<CsvNotesSectionProps> = React.memo(({ app
           },
           {
             heading: 'Zukunft',
-            text: 'listet bis zu 10 potenzielle kommende Spitzenmodelle aus der KI-Gerüchteküche (im Google Sheet farblich abgesetzt direkt oberhalb der jüngsten Veröffentlichung gepflegt) inklusive geschätztem Erscheinungsdatum und aus der Labor-Entwicklung prognostizierten Benchmark-Punktzahlen. In der Rangliste sind Prognose-Balken an einer pulsierenden silber-leuchtenden Umrandung (~Punktzahl) erkennbar, in der Historie als silberne Prognose-Rauten – sobald echte Messwerte vorliegen, ersetzt der Prüfer die Schätzungen und zeigt die Prognose-Abweichung an.',
+            text: 'listet bis zu 10 potenzielle kommende Spitzenmodelle aus der KI-Gerüchteküche (im Google Sheet farblich abgesetzt direkt oberhalb der jüngsten Veröffentlichung gepflegt) inklusive geschätztem Erscheinungsdatum und aus der Labor-Entwicklung prognostizierten Benchmark-Punktzahlen. In Rangliste, Vergleich, Zeitreihe und Analyse sind Prognose-Modelle an ihrer pulsierenden silber-leuchtenden Darstellung (~Punktzahl) erkennbar – sobald echte Messwerte vorliegen, ersetzt der Prüfer die Schätzungen und zeigt die Prognose-Abweichung an.',
             isMajor: false,
           },
         ]
@@ -788,7 +852,7 @@ export const CsvNotesSection: React.FC<CsvNotesSectionProps> = React.memo(({ app
           },
           {
             heading: 'Future',
-            text: 'tracks up to 10 rumored upcoming frontier models from the AI rumor mill (color-tinted directly above the newest real release in the sheet), complete with estimated release dates and trajectory-calibrated benchmark score forecasts. In the Ranking they appear with a pulsing glittering silver-glowing border (~score) and in History as silver forecast diamonds — once real scores arrive, the Checker replaces the estimates and highlights the Forecast-to-Actual delta.',
+            text: 'tracks up to 10 rumored upcoming frontier models from the AI rumor mill (color-tinted directly above the newest real release in the sheet), complete with estimated release dates and trajectory-calibrated benchmark score forecasts. Across Ranking, Compare, Timeline, and Analysis they appear with a pulsing glittering silver-glowing highlight (~score) — once real scores arrive, the Checker replaces the estimates and highlights the Forecast-to-Actual delta.',
             isMajor: false,
           },
         ];
@@ -812,7 +876,7 @@ export const CsvNotesSection: React.FC<CsvNotesSectionProps> = React.memo(({ app
     })();
 
     const p2 =
-      isDe && notesMeta?.section2ContentDe
+      isDe && notesMeta?.section2ContentDe && looksLikeGermanText(notesMeta.section2ContentDe)
         ? parseSection2Text(notesMeta.section2ContentDe)
         : !isDe && notesMeta?.section2ContentEn
         ? parseSection2Text(notesMeta.section2ContentEn)
@@ -829,12 +893,11 @@ export const CsvNotesSection: React.FC<CsvNotesSectionProps> = React.memo(({ app
         !x.heading?.toLowerCase().includes('result in the') &&
         !x.heading?.toLowerCase().includes('führen') &&
         !x.heading?.toLowerCase().includes('ergeben') &&
-        (x.heading?.toLowerCase().includes('final scores') ||
-          x.heading?.toLowerCase().trim() === 'final score' ||
-          x.heading?.toLowerCase().includes('finale scores') ||
+        (x.heading?.toLowerCase().includes('final score') ||
+          x.heading?.toLowerCase().includes('finale score') ||
           x.heading?.toLowerCase().includes('finalen scores') ||
-          x.heading?.toLowerCase().includes('finale punktzahlen') ||
-          x.heading?.toLowerCase().includes('finalen punktzahlen'))
+          x.heading?.toLowerCase().includes('finale punktzahl') ||
+          x.heading?.toLowerCase().includes('finalen punktzahl'))
     );
 
     return { paragraphs1: p1, paragraphs2: p2, hasActualFinalScoresMajor: hasFinalScoresMajor };
@@ -887,10 +950,11 @@ export const CsvNotesSection: React.FC<CsvNotesSectionProps> = React.memo(({ app
                 p.isMajor &&
                 (cleanHeading.includes('final score') ||
                  cleanHeading.includes('final scores') ||
+                 cleanHeading.includes('finale score') ||
                  cleanHeading.includes('finale scores') ||
                  cleanHeading.includes('finalen scores') ||
-                 cleanHeading.includes('finale punktzahlen') ||
-                 cleanHeading.includes('finalen punktzahlen')) &&
+                 cleanHeading.includes('finale punktzahl') ||
+                 cleanHeading.includes('finalen punktzahl')) &&
                 !cleanHeading.includes('result in the') &&
                 !cleanHeading.includes('führen') &&
                 !cleanHeading.includes('ergeben');

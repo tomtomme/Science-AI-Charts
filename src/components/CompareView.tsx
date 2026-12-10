@@ -22,7 +22,8 @@ import {
   ModelScope,
   Row33Metadata,
 } from '../types';
-import { getNormalizedWeights } from '../utils/weighting';
+import { DEFAULT_BENCHMARK_WEIGHTS, getNormalizedWeights } from '../utils/weighting';
+import { countActiveRawSubBenchmarks } from '../utils/correlationUtils';
 import {
   BENCHMARK_COMPONENTS,
   getBenchmarkCategoryLabel,
@@ -70,6 +71,7 @@ export interface CompareViewProps {
   benchmarkWeights?: BenchmarkWeights;
   isCustomWeighted?: boolean;
   benchmarkChartMode?: 'bars' | 'radar';
+  imputationStep?: number;
   onScrollToParagraph?: (targetId: string) => void;
   onSelectCompany?: (company: string) => void;
 }
@@ -91,17 +93,33 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
   benchmarkWeights,
   isCustomWeighted = false,
   benchmarkChartMode = 'radar',
+  imputationStep = 9,
   onScrollToParagraph,
   onSelectCompany,
 }) => {
   const t = TRANSLATIONS[lang];
+  const clampedImputationStep = Math.max(0, Math.min(9, Math.round(imputationStep)));
+  const minMeasuredForCompare = 9 - clampedImputationStep;
+
+  const hasAnyUnimputedScores = useMemo(
+    () =>
+      allModels.some(
+        (m) =>
+          m.unimputedScores &&
+          BENCHMARK_COMPONENTS.some((c) => typeof m.unimputedScores?.[c.key] === 'number')
+      ),
+    [allModels]
+  );
 
   const pickerModels = useMemo(() => {
     const wantPresent = scope.includes('present');
     const wantPast = scope.includes('past');
-    const wantFuture = scope.includes('future');
+    const wantFuture = scope.includes('future') && clampedImputationStep > 0;
     const scopeFiltered = allModels.filter((m) => {
       if (m.isFuture) return wantFuture && (getScoreForMode(m, scoreMode) ?? 0) > 0;
+      if (hasAnyUnimputedScores && clampedImputationStep < 9) {
+        if (countActiveRawSubBenchmarks(m) < minMeasuredForCompare) return false;
+      }
       if (m.era === 'present') return wantPresent;
       return wantPast;
     });
@@ -114,12 +132,11 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
       const sa = getScoreForMode(a, scoreMode) ?? -9999;
       const sb = getScoreForMode(b, scoreMode) ?? -9999;
       if (sb !== sa) return sb - sa;
-      const na = a.scoreNew ?? a.scoreNewReported ?? (a.hasAll8Benchmarks ? a.scoreNewCalculated : -9999);
-      const nb = b.scoreNew ?? b.scoreNewReported ?? (b.hasAll8Benchmarks ? b.scoreNewCalculated : -9999);
-      if (nb !== na) return nb - na;
-      return (b.scoreWorstCase ?? -9999) - (a.scoreWorstCase ?? -9999);
+      const na = a.scoreNew ?? a.scoreNewReported ?? (a.hasAll9Benchmarks ? a.scoreNewCalculated : -9999);
+      const nb = b.scoreNew ?? b.scoreNewReported ?? (b.hasAll9Benchmarks ? b.scoreNewCalculated : -9999);
+      return nb - na;
     });
-  }, [allModels, scope, scoreMode]);
+  }, [allModels, scope, scoreMode, clampedImputationStep, minMeasuredForCompare, hasAnyUnimputedScores]);
 
   const rankMap = useMemo(() => {
     const map = new Map<string, number>();
@@ -229,7 +246,8 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
   }, [allModels, pickerModels, scoreMode, activePreset]);
 
   const activeSlots = useMemo(() => {
-    const byId = new Map(allModels.map((m) => [m.id, m]));
+    const pool = pickerModels.length > 0 ? pickerModels : allModels;
+    const byId = new Map(pool.map((m) => [m.id, m]));
     const list: Array<{ slot: CompareSlot; model: ModelRecord }> = [];
     const used = new Set<string>();
     for (let i = 0; i < effectiveCount; i++) {
@@ -237,7 +255,7 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
       const candidateId = slotIds[i];
       let model = candidateId ? byId.get(candidateId) : undefined;
       if (!model || used.has(model.id)) {
-        model = pickerModels.find((m) => !used.has(m.id)) || allModels.find((m) => !used.has(m.id));
+        model = pool.find((m) => !used.has(m.id));
       }
       if (model) {
         used.add(model.id);
@@ -491,60 +509,44 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
     });
   };
 
-  // Row-2 synced composite score labels: index 0=NEW, 1=WorstCase
-  const labelScoreNew = getCompositeScoreLabel(
+  // Row-2 synced composite score label: index 0=Final Score
+  const activeScoreLabel = getCompositeScoreLabel(
     0,
     compositeScoreNames?.[0],
     lang,
     t.scoreModeNew,
     isPreTranslatedCompositeScoreNames
   );
-  const labelScoreWorst = getCompositeScoreLabel(
-    1,
-    compositeScoreNames?.[1],
-    lang,
-    t.scoreModeWorstCase,
-    isPreTranslatedCompositeScoreNames
-  );
 
-  const activeScoreLabel =
-    scoreMode === 'worstCase' ? labelScoreWorst : labelScoreNew;
+  const defaultNormalizedWeights = useMemo(
+    () => getNormalizedWeights(DEFAULT_BENCHMARK_WEIGHTS),
+    []
+  );
 
   const normalizedWeights = useMemo(
-    () => (benchmarkWeights ? getNormalizedWeights(benchmarkWeights) : null),
-    [benchmarkWeights]
+    () => (benchmarkWeights ? getNormalizedWeights(benchmarkWeights) : defaultNormalizedWeights),
+    [benchmarkWeights, defaultNormalizedWeights]
   );
 
-  // Compute detailed benchmark comparisons
+  // Compute detailed benchmark comparisons across all 9 active benchmarks
   const categoryComparisons: CategoryComparisonRow[] = useMemo(() => {
     const rawTerm = lang === 'de' ? 'Rohwert' : 'Score';
     const specs = BENCHMARK_COMPONENTS.map((comp, idx) => {
-      const weightRatio =
-        scoreMode === 'new' && isCustomWeighted && normalizedWeights
-          ? normalizedWeights[comp.key as ActiveBenchmarkKey] ?? 1 / 8
-          : scoreMode === 'worstCase'
-          ? comp.id === 'nonHallucination'
-            ? 0
-            : 1 / 7
-          : 1 / 8;
+      const key = comp.key as ActiveBenchmarkKey;
+      const weightRatio = isCustomWeighted
+        ? normalizedWeights[key] ?? defaultNormalizedWeights[key]
+        : defaultNormalizedWeights[key];
       const weightPct = weightRatio * 100;
-      const baseExpr = rawTerm;
+      const baseExpr = comp.id === 'visionPlotOld' ? `(${rawTerm}² / 100)` : rawTerm;
       const roundedPct = Math.round(weightPct * 10) / 10;
       const pctStr = Number.isInteger(roundedPct)
         ? roundedPct.toFixed(0)
         : roundedPct.toFixed(1);
       const localizedPct =
         lang === 'de' ? `${pctStr.replace('.', ',')} %` : `${pctStr}%`;
-      const effectiveFormulaDesc =
-        scoreMode === 'new' && isCustomWeighted
-          ? `${baseExpr} × ${localizedPct}`
-          : scoreMode === 'worstCase'
-          ? comp.id === 'nonHallucination'
-            ? lang === 'de'
-              ? 'Multiplikator × (Ø 7 Benchmarks)'
-              : 'Multiplier × (Avg 7 Benchmarks)'
-            : `${baseExpr} / 7`
-          : `${baseExpr} / 8`;
+      const effectiveFormulaDesc = isCustomWeighted
+        ? `${baseExpr} × ${localizedPct}`
+        : comp.formulaDesc;
       return {
         comp: {
           ...comp,
@@ -559,7 +561,11 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
 
     return specs.map(({ comp, rawLabel, isPreTranslated, weightRatio }) => {
       const entries = activeSlots.map(({ slot, model }) => {
-        const raw = model.rawScores[comp.key] ?? null;
+        const useRawOnly =
+          clampedImputationStep === 0 && hasAnyUnimputedScores && !model.isFuture;
+        const raw = useRawOnly
+          ? (model.unimputedScores?.[comp.key] ?? null)
+          : (model.rawScores[comp.key] ?? null);
         const val = typeof raw === 'number' && raw !== null ? comp.transform(raw) : null;
         const contrib = val !== null ? val * weightRatio : null;
         return { slot, model, raw, val, contrib };
@@ -605,9 +611,11 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
     isPreTranslatedCategoryNames,
     isPreTranslatedRetiredCategoryNames,
     row33Meta,
-    scoreMode,
     isCustomWeighted,
     normalizedWeights,
+    defaultNormalizedWeights,
+    clampedImputationStep,
+    hasAnyUnimputedScores,
   ]);
 
   // Aggregate summary metrics across 2 to 8 active models
@@ -1107,7 +1115,9 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
 
                                 <div
                                   className={`relative flex-1 h-4 bg-slate-100 dark:bg-slate-800/90 rounded overflow-hidden border transition-colors ${
-                                    isFocused
+                                    entry.model.isFuture
+                                      ? 'border-violet-400/90 dark:border-violet-400/80 animate-future-silver-glow'
+                                      : isFocused
                                       ? 'border-slate-500 dark:border-slate-400'
                                       : 'border-slate-300/80 dark:border-slate-700/70'
                                   }`}
@@ -1132,12 +1142,14 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
                                   {entry.val !== null ? (
                                     <span
                                       className={
-                                        isWinner || isFocused
+                                        entry.model.isFuture
+                                          ? 'font-bold text-violet-700 dark:text-violet-300'
+                                          : isWinner || isFocused
                                           ? `font-extrabold ${theme.text}`
                                           : 'font-semibold text-slate-900 dark:text-slate-200'
                                       }
                                     >
-                                      {formatNumber(entry.val, 1)}%
+                                      {entry.model.isFuture ? `~${formatNumber(entry.val, 1)}%` : `${formatNumber(entry.val, 1)}%`}
                                     </span>
                                   ) : (
                                     <span className="font-semibold text-slate-700 dark:text-slate-400">
@@ -1173,8 +1185,8 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
                                       ? 'Skaliert von 16,7% Rate-Basis auf 0–100%'
                                       : 'Rescaled from 16.7% guessing floor to 0–100%'
                                     : lang === 'de'
-                                    ? 'Skaliert von 29% Rate-Basis auf 0–100%'
-                                    : 'Rescaled from 29% guessing floor to 0–100%'}
+                                    ? 'Quadratisch gestreckt (x² / 100) gegen Sättigung'
+                                    : 'Quadratically stretched (x² / 100) against saturation'}
                                 </span>
                               )}
                             </div>

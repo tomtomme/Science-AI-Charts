@@ -123,7 +123,7 @@ function readInitialUrlParams(): InitialUrlParams {
       defaults.activeTab = 'labs';
     } else if (rawTab === 'compare') {
       defaults.benchmarkView = 'compare';
-    } else if (rawTab === 'history' || rawTab === 'timeline') {
+    } else if (rawTab === 'history' || rawTab === 'timeline' || rawTab === 'zeitreihe') {
       defaults.benchmarkView = 'timeline';
     } else if (rawTab === 'analysis' || rawTab === 'correlations') {
       defaults.benchmarkView = 'correlations';
@@ -132,7 +132,7 @@ function readInitialUrlParams(): InitialUrlParams {
     }
 
     const rawScore = (params.get('score') || '').trim();
-    if (rawScore === 'new' || rawScore === 'worstCase') {
+    if (rawScore === 'new') {
       defaults.scoreMode = rawScore;
     }
 
@@ -208,7 +208,7 @@ export default function App() {
   );
   const [compareChartMode, setCompareChartMode] = useState<'bars' | 'radar'>('radar');
   // Tracks whether the user manually changed the Past/Present/Future era selection.
-  // Until manually changed, History & Analysis default to Past+Present while Ranking & Compare default to Present.
+  // Until manually changed, Zeitreihe defaults to Past+Present+Future, Analysis to Past+Present, and Ranking/Compare to Present.
   const [hasUserCustomizedScope, setHasUserCustomizedScope] = useState<boolean>(false);
 
   useEffect(() => {
@@ -226,8 +226,8 @@ export default function App() {
           : 'Compare'
         : benchmarkView === 'timeline'
         ? lang === 'de'
-          ? 'Historie'
-          : 'History'
+          ? 'Zeitreihe'
+          : 'Timeline'
         : benchmarkView === 'correlations'
         ? lang === 'de'
           ? 'Korrelationsanalyse'
@@ -296,9 +296,9 @@ export default function App() {
   );
   const [timelineDataSource, setTimelineDataSource] =
     useState<CorrelationDataSource>('imputed');
-  const [timelineImputationStep, setTimelineImputationStep] = useState<number>(8);
+  const [timelineImputationStep, setTimelineImputationStep] = useState<number>(9);
   const handleTimelineImputationStepChange = useCallback((step: number) => {
-    const clamped = Math.max(0, Math.min(8, Math.round(step)));
+    const clamped = Math.max(0, Math.min(9, Math.round(step)));
     setTimelineImputationStep(clamped);
     setTimelineDataSource(clamped === 0 ? 'raw' : 'imputed');
   }, []);
@@ -311,11 +311,17 @@ export default function App() {
   const [correlationsLoessSpan, setCorrelationsLoessSpan] = useState<number>(50);
   const [correlationsDataSource, setCorrelationsDataSource] =
     useState<CorrelationDataSource>('imputed');
-  const [correlationsImputationStep, setCorrelationsImputationStep] = useState<number>(8);
+  const [correlationsImputationStep, setCorrelationsImputationStep] = useState<number>(9);
   const handleCorrelationsImputationStepChange = useCallback((step: number) => {
-    const clamped = Math.max(0, Math.min(8, Math.round(step)));
+    const clamped = Math.max(0, Math.min(9, Math.round(step)));
     setCorrelationsImputationStep(clamped);
     setCorrelationsDataSource(clamped === 0 ? 'raw' : 'imputed');
+  }, []);
+
+  // Compare view imputation state (0..9, default 9)
+  const [compareImputationStep, setCompareImputationStep] = useState<number>(9);
+  const handleCompareImputationStepChange = useCallback((step: number) => {
+    setCompareImputationStep(Math.max(0, Math.min(9, Math.round(step))));
   }, []);
 
   // Ecosystem / Lab matrix view state
@@ -383,7 +389,7 @@ export default function App() {
           : benchmarkView === 'barchart'
           ? 'ranking'
           : benchmarkView === 'timeline'
-          ? 'history'
+          ? 'timeline'
           : benchmarkView === 'correlations'
           ? 'analysis'
           : 'compare';
@@ -394,11 +400,7 @@ export default function App() {
         url.searchParams.delete('tab');
       }
 
-      if (filters.scoreMode !== 'new') {
-        url.searchParams.set('score', filters.scoreMode);
-      } else {
-        url.searchParams.delete('score');
-      }
+      url.searchParams.delete('score');
 
       const trimmedQuery = filters.searchFilter.trim();
       if (trimmedQuery) {
@@ -448,10 +450,10 @@ export default function App() {
   );
 
   const activeTabDefaultScope: ModelScope = useMemo(() => {
-    if (
-      activeTab === 'benchmark' &&
-      (benchmarkView === 'timeline' || benchmarkView === 'correlations')
-    ) {
+    if (activeTab === 'benchmark' && benchmarkView === 'timeline') {
+      return ['past', 'present', 'future'];
+    }
+    if (activeTab === 'benchmark' && benchmarkView === 'correlations') {
       return ['past', 'present'];
     }
     return ['present'];
@@ -472,7 +474,7 @@ export default function App() {
         (m) =>
           Boolean(m.isFuture) &&
           Boolean(m.releaseDate) &&
-          ((m.scoreNew ?? m.scoreWorstCase ?? m.score ?? 0) > 0)
+          ((m.scoreNew ?? m.score ?? 0) > 0)
       ),
     [filters.weightedDataset.allModels]
   );
@@ -506,15 +508,8 @@ export default function App() {
   }, [filters.fullTimelineModels, scoredFutureModels, compareEffectiveScope]);
 
   const compareRankedModels = useMemo(
-    () =>
-      filters.scoreMode === 'worstCase'
-        ? syncAuth.loadedData.worstCaseModels
-        : filters.weightedDataset.newModels,
-    [
-      filters.scoreMode,
-      syncAuth.loadedData.worstCaseModels,
-      filters.weightedDataset.newModels,
-    ]
+    () => filters.weightedDataset.newModels,
+    [filters.weightedDataset.newModels]
   );
 
   const {
@@ -777,10 +772,13 @@ export default function App() {
       setTimelineMultiLevel(true);
       setTimelineSelectedLabLevels(DEFAULT_TIMELINE_LAB_LEVELS);
       setTimelineDataSource('imputed');
+      setTimelineImputationStep(9);
       setCorrelationsRegressionIndex(DEFAULT_CORRELATION_REGRESSION_INDEX);
       setCorrelationsPolyDegree(2);
       setCorrelationsLoessSpan(50);
       setCorrelationsDataSource('imputed');
+      setCorrelationsImputationStep(9);
+      setCompareImputationStep(9);
       setLabActiveGroup('top10');
       setShowLabAdvanced(false);
       setLabActiveAdvancedFiltersCount(0);
@@ -796,7 +794,7 @@ export default function App() {
         syncAuth.loadedData.headerMeta?.categoryNames
       : syncAuth.loadedData.headerMeta?.categoryNames;
   const isPreTranslatedCategoryNames = Boolean(
-    lang === 'de' && syncAuth.loadedData.headerMeta?.categoryNamesDe?.length === 8
+    lang === 'de' && syncAuth.loadedData.headerMeta?.categoryNamesDe?.length === 9
   );
   const resolvedCompositeScoreNames =
     lang === 'de'
@@ -804,7 +802,7 @@ export default function App() {
         syncAuth.loadedData.headerMeta?.compositeScoreNames
       : syncAuth.loadedData.headerMeta?.compositeScoreNames;
   const isPreTranslatedCompositeScoreNames = Boolean(
-    lang === 'de' && syncAuth.loadedData.headerMeta?.compositeScoreNamesDe?.length === 2
+    lang === 'de' && (syncAuth.loadedData.headerMeta?.compositeScoreNamesDe?.length ?? 0) >= 1
   );
   const resolvedRetiredCategoryNames =
     lang === 'de'
@@ -815,30 +813,27 @@ export default function App() {
     lang === 'de' &&
       syncAuth.loadedData.headerMeta?.retiredCategoryNamesDe?.length &&
       syncAuth.loadedData.headerMeta.retiredCategoryNamesDe.length >=
-        (syncAuth.loadedData.headerMeta.retiredCategoryNames?.length ?? 2)
+        (syncAuth.loadedData.headerMeta.retiredCategoryNames?.length ?? 1)
   );
 
   const barAverageMetrics = useMemo(() => {
     const models = filters.displayedModels.filter((m) => !m.isFuture);
+    const retiredStart = BENCHMARK_COMPONENTS.length + 1;
     const activeComp =
       filters.selectedCategoryIndex >= 1 &&
       filters.selectedCategoryIndex <= BENCHMARK_COMPONENTS.length
         ? BENCHMARK_COMPONENTS[filters.selectedCategoryIndex - 1]
-        : filters.selectedCategoryIndex >= 9 &&
-          filters.selectedCategoryIndex < 9 + RETIRED_TIMELINE_BENCHMARKS.length
-        ? RETIRED_TIMELINE_BENCHMARKS[filters.selectedCategoryIndex - 9]
+        : filters.selectedCategoryIndex >= retiredStart &&
+          filters.selectedCategoryIndex < retiredStart + RETIRED_TIMELINE_BENCHMARKS.length
+        ? RETIRED_TIMELINE_BENCHMARKS[filters.selectedCategoryIndex - retiredStart]
         : null;
     const isAllWeightsZero =
-      filters.scoreMode === 'new' &&
       filters.weightedDataset.isWeighted &&
       Object.values(filters.deferredBenchmarkWeights).every((v) => v <= 0);
     if (models.length === 0 || (isAllWeightsZero && !activeComp)) return null;
     const values = models.map((model) => {
       if (activeComp) {
         return model.rawScores[activeComp.key] ?? 0;
-      }
-      if (filters.scoreMode === 'worstCase') {
-        return model.scoreWorstCase ?? model.score;
       }
       return model.scoreNew ?? model.scoreNewReported ?? model.score;
     });
@@ -855,7 +850,6 @@ export default function App() {
   }, [
     filters.displayedModels,
     filters.selectedCategoryIndex,
-    filters.scoreMode,
     filters.weightedDataset.isWeighted,
     filters.deferredBenchmarkWeights,
   ]);
@@ -945,6 +939,8 @@ export default function App() {
         onSelectCategoryIndex={filters.setSelectedCategoryIndex}
         priceFilter={filters.priceFilter}
         onPriceFilterChange={filters.setPriceFilter}
+        rankingImputationStep={filters.rankingImputationStep}
+        onRankingImputationStepChange={filters.setRankingImputationStep}
         showAdvanced={filters.showAdvanced}
         onToggleAdvanced={handleToggleAdvancedFromTabBar}
         activeAdvancedFiltersCount={filters.activeAdvancedFiltersCount + (showAverageLine ? 1 : 0)}
@@ -974,6 +970,8 @@ export default function App() {
         onCorrelationsImputationStepChange={handleCorrelationsImputationStepChange}
         compareChartMode={compareChartMode}
         onCompareChartModeChange={setCompareChartMode}
+        compareImputationStep={compareImputationStep}
+        onCompareImputationStepChange={handleCompareImputationStepChange}
         labActiveGroup={labActiveGroup}
         onLabActiveGroupChange={handleLabActiveGroupChangeFromTabBar}
         labCounts={labCounts}
@@ -1006,11 +1004,11 @@ export default function App() {
                       <span>
                         {isFutureOnlyWithoutScores
                           ? lang === 'de'
-                            ? 'Zukunfts-Modelle besitzen noch keine geschätzten Erscheinungsdaten/Punktzahlen – Historie zeigt ersatzweise Gegenwart (Top 30).'
-                            : 'Future rumored models have no estimated release dates/scores yet — History shows Present (Top 30) as fallback.'
+                            ? 'Zukunfts-Modelle besitzen noch keine geschätzten Erscheinungsdaten/Punktzahlen – Zeitreihe zeigt ersatzweise Gegenwart (Top 30).'
+                            : 'Future rumored models have no estimated release dates/scores yet — Timeline shows Present (Top 30) as fallback.'
                           : lang === 'de'
-                          ? `Ohne Vergangenheit aktiv (${globalScopedReleasedModels.length} Modelle) – für den gesamten historischen Verlauf oben „Vergangenheit“ zuschalten.`
-                          : `Past hidden (${globalScopedReleasedModels.length} models) — toggle "Past" in the top bar for the full historical timeline.`}
+                          ? `Ohne Vergangenheit aktiv (${globalScopedReleasedModels.length} Modelle) – für die gesamte Zeitreihe oben „Vergangenheit“ zuschalten.`
+                          : `Past hidden (${globalScopedReleasedModels.length} models) — toggle "Past" in the top bar for the full timeline.`}
                       </span>
                       <button
                         type="button"
@@ -1193,6 +1191,7 @@ export default function App() {
                     benchmarkWeights={filters.deferredBenchmarkWeights}
                     isCustomWeighted={filters.weightedDataset.isWeighted}
                     benchmarkChartMode={compareChartMode}
+                    imputationStep={compareImputationStep}
                     onScrollToParagraph={scrollToParagraph}
                     onSelectCompany={handleCompareSelectCompany}
                   />

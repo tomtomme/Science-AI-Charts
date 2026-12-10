@@ -69,7 +69,7 @@ export async function fetchWeeklySheetTranslations(
   notesMeta: CsvNotesMetadata
 ): Promise<WeeklyTranslationApiResponse | null> {
   const categoryNames = headerMeta.categoryNames || [];
-  if (categoryNames.length !== 8 && !headerMeta.cellA1 && !notesMeta.section1Content) {
+  if (categoryNames.length !== 9 && !headerMeta.cellA1 && !notesMeta.section1Content) {
     return null;
   }
 

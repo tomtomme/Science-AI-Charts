@@ -11,7 +11,7 @@ export interface BenchmarkComponent {
   descriptionDe: string;
   descriptionEn: string;
   formulaDesc: string;
-  weightPct: number; // 12.5% (1/8)
+  weightPct: number; // e.g. 13.33% (1/7.5) or 6.67% (0.5/7.5)
   transform: (val: number) => number;
 }
 
@@ -24,9 +24,10 @@ export interface RawBenchmarkScores {
   excelAgent: number | null; // Col I (ExcelAgent)
   trickQuestions: number | null; // Col J (GDPx / Exp & Eng)
   econLegal: number | null; // Col K (Vals.ai)
-  // Additional benchmark scores kept for Timeline, Compare & Correlations
-  trickQuestionsOld?: number | null; // Col Y (Trick Questions_old SimpleBench)
-  visionPlotOld?: number | null; // Col Z (Plot Reading / MMMU-Pro)
+  // Active #9 benchmark (MMMU-Pro / Plot Reading, transformed via x²/100)
+  visionPlotOld?: number | null; // Col AR (Plot Reading / MMMU-Pro)
+  // Additional historical benchmark kept for Timeline, Compare & Correlations
+  trickQuestionsOld?: number | null; // Col AO (Trick Questions_old SimpleBench)
 }
 
 export type ActiveBenchmarkKey =
@@ -37,7 +38,8 @@ export type ActiveBenchmarkKey =
   | 'medReasoning'
   | 'excelAgent'
   | 'trickQuestions'
-  | 'econLegal';
+  | 'econLegal'
+  | 'visionPlotOld';
 
 export type BenchmarkWeights = Record<ActiveBenchmarkKey, number>;
 
@@ -72,7 +74,7 @@ export interface ModelRecord {
   rawScores: RawBenchmarkScores;
   // Strictly un-imputed measured values from the dedicated Raw columns (Integrity rescaled to 0-100)
   unimputedScores?: RawBenchmarkScores;
-  hasAll8Benchmarks: boolean;
+  hasAll9Benchmarks: boolean;
   
   // Computed components
   breakdown: ComponentBreakdown[];
@@ -82,9 +84,6 @@ export interface ModelRecord {
   scoreNew: number | null;
   scoreNewCalculated: number;
   scoreNewReported: number | null;
-  scoreWorstCase: number | null;
-  scoreWorstCaseReported?: number | null;
-  scoreWorstCaseCalculated?: number | null;
   
   // Meta
   storyline: string;
@@ -174,9 +173,9 @@ export interface CompanyInfo {
 }
 
 export type ViewFilter = 'all' | 'free' | 'paid' | 'top10' | 'top25';
-export type SortOption = 'newScore' | 'nonHallu' | 'vision' | 'science' | 'worstCase' | 'rank';
+export type SortOption = 'newScore' | 'nonHallu' | 'vision' | 'science' | 'rank';
 export type SortField = 'score' | 'date';
-export type ScoreMode = 'new' | 'worstCase';
+export type ScoreMode = 'new';
 export type ModelEra = 'past' | 'present' | 'future';
 export type ModelScope = ModelEra[];
 export type PriceFilter = 'free_api' | 'free_chat' | 'paid' | 'all' | 'free';
@@ -210,7 +209,6 @@ export interface Row33Item {
 
 export interface Row33Metadata {
   scoreNewColM: Row33Item;
-  scoreWorstCaseColN: Row33Item;
   benchmarks: {
     actCodeReason: Row33Item; // Col D
     nonHallucination: Row33Item; // Col E
@@ -220,10 +218,10 @@ export interface Row33Metadata {
     excelAgent: Row33Item; // Col I
     trickQuestions: Row33Item; // Col J
     econLegal: Row33Item; // Col K
+    visionPlotOld: Row33Item; // Col AR (Plot Reading / MMMU-Pro)
   };
   retiredBenchmarks: {
-    trickQuestionsOld: Row33Item; // Col Y (SimpleBench)
-    visionPlotOld: Row33Item; // Col Z (Plot Reading / MMMU-Pro)
+    trickQuestionsOld: Row33Item; // Col AO (SimpleBench)
   };
   moreSourcesText?: string;
   moreSourcesUrls?: string[];

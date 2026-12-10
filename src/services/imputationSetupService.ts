@@ -260,11 +260,10 @@ export interface ImputationVariablePreview {
   totalHistoryModels: number;
 }
 
-export type CompositeScoreUpdateKey = 'finalScore' | 'worstCase';
+export type CompositeScoreUpdateKey = 'finalScore';
 
 export interface CompositeScoreSelection {
   finalScore: boolean;
-  worstCase: boolean;
 }
 
 export interface ImputationSetupPlanSummary {
@@ -276,7 +275,6 @@ export interface ImputationSetupPlanSummary {
   minHistoryRow: number;
   lastHistoryRow: number;
   finalScoreColLetter?: string;
-  worstCaseColLetter?: string;
 }
 
 function parseSheetNumericValue(raw: string | undefined): number | null {
@@ -1469,7 +1467,10 @@ export function buildIntegrityRawRescaleArrayFormula(
 
 /**
  * Generates a spilling `=MAP(...)` formula for the Final Score (`colNewScore`) using the
- * standard weighting: 0.5× AA-II IQ + 0.5× Vals Index + 1.0× the other 6 active benchmarks (/ 7).
+ * 9-benchmark weighting (total weight = 7.5):
+ * 0.5× AA-II IQ + 0.5× Data Analysis (Excel) + 0.5× Vals Index
+ * + 1.0× (Non-Hallucination + Science Knowledge + Integrity + Diagnostics + GDPx + MMMU-Pro²/100).
+ * Falls back to `colMmmuProOldImp` if `colMmmuProOld` is blank (e.g. Future forecast rows).
  */
 export function buildFinalScoreArrayFormula(
   startRow1Based: number,
@@ -1490,39 +1491,15 @@ export function buildFinalScoreArrayFormula(
       const da = bindCol(layout.colExcelAgent, 'x_da');
       const gdpx = bindCol(layout.colTrickQuestions, 'x_gdpx');
       const vals = bindCol(layout.colEconLegal, 'x_vals');
-      if (!iq || !nh || !sci || !intg || !diag || !da || !gdpx || !vals) return '""';
-      const allNum = `AND(ISNUMBER(${iq}),ISNUMBER(${nh}),ISNUMBER(${sci}),ISNUMBER(${intg}),ISNUMBER(${diag}),ISNUMBER(${da}),ISNUMBER(${gdpx}),ISNUMBER(${vals}))`;
-      return `IF(${allNum},ROUND((0.5*${iq}+${nh}+${sci}+${intg}+${diag}+${da}+${gdpx}+0.5*${vals})/7,1),"")`;
-    },
-  });
-}
-
-/**
- * Generates a spilling `=MAP(...)` formula for the Worst Case Score (`colWorstCaseScore`) using
- * the standard weighting: ((0.5× IQ + Science + Integrity + Diag + Data Analysis + GDPx + 0.5× Vals) / 6) × (Non-Hallu / 100).
- */
-export function buildWorstCaseScoreArrayFormula(
-  startRow1Based: number,
-  endRow1Based: number,
-  layout: SheetColumnLayout,
-  headerLabel?: string
-): string {
-  return buildSpillingMapFormula({
-    startRow1Based,
-    endRow1Based,
-    headerLabel,
-    buildBody: (bindCol) => {
-      const iq = bindCol(layout.colActCodeReason, 'x_iq');
-      const nh = bindCol(layout.colNonHallucination, 'x_nh');
-      const sci = bindCol(layout.colScienceKnowledge, 'x_sci');
-      const intg = bindCol(layout.colIntegrity, 'x_int');
-      const diag = bindCol(layout.colMedReasoning, 'x_diag');
-      const da = bindCol(layout.colExcelAgent, 'x_da');
-      const gdpx = bindCol(layout.colTrickQuestions, 'x_gdpx');
-      const vals = bindCol(layout.colEconLegal, 'x_vals');
-      if (!iq || !nh || !sci || !intg || !diag || !da || !gdpx || !vals) return '""';
-      const allNum = `AND(ISNUMBER(${iq}),ISNUMBER(${nh}),ISNUMBER(${sci}),ISNUMBER(${intg}),ISNUMBER(${diag}),ISNUMBER(${da}),ISNUMBER(${gdpx}),ISNUMBER(${vals}))`;
-      return `IF(${allNum},ROUND(((0.5*${iq}+${sci}+${intg}+${diag}+${da}+${gdpx}+0.5*${vals})/6)*(${nh}/100),1),"")`;
+      const mmmu = bindCol(layout.colMmmuProOld, 'x_mmmu');
+      const mmmuImp =
+        layout.colMmmuProOldImp !== undefined && layout.colMmmuProOldImp !== layout.colMmmuProOld
+          ? bindCol(layout.colMmmuProOldImp, 'x_mmmu_imp')
+          : null;
+      if (!iq || !nh || !sci || !intg || !diag || !da || !gdpx || !vals || !mmmu) return '""';
+      const mSource = mmmuImp ? `IF(ISNUMBER(${mmmu}),${mmmu},${mmmuImp})` : mmmu;
+      const allNum = `AND(ISNUMBER(${iq}),ISNUMBER(${nh}),ISNUMBER(${sci}),ISNUMBER(${intg}),ISNUMBER(${diag}),ISNUMBER(${da}),ISNUMBER(${gdpx}),ISNUMBER(${vals}),ISNUMBER(m))`;
+      return `LET(m,${mSource},IF(${allNum},LET(mc,MIN(100,MAX(0,m)),ROUND((0.5*${iq}+${nh}+${sci}+${intg}+${diag}+0.5*${da}+${gdpx}+0.5*${vals}+(mc*mc)/100)/7.5,1)),""))`;
     },
   });
 }
@@ -2134,9 +2111,6 @@ export function planImputationColumnsSetup(
   if (compositeScoreSelection?.finalScore && effectiveLayout.colNewScore >= 0) {
     totalFormulaCellsToWrite += 1;
   }
-  if (compositeScoreSelection?.worstCase && effectiveLayout.colWorstCaseScore >= 0) {
-    totalFormulaCellsToWrite += 1;
-  }
 
   previews.sort((a, b) => a.primaryCol0Based - b.primaryCol0Based);
 
@@ -2150,9 +2124,6 @@ export function planImputationColumnsSetup(
     lastHistoryRow,
     ...(effectiveLayout.colNewScore >= 0
       ? { finalScoreColLetter: columnIndexToA1(effectiveLayout.colNewScore) }
-      : {}),
-    ...(effectiveLayout.colWorstCaseScore >= 0
-      ? { worstCaseColLetter: columnIndexToA1(effectiveLayout.colWorstCaseScore) }
       : {}),
   };
 }
@@ -2402,7 +2373,6 @@ export async function checkLiveImputationFormulaUpdates(params: {
 
   const compositeScoreStatus: Record<CompositeScoreUpdateKey, ImputationFormulaDiffStatus> = {
     finalScore: 'missing_column',
-    worstCase: 'missing_column',
   };
   const changedCompositeKeys: CompositeScoreUpdateKey[] = [];
 
@@ -2421,26 +2391,6 @@ export async function checkLiveImputationFormulaUpdates(params: {
     if (st !== 'up_to_date') changedCompositeKeys.push('finalScore');
   }
 
-  if (effectiveLayout.colWorstCaseScore >= 0) {
-    const headerLabel = hasHeaderAnchor
-      ? resolveAnchorHeaderLabel(
-          effectiveRows,
-          anchorRow,
-          effectiveLayout.colWorstCaseScore,
-          'Worst Case Score'
-        )
-      : undefined;
-    const expectedWc = buildWorstCaseScoreArrayFormula(
-      anchorRow,
-      lastHistoryRow,
-      effectiveLayout,
-      headerLabel
-    );
-    const st = checkColumnSpillingFormula(effectiveLayout.colWorstCaseScore, expectedWc);
-    compositeScoreStatus.worstCase = st;
-    if (st !== 'up_to_date') changedCompositeKeys.push('worstCase');
-  }
-
   return { statusByVar, changedKeys, compositeScoreStatus, changedCompositeKeys };
 }
 
@@ -2454,7 +2404,6 @@ export interface ImputationSetupExecutionResult {
   repairedScoreBreakdown: {
     old: number;
     new: number;
-    worstCase: number;
   };
   createdHeaders: string[];
 }
@@ -2492,11 +2441,9 @@ export async function executeImputationColumnsSetup(params: {
 
   const selectedSpecs = IMPUTATION_VARIABLE_SPECS.filter((s) => selection[s.key]?.enabled);
   const updateFinalScore = Boolean(compositeScoreSelection?.finalScore);
-  const updateWorstCase = Boolean(compositeScoreSelection?.worstCase);
   if (
     selectedSpecs.length === 0 &&
     !updateFinalScore &&
-    !updateWorstCase &&
     !repairCompositeScores
   ) {
     return {
@@ -2506,7 +2453,7 @@ export async function executeImputationColumnsSetup(params: {
       rawValuesWrittenCount: 0,
       formulaCellsWrittenCount: 0,
       repairedScoreFormulasCount: 0,
-      repairedScoreBreakdown: { old: 0, new: 0, worstCase: 0 },
+      repairedScoreBreakdown: { old: 0, new: 0 },
       createdHeaders: [],
     };
   }
@@ -2892,7 +2839,7 @@ export async function executeImputationColumnsSetup(params: {
     });
   }
 
-  // 4b. Optional spilling MAP formulas for Final Score (0.5× IQ & Vals, 1.0× rest -> /7) & Worst Case Score (/6 × Non-Hallu)
+  // 4b. Optional spilling MAP formula for Final Score (9 active benchmarks: 0.5× IQ/Excel/Vals, 1.0× rest incl. MMMU-Pro²/100 -> /7.5)
   if (updateFinalScore && postLayout.colNewScore >= 0) {
     const finalHeaderLabel = hasHeaderAnchor
       ? resolveAnchorHeaderLabel(freshGrid.rows, anchorRow, preLayout.colNewScore, 'Final Score')
@@ -2912,35 +2859,6 @@ export async function executeImputationColumnsSetup(params: {
       startRow0Based: anchorRow - 1,
       startCol0Based: postLayout.colNewScore,
       rows: finalMatrix,
-    });
-    formulaCellsWrittenCount += 1;
-    updatedCompositeScoresCount += 1;
-  }
-
-  if (updateWorstCase && postLayout.colWorstCaseScore >= 0) {
-    const wcHeaderLabel = hasHeaderAnchor
-      ? resolveAnchorHeaderLabel(
-          freshGrid.rows,
-          anchorRow,
-          preLayout.colWorstCaseScore,
-          'Worst Case Score'
-        )
-      : undefined;
-    const rawWcFormula = buildWorstCaseScoreArrayFormula(
-      anchorRow,
-      lastHistoryRow,
-      postLayout,
-      wcHeaderLabel
-    );
-    const localizedWc = localizeFormulaForLocale(rawWcFormula, useCommaDecimalSyntax);
-    const wcMatrix: Array<Array<string | number | null>> = [[localizedWc]];
-    for (let rowNum = anchorRow + 1; rowNum <= lastHistoryRow; rowNum++) {
-      wcMatrix.push([null]);
-    }
-    cellBlocks.push({
-      startRow0Based: anchorRow - 1,
-      startCol0Based: postLayout.colWorstCaseScore,
-      rows: wcMatrix,
     });
     formulaCellsWrittenCount += 1;
     updatedCompositeScoresCount += 1;
@@ -2967,9 +2885,6 @@ export async function executeImputationColumnsSetup(params: {
     }
     if (updateFinalScore && postLayout.colNewScore >= 0) {
       managedMapCols.add(postLayout.colNewScore);
-    }
-    if (updateWorstCase && postLayout.colWorstCaseScore >= 0) {
-      managedMapCols.add(postLayout.colWorstCaseScore);
     }
 
     const totalHeaderCols = Math.max(row2Post.length, anchorFormulaRow.length);
@@ -3033,23 +2948,20 @@ export async function executeImputationColumnsSetup(params: {
     }
   }
 
-  // 5. Inspect remaining live OLD / NEW / Worst Case formulas (post-insertion), strip any swallowed Imp/Raw sidecar columns,
+  // 5. Inspect remaining live OLD / Final Score formulas (post-insertion), strip any swallowed Imp/Raw sidecar columns,
   //    and ensure formulas match the spreadsheet's locale (skipping columns just upgraded to spilling MAP formulas).
-  const repairedScoreBreakdown = { old: 0, new: 0, worstCase: 0 };
+  const repairedScoreBreakdown = { old: 0, new: 0 };
   let repairedScoreFormulasCount = 0;
 
   if (repairCompositeScores) {
     const sidecarCols = collectSidecarColumns(postLayout);
     if (sidecarCols.size > 0) {
       const liveFormulas = await loadPostFormulas();
-      const scoreCols: Array<{ key: 'old' | 'new' | 'worstCase'; colIdx: number }> = [
+      const scoreCols: Array<{ key: 'old' | 'new'; colIdx: number }> = [
         ...(postLayout.colOldScore !== undefined && postLayout.colOldScore >= 0
           ? [{ key: 'old' as const, colIdx: postLayout.colOldScore }]
           : []),
         ...(!updateFinalScore ? [{ key: 'new' as const, colIdx: postLayout.colNewScore }] : []),
-        ...(!updateWorstCase
-          ? [{ key: 'worstCase' as const, colIdx: postLayout.colWorstCaseScore }]
-          : []),
       ];
 
       const maxScanRowIdx = Math.max(liveFormulas.length - 1, lastHistoryRow - 1);

@@ -47,36 +47,28 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
   row33Meta,
 }) => {
   const t = TRANSLATIONS[lang];
-  const maxVal = allowRetiredScores ? 9 + RETIRED_TIMELINE_BENCHMARKS.length : 9;
+  const maxVal = allowRetiredScores
+    ? BENCHMARK_COMPONENTS.length + RETIRED_TIMELINE_BENCHMARKS.length
+    : BENCHMARK_COMPONENTS.length;
 
   // Unified Slider Value:
-  // 0 = New Score (scoreMode='new', category=0)
-  // 1 = Worst Case (scoreMode='worstCase', category=0)
-  // 2..9 = Categories 1..8
-  // 10..11 = Additional Historical Categories 9..10 (SimpleBench, Plot Reading)
-  const unifiedSliderValue = useMemo(() => {
-    if (selectedCategoryIndex === 0) {
-      return scoreMode === 'worstCase' ? 1 : 0;
-    }
-    return selectedCategoryIndex + 1;
-  }, [selectedCategoryIndex, scoreMode]);
+  // 0      = Final Score (category=0)
+  // 1..9   = 9 Active Benchmarks (incl. MMMU-Pro / Plot Reading at index 9)
+  // 10     = Retired Historical Benchmark (SimpleBench)
+  const unifiedSliderValue = Math.max(0, Math.min(maxVal, selectedCategoryIndex));
 
   const handleUnifiedSliderChange = (newVal: number) => {
-    if (newVal === 0) {
+    const clamped = Math.max(0, Math.min(maxVal, newVal));
+    if (clamped === 0) {
       onScoreModeChange('new');
       onSelectCategoryIndex(0);
       onHoverCategory?.(null);
-    } else if (newVal === 1) {
-      onScoreModeChange('worstCase');
-      onSelectCategoryIndex(0);
-      onHoverCategory?.(null);
     } else {
-      const catIdx = newVal - 1;
-      onSelectCategoryIndex(catIdx);
-      if (catIdx <= 8) {
-        onHoverCategory?.(BENCHMARK_COMPONENTS[catIdx - 1]);
+      onSelectCategoryIndex(clamped);
+      if (clamped <= BENCHMARK_COMPONENTS.length) {
+        onHoverCategory?.(BENCHMARK_COMPONENTS[clamped - 1]);
       } else if (allowRetiredScores) {
-        onHoverCategory?.(RETIRED_TIMELINE_BENCHMARKS[catIdx - 9]);
+        onHoverCategory?.(RETIRED_TIMELINE_BENCHMARKS[clamped - BENCHMARK_COMPONENTS.length - 1]);
       }
     }
   };
@@ -87,23 +79,23 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
   };
 
   const activeCategoryComp = useMemo(() => {
-    if (selectedCategoryIndex >= 1 && selectedCategoryIndex <= 8) {
+    if (selectedCategoryIndex >= 1 && selectedCategoryIndex <= BENCHMARK_COMPONENTS.length) {
       return BENCHMARK_COMPONENTS[selectedCategoryIndex - 1];
     }
     if (
       allowRetiredScores &&
-      selectedCategoryIndex >= 9 &&
-      selectedCategoryIndex < 9 + RETIRED_TIMELINE_BENCHMARKS.length
+      selectedCategoryIndex > BENCHMARK_COMPONENTS.length &&
+      selectedCategoryIndex <= BENCHMARK_COMPONENTS.length + RETIRED_TIMELINE_BENCHMARKS.length
     ) {
-      return RETIRED_TIMELINE_BENCHMARKS[selectedCategoryIndex - 9];
+      return RETIRED_TIMELINE_BENCHMARKS[selectedCategoryIndex - BENCHMARK_COMPONENTS.length - 1];
     }
     return null;
   }, [selectedCategoryIndex, allowRetiredScores]);
 
   const activeCategoryName = activeCategoryComp
-    ? selectedCategoryIndex >= 9
+    ? selectedCategoryIndex > BENCHMARK_COMPONENTS.length
       ? getBenchmarkCategoryLabel(
-          retiredCategoryNames?.[selectedCategoryIndex - 9],
+          retiredCategoryNames?.[selectedCategoryIndex - BENCHMARK_COMPONENTS.length - 1],
           lang,
           activeCategoryComp,
           isPreTranslatedRetiredCategoryNames
@@ -123,21 +115,13 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
     t.scoreModeNew,
     isPreTranslatedCompositeScoreNames
   );
-  const worstCaseLabel = getCompositeScoreLabel(
-    1,
-    compositeScoreNames?.[1],
-    lang,
-    t.scoreModeWorstCase,
-    isPreTranslatedCompositeScoreNames
-  );
 
-  // Scroll targets for composite scores + 8 benchmark categories + additional historical benchmarks
+  // Scroll targets for Final Score + 9 active benchmark categories + retired SimpleBench
   const scoreScrollTargets = useMemo(() => {
     if (unifiedSliderValue === 0) return { targetId: 'note-col-m' };
-    if (unifiedSliderValue === 1) return { targetId: 'note-col-n' };
 
-    const catIdx = unifiedSliderValue - 1; // 1..8 for active, 9..10 for retired
-    if (catIdx <= 8) {
+    const catIdx = unifiedSliderValue; // 1..9 for active, 10 for SimpleBench
+    if (catIdx <= BENCHMARK_COMPONENTS.length) {
       const colTargets = [
         'note-col-d',
         'note-col-e',
@@ -147,17 +131,16 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
         'note-col-i',
         'note-col-j',
         'note-col-k',
+        'note-col-mmmu',
       ];
       return {
         targetId: colTargets[catIdx - 1] || 'final-scores-section',
       };
     }
-    const retiredTargets = [
-      'note-col-simplebench',
-      'note-col-mmmu',
-    ];
+    const retiredTargets = ['note-col-simplebench'];
     return {
-      targetId: retiredTargets[catIdx - 9] || 'note-col-simplebench',
+      targetId:
+        retiredTargets[catIdx - BENCHMARK_COMPONENTS.length - 1] || 'note-col-simplebench',
     };
   }, [unifiedSliderValue]);
 
@@ -232,27 +215,13 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
       return {
         title: newScoreLabel,
         badge: renderSyncedBadge(
-          item?.text || (lang === 'de' ? '8 Benchmarks' : '8 Benchmarks'),
+          item?.text || (lang === 'de' ? '9 Benchmarks' : '9 Benchmarks'),
           item?.sourceUrl || '#note-col-m'
         ),
         desc:
           lang === 'de'
-            ? 'Mittelt 8 unabhängige Benchmarks zu Denkvermögen, Faktentreue, Fachwissen, Anti-Arroganz sowie anspruchsvoller Praxisarbeit (Diagnostik, Excel, Engineering, Wirtschaft & Recht) — ausgelegt auf verlässliche wissenschaftliche und berufliche Nutzung.'
-            : 'Averages 8 independent benchmarks spanning reasoning, non-hallucination, scientific knowledge, anti-arrogance, and real-world work (diagnostics, Excel, engineering, finance & legal) — built to measure reliable scientific and professional utility.',
-      };
-    }
-    if (unifiedSliderValue === 1) {
-      const item = row33Meta?.scoreWorstCaseColN;
-      return {
-        title: worstCaseLabel,
-        badge: renderSyncedBadge(
-          item?.text || (lang === 'de' ? 'Straf-Punktzahl' : 'Penalty Score'),
-          item?.sourceUrl || '#note-col-n'
-        ),
-        desc:
-          lang === 'de'
-            ? 'Worst-Case-Punktzahl: Der 7-Benchmark-Durchschnitt wird mit der Nicht-Halluzinations-Rate multipliziert. Bestraft unzuverlässige und fabulierende Modelle drastisch.'
-            : 'Worst-case penalty score: 7-benchmark average multiplied by non-hallucination rate. Heavily penalizes fabricating models.',
+            ? 'Gewichteter Durchschnitt aus 9 unabhängigen Benchmarks (Gesamtgewicht 7,5: IQ, Datenanalyse/Excel & Wirtschaft/Recht je 0,5×; MMMU-Pro quadratisch gestreckt x²/100) — ausgelegt auf verlässliche wissenschaftliche und berufliche Nutzung.'
+            : 'Weighted average of 9 independent benchmarks (total weight 7.5: IQ, Data Analysis/Excel & Econ/Legal each 0.5×; MMMU-Pro quadratically stretched x²/100) — built for reliable scientific and professional utility.',
       };
     }
     if (activeCategoryComp) {
@@ -278,7 +247,7 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
       };
     }
     return null;
-  }, [unifiedSliderValue, activeCategoryComp, activeCategoryName, lang, newScoreLabel, worstCaseLabel, row33Meta]);
+  }, [unifiedSliderValue, activeCategoryComp, activeCategoryName, lang, newScoreLabel, row33Meta]);
 
   const sliderControl = (
     <div className="relative flex items-center gap-1 min-[560px]:gap-0.5 md:gap-1 lg:gap-0.5 xl:gap-1 bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg p-0.5 w-full min-[560px]:w-auto min-w-0 max-w-full font-mono text-xs min-[560px]:text-[11px] md:text-xs lg:text-[11px] xl:text-xs cursor-pointer">
@@ -309,19 +278,7 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
             <span className="truncate">{newScoreLabel}</span>
           </button>
         )}
-        {unifiedSliderValue === 1 && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              handleScroll('note-col-n');
-            }}
-            className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-rose-600 text-white shadow-2xs flex items-center justify-center truncate w-full cursor-pointer hover:bg-rose-500 transition-colors"
-          >
-            <span className="truncate">{worstCaseLabel}</span>
-          </button>
-        )}
-        {unifiedSliderValue >= 2 && activeCategoryComp && (
+        {unifiedSliderValue >= 1 && activeCategoryComp && (
           <button
             type="button"
             onClick={(e) => {

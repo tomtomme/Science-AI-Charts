@@ -31,8 +31,8 @@ export const AxisDimensionDropdown: React.FC<AxisDimensionDropdownProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
-  const componentDims = CORRELATION_DIMENSIONS.slice(3, 11);
-  const retiredDims = CORRELATION_DIMENSIONS.slice(11);
+  const componentDims = CORRELATION_DIMENSIONS.slice(1, 10);
+  const retiredDims = CORRELATION_DIMENSIONS.slice(10);
   const totalOptionsCount = componentDims.length + retiredDims.length;
 
   const alignClass =
@@ -72,7 +72,9 @@ export const AxisDimensionDropdown: React.FC<AxisDimensionDropdownProps> = ({
         {/* Section 1: Component Categories */}
         <div className="mb-2">
           <div className="px-2 py-0.5 text-xs font-mono uppercase font-semibold text-slate-700 dark:text-slate-300">
-            {lang === 'de' ? 'Einzel-Kategorien (8)' : 'Benchmark Categories (8)'}
+            {lang === 'de'
+              ? `Einzel-Kategorien (${componentDims.length})`
+              : `Benchmark Categories (${componentDims.length})`}
           </div>
           <div className="space-y-0.5 mt-0.5">
             {componentDims.map((dim) => {

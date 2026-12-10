@@ -10,6 +10,7 @@ export const ACTIVE_BENCHMARK_KEYS: ActiveBenchmarkKey[] = [
   'excelAgent',
   'trickQuestions',
   'econLegal',
+  'visionPlotOld',
 ];
 
 export const DEFAULT_BENCHMARK_WEIGHTS: BenchmarkWeights = {
@@ -18,9 +19,10 @@ export const DEFAULT_BENCHMARK_WEIGHTS: BenchmarkWeights = {
   scienceKnowledge: 100,
   integrity: 100,
   medReasoning: 100,
-  excelAgent: 100,
+  excelAgent: 50,
   trickQuestions: 100,
   econLegal: 50,
+  visionPlotOld: 100,
 };
 
 export interface BenchmarkWeightPrompt {
@@ -61,6 +63,10 @@ export const BENCHMARK_WEIGHT_PROMPTS: Record<ActiveBenchmarkKey, BenchmarkWeigh
     promptDe: 'Wie wichtig ist Ihnen Wirtschaft & Recht?',
     promptEn: 'How important is economics & legal work?',
   },
+  visionPlotOld: {
+    promptDe: 'Wie wichtig ist Ihnen Bild- & Diagrammanalyse?',
+    promptEn: 'How important is image & plot reading?',
+  },
 };
 
 export interface WeightPreset {
@@ -90,6 +96,7 @@ export const WEIGHT_PRESETS: WeightPreset[] = [
       excelAgent: 50,
       trickQuestions: 45,
       econLegal: 25,
+      visionPlotOld: 90,
     },
   },
   {
@@ -105,6 +112,7 @@ export const WEIGHT_PRESETS: WeightPreset[] = [
       excelAgent: 80,
       trickQuestions: 100,
       econLegal: 65,
+      visionPlotOld: 50,
     },
   },
   {
@@ -120,6 +128,7 @@ export const WEIGHT_PRESETS: WeightPreset[] = [
       excelAgent: 100,
       trickQuestions: 45,
       econLegal: 100,
+      visionPlotOld: 60,
     },
   },
 ];
@@ -130,7 +139,7 @@ export function getTotalBenchmarkWeight(weights: BenchmarkWeights): number {
 
 /**
  * Returns true whenever weights diverge from the default standard weighting
- * (0.5x for AA-II IQ & Vals Index, 1.0x for the other 6 benchmarks),
+ * (0.5x for AA-II IQ, Excel Agent & Vals Index, 1.0x for the other 6 benchmarks),
  * including when all weights are set to 0.
  */
 export function isCustomWeighted(weights?: BenchmarkWeights | null): boolean {
@@ -239,7 +248,7 @@ export function applyBenchmarkWeightsToModels(
       breakdown: computeWeightedBreakdown(m.rawScores, 0, weights),
     }));
     const zeroAllModels = allModels.map((m) => {
-      if (m.scoreNew === null && !m.hasAll8Benchmarks) return m;
+      if (m.scoreNew === null && !m.hasAll9Benchmarks) return m;
       const hasNewScore = m.scoreNew !== null;
       return {
         ...m,

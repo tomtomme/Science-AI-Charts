@@ -334,7 +334,7 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
                       ? lang === 'de'
                         ? 'Bei aktivem Freitextfilter werden automatisch Vergangenheit, Gegenwart & Zukunft durchsucht.'
                         : 'While a text search is active, Past, Present & Future are all searched automatically.'
-                      : `${desc}${lang === 'de' ? ' (Mehrfachauswahl möglich · steuert Rangliste, Vergleich, Historie & Analyse)' : ' (multi-select enabled · controls Ranking, Compare, History & Analysis)'}`
+                      : `${desc}${lang === 'de' ? ' (Mehrfachauswahl möglich · steuert Rangliste, Vergleich, Zeitreihe & Analyse)' : ' (multi-select enabled · controls Ranking, Compare, Timeline & Analysis)'}`
                   }
                   align="center"
                   width="w-64"

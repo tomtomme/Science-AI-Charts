@@ -59,7 +59,7 @@ runTest('CSV single-pass buildScoreDatasetFromAll matches parseModelDatasetFromR
   const all = parseAllModelsFromRows(rows);
   assert.ok(all.length > 50, `Expected >50 parsed models, got ${all.length}`);
 
-  for (const mode of ['new', 'worstCase'] as const) {
+  for (const mode of ['new'] as const) {
     const singlePass = buildScoreDatasetFromAll(all, mode);
     const legacy = parseModelDatasetFromRows(rows, mode);
     assert.equal(singlePass.length, legacy.length, `Length mismatch for mode=${mode}`);
@@ -93,7 +93,7 @@ runTest('Custom weighting includes models missing only 0-weighted criteria and e
     score: 0,
     scoreNew: null,
     scoreNewReported: null,
-    hasAll8Benchmarks: false,
+    hasAll9Benchmarks: false,
     rawScores: {
       ...template.rawScores,
       econLegal: null,
@@ -140,6 +140,7 @@ runTest('Custom weighting includes models missing only 0-weighted criteria and e
     excelAgent: 0,
     trickQuestions: 0,
     econLegal: 0,
+    visionPlotOld: 0,
   };
   const zeroRes = applyBenchmarkWeightsToModels(baseNew, all, allZero);
   assert.equal(zeroRes.isWeighted, true);
@@ -256,15 +257,15 @@ runTest('Fallback CSV auto-detects Col G Integrity + Col AO Raw Integrity + Col 
   const headerMeta = extractHeaderMetadataFromRows(rows);
   const all = parseAllModelsFromRows(rows);
 
-  assert.equal(layout.colIntegrity, 6);
-  assert.equal(layout.colIntegrityRaw, 40);
-  assert.equal(layout.colMmmuProOld, 25);
-  assert.equal(layout.colApiModelName, 41);
-  assert.equal(layout.colApiEndpointUrl, 43);
-  assert.equal(headerMeta.categoryNames?.length, 8);
-  assert.equal(headerMeta.retiredCategoryNames?.length, 2);
-  assert.equal(RETIRED_TIMELINE_BENCHMARKS.length, 2);
-  assert.equal(CORRELATION_DIMENSIONS.length, 12);
+  assert.equal(layout.colIntegrity, 12);
+  assert.equal(layout.colIntegrityRaw, 14);
+  assert.equal(layout.colMmmuProOld, 43);
+  assert.equal(layout.colApiModelName, 50);
+  assert.equal(layout.colApiEndpointUrl, 52);
+  assert.equal(headerMeta.categoryNames?.length, 9);
+  assert.equal(headerMeta.retiredCategoryNames?.length, 1);
+  assert.equal(RETIRED_TIMELINE_BENCHMARKS.length, 1);
+  assert.equal(CORRELATION_DIMENSIONS.length, 11);
 
   const withIntegrity = all.find((m) => typeof m.rawScores.integrity === 'number');
   assert.ok(withIntegrity, 'Expected at least one model with 0-100 Integrity score in Col G');
@@ -374,8 +375,9 @@ runTest('Post-swap CSV auto-detects Col G Integrity (0-100) + Col Z MMMU-Pro and
 
   const headerMeta = extractHeaderMetadataFromRows(rows);
   assert.ok(headerMeta.categoryNames?.[3]?.toLowerCase().includes('integrity'));
-  assert.equal(headerMeta.retiredCategoryNames?.length, 2);
-  assert.ok(headerMeta.retiredCategoryNames?.[1]?.toLowerCase().includes('plot reading'));
+  assert.equal(headerMeta.categoryNames?.length, 9);
+  assert.ok(headerMeta.categoryNames?.[8]?.toLowerCase().includes('plot reading'));
+  assert.equal(headerMeta.retiredCategoryNames?.length, 1);
 
   const models = parseAllModelsFromRows(rows);
   assert.equal(models.length, 1);
@@ -387,12 +389,11 @@ runTest('Post-swap CSV auto-detects Col G Integrity (0-100) + Col Z MMMU-Pro and
   assert.equal(intSnapshots.length, 1);
   assert.equal(intSnapshots[0].colAN, 33.4);
   assert.equal(intSnapshots[0].isRescaledSheet, false);
-  // NEW = round((80 + 90 + 70 + 83.4 + 60 + 50 + 40 + 60) / 8) = round(66.675) = 67
+  // Final Score (9 benchmarks, weight sum 7.5, MMMU-Pro stretched x^2/100):
+  // (0.5*80 + 90 + 70 + 83.4 + 60 + 0.5*50 + 40 + 0.5*60 + 80^2/100) / 7.5 = 502.4 / 7.5 = 66.9866... -> 67
   assert.equal(m.scoreNewCalculated, 67);
-  // Worst-Case = round(((80 + 70 + 83.4 + 60 + 50 + 40 + 60) / 7) * 0.90) = round(57.008) = 57
-  assert.equal(m.scoreWorstCaseCalculated, 57);
-  // Weighted NEW score keeps 1-decimal precision (66.7)
-  assert.equal(computeWeightedNewScore(m.rawScores, DEFAULT_BENCHMARK_WEIGHTS), 66.7);
+  // Weighted Final Score keeps 1-decimal precision (67.0)
+  assert.equal(computeWeightedNewScore(m.rawScores, DEFAULT_BENCHMARK_WEIGHTS), 67.0);
 });
 
 // 10. Free-API catalog extraction & priority matching (NVIDIA NIM > OpenRouter Free)

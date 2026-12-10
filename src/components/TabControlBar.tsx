@@ -25,7 +25,6 @@ import type { LabGroup } from './LabMatrixView';
 import { ScoreSlider } from './ScoreSlider';
 import { Tooltip } from './Tooltip';
 import { Language, TRANSLATIONS } from '../utils/i18n';
-import { getCompositeScoreLabel } from '../data/benchmarks';
 import { RegressionModelControls } from './RegressionModelControls';
 import { UnifiedImputationSlider } from './UnifiedImputationSlider';
 import type { CorrelationDataSource } from '../utils/correlationUtils';
@@ -51,6 +50,8 @@ interface TabControlBarProps {
   onSelectCategoryIndex: (idx: number) => void;
   priceFilter: PriceFilter;
   onPriceFilterChange: (filter: PriceFilter) => void;
+  rankingImputationStep: number;
+  onRankingImputationStepChange: (step: number) => void;
   showAdvanced: boolean;
   onToggleAdvanced: () => void;
   activeAdvancedFiltersCount?: number;
@@ -86,6 +87,8 @@ interface TabControlBarProps {
   // Compare controls
   compareChartMode: 'bars' | 'radar';
   onCompareChartModeChange: (mode: 'bars' | 'radar') => void;
+  compareImputationStep: number;
+  onCompareImputationStepChange: (step: number) => void;
 
   // Labs controls
   labActiveGroup: LabGroup;
@@ -122,6 +125,8 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
   onSelectCategoryIndex,
   priceFilter,
   onPriceFilterChange,
+  rankingImputationStep,
+  onRankingImputationStepChange,
   showAdvanced,
   onToggleAdvanced,
   activeAdvancedFiltersCount = 0,
@@ -151,6 +156,8 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
   onCorrelationsImputationStepChange,
   compareChartMode,
   onCompareChartModeChange,
+  compareImputationStep,
+  onCompareImputationStepChange,
   labActiveGroup,
   onLabActiveGroupChange,
   labCounts,
@@ -165,14 +172,14 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
       ? headerMeta?.categoryNamesDe || headerMeta?.categoryNames
       : headerMeta?.categoryNames;
   const isPreTranslatedCategoryNames = Boolean(
-    lang === 'de' && headerMeta?.categoryNamesDe?.length === 8
+    lang === 'de' && headerMeta?.categoryNamesDe?.length === 9
   );
   const compositeScoreNames =
     lang === 'de'
       ? headerMeta?.compositeScoreNamesDe || headerMeta?.compositeScoreNames
       : headerMeta?.compositeScoreNames;
   const isPreTranslatedCompositeScoreNames = Boolean(
-    lang === 'de' && headerMeta?.compositeScoreNamesDe?.length === 2
+    lang === 'de' && (headerMeta?.compositeScoreNamesDe?.length ?? 0) >= 1
   );
   const retiredCategoryNames =
     lang === 'de'
@@ -181,7 +188,7 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
   const isPreTranslatedRetiredCategoryNames = Boolean(
     lang === 'de' &&
       headerMeta?.retiredCategoryNamesDe?.length &&
-      headerMeta.retiredCategoryNamesDe.length >= (headerMeta.retiredCategoryNames?.length ?? 2)
+      headerMeta.retiredCategoryNamesDe.length >= (headerMeta.retiredCategoryNames?.length ?? 1)
   );
 
   return (
@@ -242,7 +249,7 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
               }`}
             >
               <TrendingUp className="w-3.5 h-3.5 min-[560px]:w-3 min-[560px]:h-3 md:w-3.5 md:h-3.5 text-rose-500 shrink-0" />
-              <span>{lang === 'de' ? 'Historie' : 'History'}</span>
+              <span>{lang === 'de' ? 'Zeitreihe' : 'Timeline'}</span>
             </button>
 
             <button
@@ -320,6 +327,15 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                 onScrollToParagraph={onScrollToParagraph}
                 lang={lang}
                 allowRetiredScores={true}
+              />
+
+              <UnifiedImputationSlider
+                step={rankingImputationStep}
+                onChange={onRankingImputationStepChange}
+                lang={lang}
+                onOpenImputationMethodology={onOpenImputationMethodology}
+                tooltipAlign="left"
+                compact={true}
               />
 
               {/* Price Filter Switcher: Free(API|Chat)Paid|All */}
@@ -652,38 +668,13 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                 </button>
               </div>
 
-              <div
-                className="grid grid-cols-2 sm:flex sm:items-center w-full sm:w-auto bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg p-0.5 min-w-0 max-w-full"
-                role="group"
-                aria-label={
-                  lang === 'de' ? 'Punktzahl-Modus für Vergleich' : 'Comparison score mode'
-                }
-              >
-                {(['new', 'worstCase'] as ScoreMode[]).map((mode) => {
-                  const idx = mode === 'new' ? 0 : 1;
-                  const label = getCompositeScoreLabel(
-                    idx,
-                    compositeScoreNames?.[idx],
-                    lang,
-                    mode === 'new' ? t.scoreModeNew : t.scoreModeWorstCase,
-                    isPreTranslatedCompositeScoreNames
-                  );
-                  return (
-                    <button
-                      key={mode}
-                      type="button"
-                      onClick={() => onScoreModeChange(mode)}
-                      className={`px-1.5 sm:px-2 lg:px-1.5 xl:px-2.5 py-1.5 sm:py-1 rounded text-xs font-mono font-bold transition-all cursor-pointer whitespace-nowrap truncate text-center ${
-                        scoreMode === mode
-                          ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-2xs'
-                          : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
+              <UnifiedImputationSlider
+                step={compareImputationStep}
+                onChange={onCompareImputationStepChange}
+                lang={lang}
+                onOpenImputationMethodology={onOpenImputationMethodology}
+                tooltipAlign="right"
+              />
             </div>
           )}
 

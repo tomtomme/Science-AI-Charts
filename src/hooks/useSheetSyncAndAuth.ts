@@ -39,16 +39,16 @@ function applySheetTranslation(
         : translated.titleDe || data.headerMeta.titleDe,
       subtitleDe: translated.subtitleDe || data.headerMeta.subtitleDe,
       categoryNamesDe:
-        Array.isArray(translated.categoryNamesDe) && translated.categoryNamesDe.length === 8
+        Array.isArray(translated.categoryNamesDe) && translated.categoryNamesDe.length === 9
           ? translated.categoryNamesDe
           : data.headerMeta.categoryNamesDe,
       compositeScoreNamesDe:
-        Array.isArray(translated.compositeScoreNamesDe) && translated.compositeScoreNamesDe.length === 2
+        Array.isArray(translated.compositeScoreNamesDe) && translated.compositeScoreNamesDe.length >= 1
           ? translated.compositeScoreNamesDe
           : data.headerMeta.compositeScoreNamesDe,
       retiredCategoryNamesDe:
         Array.isArray(translated.retiredCategoryNamesDe) &&
-        translated.retiredCategoryNamesDe.length >= (data.headerMeta.retiredCategoryNames?.length ?? 2)
+        translated.retiredCategoryNamesDe.length >= (data.headerMeta.retiredCategoryNames?.length ?? 1)
           ? translated.retiredCategoryNamesDe
           : data.headerMeta.retiredCategoryNamesDe,
       translatedAt: tr.translatedAt ?? data.headerMeta.translatedAt,
@@ -75,7 +75,6 @@ export function useSheetSyncAndAuth(onSignedOut?: () => void, shouldLoadLabs = f
         models: newModels,
         allModels,
         newModels,
-        worstCaseModels: buildScoreDatasetFromAll(allModels, 'worstCase'),
         sheetFileDate: extractSheetDateFromRows(fallbackRows),
         sheetHeaderDate: null,
         lastSyncedAt: new Date(),

@@ -156,12 +156,13 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
   const currentExplosionMode: ExplosionMode =
     explosionMode ?? (fullExplosionEnabled ? 'on' : 'hover');
 
-  // Active benchmark component if a single category is selected (1..8 active or 9..10 retired: SimpleBench, MMMU-Pro)
+  // Active benchmark component if a single category is selected (1..9 active or 10 retired: SimpleBench)
   const activeComp =
     activeCategoryIndex >= 1 && activeCategoryIndex <= BENCHMARK_COMPONENTS.length
       ? BENCHMARK_COMPONENTS[activeCategoryIndex - 1]
-      : activeCategoryIndex >= 9 && activeCategoryIndex < 9 + RETIRED_TIMELINE_BENCHMARKS.length
-      ? RETIRED_TIMELINE_BENCHMARKS[activeCategoryIndex - 9]
+      : activeCategoryIndex > BENCHMARK_COMPONENTS.length &&
+        activeCategoryIndex <= BENCHMARK_COMPONENTS.length + RETIRED_TIMELINE_BENCHMARKS.length
+      ? RETIRED_TIMELINE_BENCHMARKS[activeCategoryIndex - BENCHMARK_COMPONENTS.length - 1]
       : null;
   const isScienceKnowledge = false; // Spalte F ist nun ein Prozent-Score von 0 bis 100, läuft normal auf Standard-Y-Achse
   // When explosion is 'off', revert details area back to full score info unless a category is explicitly selected on the slider
@@ -322,23 +323,11 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
   // Score details for default banner state & Row 2 fallback (synchronized with ScoreSlider popup descriptions)
   const currentScoreInfo = useMemo(() => {
     const isDe = lang === 'de';
-    if (scoreMode === 'worstCase') {
-      return {
-        name: isDe ? 'Worst-Case-Punktzahl' : 'Worst-Case',
-        color: '#F43F5E', // Rose
-        badgeLabel: isDe ? 'Straf-Punktzahl' : 'Penalty Score',
-        description: isDe
-          ? 'Worst-Case-Punktzahl: Der 7-Benchmark-Durchschnitt wird mit der Nicht-Halluzinations-Rate multipliziert. Bestraft unzuverlässige und fabulierende Modelle drastisch.'
-          : 'Worst-case penalty score: 7-benchmark average multiplied by non-hallucination rate. Heavily penalizes fabricating models.',
-        targetId: 'note-col-n',
-      };
-    }
-    // Default: 'new'
     if (isCustomWeighted) {
       return {
         name: isDe ? 'Finale Punktzahl (Personalisiert)' : 'Final Score (Personalized)',
         color: '#10B981', // Emerald
-        badgeLabel: isDe ? '8 Benchmarks (Gewichtet)' : '8 Benchmarks (Weighted)',
+        badgeLabel: isDe ? '9 Benchmarks (Gewichtet)' : '9 Benchmarks (Weighted)',
         description: isDe
           ? 'Personalisierte Finale Punktzahl mit Ihren individuellen Faktor-Gewichtungen in Echtzeit.'
           : 'Personalized Final Score recalculated in real time using your custom factor weights.',
@@ -348,13 +337,13 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
     return {
       name: isDe ? 'Finale Punktzahl' : 'Final Score',
       color: '#10B981', // Emerald
-      badgeLabel: '8 Benchmarks',
+      badgeLabel: '9 Benchmarks',
       description: isDe
-        ? 'Mittelt 8 unabhängige Benchmarks zu Denkvermögen, Faktentreue, Fachwissen, Anti-Arroganz sowie anspruchsvoller Praxisarbeit (Diagnostik, Excel, Engineering, Wirtschaft & Recht) — ausgelegt auf verlässliche wissenschaftliche und berufliche Nutzung.'
-        : 'Averages 8 independent benchmarks spanning reasoning, non-hallucination, scientific knowledge, anti-arrogance, and real-world work (diagnostics, Excel, engineering, finance & legal) — built to measure reliable scientific and professional utility.',
+        ? 'Gewichteter Durchschnitt aus 9 unabhängigen Benchmarks (Gesamtgewicht 7,5: IQ, Datenanalyse/Excel & Wirtschaft/Recht je 0,5×; MMMU-Pro quadratisch gestreckt x²/100) — ausgelegt auf verlässliche wissenschaftliche und berufliche Nutzung.'
+        : 'Weighted average of 9 independent benchmarks (total weight 7.5: IQ, Data Analysis/Excel & Econ/Legal each 0.5×; MMMU-Pro quadratically stretched x²/100) — built for reliable scientific and professional utility.',
       targetId: 'note-col-m',
     };
-  }, [scoreMode, lang, isCustomWeighted]);
+  }, [lang, isCustomWeighted]);
 
   // Fixed 0–100 Y-axis scale across composite scores & benchmarks; for Integrity, default lower bound is 50 unless displayed models drop below 50
   const maxAxisScore = 100;
@@ -454,7 +443,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
     }
     if (m && currentExplosionMode !== 'off') {
       setPersistentModel(m);
-      const benchmarkDivisor = 8;
+      const benchmarkDivisor = 7.5;
       if (activeComp) {
         const raw = m.rawScores[activeComp.key] ?? 0;
         const breakdown = m.breakdown.find((b) => b.id === activeComp.id);
@@ -844,13 +833,11 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
       const catBreakdown = activeComp ? model.breakdown.find((b) => b.id === activeComp.id) : null;
       const catPoints =
         catBreakdown?.pointsContribution ??
-        (activeComp ? activeComp.transform(catRaw) / 8 : 0);
+        (activeComp ? activeComp.transform(catRaw) / 7.5 : 0);
 
       const score =
         activeCategoryIndex === 0
-          ? (scoreMode === 'worstCase'
-              ? (model.scoreWorstCase ?? model.score)
-              : (model.scoreNew ?? model.scoreNewReported ?? model.score))
+          ? (model.scoreNew ?? model.scoreNewReported ?? model.score)
           : (model.score ?? model.scoreNewReported ?? model.scoreNewCalculated);
 
       const isFutureModel = Boolean(model.isFuture);
@@ -1128,8 +1115,8 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
           <div className="py-12 px-4 text-center text-xs text-slate-700 dark:text-slate-300 space-y-1">
             <div className="font-semibold text-amber-700 dark:text-amber-400">
               {lang === 'de'
-                ? 'Alle 8 Benchmark-Gewichte stehen auf 0 %.'
-                : 'All 8 benchmark weights are set to 0%.'}
+                ? 'Alle 9 Benchmark-Gewichte stehen auf 0 %.'
+                : 'All 9 benchmark weights are set to 0%.'}
             </div>
             <div>
               {lang === 'de'
@@ -2791,10 +2778,9 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
 
                 {activeCategoryIndex === 0 && (() => {
                   const rawScore =
-                    scoreMode === 'worstCase'
-                      ? (displayedModel.scoreWorstCase ?? displayedModel.score)
-                      : (displayedModel.score ??
-                        (displayedModel.scoreNewReported ?? displayedModel.scoreNewCalculated));
+                    displayedModel.score ??
+                    displayedModel.scoreNewReported ??
+                    displayedModel.scoreNewCalculated;
                   if (rawScore === null || rawScore === undefined || (displayedModel.isFuture && rawScore <= 0)) return null;
                   const formattedScore =
                     typeof rawScore === 'number'
@@ -2833,7 +2819,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                   );
                 })()}
 
-                {/* Measurement coverage indicator (X/8 gemessen vs. imputiert) */}
+                {/* Measurement coverage indicator (X/9 gemessen vs. imputiert) */}
                 {activeCategoryIndex === 0 &&
                   hasRawCoverageInDataset &&
                   !displayedModel.isFuture &&
@@ -2847,9 +2833,9 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                     }));
                     const measuredCount = items.filter((it) => it.isMeasured).length;
                     const badgeClasses =
-                      measuredCount >= 6
+                      measuredCount >= 7
                         ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-50/90 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/70'
-                        : measuredCount >= 4
+                        : measuredCount >= 5
                         ? 'text-slate-700 dark:text-slate-300 bg-slate-100/90 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700'
                         : 'text-amber-800 dark:text-amber-300 bg-amber-50/90 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/70';
 
@@ -2861,13 +2847,13 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                         <Tooltip
                           title={
                             lang === 'de'
-                              ? `Messabdeckung: ${measuredCount}/8 Benchmarks`
-                              : `Measurement coverage: ${measuredCount}/8 benchmarks`
+                              ? `Messabdeckung: ${measuredCount}/9 Benchmarks`
+                              : `Measurement coverage: ${measuredCount}/9 benchmarks`
                           }
                           badge={
                             lang === 'de'
-                              ? `${8 - measuredCount} imputiert`
-                              : `${8 - measuredCount} imputed`
+                              ? `${9 - measuredCount} imputiert`
+                              : `${9 - measuredCount} imputed`
                           }
                           position="top"
                           align="left"
@@ -2905,7 +2891,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                           <span
                             className={`inline-flex items-center px-1.5 py-0 rounded border font-mono text-[11px] font-semibold tabular-nums leading-4 cursor-help whitespace-nowrap ${badgeClasses}`}
                           >
-                            {measuredCount}/8 {lang === 'de' ? 'gemessen' : 'measured'}
+                            {measuredCount}/9 {lang === 'de' ? 'gemessen' : 'measured'}
                           </span>
                         </Tooltip>
                       </>
@@ -3166,9 +3152,9 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-slate-700 dark:text-slate-300 min-h-[20px] text-xs leading-5 font-sans">
                 <Tooltip
                   content={(() => {
-                    const isRetiredCat = activeCategoryIndex >= 9;
+                    const isRetiredCat = activeCategoryIndex > BENCHMARK_COMPONENTS.length;
                     const rawCatHeader = isRetiredCat
-                      ? retiredCategoryNames?.[activeCategoryIndex - 9]
+                      ? retiredCategoryNames?.[activeCategoryIndex - BENCHMARK_COMPONENTS.length - 1]
                       : categoryNames && activeCategoryIndex > 0
                       ? categoryNames[activeCategoryIndex - 1]
                       : undefined;
@@ -3196,14 +3182,14 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                     />
                     <span className="font-bold text-slate-900 dark:text-white">
                       {getBenchmarkCategoryLabel(
-                        activeCategoryIndex >= 9
-                          ? retiredCategoryNames?.[activeCategoryIndex - 9]
+                        activeCategoryIndex > BENCHMARK_COMPONENTS.length
+                          ? retiredCategoryNames?.[activeCategoryIndex - BENCHMARK_COMPONENTS.length - 1]
                           : categoryNames && activeCategoryIndex > 0
                           ? categoryNames[activeCategoryIndex - 1]
                           : undefined,
                         lang,
                         displayedCategoryComp,
-                        activeCategoryIndex >= 9
+                        activeCategoryIndex > BENCHMARK_COMPONENTS.length
                           ? isPreTranslatedRetiredCategoryNames
                           : isPreTranslatedCategoryNames
                       )}
