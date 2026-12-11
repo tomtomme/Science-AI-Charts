@@ -207,7 +207,9 @@ export function useBenchmarkFilters(
     if (priceFilter === 'free_api') {
       releasedList = releasedList.filter((m) => m.isFreeApi);
     } else if (priceFilter === 'free_chat' || priceFilter === 'free') {
-      releasedList = releasedList.filter((m) => !m.isPaid || m.isFreeApi);
+      releasedList = releasedList.filter((m) =>
+        typeof m.hasFreeChat === 'boolean' ? (m.hasFreeChat || m.isFreeApi) : (!m.isPaid || m.isFreeApi)
+      );
     } else if (priceFilter === 'paid') {
       releasedList = releasedList.filter((m) => m.isPaid);
     }

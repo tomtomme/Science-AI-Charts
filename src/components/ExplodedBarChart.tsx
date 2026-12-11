@@ -20,7 +20,7 @@ import { createModelBreakdown } from '../utils/csvParser';
 import { translateStoryline, useStorylineTranslations } from '../utils/storylineHelper';
 import { Calendar, ExternalLink, EyeOff, Globe, Plug } from 'lucide-react';
 import { Tooltip } from './Tooltip';
-import { roundCurrencyString, roundCurrencyTokensInText } from '../utils/priceFormat';
+import { isExplicitApiOrLegacyPriceMarker, roundCurrencyString, roundCurrencyTokensInText } from '../utils/priceFormat';
 import { getSubscriptionBookingUrl } from '../data/subscriptionLinks';
 import { LabPlanInfo } from '../types/pricingMonitor';
 import { DEFAULT_LAB_PLANS } from '../data/pricingPlansFallback';
@@ -649,7 +649,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
   ): PriceColInfo => {
     const isDe = lang === 'de';
     const buildStarterPriceInfo = (): PriceColInfo => {
-      if (!modelForStarter) {
+      if (!modelForStarter || modelForStarter.isApiOnlyOrArchived) {
         return { type: 'none', text: '', tooltipTitle: '', tooltipText: '' };
       }
       const starter = resolveModelStarterPriceRange(
@@ -682,6 +682,9 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
     };
 
     if (!raw) return buildStarterPriceInfo();
+    if (isExplicitApiOrLegacyPriceMarker(raw)) {
+      return { type: 'none', text: '', tooltipTitle: '', tooltipText: '' };
+    }
     const clean = roundCurrencyTokensInText(raw.trim());
     if (!clean || clean === '-' || clean.toLowerCase() === 'n/a' || clean.toLowerCase().includes('abokosten') || clean.toLowerCase().includes('monthly cost')) {
       return buildStarterPriceInfo();
@@ -2381,6 +2384,8 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                       ? (lang === 'de' ? 'Gerüchte-Quelle öffnen' : 'Open rumor source')
                       : model.isPaid
                       ? (lang === 'de' ? 'zum kostenpflichtigen\nChat' : 'to paid\nchat')
+                      : model.isApiOnlyOrArchived
+                      ? (lang === 'de' ? 'zur API-Konsole / Info' : 'to API console / info')
                       : (lang === 'de' ? 'zum Chat' : 'to chat');
 
                     return (

@@ -61,6 +61,8 @@ export interface ModelRecord {
   displayName: string;
   isPaid: boolean;
   isFreeApi: boolean;
+  hasFreeChat?: boolean;
+  isApiOnlyOrArchived?: boolean;
   isNew: boolean;
   isBlind?: boolean;
   creator: string;

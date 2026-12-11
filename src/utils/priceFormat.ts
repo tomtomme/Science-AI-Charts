@@ -133,3 +133,88 @@ export function hasPaidChatPrice(
   return isPaidPriceValue(priceDe) || isPaidPriceValue(priceUs);
 }
 
+/**
+ * Returns true if a DE/US price cell explicitly marks a model as paid-API-only or legacy/discontinued
+ * without a current monthly chat subscription price (e.g. "API", "nur API", "API only", "Legacy", "eingestellt").
+ * Cells containing an actual currency amount (e.g. "API 50€") are handled by hasPaidChatPrice instead.
+ */
+export function isExplicitApiOrLegacyPriceMarker(
+  priceDe?: string | null,
+  priceUs?: string | null
+): boolean {
+  const checkSingle = (raw?: string | null): boolean => {
+    const trimmed = String(raw || '').trim();
+    if (!trimmed) return false;
+    if (isPaidPriceValue(trimmed) || isFreeStarterPriceValue(trimmed)) return false;
+    return /^(?:nur\s+)?(?:api(?:\s*only)?|paid[\s-]*api|legacy|archived?|archiviert|retired|discontinued|eingestellt|abgel[öo]st|deprecated|offline)$/i.test(
+      trimmed
+    );
+  };
+  return checkSingle(priceDe) || checkSingle(priceUs);
+}
+
+const PAID_CONSOLE_OR_ARCHIVE_HOSTS = new Set([
+  'platform.openai.com',
+  'developers.openai.com',
+  'platform.claude.com',
+  'console.anthropic.com',
+  'console.x.ai',
+  'console.aws.amazon.com',
+  'console.bce.baidu.com',
+  'platform.xiaomimimo.com',
+  'console.cloud.google.com',
+  'portal.azure.com',
+  'ai.azure.com',
+  'arxiv.org',
+]);
+
+/**
+ * Returns true when the Sheet's Chat-Link cell indicates that the model does NOT have a free consumer web chat
+ * (empty cell, discontinued/superseded note, Wikipedia/arXiv reference, or paid developer API console).
+ * Note: openrouter.ai and consumer playgrounds (aistudio.google.com, claude.ai, chatgpt.com, etc.) remain free chat.
+ */
+export function isNonFreeChatLinkOrText(
+  chatLinkRaw?: string | null,
+  parsedChatLink?: string | null
+): boolean {
+  const raw = String(chatLinkRaw || '').trim();
+  if (!raw) return true;
+  const low = raw.toLowerCase();
+  if (
+    low.includes('discontinued') ||
+    low.includes('better') ||
+    low.includes('eingestellt') ||
+    low.includes('legacy') ||
+    /\b(?:paid\s*only|api\s*only|nur\s*api)\b/i.test(low)
+  ) {
+    return true;
+  }
+
+  const urlStr = String(parsedChatLink || '').trim();
+  if (!urlStr) return true;
+
+  try {
+    const parsed = new URL(urlStr);
+    const host = parsed.hostname.replace(/^www\./i, '').toLowerCase();
+    if (PAID_CONSOLE_OR_ARCHIVE_HOSTS.has(host)) {
+      return true;
+    }
+    if (host.endsWith('.wikipedia.org') || host === 'wikipedia.org') {
+      return true;
+    }
+    // Generic vendor /api landing pages without chat/playground (excluding OpenRouter)
+    if (
+      host !== 'openrouter.ai' &&
+      /\/api(?:[/?#]|$)/i.test(parsed.pathname) &&
+      !/(?:chat|playground|free)/i.test(`${parsed.pathname}${parsed.search}`)
+    ) {
+      return true;
+    }
+  } catch {
+    return true;
+  }
+
+  return false;
+}
+
+

@@ -7,7 +7,11 @@ import {
 } from '../data/companies';
 import { AuthorHeadlineSegment, AuthorSocialLink, BenchmarkWeights, ComponentBreakdown, ModelRecord, RawBenchmarkScores, ScoreMode, CsvNotesMetadata, Row33Metadata, SheetAuthorMeta, SheetColumnLayout } from '../types';
 import { computeWeightedBreakdown, isCustomWeighted } from './weighting';
-import { hasPaidChatPrice } from './priceFormat';
+import {
+  hasPaidChatPrice,
+  isExplicitApiOrLegacyPriceMarker,
+  isNonFreeChatLinkOrText,
+} from './priceFormat';
 
 /**
  * Robust RFC-4180 CSV line parser handling quotes, embedded commas, and escaped quotes.
@@ -1499,6 +1503,9 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
 
   // 1. Current Top-30 bot names from top table (rows 3..32, above Sources & Notes / History)
   const currentBotNames = new Set<string>();
+  const isSheetFormulaError = (val: string): boolean =>
+    /^#(?:N\/A|REF!|VALUE!|NAME\?|ERROR!|DIV\/0!|NUM!)$/i.test(val.trim());
+
   for (let r = 2; r < Math.min(startIndex - 1, rows.length); r++) {
     const row = rows[r];
     if (!row) continue;
@@ -1508,17 +1515,19 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
       rawB.includes('Sources & Notes') ||
       rawC.includes('Sources & Notes') ||
       rawB.includes('↑Current↑') ||
+      rawB.includes('↑Present↑') ||
       rawB.toLowerCase().includes('how to read this')
     ) {
       break;
     }
-    const s = (row[layout.colModelName] || '').trim().toLowerCase();
-    const b = rawB.toLowerCase();
-    const { cleanText: cleanB } = extractFlag(rawB);
+    const rawS = (row[layout.colModelName] || '').trim();
+    const s = isSheetFormulaError(rawS) ? '' : rawS.toLowerCase();
+    const b = isSheetFormulaError(rawB) ? '' : rawB.toLowerCase();
+    const { cleanText: cleanB } = extractFlag(isSheetFormulaError(rawB) ? '' : rawB);
     const cleanBLow = cleanB.replace(/^[🔮✨✦★⭐🌐\s]+/, '').trim().toLowerCase();
     if (s) currentBotNames.add(s);
     if (b) currentBotNames.add(b);
-    if (cleanBLow) currentBotNames.add(cleanBLow);
+    if (cleanBLow && !isSheetFormulaError(cleanBLow)) currentBotNames.add(cleanBLow);
   }
 
   // 2. Parse dynamic company lookup table (Company, Domain, Flag)
@@ -2002,11 +2011,12 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
       }
     }
 
-    const chatLinkLow = chatLinkRaw.toLowerCase();
-    const isSupersededOrDiscontinued =
-      chatLinkLow.includes('better') ||
-      chatLinkLow.includes('discontinued') ||
-      chatLinkRaw === '';
+    const hasExplicitApiOrLegacyMarker =
+      !isPaid && isExplicitApiOrLegacyPriceMarker(priceDeMonthly, priceUsMonthly);
+    const hasNonFreeChatLink = isNonFreeChatLinkOrText(chatLinkRaw, parsedChatLink);
+    const isApiOnlyOrArchived =
+      !isFuture && !isPaid && (hasExplicitApiOrLegacyMarker || hasNonFreeChatLink);
+    const hasFreeChat = !isFuture && !isPaid && !isApiOnlyOrArchived;
 
     const normalizedCleanedName = cleanedName.replace(/^[🔮✨✦★⭐🌐\s]+/, '').trim().toLowerCase();
     const inCurrentTop30 =
@@ -2019,12 +2029,7 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
       ? false
       : currentBotNames.size > 0
       ? inCurrentTop30
-      : !isSupersededOrDiscontinued &&
-        (chatLinkLow.startsWith('http') ||
-          chatLinkLow.includes('paid') ||
-          chatLinkLow.includes('api') ||
-          isPaid ||
-          !!parsedApiLink);
+      : false;
 
     const era: 'past' | 'present' | 'future' = isFuture
       ? 'future'
@@ -2064,6 +2069,8 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
       displayName: displayName.replace(/^🔮\s*/, '').trim(),
       isPaid,
       isFreeApi,
+      hasFreeChat,
+      isApiOnlyOrArchived,
       isNew,
       isBlind,
       creator: rawCreatorCell,
@@ -2097,6 +2104,26 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
       priceUsMonthly: priceUsMonthly || undefined,
       sheetRowNumber: r + 1,
     });
+  }
+
+  // Safe Top-30 fallback if the Sheet's Top-30 table (rows 3..32) is temporarily empty or errored (#N/A):
+  // strictly cap "present" to the top 30 scored released models with active chat/paid/free-API access
+  // instead of marking all ~200 historical rows as "present".
+  if (currentBotNames.size === 0) {
+    const fallbackTop30 = allModels
+      .filter(
+        (m) =>
+          !m.isFuture &&
+          typeof m.scoreNew === 'number' &&
+          m.scoreNew > 0 &&
+          (m.isPaid || m.hasFreeChat || m.isFreeApi)
+      )
+      .sort((a, b) => (b.scoreNew ?? 0) - (a.scoreNew ?? 0))
+      .slice(0, 30);
+    for (const m of fallbackTop30) {
+      m.isAvailable = true;
+      m.era = 'present';
+    }
   }
 
   return allModels;

@@ -344,11 +344,18 @@ export const CompareModelsCard: React.FC<CompareModelsCardProps> = ({
                     </span>
                   </>
                 )}
-                {priceText ? (
+                {priceText && !model.isApiOnlyOrArchived ? (
                   <>
                     <span className="text-slate-300 dark:text-slate-700">·</span>
                     <span className="font-mono tabular-nums font-semibold text-emerald-700 dark:text-emerald-400">
                       {priceText}
+                    </span>
+                  </>
+                ) : model.isApiOnlyOrArchived ? (
+                  <>
+                    <span className="text-slate-300 dark:text-slate-700">·</span>
+                    <span className="font-mono font-semibold text-slate-500 dark:text-slate-400">
+                      {lang === 'de' ? 'Nur API / Archiv' : 'API / Archive'}
                     </span>
                   </>
                 ) : !model.isPaid ? (

@@ -73,7 +73,12 @@ export const CompareModelSelector: React.FC<CompareModelSelectorProps> = ({
 
   const filteredModels = useMemo(() => {
     return models.filter((m) => {
-      if (tierFilter === 'free' && m.isPaid && !m.isFreeApi) return false;
+      if (
+        tierFilter === 'free' &&
+        (typeof m.hasFreeChat === 'boolean' ? !m.hasFreeChat && !m.isFreeApi : m.isPaid && !m.isFreeApi)
+      ) {
+        return false;
+      }
       if (tierFilter === 'paid' && !m.isPaid) return false;
       if (!query.trim()) return true;
       const target = `${m.displayName} ${m.name} ${m.companyName} ${m.creatorClean} ${m.creator || ''}`;
