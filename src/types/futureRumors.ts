@@ -56,6 +56,41 @@ export interface FutureRumorModel {
   apiEndpointUrl?: string;
 }
 
+export type FutureRumorDiffField =
+  | 'modelName'
+  | 'companyName'
+  | 'estimatedReleaseDate'
+  | 'storyline';
+
+export interface ExistingFutureRumorSnapshot {
+  sheetRowNumber: number;
+  modelName: string;
+  companyName: string;
+  estimatedReleaseDate: string;
+  storyline: string;
+  aaModelName?: string;
+  apiModelName?: string;
+  scoreNew?: number | null;
+}
+
+export interface FutureRumorDiffUpdate {
+  id: string;
+  sheetRowNumber: number;
+  existingModelName: string;
+  existingCompanyName: string;
+  existingReleaseDate: string;
+  existingStoryline: string;
+  proposedModelName: string;
+  proposedCompanyName: string;
+  proposedReleaseDate: string;
+  proposedStoryline: string;
+  changeSummary: string;
+  changedFields: FutureRumorDiffField[];
+  sourceName: string;
+  sourceUrl: string;
+  confidence: FutureRumorConfidence;
+}
+
 export interface FutureRumorsGroundingSource {
   title: string;
   url: string;
@@ -66,6 +101,7 @@ export interface FutureRumorsReport {
   modelUsed: string;
   sources: RumorSourceDescriptor[];
   models: FutureRumorModel[];
+  updates: FutureRumorDiffUpdate[];
   groundingSources: FutureRumorsGroundingSource[];
   warnings?: string[];
 }
@@ -84,6 +120,7 @@ export interface LabTrajectoryBaseline {
 
 export interface FutureRumorsResearchRequest {
   existingModelNames: string[];
+  existingFutureModels?: ExistingFutureRumorSnapshot[];
   existingExpectationsNote?: string;
   labTrajectories?: LabTrajectoryBaseline[];
   targetCount?: number;

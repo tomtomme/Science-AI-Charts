@@ -10,16 +10,21 @@ import {
   CheckCircle2,
   AlertTriangle,
   Info,
+  ArrowRight,
+  PlusCircle,
+  GitCompareArrows,
 } from 'lucide-react';
 import { ModelRecord, SheetColumnLayout } from '../../types';
 import {
   FutureRumorConfidence,
+  FutureRumorDiffUpdate,
   FutureRumorModel,
   FutureRumorsReport,
 } from '../../types/futureRumors';
 import { Language } from '../../utils/i18n';
 import { toSafeHttpUrl } from '../../utils/urlSafety';
 import {
+  applyFutureRumorDiffUpdatesToSheet,
   computeEstimatedNewScore,
   findExistingFutureRowRange,
   requestFutureRumorsResearch,
@@ -84,8 +89,9 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
     const [researchError, setResearchError] = useState<string | null>(null);
     const [report, setReport] = useState<FutureRumorsReport | null>(null);
     const [editableModels, setEditableModels] = useState<FutureRumorModel[]>([]);
-    const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({});
-    const [replaceExisting, setReplaceExisting] = useState(true);
+    const [selectedModelIds, setSelectedModelIds] = useState<Record<string, boolean>>({});
+    const [editableUpdates, setEditableUpdates] = useState<FutureRumorDiffUpdate[]>([]);
+    const [selectedUpdateIds, setSelectedUpdateIds] = useState<Record<string, boolean>>({});
     const [confirmingWrite, setConfirmingWrite] = useState(false);
     const [isWriting, setIsWriting] = useState(false);
 
@@ -108,9 +114,19 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
     );
 
     const selectedModels = useMemo(
-      () => editableModels.filter((m) => selectedIds[m.id] && m.modelName.trim() && m.companyName.trim()),
-      [editableModels, selectedIds]
+      () =>
+        editableModels.filter(
+          (m) => selectedModelIds[m.id] && m.modelName.trim() && m.companyName.trim()
+        ),
+      [editableModels, selectedModelIds]
     );
+
+    const selectedUpdates = useMemo(
+      () => editableUpdates.filter((u) => selectedUpdateIds[u.id]),
+      [editableUpdates, selectedUpdateIds]
+    );
+
+    const totalActionCount = selectedModels.length + selectedUpdates.length;
 
     const handleRunResearch = async () => {
       setIsExpanded(true);
@@ -121,11 +137,19 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
         const nextReport = await requestFutureRumorsResearch(models, rawRows, columnLayout, 10);
         setReport(nextReport);
         setEditableModels(nextReport.models);
-        const initialSel: Record<string, boolean> = {};
+        setEditableUpdates(nextReport.updates || []);
+
+        const initialModelSel: Record<string, boolean> = {};
         for (const m of nextReport.models) {
-          initialSel[m.id] = true;
+          initialModelSel[m.id] = true;
         }
-        setSelectedIds(initialSel);
+        setSelectedModelIds(initialModelSel);
+
+        const initialUpdateSel: Record<string, boolean> = {};
+        for (const u of nextReport.updates || []) {
+          initialUpdateSel[u.id] = true;
+        }
+        setSelectedUpdateIds(initialUpdateSel);
       } catch (err) {
         setResearchError(
           err instanceof Error
@@ -148,6 +172,19 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
       value: string
     ) => {
       setEditableModels((prev) =>
+        prev.map((item) => (item.id === id ? { ...item, [field]: value } : item))
+      );
+    };
+
+    const handleUpdateFieldChange = (
+      id: string,
+      field: keyof Pick<
+        FutureRumorDiffUpdate,
+        'proposedModelName' | 'proposedCompanyName' | 'proposedReleaseDate' | 'proposedStoryline'
+      >,
+      value: string
+    ) => {
+      setEditableUpdates((prev) =>
         prev.map((item) => (item.id === id ? { ...item, [field]: value } : item))
       );
     };
@@ -175,7 +212,7 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
       );
     };
 
-    const handleConfirmInsert = async () => {
+    const handleConfirmApply = async () => {
       if (!accessToken || !isSheetsConnected || activeSheetId === undefined || !columnLayout) {
         onWriteError(
           isDe
@@ -184,28 +221,62 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
         );
         return;
       }
-      if (selectedModels.length === 0) return;
+      if (totalActionCount === 0) return;
 
       setIsWriting(true);
       setResearchError(null);
       try {
-        const res = await writeFutureRumorsToSheet({
-          spreadsheetId: activeSpreadsheetId,
-          sheetId: activeSheetId,
-          sheetTitle: activeSheetTitle || 'Sheet1',
-          layout: columnLayout,
-          firstReleasedHistoryRow,
-          existingFutureRange,
-          replaceExisting,
-          rumors: selectedModels,
-          releasedModels: models.filter((m) => !m.isFuture),
-          accessToken,
-        });
+        const sheetTitle = activeSheetTitle || 'Sheet1';
+        const summaryParts: string[] = [];
+
+        // 1. Apply checked diff updates in-place on existing future rows (0 rows deleted!)
+        if (selectedUpdates.length > 0) {
+          const updRes = await applyFutureRumorDiffUpdatesToSheet({
+            spreadsheetId: activeSpreadsheetId,
+            sheetTitle,
+            layout: columnLayout,
+            updates: selectedUpdates,
+            accessToken,
+          });
+          if (updRes.updatedRowCount > 0) {
+            summaryParts.push(
+              isDe
+                ? `${updRes.updatedRowCount} bestehende Zukunfts-Zeile(n) aktualisiert (${updRes.totalUpdatedCells} Zellen)`
+                : `updated ${updRes.updatedRowCount} existing future row(s) (${updRes.totalUpdatedCells} cells)`
+            );
+          }
+        }
+
+        // 2. Append checked NEW future models strictly below existing future rows (non-destructive!)
+        if (selectedModels.length > 0) {
+          const addRes = await writeFutureRumorsToSheet({
+            spreadsheetId: activeSpreadsheetId,
+            sheetId: activeSheetId,
+            sheetTitle,
+            layout: columnLayout,
+            firstReleasedHistoryRow,
+            existingFutureRange,
+            replaceExisting: false,
+            rumors: selectedModels,
+            releasedModels: models.filter((m) => !m.isFuture),
+            accessToken,
+          });
+          summaryParts.push(
+            isDe
+              ? `${selectedModels.length} neue Zukunfts-Prognose(n) in Zeilen ${addRes.insertedStartRow}–${addRes.insertedEndRow} ergänzt`
+              : `appended ${selectedModels.length} new future forecast(s) in rows ${addRes.insertedStartRow}–${addRes.insertedEndRow}`
+          );
+        }
+
         setConfirmingWrite(false);
         onWriteSuccess(
-          isDe
-            ? `${selectedModels.length} Zukunfts-Prognosen (inkl. Scores, Preise & API-Metadaten) in Zeilen ${res.insertedStartRow}–${res.insertedEndRow} eingefügt.`
-            : `Inserted ${selectedModels.length} future forecasts (scores, pricing & API metadata) into rows ${res.insertedStartRow}–${res.insertedEndRow}.`
+          summaryParts.length > 0
+            ? isDe
+              ? `Zukunfts-Modelle ergänzt (nichts gelöscht): ${summaryParts.join(' · ')}.`
+              : `Future models updated (non-destructive): ${summaryParts.join(' · ')}.`
+            : isDe
+            ? 'Keine Änderungen zum Schreiben vorhanden.'
+            : 'No changes to write.'
         );
         if (onRefreshFromSheets) {
           await onRefreshFromSheets();
@@ -249,6 +320,10 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
       );
     };
 
+    const appendStartRow = existingFutureRange
+      ? existingFutureRange.endRow1BasedInclusive + 1
+      : firstReleasedHistoryRow;
+
     return (
       <div className="rounded-lg border border-violet-200/80 dark:border-violet-900/60 bg-violet-50/40 dark:bg-violet-950/15 overflow-hidden">
         {/* Section Header */}
@@ -268,18 +343,17 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-violet-700 dark:group-hover:text-violet-300 transition-colors">
                   {isDe
-                    ? 'Zukunfts-Modelle & Prognosen (Nächste 2 Monate · Manuell auf Klick)'
-                    : 'Future Models & Forecasts (Next 2 Months · Manual on Click)'}
+                    ? 'Zukunfts-Modelle & Prognosen (Diffs & Ergänzungen · Nichts wird gelöscht)'
+                    : 'Future Models & Forecasts (Diffs & Additions · Non-Destructive)'}
                 </span>
                 <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-violet-100 dark:bg-violet-900/50 text-violet-700 dark:text-violet-300">
-                  {existingFutureModels.length}{' '}
-                  {isDe ? 'im Sheet' : 'in Sheet'}
+                  {existingFutureModels.length} {isDe ? 'im Sheet' : 'in Sheet'}
                 </span>
               </div>
               <p className="text-[11px] text-slate-600 dark:text-slate-400 truncate">
                 {isDe
-                  ? `Nur erwartete Sprachmodelle / LLMs (+Vision/Bildeingabe, keine Video-/Bild-/Agenten-Apps) → Schreibt kollisionsfrei in Raw-Spalten ab Zeile ${firstReleasedHistoryRow}`
-                  : `Expected LLMs (+vision/image input only, no video/image/agent apps) → Writes collision-free to Raw columns above row ${firstReleasedHistoryRow}`}
+                  ? `Prüft bestehende Zukunfts-Modelle auf Änderungen (Datum/Codename/Storyline) & ergänzt nur neue LLMs ab Zeile ${appendStartRow}`
+                  : `Checks existing future models for diffs (date/codename/storyline) & appends only new LLMs at row ${appendStartRow}`}
               </p>
             </div>
           </button>
@@ -298,11 +372,11 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
                   : 'Researching…'
                 : report
                 ? isDe
-                  ? 'Neu recherchieren'
-                  : 'Re-research'
+                  ? 'Neu prüfen'
+                  : 'Re-check'
                 : isDe
-                ? 'Gerüchte & Prognosen'
-                : 'Research Forecasts'}
+                ? 'Diffs & neue Gerüchte prüfen'
+                : 'Check Diffs & New Rumors'}
             </span>
           </button>
         </div>
@@ -314,7 +388,9 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
             {existingFutureModels.length > 0 && (
               <div className="text-[11px] text-slate-600 dark:text-slate-400 bg-white/70 dark:bg-slate-900/50 rounded-md px-2.5 py-1.5 border border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center gap-1.5">
                 <span className="font-semibold text-slate-700 dark:text-slate-300">
-                  {isDe ? 'Aktuell im Sheet (Zukunft):' : 'Currently in Sheet (Future):'}
+                  {isDe
+                    ? 'Bereits im Sheet (bleiben erhalten):'
+                    : 'Already in Sheet (preserved):'}
                 </span>
                 {existingFutureModels.map((m) => (
                   <span
@@ -322,7 +398,7 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
                     className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-violet-100/80 dark:bg-violet-950/60 text-violet-800 dark:text-violet-200 font-mono text-[10px]"
                   >
                     {m.flag} {m.displayName}
-                    {m.scoreNew !== null && m.scoreNew > 0 ? ` (~${m.scoreNew.toFixed(1)})` : ''}
+                    {m.releaseDate ? ` · ${m.releaseDate}` : ''}
                     {m.sheetRowNumber ? ` #${m.sheetRowNumber}` : ''}
                   </span>
                 ))}
@@ -336,7 +412,7 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
               </div>
             )}
 
-            {/* Compact Linked Sources Bar (always visible & clickable, no prose) */}
+            {/* Compact Linked Sources Bar */}
             <div className="rounded-md border border-slate-200/90 dark:border-slate-800 bg-white/80 dark:bg-slate-900/70 px-2.5 py-2">
               <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                 <span className="inline-flex items-center gap-1 font-semibold text-slate-600 dark:text-slate-300 mr-1 shrink-0">
@@ -375,37 +451,200 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
               </div>
             </div>
 
-            {/* Researched Future Models Editable Table */}
-            {report && editableModels.length > 0 && (
+            {/* Section 1: Concrete Diff Updates for EXISTING Future Models */}
+            {report && (
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <div className="inline-flex items-center gap-1.5 font-bold text-amber-800 dark:text-amber-300">
+                    <GitCompareArrows className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      {isDe
+                        ? `Diffs für bestehende Zukunfts-Modelle (${selectedUpdates.length}/${editableUpdates.length})`
+                        : `Diffs for Existing Future Models (${selectedUpdates.length}/${editableUpdates.length})`}
+                    </span>
+                  </div>
+                  {editableUpdates.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const allSelected = selectedUpdates.length === editableUpdates.length;
+                        const next: Record<string, boolean> = {};
+                        for (const u of editableUpdates) next[u.id] = !allSelected;
+                        setSelectedUpdateIds(next);
+                      }}
+                      className="text-amber-700 dark:text-amber-300 font-semibold hover:underline cursor-pointer"
+                    >
+                      {selectedUpdates.length === editableUpdates.length
+                        ? isDe
+                          ? 'Keine'
+                          : 'None'
+                        : isDe
+                        ? 'Alle'
+                        : 'All'}
+                    </button>
+                  )}
+                </div>
+
+                {editableUpdates.length === 0 ? (
+                  <div className="text-[11px] text-slate-600 dark:text-slate-400 bg-white/70 dark:bg-slate-900/50 rounded-md px-2.5 py-1.5 border border-slate-200/80 dark:border-slate-800">
+                    {existingFutureModels.length > 0
+                      ? isDe
+                        ? `Alle ${existingFutureModels.length} bestehenden Zukunfts-Modelle im Sheet sind aktuell — keine neuen Änderungen bei Datum, Codename oder Gerüchtelage gefunden.`
+                        : `All ${existingFutureModels.length} existing future models in the Sheet are up to date — no new date, codename, or rumor changes detected.`
+                      : isDe
+                      ? 'Noch keine bestehenden Zukunfts-Modelle im Sheet vorhanden.'
+                      : 'No existing future models in the Sheet yet.'}
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    {editableUpdates.map((upd) => {
+                      const checked = Boolean(selectedUpdateIds[upd.id]);
+                      const safeUrl = toSafeHttpUrl(upd.sourceUrl);
+                      return (
+                        <div
+                          key={upd.id}
+                          className={`rounded-md border p-2 transition-colors ${
+                            checked
+                              ? 'bg-amber-50/50 dark:bg-amber-950/20 border-amber-300/90 dark:border-amber-800/70'
+                              : 'bg-slate-50/70 dark:bg-slate-950/40 border-slate-200 dark:border-slate-800 opacity-60'
+                          }`}
+                        >
+                          <div className="flex items-start gap-2">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) =>
+                                setSelectedUpdateIds((prev) => ({
+                                  ...prev,
+                                  [upd.id]: e.target.checked,
+                                }))
+                              }
+                              className="mt-1 rounded border-slate-300 accent-amber-600 cursor-pointer shrink-0"
+                              aria-label={upd.existingModelName}
+                            />
+                            <div className="flex-1 min-w-0 space-y-1.5">
+                              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                                <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 font-bold">
+                                  #{upd.sheetRowNumber}
+                                </span>
+                                <span className="font-bold text-slate-900 dark:text-white">
+                                  {upd.existingModelName}
+                                </span>
+                                {renderConfidenceBadge(upd.confidence)}
+                                <span className="text-[11px] text-amber-800 dark:text-amber-300">
+                                  {upd.changeSummary}
+                                </span>
+                                {safeUrl && (
+                                  <a
+                                    href={safeUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="ml-auto inline-flex items-center gap-1 text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline shrink-0"
+                                  >
+                                    <span>{upd.sourceName}</span>
+                                    <ExternalLink className="w-3 h-3" />
+                                  </a>
+                                )}
+                              </div>
+
+                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 text-[11px]">
+                                <label className="flex flex-col gap-0.5">
+                                  <span className="text-[10px] text-slate-500 dark:text-slate-400 inline-flex items-center gap-1">
+                                    <span>{isDe ? 'Name / Codename:' : 'Name / Codename:'}</span>
+                                    {upd.changedFields.includes('modelName') && (
+                                      <span className="text-amber-700 dark:text-amber-300 font-mono truncate">
+                                        {upd.existingModelName} <ArrowRight className="inline w-2.5 h-2.5" />
+                                      </span>
+                                    )}
+                                  </span>
+                                  <input
+                                    type="text"
+                                    value={upd.proposedModelName}
+                                    onChange={(e) =>
+                                      handleUpdateFieldChange(upd.id, 'proposedModelName', e.target.value)
+                                    }
+                                    className="px-1.5 py-0.5 text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-900 dark:text-white"
+                                  />
+                                </label>
+
+                                <label className="flex flex-col gap-0.5">
+                                  <span className="text-[10px] text-slate-500 dark:text-slate-400 inline-flex items-center gap-1">
+                                    <span>{isDe ? 'Hersteller:' : 'Company:'}</span>
+                                    {upd.changedFields.includes('companyName') && (
+                                      <span className="text-amber-700 dark:text-amber-300 font-mono truncate">
+                                        {upd.existingCompanyName || '—'} <ArrowRight className="inline w-2.5 h-2.5" />
+                                      </span>
+                                    )}
+                                  </span>
+                                  <input
+                                    type="text"
+                                    value={upd.proposedCompanyName}
+                                    onChange={(e) =>
+                                      handleUpdateFieldChange(upd.id, 'proposedCompanyName', e.target.value)
+                                    }
+                                    className="px-1.5 py-0.5 text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100"
+                                  />
+                                </label>
+
+                                <label className="flex flex-col gap-0.5">
+                                  <span className="text-[10px] text-slate-500 dark:text-slate-400 inline-flex items-center gap-1">
+                                    <span>{isDe ? 'Datum:' : 'Date:'}</span>
+                                    {upd.changedFields.includes('estimatedReleaseDate') && (
+                                      <span className="text-amber-700 dark:text-amber-300 font-mono">
+                                        {upd.existingReleaseDate || '—'} <ArrowRight className="inline w-2.5 h-2.5" />
+                                      </span>
+                                    )}
+                                  </span>
+                                  <input
+                                    type="date"
+                                    value={upd.proposedReleaseDate}
+                                    onChange={(e) =>
+                                      handleUpdateFieldChange(upd.id, 'proposedReleaseDate', e.target.value)
+                                    }
+                                    className="px-1.5 py-0.5 text-[11px] font-mono bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100"
+                                  />
+                                </label>
+                              </div>
+
+                              <input
+                                type="text"
+                                value={upd.proposedStoryline}
+                                onChange={(e) =>
+                                  handleUpdateFieldChange(upd.id, 'proposedStoryline', e.target.value)
+                                }
+                                className="w-full px-1.5 py-0.5 text-[11px] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-700 dark:text-slate-200"
+                                aria-label="Updated storyline"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Section 2: Strictly NEW Future Models to Append */}
+            {report && (
               <div className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-400">
-                  <span>
-                    {selectedModels.length} / {editableModels.length}{' '}
-                    {isDe ? 'Modelle zum Einfügen ausgewählt' : 'models selected for Sheet insert'}
-                  </span>
-                  <div className="flex items-center gap-3">
-                    {existingFutureRange && (
-                      <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
-                        <input
-                          type="checkbox"
-                          checked={replaceExisting}
-                          onChange={(e) => setReplaceExisting(e.target.checked)}
-                          className="rounded border-slate-300 accent-violet-600"
-                        />
-                        <span>
-                          {isDe
-                            ? `Bestehende ${existingFutureRange.count} Zukunfts-Zeile(n) (#${existingFutureRange.startRow1Based}–${existingFutureRange.endRow1BasedInclusive}) ersetzen`
-                            : `Replace existing ${existingFutureRange.count} future row(s) (#${existingFutureRange.startRow1Based}–${existingFutureRange.endRow1BasedInclusive})`}
-                        </span>
-                      </label>
-                    )}
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <div className="inline-flex items-center gap-1.5 font-bold text-violet-800 dark:text-violet-300">
+                    <PlusCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      {isDe
+                        ? `Neue Zukunfts-Modelle zum Ergänzen (${selectedModels.length}/${editableModels.length})`
+                        : `New Future Models to Append (${selectedModels.length}/${editableModels.length})`}
+                    </span>
+                  </div>
+                  {editableModels.length > 0 && (
                     <button
                       type="button"
                       onClick={() => {
                         const allSelected = selectedModels.length === editableModels.length;
                         const next: Record<string, boolean> = {};
                         for (const m of editableModels) next[m.id] = !allSelected;
-                        setSelectedIds(next);
+                        setSelectedModelIds(next);
                       }}
                       className="text-violet-700 dark:text-violet-300 font-semibold hover:underline cursor-pointer"
                     >
@@ -417,239 +656,288 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
                         ? 'Alle'
                         : 'All'}
                     </button>
-                  </div>
+                  )}
                 </div>
 
-                <div className="space-y-2 max-h-[460px] overflow-y-auto pr-0.5">
-                  {editableModels.map((item, idx) => {
-                    const checked = Boolean(selectedIds[item.id]);
-                    const safeSourceUrl = toSafeHttpUrl(item.sourceUrl);
-                    return (
-                      <div
-                        key={item.id}
-                        className={`rounded-md border p-2 transition-colors ${
-                          checked
-                            ? 'bg-white dark:bg-slate-900 border-violet-300/80 dark:border-violet-800/70'
-                            : 'bg-slate-50/70 dark:bg-slate-950/40 border-slate-200 dark:border-slate-800 opacity-60'
-                        }`}
-                      >
-                        <div className="flex items-start gap-2">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={(e) =>
-                              setSelectedIds((prev) => ({ ...prev, [item.id]: e.target.checked }))
-                            }
-                            className="mt-1 rounded border-slate-300 accent-violet-600 cursor-pointer shrink-0"
-                            aria-label={item.modelName}
-                          />
-
-                          <div className="flex-1 min-w-0 space-y-1.5">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="font-mono text-[10px] text-slate-400">
-                                #{idx + 1}
-                              </span>
-                              <span className="text-sm">{item.flag}</span>
-                              <input
-                                type="text"
-                                value={item.modelName}
-                                onChange={(e) =>
-                                  handleFieldChange(item.id, 'modelName', e.target.value)
-                                }
-                                className="px-1.5 py-0.5 text-xs font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-900 dark:text-white w-36 sm:w-44"
-                                aria-label={isDe ? 'Modellname' : 'Model name'}
-                              />
-                              <input
-                                type="text"
-                                value={item.companyName}
-                                onChange={(e) =>
-                                  handleFieldChange(item.id, 'companyName', e.target.value)
-                                }
-                                className="px-1.5 py-0.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-700 dark:text-slate-200 w-24 sm:w-28"
-                                aria-label={isDe ? 'Hersteller' : 'Company'}
-                              />
-                              <input
-                                type="date"
-                                value={item.estimatedReleaseDate}
-                                onChange={(e) =>
-                                  handleFieldChange(item.id, 'estimatedReleaseDate', e.target.value)
-                                }
-                                title={isDe ? 'Geschätztes Erscheinungsdatum' : 'Estimated release date'}
-                                className="px-1.5 py-0.5 text-[11px] font-mono bg-violet-50 dark:bg-violet-950/40 border border-violet-200 dark:border-violet-800 rounded text-violet-800 dark:text-violet-200"
-                                aria-label={isDe ? 'Geschätztes Erscheinungsdatum' : 'Estimated release date'}
-                              />
-                              <input
-                                type="text"
-                                value={item.expectedWindow}
-                                onChange={(e) =>
-                                  handleFieldChange(item.id, 'expectedWindow', e.target.value)
-                                }
-                                className="px-1.5 py-0.5 text-[11px] font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-600 dark:text-slate-300 w-20"
-                                aria-label={isDe ? 'Zeitfenster' : 'Window'}
-                              />
-                              {item.estimatedNewScore !== null && (
-                                <span
-                                  className="px-1.5 py-0.5 rounded font-mono text-[11px] font-bold bg-slate-900 dark:bg-slate-200 text-slate-100 dark:text-slate-900 border border-slate-400/60 shadow-2xs tabular-nums"
-                                  title={
-                                    item.forecastBasis
-                                      ? `${isDe ? 'Prognose-Basis' : 'Forecast basis'}: ${item.forecastBasis}`
-                                      : isDe
-                                      ? 'Prognostizierte Finale Punktzahl'
-                                      : 'Projected Final Score'
-                                  }
-                                >
-                                  ~{item.estimatedNewScore.toFixed(1)} Final
-                                </span>
-                              )}
-                              {renderConfidenceBadge(item.confidence)}
-                              {safeSourceUrl && (
-                                <a
-                                  href={safeSourceUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="ml-auto inline-flex items-center gap-1 text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline shrink-0"
-                                >
-                                  <span>{item.sourceName}</span>
-                                  <ExternalLink className="w-3 h-3" />
-                                </a>
-                              )}
-                            </div>
-
-                            {/* Editable 8 estimated benchmark scores */}
-                            <div className="grid grid-cols-4 sm:grid-cols-8 gap-1 pt-0.5">
-                              {FORECAST_BENCH_FIELDS.map((bf) => {
-                                const val = item.estimatedScores?.[bf.key];
-                                return (
-                                  <label
-                                    key={bf.key}
-                                    className="flex flex-col gap-0.5 bg-violet-50/50 dark:bg-violet-950/25 border border-violet-200/70 dark:border-violet-800/50 rounded px-1 py-0.5"
-                                  >
-                                    <span className="text-[9px] font-mono font-bold text-violet-700 dark:text-violet-300 leading-none truncate">
-                                      {isDe ? bf.shortDe : bf.shortEn}
-                                    </span>
-                                    <input
-                                      type="number"
-                                      step="0.5"
-                                      value={val ?? ''}
-                                      onChange={(e) =>
-                                        handleEstimatedScoreChange(item.id, bf.key, e.target.value)
-                                      }
-                                      className="w-full text-[11px] font-mono italic bg-transparent text-slate-800 dark:text-slate-100 focus:outline-hidden tabular-nums"
-                                      aria-label={`${item.modelName} ${bf.shortEn}`}
-                                    />
-                                  </label>
-                                );
-                              })}
-                            </div>
-
+                {editableModels.length === 0 ? (
+                  <div className="text-[11px] text-slate-600 dark:text-slate-400 bg-white/70 dark:bg-slate-900/50 rounded-md px-2.5 py-1.5 border border-slate-200/80 dark:border-slate-800">
+                    {isDe
+                      ? `Keine weiteren neuen Zukunfts-Modelle über die bestehenden ${existingFutureModels.length} hinaus gefunden.`
+                      : `No additional new future models found beyond the ${existingFutureModels.length} already in the Sheet.`}
+                  </div>
+                ) : (
+                  <div className="space-y-2 max-h-[420px] overflow-y-auto pr-0.5">
+                    {editableModels.map((item, idx) => {
+                      const checked = Boolean(selectedModelIds[item.id]);
+                      const safeSourceUrl = toSafeHttpUrl(item.sourceUrl);
+                      return (
+                        <div
+                          key={item.id}
+                          className={`rounded-md border p-2 transition-colors ${
+                            checked
+                              ? 'bg-white dark:bg-slate-900 border-violet-300/80 dark:border-violet-800/70'
+                              : 'bg-slate-50/70 dark:bg-slate-950/40 border-slate-200 dark:border-slate-800 opacity-60'
+                          }`}
+                        >
+                          <div className="flex items-start gap-2">
                             <input
-                              type="text"
-                              value={item.storyline}
+                              type="checkbox"
+                              checked={checked}
                               onChange={(e) =>
-                                handleFieldChange(item.id, 'storyline', e.target.value)
+                                setSelectedModelIds((prev) => ({
+                                  ...prev,
+                                  [item.id]: e.target.checked,
+                                }))
                               }
-                              className="w-full px-1.5 py-0.5 text-[11px] bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded text-slate-700 dark:text-slate-200"
-                              aria-label="Storyline"
+                              className="mt-1 rounded border-slate-300 accent-violet-600 cursor-pointer shrink-0"
+                              aria-label={item.modelName}
                             />
 
-                            {(item.forecastBasis || item.signals.length > 0) && (
-                              <div className="flex flex-wrap gap-1.5 text-[10px] text-slate-500 dark:text-slate-400">
-                                {item.forecastBasis && (
-                                  <span className="px-1.5 py-0.5 rounded bg-violet-100/70 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300 font-medium">
-                                    📈 {item.forecastBasis}
+                            <div className="flex-1 min-w-0 space-y-1.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-mono text-[10px] text-slate-400">
+                                  +{idx + 1}
+                                </span>
+                                <span className="text-sm">{item.flag}</span>
+                                <input
+                                  type="text"
+                                  value={item.modelName}
+                                  onChange={(e) =>
+                                    handleFieldChange(item.id, 'modelName', e.target.value)
+                                  }
+                                  className="px-1.5 py-0.5 text-xs font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-900 dark:text-white w-36 sm:w-44"
+                                  aria-label={isDe ? 'Modellname' : 'Model name'}
+                                />
+                                <input
+                                  type="text"
+                                  value={item.companyName}
+                                  onChange={(e) =>
+                                    handleFieldChange(item.id, 'companyName', e.target.value)
+                                  }
+                                  className="px-1.5 py-0.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-700 dark:text-slate-200 w-24 sm:w-28"
+                                  aria-label={isDe ? 'Hersteller' : 'Company'}
+                                />
+                                <input
+                                  type="date"
+                                  value={item.estimatedReleaseDate}
+                                  onChange={(e) =>
+                                    handleFieldChange(item.id, 'estimatedReleaseDate', e.target.value)
+                                  }
+                                  title={isDe ? 'Geschätztes Erscheinungsdatum' : 'Estimated release date'}
+                                  className="px-1.5 py-0.5 text-[11px] font-mono bg-violet-50 dark:bg-violet-950/40 border border-violet-200 dark:border-violet-800 rounded text-violet-800 dark:text-violet-200"
+                                  aria-label={isDe ? 'Geschätztes Erscheinungsdatum' : 'Estimated release date'}
+                                />
+                                <input
+                                  type="text"
+                                  value={item.expectedWindow}
+                                  onChange={(e) =>
+                                    handleFieldChange(item.id, 'expectedWindow', e.target.value)
+                                  }
+                                  className="px-1.5 py-0.5 text-[11px] font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-600 dark:text-slate-300 w-20"
+                                  aria-label={isDe ? 'Zeitfenster' : 'Window'}
+                                />
+                                {item.estimatedNewScore !== null && (
+                                  <span
+                                    className="px-1.5 py-0.5 rounded font-mono text-[11px] font-bold bg-slate-900 dark:bg-slate-200 text-slate-100 dark:text-slate-900 border border-slate-400/60 shadow-2xs tabular-nums"
+                                    title={
+                                      item.forecastBasis
+                                        ? `${isDe ? 'Prognose-Basis' : 'Forecast basis'}: ${item.forecastBasis}`
+                                        : isDe
+                                        ? 'Prognostizierte Finale Punktzahl'
+                                        : 'Projected Final Score'
+                                    }
+                                  >
+                                    ~{item.estimatedNewScore.toFixed(1)} Final
                                   </span>
                                 )}
-                                {item.signals.map((sig, sIdx) => (
-                                  <span
-                                    key={sIdx}
-                                    className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800/90"
+                                {renderConfidenceBadge(item.confidence)}
+                                {safeSourceUrl && (
+                                  <a
+                                    href={safeSourceUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="ml-auto inline-flex items-center gap-1 text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline shrink-0"
                                   >
-                                    · {sig}
-                                  </span>
-                                ))}
+                                    <span>{item.sourceName}</span>
+                                    <ExternalLink className="w-3 h-3" />
+                                  </a>
+                                )}
                               </div>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
 
-                {/* Explicit Confirmation & Write to Sheet Bar */}
-                {isSheetsConnected && accessToken ? (
-                  confirmingWrite ? (
-                    <div className="rounded-md border border-emerald-300 dark:border-emerald-800 bg-emerald-50/80 dark:bg-emerald-950/30 p-2.5 flex flex-wrap items-center justify-between gap-2">
-                      <div className="text-xs text-emerald-900 dark:text-emerald-200 flex items-start gap-2">
-                        <Info className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
-                        <div>
-                          <div className="font-bold">
-                            {isDe
-                              ? `${selectedModels.length} Zukunfts-Prognosen oberhalb der jüngsten Veröffentlichung (Zeile ${firstReleasedHistoryRow}) schreiben?`
-                              : `Write ${selectedModels.length} future forecasts above newest release (row ${firstReleasedHistoryRow})?`}
-                          </div>
-                          <div className="text-[11px] opacity-85">
-                            {isDe
-                              ? 'Schreibt geschätztes Datum, 9 geschätzte Punktzahlen (kursiv, nicht fett), Logo- & Final-Formeln & hebt die Zeilen sanft lavendel-silber hervor. Chat-/API-Links bleiben leer (Top 30 bleibt geschützt); Quellen-Link steht in der Storyline.'
-                              : 'Writes estimated date, 9 estimated scores (italic, non-bold), Logo & Final Score formulas & tints rows soft lavender-silver. Chat/API links stay blank (Top 30 stays protected); source link is stored in Storyline.'}
+                              {/* Editable 8 estimated benchmark scores */}
+                              <div className="grid grid-cols-4 sm:grid-cols-8 gap-1 pt-0.5">
+                                {FORECAST_BENCH_FIELDS.map((bf) => {
+                                  const val = item.estimatedScores?.[bf.key];
+                                  return (
+                                    <label
+                                      key={bf.key}
+                                      className="flex flex-col gap-0.5 bg-violet-50/50 dark:bg-violet-950/25 border border-violet-200/70 dark:border-violet-800/50 rounded px-1 py-0.5"
+                                    >
+                                      <span className="text-[9px] font-mono font-bold text-violet-700 dark:text-violet-300 leading-none truncate">
+                                        {isDe ? bf.shortDe : bf.shortEn}
+                                      </span>
+                                      <input
+                                        type="number"
+                                        step="0.5"
+                                        value={val ?? ''}
+                                        onChange={(e) =>
+                                          handleEstimatedScoreChange(item.id, bf.key, e.target.value)
+                                        }
+                                        className="w-full text-[11px] font-mono italic bg-transparent text-slate-800 dark:text-slate-100 focus:outline-hidden tabular-nums"
+                                        aria-label={`${item.modelName} ${bf.shortEn}`}
+                                      />
+                                    </label>
+                                  );
+                                })}
+                              </div>
+
+                              <input
+                                type="text"
+                                value={item.storyline}
+                                onChange={(e) =>
+                                  handleFieldChange(item.id, 'storyline', e.target.value)
+                                }
+                                className="w-full px-1.5 py-0.5 text-[11px] bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded text-slate-700 dark:text-slate-200"
+                                aria-label="Storyline"
+                              />
+
+                              {(item.forecastBasis || item.signals.length > 0) && (
+                                <div className="flex flex-wrap gap-1.5 text-[10px] text-slate-500 dark:text-slate-400">
+                                  {item.forecastBasis && (
+                                    <span className="px-1.5 py-0.5 rounded bg-violet-100/70 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300 font-medium">
+                                      📈 {item.forecastBasis}
+                                    </span>
+                                  )}
+                                  {item.signals.map((sig, sIdx) => (
+                                    <span
+                                      key={sIdx}
+                                      className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800/90"
+                                    >
+                                      · {sig}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
                           </div>
                         </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Unified Non-Destructive Write Confirmation Bar */}
+                {totalActionCount > 0 && (
+                  isSheetsConnected && accessToken ? (
+                    confirmingWrite ? (
+                      <div className="rounded-md border border-emerald-300 dark:border-emerald-800 bg-emerald-50/80 dark:bg-emerald-950/30 p-2.5 flex flex-wrap items-center justify-between gap-2">
+                        <div className="text-xs text-emerald-900 dark:text-emerald-200 flex items-start gap-2">
+                          <Info className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
+                          <div>
+                            <div className="font-bold">
+                              {isDe
+                                ? [
+                                    selectedUpdates.length > 0
+                                      ? `${selectedUpdates.length} bestehende Zukunfts-Zeile(n) aktualisieren`
+                                      : null,
+                                    selectedModels.length > 0
+                                      ? `${selectedModels.length} neue Zukunfts-Prognose(n) ab Zeile ${appendStartRow} ergänzen`
+                                      : null,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' + ') + '?'
+                                : [
+                                    selectedUpdates.length > 0
+                                      ? `Update ${selectedUpdates.length} existing future row(s)`
+                                      : null,
+                                    selectedModels.length > 0
+                                      ? `Append ${selectedModels.length} new future forecast(s) at row ${appendStartRow}`
+                                      : null,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' + ') + '?'}
+                            </div>
+                            <div className="text-[11px] opacity-85">
+                              {isDe
+                                ? 'Bestehende Zukunfts-Zeilen werden NIEMALS gelöscht. Diffs aktualisieren nur geänderte Zellen direkt in ihrer Zeile; neue Modelle werden direkt darunter ergänzt (Lookup-Tabelle BF:BH & alle Formeln bleiben synchron).'
+                                : 'Existing future rows are NEVER deleted. Diffs update only changed cells in-place; new models are appended directly below (BF:BH Lookup Table & all formulas stay in lockstep).'}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            disabled={isWriting}
+                            onClick={() => setConfirmingWrite(false)}
+                            className="px-2.5 py-1 rounded text-xs font-semibold border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                          >
+                            {isDe ? 'Abbrechen' : 'Cancel'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isWriting}
+                            onClick={() => void handleConfirmApply()}
+                            className="inline-flex items-center gap-1.5 px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs cursor-pointer disabled:opacity-55"
+                          >
+                            {isWriting ? (
+                              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                            )}
+                            <span>
+                              {isWriting
+                                ? isDe
+                                  ? 'Schreibe…'
+                                  : 'Writing…'
+                                : isDe
+                                ? 'Jetzt ins Sheet schreiben'
+                                : 'Confirm & Write to Sheet'}
+                            </span>
+                          </button>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
+                    ) : (
+                      <div className="flex items-center justify-end">
                         <button
                           type="button"
-                          disabled={isWriting}
-                          onClick={() => setConfirmingWrite(false)}
-                          className="px-2.5 py-1 rounded text-xs font-semibold border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                          disabled={totalActionCount === 0 || isWriting}
+                          onClick={() => setConfirmingWrite(true)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer disabled:opacity-45"
                         >
-                          {isDe ? 'Abbrechen' : 'Cancel'}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isWriting}
-                          onClick={() => void handleConfirmInsert()}
-                          className="inline-flex items-center gap-1.5 px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs cursor-pointer disabled:opacity-55"
-                        >
-                          {isWriting ? (
-                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                          ) : (
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                          )}
+                          <Save className="w-3.5 h-3.5" />
                           <span>
-                            {isWriting
-                              ? isDe
-                                ? 'Schreibe…'
-                                : 'Writing…'
-                              : isDe
-                              ? 'Jetzt ins Sheet schreiben'
-                              : 'Confirm & Write to Sheet'}
+                            {isDe
+                              ? [
+                                  selectedUpdates.length > 0
+                                    ? `${selectedUpdates.length} Diff(s) anwenden`
+                                    : null,
+                                  selectedModels.length > 0
+                                    ? `${selectedModels.length} neue ergänzen`
+                                    : null,
+                                ]
+                                  .filter(Boolean)
+                                  .join(' & ')
+                              : [
+                                  selectedUpdates.length > 0
+                                    ? `Apply ${selectedUpdates.length} Diff(s)`
+                                    : null,
+                                  selectedModels.length > 0
+                                    ? `Append ${selectedModels.length} New`
+                                    : null,
+                                ]
+                                  .filter(Boolean)
+                                  .join(' & ')}
                           </span>
                         </button>
                       </div>
-                    </div>
+                    )
                   ) : (
-                    <div className="flex items-center justify-end">
-                      <button
-                        type="button"
-                        disabled={selectedModels.length === 0 || isWriting}
-                        onClick={() => setConfirmingWrite(true)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer disabled:opacity-45"
-                      >
-                        <Save className="w-3.5 h-3.5" />
-                        <span>
-                          {isDe
-                            ? `${selectedModels.length} Zukunfts-Prognosen oberhalb der jüngsten Veröffentlichung einfügen`
-                            : `Insert ${selectedModels.length} Future Forecasts Above Newest Release`}
-                        </span>
-                      </button>
+                    <div className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 rounded px-2.5 py-1.5">
+                      {isDe
+                        ? 'Zum Übernehmen oben im Prüfer mit Google Sheets verbinden.'
+                        : 'Connect to Google Sheets at the top of the Checker to apply these changes.'}
                     </div>
                   )
-                ) : (
-                  <div className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 rounded px-2.5 py-1.5">
-                    {isDe
-                      ? 'Zum Einfügen der Zeilen oben im Prüfer mit Google Sheets verbinden.'
-                      : 'Connect to Google Sheets at the top of the Checker to insert these rows.'}
-                  </div>
                 )}
               </div>
             )}
@@ -657,8 +945,8 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
             {!report && !isResearching && !researchError && (
               <div className="text-[11px] text-slate-500 dark:text-slate-400">
                 {isDe
-                  ? 'Klicke oben auf „Gerüchte & Prognosen“, um konkrete Leaks, Stealth-Modelle und Release-Termine der nächsten 2 Monate abzurufen.'
-                  : 'Click "Research Forecasts" above to fetch concrete leaks, stealth models & release windows for the next 2 months.'}
+                  ? 'Klicke oben auf „Diffs & neue Gerüchte prüfen“, um bestehende Zukunfts-Modelle auf Neuigkeiten (Datum, Codename, Labor) zu prüfen und zusätzlich neue Leaks der nächsten 2 Monate zu finden — ohne bestehende Zeilen zu löschen.'
+                  : 'Click "Check Diffs & New Rumors" above to check existing future models for updates (date, codename, lab) and discover additional leaks for the next 2 months — without deleting existing rows.'}
               </div>
             )}
           </div>

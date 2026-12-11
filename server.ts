@@ -544,9 +544,13 @@ async function createAppServer() {
         const labTrajectories = Array.isArray(req.body?.labTrajectories)
           ? req.body.labTrajectories.slice(0, 32)
           : undefined;
+        const existingFutureModels = Array.isArray(req.body?.existingFutureModels)
+          ? req.body.existingFutureModels.slice(0, 40)
+          : undefined;
 
         const report = await researchFutureRumoredModels({
           existingModelNames,
+          existingFutureModels,
           existingExpectationsNote,
           labTrajectories,
           targetCount,

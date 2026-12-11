@@ -3,7 +3,10 @@ import { getGeminiApiKey, sanitizeHttpUrl } from './utils/geminiPolicy.ts';
 import { fetchWithTimeout as baseFetchWithTimeout } from '../src/utils/fetchWithTimeout.ts';
 import { TOP_LLM_RUMOR_SOURCES } from '../src/data/futureRumorSources.ts';
 import type {
+  ExistingFutureRumorSnapshot,
   FutureRumorConfidence,
+  FutureRumorDiffField,
+  FutureRumorDiffUpdate,
   FutureRumorModel,
   FutureRumorsGroundingSource,
   FutureRumorsReport,
@@ -961,56 +964,58 @@ function normalizeModelKey(name: string): string {
     .trim();
 }
 
-function extractJsonArrayFromText(rawText: string): unknown[] {
-  const trimmed = rawText.trim();
-  try {
-    const parsed = JSON.parse(trimmed);
-    if (Array.isArray(parsed)) return parsed;
-    if (parsed && typeof parsed === 'object' && Array.isArray((parsed as { models?: unknown[] }).models)) {
-      return (parsed as { models: unknown[] }).models;
+function extractJsonPayloadFromText(rawText: string): {
+  isValid: boolean;
+  models: unknown[];
+  updates: unknown[];
+} {
+  const tryParse = (str: string): { isValid: boolean; models: unknown[]; updates: unknown[] } | null => {
+    try {
+      const parsed = JSON.parse(str);
+      if (Array.isArray(parsed)) {
+        return { isValid: true, models: parsed, updates: [] };
+      }
+      if (parsed && typeof parsed === 'object') {
+        const obj = parsed as { models?: unknown; updates?: unknown };
+        if (Array.isArray(obj.models) || Array.isArray(obj.updates)) {
+          return {
+            isValid: true,
+            models: Array.isArray(obj.models) ? obj.models : [],
+            updates: Array.isArray(obj.updates) ? obj.updates : [],
+          };
+        }
+      }
+    } catch {
+      // ignore
     }
-  } catch {
-    // Fall through
-  }
+    return null;
+  };
+
+  const trimmed = rawText.trim();
+  const direct = tryParse(trimmed);
+  if (direct) return direct;
 
   const fenceMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
   if (fenceMatch) {
-    try {
-      const parsed = JSON.parse(fenceMatch[1].trim());
-      if (Array.isArray(parsed)) return parsed;
-      if (parsed && typeof parsed === 'object' && Array.isArray((parsed as { models?: unknown[] }).models)) {
-        return (parsed as { models: unknown[] }).models;
-      }
-    } catch {
-      // Fall through
-    }
+    const fenced = tryParse(fenceMatch[1].trim());
+    if (fenced) return fenced;
   }
 
   const firstObj = trimmed.indexOf('{');
   const lastObj = trimmed.lastIndexOf('}');
   if (firstObj !== -1 && lastObj > firstObj) {
-    try {
-      const parsed = JSON.parse(trimmed.slice(firstObj, lastObj + 1));
-      if (parsed && typeof parsed === 'object' && Array.isArray((parsed as { models?: unknown[] }).models)) {
-        return (parsed as { models: unknown[] }).models;
-      }
-    } catch {
-      // Fall through
-    }
+    const objParsed = tryParse(trimmed.slice(firstObj, lastObj + 1));
+    if (objParsed) return objParsed;
   }
 
   const firstArr = trimmed.indexOf('[');
   const lastArr = trimmed.lastIndexOf(']');
   if (firstArr !== -1 && lastArr > firstArr) {
-    try {
-      const parsed = JSON.parse(trimmed.slice(firstArr, lastArr + 1));
-      if (Array.isArray(parsed)) return parsed;
-    } catch {
-      // Fall through
-    }
+    const arrParsed = tryParse(trimmed.slice(firstArr, lastArr + 1));
+    if (arrParsed) return arrParsed;
   }
 
-  return [];
+  return { isValid: false, models: [], updates: [] };
 }
 
 function sanitizeConfidence(raw: unknown): FutureRumorConfidence {
@@ -1211,7 +1216,7 @@ export async function researchFutureRumoredModels(
     signalCount: countBySource.get(src.id) ?? 0,
   }));
 
-  // 2. Build exclusion list from already-released Sheet models
+  // 2. Build exclusion list from already-released Sheet models + existing future models already tracked in Sheet
   const existingNames = Array.isArray(input.existingModelNames)
     ? input.existingModelNames
         .map((n) => String(n || '').trim())
@@ -1219,6 +1224,51 @@ export async function researchFutureRumoredModels(
         .slice(0, 260)
     : [];
   const existingNormSet = new Set(existingNames.map(normalizeModelKey));
+
+  const existingFutureList: ExistingFutureRumorSnapshot[] = Array.isArray(input.existingFutureModels)
+    ? input.existingFutureModels
+        .filter(
+          (f): f is ExistingFutureRumorSnapshot =>
+            Boolean(f) &&
+            typeof f.sheetRowNumber === 'number' &&
+            Number.isFinite(f.sheetRowNumber) &&
+            typeof f.modelName === 'string' &&
+            f.modelName.trim().length > 0
+        )
+        .slice(0, 40)
+        .map((f) => ({
+          sheetRowNumber: Math.round(f.sheetRowNumber),
+          modelName: f.modelName.replace(/^🔮\s*/, '').trim().slice(0, 90),
+          companyName: String(f.companyName || '').trim().slice(0, 60),
+          estimatedReleaseDate: String(f.estimatedReleaseDate || '').trim().slice(0, 20),
+          storyline: String(f.storyline || '').replace(/\s+/g, ' ').trim().slice(0, 220),
+          aaModelName: f.aaModelName ? String(f.aaModelName).trim().slice(0, 90) : undefined,
+          apiModelName: f.apiModelName ? String(f.apiModelName).trim().slice(0, 90) : undefined,
+          scoreNew: typeof f.scoreNew === 'number' && Number.isFinite(f.scoreNew) ? f.scoreNew : null,
+        }))
+    : [];
+
+  const existingFutureByRow = new Map<number, ExistingFutureRumorSnapshot>();
+  const existingFutureNormSet = new Set<string>();
+  for (const ef of existingFutureList) {
+    existingFutureByRow.set(ef.sheetRowNumber, ef);
+    const n1 = normalizeModelKey(ef.modelName);
+    if (n1) existingFutureNormSet.add(n1);
+    if (ef.aaModelName) {
+      const n2 = normalizeModelKey(ef.aaModelName);
+      if (n2) existingFutureNormSet.add(n2);
+    }
+  }
+
+  const existingFutureBlockText =
+    existingFutureList.length > 0
+      ? existingFutureList
+          .map(
+            (ef) =>
+              `- Row ${ef.sheetRowNumber} | Name="${ef.modelName}" | Company="${ef.companyName || '?'}" | Date="${ef.estimatedReleaseDate || '?'}" | Storyline="${ef.storyline || ''}"`
+          )
+          .join('\n')
+      : '(none currently in Sheet)';
 
   const recentReleasedList = existingNames.slice(0, 65).join(', ');
   const expectationsNote = String(input.existingExpectationsNote || '').trim().slice(0, 600);
@@ -1306,32 +1356,43 @@ export async function researchFutureRumoredModels(
     },
   });
 
-  // Evergreen, evidence-first prompt (NO hardcoded Dec-2026 model names!)
+  // Evergreen, evidence-first, non-destructive diff-aware prompt
   const prompt = `You are an investigative frontier-AI intelligence analyst curating the "Imminent Leaks & Rumors (Next 2 Months)" tracker of an AI Science Benchmark app.
 Today's date is ${todayIso}.
 Target near-term window: **${todayIso} to ${twoMonthHorizonIso} (next ~2 months)**.
 
-CORE MISSION — EVIDENCE-BACKED NEAR-TERM RELEASES ONLY:
-1. Identify up to **${targetCount}** concrete, STILL UNRELEASED frontier general-purpose LLMs (text + vision/image input) expected within the **next ~2 months** (${todayIso} to ~${twoMonthHorizonIso}), ordered chronologically from SOONEST to LATEST.
-2. **SUBSTANCE OVER SPECULATION**: Every entry SHOULD be backed by concrete evidence found in the LIVE SIGNALS below — such as:
-   - An active **stealth / cloaked / alpha model** live on OpenCode, models.dev, OpenRouter, or LMArena (HIGH PRIORITY — include these and attribute them to their suspected lab if evidenced, or label the stealth codename clearly!).
+TWO STRICTLY SEPARATED TASKS (NON-DESTRUCTIVE ADD-ONLY + DIFF MODE):
+
+TASK A — CHECK EXISTING FUTURE MODELS FOR CONCRETE DIFFS ("updates"):
+Below is the list of future/rumored models ALREADY tracked in the user's Google Sheet.
+- DO NOT re-research or re-emit any of these existing future models inside "models"!
+- Instead, compare each existing future model against the LIVE SIGNALS below ONLY to detect genuine, concrete updates:
+  1. A stealth codename was newly attributed to a lab, renamed, or confirmed under an official model name (e.g. codename → confirmed name / company).
+  2. The expected release date or window shifted meaningfully (e.g. delayed or narrowed down to a concrete date by >= 10 days).
+  3. Materially new leak, architecture, or benchmark evidence emerged that warrants updating the storyline.
+- If an existing future model has NO concrete new change in the live signals below, OMIT it completely from "updates"! Do NOT invent cosmetic rewrites of existing storylines.
+
+TASK B — FIND ONLY ADDITIONAL NEW UPCOMING LLMs NOT YET IN THE SHEET ("models"):
+1. Identify up to **${targetCount}** ADDITIONAL concrete, STILL UNRELEASED frontier general-purpose LLMs (text + vision/image input) expected within the **next ~2 months** (${todayIso} to ~${twoMonthHorizonIso}), ordered chronologically from SOONEST to LATEST.
+2. **STRICTLY EXCLUDE**:
+   - Every model ALREADY listed in EXISTING FUTURE MODELS IN SHEET below (never duplicate them in "models"!).
+   - Every model that has ALREADY publicly launched GA on or before ${todayIso}, including everything in:
+     a) User's Benchmark Sheet (already released): ${recentReleasedList || '(none)'}
+     b) Recently Shipped GA Catalog (non-stealth public launches):
+${recentlyShippedText}
+3. **SUBSTANCE OVER SPECULATION**: Every new entry in "models" MUST be backed by concrete evidence in the LIVE SIGNALS below — such as:
+   - An active **stealth / cloaked / alpha model** live on OpenCode, models.dev, OpenRouter, or LMArena (HIGH PRIORITY!).
    - An active **Polymarket release-timing market** naming an upcoming model & crowd-priced release window.
    - A concrete **leaked model name / codename / silent routing report** from TestingCatalog, YouTube video chapters, Reddit, or Insider Press (Reuters / Bloomberg / The Information / @btibor91).
    - A concrete **pre-release GitHub PR / gated Hugging Face repo** adding a new model architecture or checkpoint.
    - An official teaser, confirmed delay report, or Row 36 watchlist item with a plausible 2-month window.
-3. **NEVER INVENT FAR-FUTURE MAJOR VERSION JUMPS**:
+   - If fewer than ${targetCount} genuinely new, evidence-backed models exist beyond the ones already in the Sheet, return ONLY the genuinely new ones (even 0–3 is completely fine — NEVER pad with duplicates or invented far-future guesses!).
+4. **NEVER INVENT FAR-FUTURE MAJOR VERSION JUMPS**:
    - Do NOT fabricate hypothetical +1/+2 major generation jumps 6–18 months out unless a concrete live signal below explicitly names that exact model!
-   - Always inspect each lab's latest already-released model in BOTH the Baseline Table AND the Recently Shipped GA Catalog below, and strictly preserve each lab's real naming structure (including sub-family tiers).
-4. **STEALTH MODELS ARE INCLUDED, CONFIRMED GA RELEASES ARE EXCLUDED**:
-   - **INCLUDE** active stealth / cloaked / alpha preview endpoints (listed under LIVE STEALTH MODELS below) — they are unreleased/unannounced previews and prime rumor candidates!
-   - **EXCLUDE** any model that has already publicly launched GA on or before ${todayIso}, including everything in:
-     a) User's Benchmark Sheet (already released): ${recentReleasedList || '(none)'}
-     b) Recently Shipped GA Catalog (non-stealth public launches):
-${recentlyShippedText}
 5. **ONLY GENERAL-PURPOSE MULTIMODAL LLMs (+VISION / IMAGE INPUT)**:
    - STRICTLY FORBIDDEN: NO video generators, NO image/diffusion generators, NO audio/speech/music models, NO embedding/OCR-only models, and NO standalone agent apps / IDEs / harnesses / wrappers.
-6. **DIVERSIFY ACROSS LABS**: At most 2 upcoming LLMs per company.
-7. **CALIBRATED 8-BENCHMARK FORECAST**: For each model, extrapolate realistic 0–100 scores tightly from that lab's predecessor in the Baseline Table below (+1 to +4.5 points for flagship updates; lower/mixed for smaller, fast, or open-weight tiers — never lazily assign 95–100).
+6. **DIVERSIFY ACROSS LABS**: At most 2 new upcoming LLMs per company.
+7. **CALIBRATED 8-BENCHMARK FORECAST**: For each NEW model in "models", extrapolate realistic 0–100 scores tightly from that lab's predecessor in the Baseline Table below (+1 to +4.5 points for flagship updates; lower/mixed for smaller, fast, or open-weight tiers — never lazily assign 95–100).
 
 CURRENT BENCHMARK SCALE DEFINITIONS (all scores use the 0–100 scale matching the baseline table):
 - iq (AA Intelligence Index v5): 0–100 (top frontier ~50–68)
@@ -1345,25 +1406,41 @@ CURRENT BENCHMARK SCALE DEFINITIONS (all scores use the 0–100 scale matching t
 - trickQuestions (SimpleBench.com %): 0–100 (top frontier ~70–95)
 - plotReading (AA-MMMU-Pro %): 0–100 (top frontier ~78–92; set to 0 if strictly text-only / no vision input)
 
+EXISTING FUTURE MODELS ALREADY IN USER'S SHEET (CHECK FOR CONCRETE DIFFS ONLY → "updates"; NEVER DUPLICATE IN "models"):
+${existingFutureBlockText}
+
 RECENT RELEASED FRONTIER BENCHMARK BASELINE (from user's sheet — calibrate scores, pricing, API endpoints & lab naming against each lab's latest model):
 ${labTrajectoriesText}
 
 USER'S EXISTING WATCHLIST NOTES (from Sheet Row 36):
 ${expectationsNote || '(none)'}
 
-LIVE STEALTH / CLOAKED / PREVIEW MODELS (HIGH-PRIORITY CANDIDATES — DO NOT EXCLUDE THESE!):
+LIVE STEALTH / CLOAKED / PREVIEW MODELS (HIGH-PRIORITY CANDIDATES — DO NOT EXCLUDE UNLISTED ONES!):
 ${stealthBlockText}
 
 LIVE INTELLIGENCE SIGNALS JUST FETCHED (${dedupedSnippets.length} items across all 10 sources — BASE YOUR OUTPUT ON THESE!):
 ${liveFeedText}
 
 OUTPUT FORMAT:
-Return ONLY valid JSON (no markdown commentary outside the JSON), sorted chronologically by soonest estimatedReleaseDate (within ~2 months of ${todayIso}):
+Return ONLY valid JSON (no markdown commentary outside the JSON):
 {
+  "updates": [
+    {
+      "sheetRowNumber": 36,
+      "proposedModelName": "Updated model name/codename (keep existing exact name if unchanged)",
+      "proposedCompanyName": "Updated canonical lab name (keep existing if unchanged)",
+      "proposedReleaseDate": "YYYY-MM-DD (keep existing if unchanged)",
+      "proposedStoryline": "Updated crisp English sentence (max 150 chars) citing the concrete new leak/change (keep existing if unchanged)",
+      "changeSummary": "Short German or English summary (max 110 chars) of WHAT changed (e.g. 'Release shifted from Dec 2026 to Jan 2027 per Polymarket')",
+      "sourceName": "Exact primary source name from the live signals above",
+      "sourceUrl": "Exact verifiable https:// URL from the live signals above",
+      "confidence": "high" | "medium" | "speculative"
+    }
+  ],
   "models": [
     {
-      "modelName": "Exact leaked/rumored model name or stealth codename from the live signals above",
-      "aaModelName": "Model Name & expected reasoning tier (e.g. 'GPT-6.3 Astra (Max)', 'Gemini 4 Krypton (xhigh)', or same as modelName)",
+      "modelName": "Exact NEW leaked/rumored model name or stealth codename NOT already in the Sheet",
+      "aaModelName": "Model Name & expected reasoning tier (e.g. 'GPT-6.3 Astra (Max)', or same as modelName)",
       "companyName": "Canonical lab name (or 'Suspected: <Lab>' / 'Unknown (Stealth)' if unattributed stealth model)",
       "flag": "Country flag emoji (🇺🇸, 🇨🇳, 🇫🇷, 🌐)",
       "expectedWindow": "Concise 2-month window (e.g. 'Mid Dec 2026', 'Late Dec 2026', 'Jan 2027', 'Feb 2027')",
@@ -1376,7 +1453,7 @@ Return ONLY valid JSON (no markdown commentary outside the JSON), sorted chronol
       "signals": ["Concrete evidence point 1 from live feed", "Concrete evidence point 2"],
       "dePrice": "Expected DE monthly chat price matching that lab's tier (e.g. '20-23€', '107-214€', '14-22€') or '' if free/open-weights/stealth",
       "usPrice": "Expected US monthly chat price matching that lab's tier (e.g. '$20', '$100-200', '$17-20') or '' if free/open-weights/stealth",
-      "apiModelName": "Exact leaked/stealth API slug if known (e.g. 'tinsel-alpha', 'gpt-6.3-astra', 'claude-sonnet-5-6') or probable kebab-case slug",
+      "apiModelName": "Exact leaked/stealth API slug if known or probable kebab-case slug",
       "apiProviderSource": "Expected API provider ('Official API', 'OpenRouter', 'Hugging Face', 'Stealth Endpoint', etc.)",
       "apiEndpointUrl": "Expected API chat/messages endpoint URL (matching that lab's baseline endpoint or OpenRouter)",
       "estimatedScores": {
@@ -1442,7 +1519,7 @@ Return ONLY valid JSON (no markdown commentary outside the JSON), sorted chronol
         timeoutPromise,
       ]);
       const fbText = (fbResponse.text || '').trim();
-      if (fbText && extractJsonArrayFromText(fbText).length > 0) {
+      if (fbText && extractJsonPayloadFromText(fbText).isValid) {
         rawText = fbText;
         modelNameUsed = `${attempt.model} (10 live feeds)`;
         break;
@@ -1490,9 +1567,97 @@ Return ONLY valid JSON (no markdown commentary outside the JSON), sorted chronol
     }
   }
 
-  const parsedItems = extractJsonArrayFromText(rawText);
-  if (parsedItems.length === 0) {
+  const parsedPayload = extractJsonPayloadFromText(rawText);
+  const parsedItems = parsedPayload.models;
+  const parsedRawUpdates = parsedPayload.updates;
+  if (!parsedPayload.isValid) {
     warnings.push('Gemini response could not be parsed as structured JSON.');
+  }
+
+  // Parse & validate concrete diffs against existing future models in the Sheet
+  const updates: FutureRumorDiffUpdate[] = [];
+  const seenUpdateRows = new Set<number>();
+  for (let i = 0; i < parsedRawUpdates.length; i++) {
+    const raw = parsedRawUpdates[i] as Record<string, unknown>;
+    const rowNum = Number(raw?.sheetRowNumber);
+    if (!Number.isFinite(rowNum)) continue;
+    const existing = existingFutureByRow.get(Math.round(rowNum));
+    if (!existing || seenUpdateRows.has(existing.sheetRowNumber)) continue;
+
+    const proposedModelName = String(raw?.proposedModelName || existing.modelName)
+      .replace(/^🔮\s*/, '')
+      .trim()
+      .slice(0, 80) || existing.modelName;
+    const rawProposedComp = String(raw?.proposedCompanyName || existing.companyName).trim().slice(0, 60);
+    const proposedCompanyName = extractCanonicalRumorCompany(rawProposedComp) || existing.companyName;
+    const rawPropDate = String(raw?.proposedReleaseDate || '').trim();
+    const proposedReleaseDate = /^\d{4}-\d{2}-\d{2}$/.test(rawPropDate)
+      ? rawPropDate
+      : existing.estimatedReleaseDate;
+    const rawPropStory = String(raw?.proposedStoryline || existing.storyline)
+      .replace(/^🔮\s*/, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 220);
+    const existingStoryClean = existing.storyline
+      .replace(/^🔮\s*/, '')
+      .replace(/\s*https?:\/\/\S+\s*$/i, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    const changedFields: FutureRumorDiffField[] = [];
+    if (normalizeModelKey(proposedModelName) !== normalizeModelKey(existing.modelName)) {
+      changedFields.push('modelName');
+    }
+    if (
+      proposedCompanyName &&
+      normalizeModelKey(proposedCompanyName) !== normalizeModelKey(existing.companyName)
+    ) {
+      changedFields.push('companyName');
+    }
+    if (proposedReleaseDate && proposedReleaseDate !== existing.estimatedReleaseDate) {
+      changedFields.push('estimatedReleaseDate');
+    }
+    if (
+      rawPropStory &&
+      rawPropStory.toLowerCase() !== existingStoryClean.toLowerCase() &&
+      rawPropStory.toLowerCase() !== existing.storyline.toLowerCase()
+    ) {
+      changedFields.push('storyline');
+    }
+
+    if (changedFields.length === 0) continue;
+
+    seenUpdateRows.add(existing.sheetRowNumber);
+    const sourceName = String(raw?.sourceName || 'LLM Rumor Tracker').trim().slice(0, 60);
+    const fallbackUrl =
+      groundingSources[i % Math.max(1, groundingSources.length)]?.url ||
+      'https://www.testingcatalog.com/';
+    const sourceUrl = sanitizeHttpUrl(raw?.sourceUrl, fallbackUrl);
+    const changeSummary = String(raw?.changeSummary || '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 140);
+
+    updates.push({
+      id: `diff-row-${existing.sheetRowNumber}`,
+      sheetRowNumber: existing.sheetRowNumber,
+      existingModelName: existing.modelName,
+      existingCompanyName: existing.companyName,
+      existingReleaseDate: existing.estimatedReleaseDate,
+      existingStoryline: existingStoryClean || existing.storyline,
+      proposedModelName,
+      proposedCompanyName,
+      proposedReleaseDate,
+      proposedStoryline: rawPropStory || existingStoryClean || existing.storyline,
+      changeSummary:
+        changeSummary ||
+        `Updated: ${changedFields.join(', ')}`,
+      changedFields,
+      sourceName,
+      sourceUrl,
+      confidence: sanitizeConfidence(raw?.confidence),
+    });
   }
 
   const findLabFallbackBaseline = (companyName: string) => {
@@ -1526,7 +1691,10 @@ Return ONLY valid JSON (no markdown commentary outside the JSON), sorted chronol
     if (isExcludedNonLlmText(modelName, rawStoryline)) continue;
 
     const norm = normalizeModelKey(modelName);
-    if (!norm || seenModels.has(norm) || existingNormSet.has(norm)) continue;
+    // Strictly exclude both already-released models AND already-tracked future models in the Sheet!
+    if (!norm || seenModels.has(norm) || existingNormSet.has(norm) || existingFutureNormSet.has(norm)) {
+      continue;
+    }
     seenModels.add(norm);
 
     const sourceName = String(raw?.sourceName || 'LLM Rumor Tracker').trim().slice(0, 60);
@@ -1671,6 +1839,7 @@ Return ONLY valid JSON (no markdown commentary outside the JSON), sorted chronol
     modelUsed: modelNameUsed,
     sources: enrichedSources,
     models,
+    updates,
     groundingSources: groundingSources.slice(0, 20),
     warnings: warnings.length > 0 ? warnings : undefined,
   };

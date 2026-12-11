@@ -1,6 +1,8 @@
 import { ModelRecord, SheetColumnLayout } from '../types';
 import {
+  ExistingFutureRumorSnapshot,
   FutureEstimatedScores,
+  FutureRumorDiffUpdate,
   FutureRumorModel,
   FutureRumorsReport,
   FutureRumorsResearchRequest,
@@ -9,6 +11,7 @@ import {
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { buildAuthJsonHeaders, parseMonitorJsonResponse } from './monitorApiClient';
 import {
+  batchUpdateSheetCells,
   CellUpdateSpec,
   columnIndexToA1,
   fetchSheetValues,
@@ -220,8 +223,55 @@ export async function requestFutureRumorsResearch(
     }
   }
 
+  // Collect existing future rumor models already in the Sheet so the researcher
+  // checks them for concrete diffs instead of re-researching or duplicating them
+  const existingFutureModels: ExistingFutureRumorSnapshot[] = models
+    .filter((m) => Boolean(m.isFuture) && typeof m.sheetRowNumber === 'number')
+    .sort((a, b) => (a.sheetRowNumber ?? 9999) - (b.sheetRowNumber ?? 9999))
+    .map((m) => {
+      const rowNum = m.sheetRowNumber as number;
+      const rawRow = rawRows?.[rowNum - 1];
+      const rawNameCell =
+        rawRow && columnLayout && columnLayout.colModelName >= 0
+          ? (rawRow[columnLayout.colModelName] || '').trim()
+          : '';
+      const rawStoryCell =
+        rawRow && columnLayout && columnLayout.colStoryline >= 0
+          ? (rawRow[columnLayout.colStoryline] || '').trim()
+          : '';
+      const rawDateCell =
+        rawRow && columnLayout && columnLayout.colReleaseDate >= 0
+          ? (rawRow[columnLayout.colReleaseDate] || '').trim()
+          : '';
+      const rawCreatorCell =
+        rawRow && columnLayout && columnLayout.colModelCreator >= 0
+          ? (rawRow[columnLayout.colModelCreator] || '').trim()
+          : '';
+      const rawAaNameCell =
+        rawRow && columnLayout && typeof columnLayout.colAaModelName === 'number' && columnLayout.colAaModelName >= 0
+          ? (rawRow[columnLayout.colAaModelName] || '').trim()
+          : '';
+
+      const cleanModelName = (rawNameCell || m.displayName || m.name || '')
+        .replace(/^🔮\s*/, '')
+        .trim();
+
+      return {
+        sheetRowNumber: rowNum,
+        modelName: cleanModelName,
+        companyName: rawCreatorCell || m.companyName || '',
+        estimatedReleaseDate: rawDateCell || m.releaseDate || '',
+        storyline: rawStoryCell || m.storyline || '',
+        aaModelName: rawAaNameCell || undefined,
+        apiModelName: m.apiModelName || undefined,
+        scoreNew: m.scoreNew ?? m.scoreNewReported ?? null,
+      };
+    })
+    .filter((f) => Boolean(f.modelName));
+
   const payload: FutureRumorsResearchRequest = {
     existingModelNames,
+    existingFutureModels,
     existingExpectationsNote,
     labTrajectories,
     targetCount,
@@ -242,7 +292,11 @@ export async function requestFutureRumorsResearch(
   if (!data.report) {
     throw new Error(data.error || 'No future rumors report returned.');
   }
-  return data.report;
+  return {
+    ...data.report,
+    models: Array.isArray(data.report.models) ? data.report.models : [],
+    updates: Array.isArray(data.report.updates) ? data.report.updates : [],
+  };
 }
 
 /**
@@ -282,6 +336,105 @@ export function findExistingFutureRowRange(
   };
 }
 
+export interface ApplyFutureRumorDiffUpdatesParams {
+  spreadsheetId: string;
+  sheetTitle: string;
+  layout: SheetColumnLayout;
+  updates: FutureRumorDiffUpdate[];
+  accessToken: string;
+}
+
+/**
+ * Applies selected diff updates to EXISTING future model rows in-place (zero rows inserted or deleted!).
+ * Only updates cells whose fields actually changed (modelName/codename, companyName, estimatedReleaseDate, storyline).
+ */
+export async function applyFutureRumorDiffUpdatesToSheet(
+  params: ApplyFutureRumorDiffUpdatesParams
+): Promise<{ totalUpdatedCells: number; updatedRowCount: number }> {
+  const { spreadsheetId, sheetTitle, layout, updates, accessToken } = params;
+  if (updates.length === 0) {
+    return { totalUpdatedCells: 0, updatedRowCount: 0 };
+  }
+
+  const quotedTab = quoteSheetTitle(sheetTitle);
+  const cellUpdates: CellUpdateSpec[] = [];
+  const touchedRows = new Set<number>();
+
+  for (const upd of updates) {
+    const rowNum = upd.sheetRowNumber;
+    if (!Number.isFinite(rowNum) || rowNum < 36) continue;
+
+    const cleanExistingName = upd.existingModelName.replace(/^🔮\s*/, '').trim();
+    const cleanProposedName = upd.proposedModelName.replace(/^🔮\s*/, '').trim();
+    if (
+      cleanProposedName &&
+      cleanProposedName !== cleanExistingName &&
+      layout.colModelName >= 0
+    ) {
+      cellUpdates.push({
+        range: `${quotedTab}!${columnIndexToA1(layout.colModelName)}${rowNum}`,
+        value: `🔮 ${cleanProposedName}`,
+      });
+      touchedRows.add(rowNum);
+    }
+
+    const cleanProposedCompany = extractCanonicalCompanyName(upd.proposedCompanyName);
+    if (
+      cleanProposedCompany &&
+      cleanProposedCompany !== upd.existingCompanyName.trim() &&
+      layout.colModelCreator >= 0
+    ) {
+      cellUpdates.push({
+        range: `${quotedTab}!${columnIndexToA1(layout.colModelCreator)}${rowNum}`,
+        value: cleanProposedCompany,
+      });
+      touchedRows.add(rowNum);
+    }
+
+    const cleanProposedDate = upd.proposedReleaseDate.trim();
+    if (
+      cleanProposedDate &&
+      cleanProposedDate !== upd.existingReleaseDate.trim() &&
+      layout.colReleaseDate >= 0
+    ) {
+      cellUpdates.push({
+        range: `${quotedTab}!${columnIndexToA1(layout.colReleaseDate)}${rowNum}`,
+        value: cleanProposedDate,
+      });
+      touchedRows.add(rowNum);
+    }
+
+    const cleanProposedStory = upd.proposedStoryline.replace(/^🔮\s*/, '').trim();
+    const cleanExistingStory = upd.existingStoryline.replace(/^🔮\s*/, '').trim();
+    if (
+      cleanProposedStory &&
+      cleanProposedStory !== cleanExistingStory &&
+      layout.colStoryline >= 0
+    ) {
+      const hasUrl = /https?:\/\//i.test(cleanProposedStory);
+      const storyWithSource =
+        !hasUrl && upd.sourceUrl && /^https?:\/\//i.test(upd.sourceUrl)
+          ? `🔮 ${cleanProposedStory} (${upd.sourceUrl})`
+          : `🔮 ${cleanProposedStory}`;
+      cellUpdates.push({
+        range: `${quotedTab}!${columnIndexToA1(layout.colStoryline)}${rowNum}`,
+        value: storyWithSource,
+      });
+      touchedRows.add(rowNum);
+    }
+  }
+
+  if (cellUpdates.length === 0) {
+    return { totalUpdatedCells: 0, updatedRowCount: 0 };
+  }
+
+  const res = await batchUpdateSheetCells(spreadsheetId, cellUpdates, accessToken);
+  return {
+    totalUpdatedCells: res.totalUpdatedCells,
+    updatedRowCount: touchedRows.size,
+  };
+}
+
 export interface WriteFutureRumorsToSheetParams {
   spreadsheetId: string;
   sheetId: number;
@@ -289,7 +442,7 @@ export interface WriteFutureRumorsToSheetParams {
   layout: SheetColumnLayout;
   firstReleasedHistoryRow: number;
   existingFutureRange: { startRow1Based: number; endRow1BasedInclusive: number; count: number } | null;
-  replaceExisting: boolean;
+  replaceExisting?: boolean;
   rumors: FutureRumorModel[];
   releasedModels?: ModelRecord[];
   accessToken: string;
@@ -378,8 +531,11 @@ export async function writeFutureRumorsToSheet(
         }
       : null;
 
+  // Non-destructive append by default: NEVER delete existing future rows unless explicitly requested.
+  // Appending directly below `existingFutureRange.endRow1BasedInclusive` keeps all existing rows intact
+  // AND inserts strictly inside row 36..bottom so Google Sheets expands all Row 3 / Row 35 ranges automatically!
   const deleteRange1Based =
-    replaceExisting &&
+    replaceExisting === true &&
     safeExistingRange &&
     safeExistingRange.endRow1BasedInclusive >= safeExistingRange.startRow1Based
       ? safeExistingRange
@@ -388,10 +544,13 @@ export async function writeFutureRumorsToSheet(
   const deletedCount = deleteRange1Based
     ? deleteRange1Based.endRow1BasedInclusive - deleteRange1Based.startRow1Based + 1
     : 0;
-  const insertAtRow1Based = Math.max(
-    minProtectedModelRow,
-    firstReleasedHistoryRow - deletedCount
-  );
+  const insertAtRow1Based = deleteRange1Based
+    ? Math.max(minProtectedModelRow, firstReleasedHistoryRow - deletedCount)
+    : safeExistingRange
+    ? safeExistingRange.endRow1BasedInclusive + 1
+    : Math.max(minProtectedModelRow, firstReleasedHistoryRow);
+  const previousBottomBorderRow1Based =
+    !deleteRange1Based && safeExistingRange ? safeExistingRange.endRow1BasedInclusive : undefined;
 
   const quotedTab = quoteSheetTitle(sheetTitle);
   const cellUpdates: CellUpdateSpec[] = [];
@@ -736,6 +895,7 @@ export async function writeFutureRumorsToSheet(
         italic: true,
         bold: false,
         bottomSeparatorBorderColor: { red: 0.55, green: 0.46, blue: 0.88 },
+        clearBottomBorderOnRow1Based: previousBottomBorderRow1Based,
         numberFormatCols: [
           ...Array.from(formattedBenchmarkCols.entries()).map(([col0Based, pattern]) => ({
             col0Based,
