@@ -861,6 +861,7 @@ export default function App() {
               isPreTranslatedCategoryNames={isPreTranslatedCategoryNames}
               lang={lang}
               onClose={handleCloseWeighting}
+              onScrollToParagraph={scrollToParagraph}
             />
           </div>
         </div>
@@ -920,8 +921,6 @@ export default function App() {
         onCorrelationsImputationStepChange={handleCorrelationsImputationStepChange}
         compareChartMode={compareChartMode}
         onCompareChartModeChange={setCompareChartMode}
-        compareImputationStep={compareImputationStep}
-        onCompareImputationStepChange={handleCompareImputationStepChange}
         labActiveGroup={labActiveGroup}
         onLabActiveGroupChange={handleLabActiveGroupChangeFromTabBar}
         labCounts={labCounts}
@@ -1142,6 +1141,8 @@ export default function App() {
                     isCustomWeighted={filters.weightedDataset.isWeighted}
                     benchmarkChartMode={compareChartMode}
                     imputationStep={compareImputationStep}
+                    onImputationStepChange={handleCompareImputationStepChange}
+                    onOpenImputationMethodology={handleOpenImputationMethodology}
                     onScrollToParagraph={scrollToParagraph}
                     onSelectCompany={handleCompareSelectCompany}
                   />

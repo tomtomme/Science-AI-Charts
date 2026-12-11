@@ -53,6 +53,7 @@ import {
 } from '../utils/compareHelpers';
 import { CompareModelsCard } from './compare/CompareModelsCard';
 import { CompareRadarChart } from './compare/CompareRadarChart';
+import { UnifiedImputationSlider } from './UnifiedImputationSlider';
 
 export interface CompareViewProps {
   allModels: ModelRecord[];
@@ -72,6 +73,8 @@ export interface CompareViewProps {
   isCustomWeighted?: boolean;
   benchmarkChartMode?: 'bars' | 'radar';
   imputationStep?: number;
+  onImputationStepChange?: (step: number) => void;
+  onOpenImputationMethodology?: () => void;
   onScrollToParagraph?: (targetId: string) => void;
   onSelectCompany?: (company: string) => void;
 }
@@ -94,6 +97,8 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
   isCustomWeighted = false,
   benchmarkChartMode = 'radar',
   imputationStep = 9,
+  onImputationStepChange,
+  onOpenImputationMethodology,
   onScrollToParagraph,
   onSelectCompany,
 }) => {
@@ -901,6 +906,16 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
               <Plus className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
             </button>
           </div>
+
+          {onImputationStepChange && (
+            <UnifiedImputationSlider
+              step={clampedImputationStep}
+              onChange={onImputationStepChange}
+              lang={lang}
+              onOpenImputationMethodology={onOpenImputationMethodology}
+              tooltipAlign="right"
+            />
+          )}
         </div>
       </section>
 

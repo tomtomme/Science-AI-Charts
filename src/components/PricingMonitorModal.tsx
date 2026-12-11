@@ -2336,7 +2336,9 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
           sparseUpdates,
           boldSpecs,
           accessToken,
-          formulaCopySpecs
+          formulaCopySpecs,
+          56,
+          sheetTitle
         );
         didMutateSheet = true;
         totalUpdatedCells += insertRes.totalUpdatedCells;
@@ -2648,7 +2650,9 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         sparseUpdates,
         boldSpecs,
         accessToken,
-        formulaCopySpecs
+        formulaCopySpecs,
+        56,
+        sheetTitle
       );
 
       setActiveRowDraft(null);

@@ -649,10 +649,360 @@ export interface FormulaCopySpec {
   col0Based: number;
 }
 
+const ARRAY_FORMULA_SHIFT_REGEX =
+  /^=\s*(?:\{|.*\b(?:MAP|ARRAYFORMULA|ARRAY_CONSTRAIN|BYROW|BYCOL|SCAN|MAKEARRAY|FILTER|QUERY|SORT|SORTN|UNIQUE|VSTACK|HSTACK|FLATTEN|TOCOL|TOROW|SEQUENCE|TRANSPOSE|SPLIT|CHOOSECOLS|CHOOSEROWS|WRAPROWS|WRAPCOLS)\s*\()/i;
+
+const BOUNDED_VERTICAL_RANGE_RE =
+  /(\$?)([A-Za-z]{1,2})(\$?)(\d+)\s*:\s*(\$?)([A-Za-z]{1,2})(\$?)(\d+)/g;
+const OPEN_VERTICAL_RANGE_RE =
+  /(\$?)([A-Za-z]{1,2})(\$?)(\d+)\s*:\s*(\$?)([A-Za-z]{1,2})(?![A-Za-z0-9_])/g;
+
+interface HeaderArrayFormulaSnapshot {
+  row1Based: number;
+  col0Based: number;
+  origStartRow: number;
+  origEndRow: number | null;
+}
+
+interface ArrayFormulaShiftInspection {
+  resolvedTitle: string | null;
+  arrayFormulaCols: Set<number>;
+  headerArrayFormulas: HeaderArrayFormulaSnapshot[];
+}
+
+function detectDominantVerticalRange(
+  formula: string,
+  earliestRow1Based: number,
+  maxColExclusive: number
+): { origStartRow: number; origEndRow: number | null } | null {
+  const minCandidateStart = Math.max(25, earliestRow1Based - 2);
+  const boundedCounts = new Map<string, { start: number; end: number; count: number }>();
+
+  BOUNDED_VERTICAL_RANGE_RE.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = BOUNDED_VERTICAL_RANGE_RE.exec(formula)) !== null) {
+    const colA = m[2].toUpperCase();
+    const colB = m[6].toUpperCase();
+    if (colA !== colB) continue;
+    const colIdx = a1ColToIndex(colA);
+    if (colIdx < 0 || colIdx >= maxColExclusive) continue;
+    const r1 = parseInt(m[4], 10);
+    const r2 = parseInt(m[8], 10);
+    if (!Number.isFinite(r1) || !Number.isFinite(r2)) continue;
+    if (r1 < minCandidateStart || r2 <= r1 + 5) continue;
+    const key = `${r1}:${r2}`;
+    const existing = boundedCounts.get(key);
+    if (existing) existing.count += 1;
+    else boundedCounts.set(key, { start: r1, end: r2, count: 1 });
+  }
+
+  if (boundedCounts.size > 0) {
+    let best: { start: number; end: number; count: number } | null = null;
+    for (const entry of boundedCounts.values()) {
+      if (
+        !best ||
+        entry.count > best.count ||
+        (entry.count === best.count && entry.end - entry.start > best.end - best.start)
+      ) {
+        best = entry;
+      }
+    }
+    if (best) {
+      return { origStartRow: best.start, origEndRow: best.end };
+    }
+  }
+
+  // Fallback for open-ended vertical ranges such as AV36:AV
+  const openCounts = new Map<number, number>();
+  OPEN_VERTICAL_RANGE_RE.lastIndex = 0;
+  while ((m = OPEN_VERTICAL_RANGE_RE.exec(formula)) !== null) {
+    const colA = m[2].toUpperCase();
+    const colB = m[6].toUpperCase();
+    if (colA !== colB) continue;
+    const colIdx = a1ColToIndex(colA);
+    if (colIdx < 0 || colIdx >= maxColExclusive) continue;
+    const r1 = parseInt(m[4], 10);
+    if (!Number.isFinite(r1) || r1 < minCandidateStart) continue;
+    openCounts.set(r1, (openCounts.get(r1) || 0) + 1);
+  }
+
+  if (openCounts.size > 0) {
+    let bestStart = earliestRow1Based;
+    let bestCount = -1;
+    for (const [r1, cnt] of openCounts.entries()) {
+      if (cnt > bestCount) {
+        bestCount = cnt;
+        bestStart = r1;
+      }
+    }
+    return { origStartRow: bestStart, origEndRow: null };
+  }
+
+  return null;
+}
+
+function normalizeArrayFormulaRowRanges(
+  formula: string,
+  origStartRow: number,
+  origEndRow: number | null,
+  insertedCount: number,
+  deletedCount: number,
+  maxColExclusive: number
+): string {
+  if (!formula) return formula;
+  const netDelta = insertedCount - deletedCount;
+  let updated = formula;
+
+  if (origEndRow !== null) {
+    const targetStartRow = origStartRow;
+    const targetEndRow = Math.max(origStartRow, origEndRow + netDelta);
+    const minExpectedR1 = Math.max(1, origStartRow - deletedCount);
+    const maxExpectedR1 = origStartRow + Math.max(insertedCount, deletedCount);
+    const minExpectedR2 = Math.max(origStartRow + 1, origEndRow + Math.min(0, netDelta) - deletedCount);
+    const maxExpectedR2 = origEndRow + Math.max(0, netDelta) + insertedCount;
+
+    updated = updated.replace(
+      BOUNDED_VERTICAL_RANGE_RE,
+      (
+        fullMatch,
+        d1: string,
+        colA: string,
+        d2: string,
+        r1Str: string,
+        d3: string,
+        colB: string,
+        d4: string,
+        r2Str: string
+      ) => {
+        if (colA.toUpperCase() !== colB.toUpperCase()) return fullMatch;
+        const colIdx = a1ColToIndex(colA);
+        if (colIdx < 0 || colIdx >= maxColExclusive) return fullMatch;
+        const r1 = parseInt(r1Str, 10);
+        const r2 = parseInt(r2Str, 10);
+        if (!Number.isFinite(r1) || !Number.isFinite(r2) || r2 <= r1) return fullMatch;
+        if (r1 < minExpectedR1 || r1 > maxExpectedR1) return fullMatch;
+        if (r2 < minExpectedR2 || r2 > maxExpectedR2) return fullMatch;
+        return `${d1}${colA}${d2}${targetStartRow}:${d3}${colB}${d4}${targetEndRow}`;
+      }
+    );
+  }
+
+  if (insertedCount > 0) {
+    const shiftedTop = origStartRow + insertedCount;
+    updated = updated.replace(
+      OPEN_VERTICAL_RANGE_RE,
+      (fullMatch, d1: string, colA: string, d2: string, r1Str: string, d3: string, colB: string) => {
+        if (colA.toUpperCase() !== colB.toUpperCase()) return fullMatch;
+        const colIdx = a1ColToIndex(colA);
+        if (colIdx < 0 || colIdx >= maxColExclusive) return fullMatch;
+        const r1 = parseInt(r1Str, 10);
+        if (r1 !== shiftedTop) return fullMatch;
+        return `${d1}${colA}${d2}${origStartRow}:${d3}${colB}`;
+      }
+    );
+  }
+
+  return updated;
+}
+
+function buildContiguousColumnSpans(
+  maxColExclusive: number,
+  excludedCols: Set<number>
+): Array<{ startCol: number; endCol: number }> {
+  const spans: Array<{ startCol: number; endCol: number }> = [];
+  let spanStart: number | null = null;
+  for (let c = 0; c < maxColExclusive; c++) {
+    if (excludedCols.has(c)) {
+      if (spanStart !== null) {
+        spans.push({ startCol: spanStart, endCol: c });
+        spanStart = null;
+      }
+    } else if (spanStart === null) {
+      spanStart = c;
+    }
+  }
+  if (spanStart !== null) {
+    spans.push({ startCol: spanStart, endCol: maxColExclusive });
+  }
+  return spans;
+}
+
+function buildIncludedColumnSpans(
+  maxColExclusive: number,
+  includedCols: Set<number>
+): Array<{ startCol: number; endCol: number }> {
+  const spans: Array<{ startCol: number; endCol: number }> = [];
+  let spanStart: number | null = null;
+  for (let c = 0; c < maxColExclusive; c++) {
+    if (includedCols.has(c)) {
+      if (spanStart === null) spanStart = c;
+    } else if (spanStart !== null) {
+      spans.push({ startCol: spanStart, endCol: c });
+      spanStart = null;
+    }
+  }
+  if (spanStart !== null) {
+    spans.push({ startCol: spanStart, endCol: maxColExclusive });
+  }
+  return spans;
+}
+
 /**
- * Inserts a new row at a 1-based row position, optionally clones existing Sheet formulas
- * (such as the user's NEW / OLD / Worst Case formulas) via PASTE_FORMULA with relative row shifts,
- * writes explicit sparse cells, and applies bold/non-bold text & number formatting.
+ * Detects every column within `0..maxColExclusive - 1` covered by a Google Sheets array/spilling formula
+ * (whether anchored above `earliestRow1Based` such as Row 35 `=MAP(...)`, anchored at/below it,
+ * or spilling horizontally from another column). Google Sheets strictly rejects `insertRange` / `deleteRange`
+ * over any cell owned by an array formula, so those columns must be skipped during partial-row shifts and
+ * have their table-column row bounds re-synchronized afterward.
+ */
+async function inspectArrayFormulaColumnsForShift(
+  spreadsheetId: string,
+  sheetId: number,
+  sheetTitle: string | undefined,
+  earliestRow1Based: number,
+  maxColExclusive: number,
+  accessToken: string
+): Promise<ArrayFormulaShiftInspection> {
+  let resolvedTitle: string | null = sheetTitle || null;
+  if (!resolvedTitle) {
+    try {
+      const meta = await fetchSpreadsheetMetadata(spreadsheetId, accessToken);
+      const tab = meta.sheets.find((s) => s.sheetId === sheetId) || meta.sheets[0];
+      resolvedTitle = tab?.title || null;
+    } catch {
+      return { resolvedTitle: null, arrayFormulaCols: new Set(), headerArrayFormulas: [] };
+    }
+  }
+  if (!resolvedTitle) {
+    return { resolvedTitle: null, arrayFormulaCols: new Set(), headerArrayFormulas: [] };
+  }
+
+  try {
+    const [formulaRows, formattedRows] = await Promise.all([
+      fetchSheetValues(spreadsheetId, resolvedTitle, accessToken, 'FORMULA'),
+      fetchSheetValues(spreadsheetId, resolvedTitle, accessToken, 'FORMATTED_VALUE'),
+    ]);
+
+    const arrayFormulaCols = new Set<number>();
+    const headerArrayFormulas: HeaderArrayFormulaSnapshot[] = [];
+    const earliestRow0 = Math.max(0, earliestRow1Based - 1);
+    const headerScanStart0 = Math.max(0, earliestRow0 - 10);
+    const totalRows = Math.max(formulaRows.length, formattedRows.length);
+
+    // 1. Detect array formulas in header rows (e.g. Row 35) and record their pre-shift table-column bounds.
+    //    Also include `earliestRow0` itself in case a column anchors its spilling formula at Row 36.
+    const recordedHeaderKeys = new Set<string>();
+    for (let r0 = headerScanStart0; r0 <= Math.min(totalRows - 1, earliestRow0); r0++) {
+      const fRow = formulaRows[r0] || [];
+      for (let c = 0; c < Math.min(maxColExclusive, fRow.length); c++) {
+        const fCell = (fRow[c] || '').trim();
+        if (!ARRAY_FORMULA_SHIFT_REGEX.test(fCell)) continue;
+        arrayFormulaCols.add(c);
+        const dominant = detectDominantVerticalRange(fCell, earliestRow1Based, maxColExclusive);
+        if (dominant) {
+          const key = `${r0 + 1}:${c}`;
+          if (!recordedHeaderKeys.has(key)) {
+            recordedHeaderKeys.add(key);
+            headerArrayFormulas.push({
+              row1Based: r0 + 1,
+              col0Based: c,
+              origStartRow: dominant.origStartRow,
+              origEndRow: dominant.origEndRow,
+            });
+          }
+        }
+      }
+    }
+
+    // 2. Scan all rows from earliestRow0 downward for:
+    //    (a) Spilled output cells: FORMULA === "" while FORMATTED_VALUE !== "" (catches multi-col & arbitrary spills)
+    //    (b) Array formulas anchored at or below earliestRow0
+    for (let r0 = earliestRow0; r0 < totalRows; r0++) {
+      const fRow = formulaRows[r0] || [];
+      const vRow = formattedRows[r0] || [];
+      const rowLen = Math.min(maxColExclusive, Math.max(fRow.length, vRow.length));
+      for (let c = 0; c < rowLen; c++) {
+        if (arrayFormulaCols.has(c)) continue;
+        const fCell = (fRow[c] || '').trim();
+        const vCell = (vRow[c] || '').trim();
+        if ((!fCell && vCell !== '') || ARRAY_FORMULA_SHIFT_REGEX.test(fCell)) {
+          arrayFormulaCols.add(c);
+        }
+      }
+    }
+
+    return { resolvedTitle, arrayFormulaCols, headerArrayFormulas };
+  } catch {
+    return { resolvedTitle, arrayFormulaCols: new Set(), headerArrayFormulas: [] };
+  }
+}
+
+/**
+ * Re-synchronizes every Row 35 (or Row 36) spilling array formula after a partial-column row shift so that:
+ * 1) Shifted data-column range tops pushed down from Row 36 (e.g. `AV42:AV302`) are restored to Row 36 (`AV36:AV302`).
+ * 2) Unshifted array-formula column range bottoms (e.g. `E36:E304`) are aligned to `origEndRow + netDelta` (`E36:E302`),
+ *    preventing `#VALUE! All array arguments to MAP must be the same size` mismatches!
+ * Uses `batchUpdateCellsGrid` (`userEnteredValue.formulaValue`), which is 100% locale-independent.
+ */
+async function syncHeaderArrayFormulasAfterRowShift(
+  spreadsheetId: string,
+  sheetId: number,
+  inspection: ArrayFormulaShiftInspection,
+  insertedCount: number,
+  deletedCount: number,
+  maxColExclusive: number,
+  accessToken: string,
+  transformHeaderFormula?: (formula: string) => string
+): Promise<void> {
+  if (!inspection.resolvedTitle || inspection.headerArrayFormulas.length === 0) return;
+
+  try {
+    const postFormulas = await fetchSheetValues(
+      spreadsheetId,
+      inspection.resolvedTitle,
+      accessToken,
+      'FORMULA'
+    );
+    const blocks: GridRangeCellBlock[] = [];
+
+    for (const snap of inspection.headerArrayFormulas) {
+      const liveFormula = (postFormulas[snap.row1Based - 1]?.[snap.col0Based] || '').trim();
+      if (!liveFormula.startsWith('=')) continue;
+
+      let upgraded = normalizeArrayFormulaRowRanges(
+        liveFormula,
+        snap.origStartRow,
+        snap.origEndRow,
+        insertedCount,
+        deletedCount,
+        maxColExclusive
+      );
+      if (transformHeaderFormula) {
+        upgraded = transformHeaderFormula(upgraded);
+      }
+
+      if (upgraded !== liveFormula) {
+        blocks.push({
+          startRow0Based: snap.row1Based - 1,
+          startCol0Based: snap.col0Based,
+          rows: [[upgraded]],
+        });
+      }
+    }
+
+    if (blocks.length > 0) {
+      await batchUpdateCellsGrid(spreadsheetId, sheetId, blocks, accessToken);
+    }
+  } catch {
+    // Non-fatal: row shift and cell writes already succeeded
+  }
+}
+
+/**
+ * Inserts a new row at `insertAtRow1Based` strictly within the model table columns (`0..maxTableColumnExclusive`,
+ * keeping the Favicon & Link Lookup Table in `BF:BH` completely untouched!), skipping any spilling array-formula
+ * columns so Google Sheets never rejects `insertRange` over an array formula, copies per-row formulas from the
+ * row below, writes explicit sparse cells, applies bold/non-bold text & number formatting, and re-synchronizes
+ * Row 35 array-formula bounds so all `=MAP(...)` arguments stay identically sized.
  */
 export async function insertRowAndWriteSparseCells(
   spreadsheetId: string,
@@ -662,27 +1012,42 @@ export async function insertRowAndWriteSparseCells(
   boldCells: CellBoldSpec[],
   accessToken: string,
   formulaCopySpecs: FormulaCopySpec[] = [],
-  maxTableColumnExclusive = 56
+  maxTableColumnExclusive = 56,
+  sheetTitle?: string
 ): Promise<{ totalUpdatedCells: number }> {
   const batchUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
     spreadsheetId
   )}:batchUpdate`;
 
   const safeEndCol = Math.max(30, maxTableColumnExclusive);
+  const inspection = await inspectArrayFormulaColumnsForShift(
+    spreadsheetId,
+    sheetId,
+    sheetTitle,
+    insertAtRow1Based,
+    safeEndCol,
+    accessToken
+  );
+
+  const shiftSpans = buildContiguousColumnSpans(safeEndCol, inspection.arrayFormulaCols);
+  const safeFormulaCopySpecs = formulaCopySpecs.filter(
+    (spec) => !inspection.arrayFormulaCols.has(spec.col0Based)
+  );
+
   const requests: Array<Record<string, unknown>> = [
-    {
+    ...shiftSpans.map((span) => ({
       insertRange: {
         range: {
           sheetId,
           startRowIndex: insertAtRow1Based - 1,
           endRowIndex: insertAtRow1Based,
-          startColumnIndex: 0,
-          endColumnIndex: safeEndCol,
+          startColumnIndex: span.startCol,
+          endColumnIndex: span.endCol,
         },
         shiftDimension: 'ROWS',
       },
-    },
-    ...formulaCopySpecs.map((spec) => ({
+    })),
+    ...safeFormulaCopySpecs.map((spec) => ({
       copyPaste: {
         source: {
           sheetId,
@@ -704,18 +1069,30 @@ export async function insertRowAndWriteSparseCells(
     })),
   ];
 
-  const insertRes = await sheetsFetch(batchUrl, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ requests }),
-  });
+  if (requests.length > 0) {
+    const insertRes = await sheetsFetch(batchUrl, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ requests }),
+    });
 
-  if (!insertRes.ok) {
-    throw await parseApiError(insertRes, `Failed to insert new row at row ${insertAtRow1Based}`);
+    if (!insertRes.ok) {
+      throw await parseApiError(insertRes, `Failed to insert new row at row ${insertAtRow1Based}`);
+    }
   }
+
+  await syncHeaderArrayFormulasAfterRowShift(
+    spreadsheetId,
+    sheetId,
+    inspection,
+    1,
+    0,
+    safeEndCol,
+    accessToken
+  );
 
   const writeResult = await batchUpdateSheetCells(spreadsheetId, cellUpdates, accessToken);
   if (boldCells.length > 0) {
@@ -742,14 +1119,18 @@ export interface InsertedRowsVisualStyle {
 
 /**
  * Atomically deletes an optional contiguous block of existing rows (e.g. previous Future Rumor rows),
- * inserts `rowCount` new rows at `insertAtRow1Based` strictly within the model table columns (`0..maxTableColumnExclusive`,
- * keeping the Favicon & Link Lookup Table in `BF:BH` completely untouched!), optionally copies formula columns
- * from the first released row shifted down below, styles the inserted block, and writes all sparse cell values.
+ * inserts `rowCount` new rows at `insertAtRow1Based` strictly within the non-array model table columns
+ * (`0..maxTableColumnExclusive`, keeping both the Favicon & Link Lookup Table in `BF:BH` AND all Row 35
+ * spilling `=MAP(...)` / `=ARRAYFORMULA(...)` columns completely untouched!), copies per-row formulas
+ * from the first released row shifted down below, restores clean formatting on any vacated rows in
+ * skipped array-formula columns, styles the inserted block, re-synchronizes Row 35 array-formula bounds
+ * to prevent `#VALUE!` length mismatches, and writes all sparse cell values.
  */
 export async function replaceAndInsertMultipleRows(
   spreadsheetId: string,
   sheetId: number,
   options: {
+    sheetTitle?: string;
     deleteRange1Based?: { startRow1Based: number; endRow1BasedInclusive: number } | null;
     insertAtRow1Based: number;
     rowCount: number;
@@ -757,10 +1138,12 @@ export async function replaceAndInsertMultipleRows(
     cellUpdates: CellUpdateSpec[];
     rowStyle?: InsertedRowsVisualStyle;
     maxTableColumnExclusive?: number;
+    transformHeaderFormula?: (formula: string) => string;
   },
   accessToken: string
 ): Promise<{ totalUpdatedCells: number; insertedStartRow: number; insertedEndRow: number }> {
   const {
+    sheetTitle,
     deleteRange1Based,
     insertAtRow1Based,
     rowCount,
@@ -768,6 +1151,7 @@ export async function replaceAndInsertMultipleRows(
     cellUpdates,
     rowStyle,
     maxTableColumnExclusive = 56,
+    transformHeaderFormula,
   } = options;
 
   if (rowCount <= 0) {
@@ -783,42 +1167,106 @@ export async function replaceAndInsertMultipleRows(
   )}:batchUpdate`;
 
   const safeEndCol = Math.max(30, maxTableColumnExclusive);
+  const hasDeleteRange = Boolean(
+    deleteRange1Based &&
+      deleteRange1Based.endRow1BasedInclusive >= deleteRange1Based.startRow1Based
+  );
+  const deletedCount =
+    hasDeleteRange && deleteRange1Based
+      ? deleteRange1Based.endRow1BasedInclusive - deleteRange1Based.startRow1Based + 1
+      : 0;
+  const earliestRow1Based =
+    hasDeleteRange && deleteRange1Based
+      ? Math.min(deleteRange1Based.startRow1Based, insertAtRow1Based)
+      : insertAtRow1Based;
+
+  const inspection = await inspectArrayFormulaColumnsForShift(
+    spreadsheetId,
+    sheetId,
+    sheetTitle,
+    earliestRow1Based,
+    safeEndCol,
+    accessToken
+  );
+
+  const shiftSpans = buildContiguousColumnSpans(safeEndCol, inspection.arrayFormulaCols);
+  const skippedArraySpans = buildIncludedColumnSpans(safeEndCol, inspection.arrayFormulaCols);
   const requests: Array<Record<string, unknown>> = [];
 
-  if (
-    deleteRange1Based &&
-    deleteRange1Based.endRow1BasedInclusive >= deleteRange1Based.startRow1Based
-  ) {
+  if (hasDeleteRange && deleteRange1Based) {
+    for (const span of shiftSpans) {
+      requests.push({
+        deleteRange: {
+          range: {
+            sheetId,
+            startRowIndex: deleteRange1Based.startRow1Based - 1,
+            endRowIndex: deleteRange1Based.endRow1BasedInclusive,
+            startColumnIndex: span.startCol,
+            endColumnIndex: span.endCol,
+          },
+          shiftDimension: 'ROWS',
+        },
+      });
+    }
+  }
+
+  for (const span of shiftSpans) {
     requests.push({
-      deleteRange: {
+      insertRange: {
         range: {
           sheetId,
-          startRowIndex: deleteRange1Based.startRow1Based - 1,
-          endRowIndex: deleteRange1Based.endRow1BasedInclusive,
-          startColumnIndex: 0,
-          endColumnIndex: safeEndCol,
+          startRowIndex: insertAtRow1Based - 1,
+          endRowIndex: insertAtRow1Based - 1 + rowCount,
+          startColumnIndex: span.startCol,
+          endColumnIndex: span.endCol,
         },
         shiftDimension: 'ROWS',
       },
     });
   }
 
-  requests.push({
-    insertRange: {
-      range: {
-        sheetId,
-        startRowIndex: insertAtRow1Based - 1,
-        endRowIndex: insertAtRow1Based - 1 + rowCount,
-        startColumnIndex: 0,
-        endColumnIndex: safeEndCol,
-      },
-      shiftDimension: 'ROWS',
-    },
-  });
+  // When replacing a LARGER old future block (e.g. 8 rows 36..43) with a SMALLER new block (e.g. 6 rows 36..41),
+  // rows 42..43 in the skipped array-formula columns were not shifted and now hold released models —
+  // copy normal released-row formatting from the first unaffected released row below to clear stale lavender/borders.
+  if (
+    hasDeleteRange &&
+    deleteRange1Based &&
+    deleteRange1Based.startRow1Based === insertAtRow1Based &&
+    skippedArraySpans.length > 0
+  ) {
+    const vacatedStart0 = insertAtRow1Based - 1 + rowCount;
+    const vacatedEnd0 = deleteRange1Based.endRow1BasedInclusive;
+    if (vacatedEnd0 > vacatedStart0) {
+      const cleanSourceRow0 = deleteRange1Based.endRow1BasedInclusive;
+      for (const span of skippedArraySpans) {
+        requests.push({
+          copyPaste: {
+            source: {
+              sheetId,
+              startRowIndex: cleanSourceRow0,
+              endRowIndex: cleanSourceRow0 + 1,
+              startColumnIndex: span.startCol,
+              endColumnIndex: span.endCol,
+            },
+            destination: {
+              sheetId,
+              startRowIndex: vacatedStart0,
+              endRowIndex: vacatedEnd0,
+              startColumnIndex: span.startCol,
+              endColumnIndex: span.endCol,
+            },
+            pasteType: 'PASTE_FORMAT',
+            pasteOrientation: 'NORMAL',
+          },
+        });
+      }
+    }
+  }
 
   // Row directly below the newly inserted block (0-based index)
   const sourceRow0BasedAfterInsert = insertAtRow1Based - 1 + rowCount;
   for (const col0Based of copyFormulaColsFromRowBelow) {
+    if (inspection.arrayFormulaCols.has(col0Based)) continue;
     requests.push({
       copyPaste: {
         source: {
@@ -911,6 +1359,24 @@ export async function replaceAndInsertMultipleRows(
     }
 
     if (rowStyle.bottomSeparatorBorderColor) {
+      // Clear any stale mid-block bottom separator borders in skipped array-formula columns when growing the block
+      if (rowCount > 1 && skippedArraySpans.length > 0) {
+        requests.push({
+          updateBorders: {
+            range: {
+              sheetId,
+              startRowIndex: startRow0,
+              endRowIndex: endRow0 - 1,
+              startColumnIndex: 0,
+              endColumnIndex: rowStyle.maxColumnExclusive,
+            },
+            bottom: {
+              style: 'NONE',
+            },
+          },
+        });
+      }
+
       requests.push({
         updateBorders: {
           range: {
@@ -929,21 +1395,34 @@ export async function replaceAndInsertMultipleRows(
     }
   }
 
-  const structRes = await sheetsFetch(batchUrl, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ requests }),
-  });
+  if (requests.length > 0) {
+    const structRes = await sheetsFetch(batchUrl, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ requests }),
+    });
 
-  if (!structRes.ok) {
-    throw await parseApiError(
-      structRes,
-      `Failed to insert ${rowCount} future rumor rows at row ${insertAtRow1Based}`
-    );
+    if (!structRes.ok) {
+      throw await parseApiError(
+        structRes,
+        `Failed to insert ${rowCount} future rumor rows at row ${insertAtRow1Based}`
+      );
+    }
   }
+
+  await syncHeaderArrayFormulasAfterRowShift(
+    spreadsheetId,
+    sheetId,
+    inspection,
+    rowCount,
+    deletedCount,
+    safeEndCol,
+    accessToken,
+    transformHeaderFormula
+  );
 
   const writeResult = await batchUpdateSheetCells(spreadsheetId, cellUpdates, accessToken);
   return {

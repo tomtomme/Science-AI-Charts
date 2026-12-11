@@ -87,8 +87,6 @@ interface TabControlBarProps {
   // Compare controls
   compareChartMode: 'bars' | 'radar';
   onCompareChartModeChange: (mode: 'bars' | 'radar') => void;
-  compareImputationStep: number;
-  onCompareImputationStepChange: (step: number) => void;
 
   // Labs controls
   labActiveGroup: LabGroup;
@@ -156,8 +154,6 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
   onCorrelationsImputationStepChange,
   compareChartMode,
   onCompareChartModeChange,
-  compareImputationStep,
-  onCompareImputationStepChange,
   labActiveGroup,
   onLabActiveGroupChange,
   labCounts,
@@ -667,14 +663,6 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                   <span>{lang === 'de' ? 'Spinnennetz' : 'Radar'}</span>
                 </button>
               </div>
-
-              <UnifiedImputationSlider
-                step={compareImputationStep}
-                onChange={onCompareImputationStepChange}
-                lang={lang}
-                onOpenImputationMethodology={onOpenImputationMethodology}
-                tooltipAlign="right"
-              />
             </div>
           )}
 

@@ -3,6 +3,7 @@ import { Minus, Plus, ExternalLink } from 'lucide-react';
 import { ScoreMode, BenchmarkComponent, Row33Metadata } from '../types';
 import {
   BENCHMARK_COMPONENTS,
+  FINAL_SCORE_TOOLTIP_DESCRIPTION,
   RETIRED_TIMELINE_BENCHMARKS,
   getBenchmarkCategoryLabel,
   getCompositeScoreLabel,
@@ -220,8 +221,8 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
         ),
         desc:
           lang === 'de'
-            ? 'Gewichteter Durchschnitt aus 9 unabhängigen Benchmarks (Gesamtgewicht 7,5: IQ, Datenanalyse/Excel & Wirtschaft/Recht je 0,5×; MMMU-Pro quadratisch gestreckt x²/100) — ausgelegt auf verlässliche wissenschaftliche und berufliche Nutzung.'
-            : 'Weighted average of 9 independent benchmarks (total weight 7.5: IQ, Data Analysis/Excel & Econ/Legal each 0.5×; MMMU-Pro quadratically stretched x²/100) — built for reliable scientific and professional utility.',
+            ? FINAL_SCORE_TOOLTIP_DESCRIPTION.de
+            : FINAL_SCORE_TOOLTIP_DESCRIPTION.en,
       };
     }
     if (activeCategoryComp) {

@@ -1,4 +1,4 @@
-import { BENCHMARK_COMPONENTS } from '../data/benchmarks';
+import { BENCHMARK_COMPONENTS, FINAL_SCORE_TOOLTIP_DESCRIPTION } from '../data/benchmarks';
 import { ActiveBenchmarkKey, BenchmarkWeights, ComponentBreakdown, ModelRecord, RawBenchmarkScores } from '../types';
 
 export const ACTIVE_BENCHMARK_KEYS: ActiveBenchmarkKey[] = [
@@ -25,54 +25,15 @@ export const DEFAULT_BENCHMARK_WEIGHTS: BenchmarkWeights = {
   visionPlotOld: 100,
 };
 
-export interface BenchmarkWeightPrompt {
-  promptDe: string;
-  promptEn: string;
-}
-
-export const BENCHMARK_WEIGHT_PROMPTS: Record<ActiveBenchmarkKey, BenchmarkWeightPrompt> = {
-  actCodeReason: {
-    promptDe: 'Wie wichtig ist Ihnen allgemeiner IQ & Coding?',
-    promptEn: 'How important is general IQ & coding?',
-  },
-  nonHallucination: {
-    promptDe: 'Wie wichtig ist Ihnen geringe Halluzination?',
-    promptEn: 'How important is low hallucination?',
-  },
-  scienceKnowledge: {
-    promptDe: 'Wie wichtig ist Ihnen breites Faktenwissen?',
-    promptEn: 'How important is broad science knowledge?',
-  },
-  integrity: {
-    promptDe: 'Wie wichtig ist Ihnen Integrität & Anti-Arroganz?',
-    promptEn: 'How important is integrity & anti-arrogance?',
-  },
-  medReasoning: {
-    promptDe: 'Wie wichtig ist Ihnen medizinische Diagnostik?',
-    promptEn: 'How important is medical reasoning?',
-  },
-  excelAgent: {
-    promptDe: 'Wie wichtig ist Ihnen Excel- & Datenanalyse?',
-    promptEn: 'How important is Excel & data analysis?',
-  },
-  trickQuestions: {
-    promptDe: 'Wie wichtig ist Ihnen Experimentieren & Engineering?',
-    promptEn: 'How important is experimenting & engineering?',
-  },
-  econLegal: {
-    promptDe: 'Wie wichtig ist Ihnen Wirtschaft & Recht?',
-    promptEn: 'How important is economics & legal work?',
-  },
-  visionPlotOld: {
-    promptDe: 'Wie wichtig ist Ihnen Bild- & Diagrammanalyse?',
-    promptEn: 'How important is image & plot reading?',
-  },
-};
-
 export interface WeightPreset {
   id: string;
   labelDe: string;
   labelEn: string;
+  badgeDe: string;
+  badgeEn: string;
+  descriptionDe: string;
+  descriptionEn: string;
+  scrollTargetId?: string;
   weights: BenchmarkWeights;
 }
 
@@ -81,37 +42,32 @@ export const WEIGHT_PRESETS: WeightPreset[] = [
     id: 'standard',
     labelDe: 'Standard',
     labelEn: 'Default',
+    badgeDe: '9 Benchmarks (7,5×)',
+    badgeEn: '9 Benchmarks (7.5×)',
+    descriptionDe: FINAL_SCORE_TOOLTIP_DESCRIPTION.de,
+    descriptionEn: FINAL_SCORE_TOOLTIP_DESCRIPTION.en,
+    scrollTargetId: 'note-col-m',
     weights: { ...DEFAULT_BENCHMARK_WEIGHTS },
-  },
-  {
-    id: 'research',
-    labelDe: 'Forschung & Fakten',
-    labelEn: 'Research & Facts',
-    weights: {
-      actCodeReason: 70,
-      nonHallucination: 100,
-      scienceKnowledge: 100,
-      integrity: 95,
-      medReasoning: 80,
-      excelAgent: 50,
-      trickQuestions: 45,
-      econLegal: 25,
-      visionPlotOld: 90,
-    },
   },
   {
     id: 'coding',
     labelDe: 'Coding & Agenten',
     labelEn: 'Coding & Agents',
+    badgeDe: 'Software & Tool-Use',
+    badgeEn: 'Software & Tool-Use',
+    descriptionDe:
+      'Fokus auf Softwareentwicklung, autonome Agenten und mehrstufige Tool-Workflows: IQ (100 %), GDPx-Engineering (100 %) und Vals.ai (100 %) auf Maximum, ergänzt durch Excel/Python-Sandbox (80 %) sowie Faktentreue und Integrität (je 70 %). Fachfremde Bereiche (Faktenwissen & Diagnostik je 30 %) treten zurück.',
+    descriptionEn:
+      'Focused on software engineering, autonomous agents, and multi-step tool workflows: IQ (100%), GDPx Engineering (100%), and Vals.ai (100%) maxed out, backed by Excel/Python sandbox (80%), Non-Hallucination, and Integrity (70% each). Less code-centric domains (Science & Diagnostics at 30%) take a back seat.',
     weights: {
       actCodeReason: 100,
       nonHallucination: 70,
-      scienceKnowledge: 40,
-      integrity: 60,
-      medReasoning: 20,
+      scienceKnowledge: 30,
+      integrity: 70,
+      medReasoning: 30,
       excelAgent: 80,
       trickQuestions: 100,
-      econLegal: 65,
+      econLegal: 100,
       visionPlotOld: 50,
     },
   },
@@ -119,16 +75,22 @@ export const WEIGHT_PRESETS: WeightPreset[] = [
     id: 'business',
     labelDe: 'Wirtschaft & Excel',
     labelEn: 'Economics & Excel',
+    badgeDe: 'Finanzen, Recht & Charts',
+    badgeEn: 'Finance, Legal & Charts',
+    descriptionDe:
+      'Fokus auf Finanzen, Rechtsanalyse, Tabellenkalkulation und Geschäftsberichte: Datenanalyse/Excel (100 %) und Vals.ai (100 %) auf Maximum, stark gestützt durch Faktentreue (90 %), Diagrammanalyse (90 %, für Charts & Reports), GDPx (85 %, inkl. Finanzen, Recht & Quant-Trading) sowie Integrität (80 %).',
+    descriptionEn:
+      'Focused on finance, legal analysis, spreadsheets, and executive reporting: Data Analysis/Excel (100%) and Vals.ai (100%) maxed out, strongly backed by Non-Hallucination (90%), Plot Reading (90%, for charts & reports), GDPx (85%, covering finance, legal & quant trading), and Integrity (80%).',
     weights: {
       actCodeReason: 75,
       nonHallucination: 90,
-      scienceKnowledge: 30,
-      integrity: 75,
-      medReasoning: 10,
+      scienceKnowledge: 25,
+      integrity: 80,
+      medReasoning: 15,
       excelAgent: 100,
-      trickQuestions: 45,
+      trickQuestions: 85,
       econLegal: 100,
-      visionPlotOld: 60,
+      visionPlotOld: 90,
     },
   },
 ];

@@ -9,15 +9,12 @@ import {
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { buildAuthJsonHeaders, parseMonitorJsonResponse } from './monitorApiClient';
 import {
-  batchUpdateSheetCells,
   CellUpdateSpec,
   columnIndexToA1,
   fetchSheetValues,
-  fetchSpreadsheetMetadata,
   quoteSheetTitle,
   replaceAndInsertMultipleRows,
 } from './googleSheetsService';
-import { isCommaDecimalLocale, localizeFormulaForLocale } from './imputationSetupService';
 
 const KNOWN_LAB_API_DEFAULTS: Record<string, { source: string; endpoint: string }> = {
   openai: { source: 'Official API', endpoint: 'https://api.openai.com/v1/chat/completions' },
@@ -719,12 +716,17 @@ export async function writeFutureRumorsToSheet(
     spreadsheetId,
     sheetId,
     {
+      sheetTitle,
       deleteRange1Based,
       insertAtRow1Based,
       rowCount: rumors.length,
       copyFormulaColsFromRowBelow: copyFormulaCols,
       cellUpdates,
       maxTableColumnExclusive: maxTableColExclusive,
+      transformHeaderFormula: hasLegacyFutureEmojiGuardInHeader
+        ? (formula) =>
+            formula.includes('🔮') ? stripFutureEmojiSkipFromMapFormula(formula) : formula
+        : undefined,
       rowStyle: {
         maxColumnExclusive: maxStyledCol,
         // Pale silver-lavender tint (#F1EEFC) so Future Forecast rows stand out immediately in Google Sheets
@@ -746,51 +748,6 @@ export async function writeFutureRumorsToSheet(
     },
     accessToken
   );
-
-  // Post-insertion:
-  // 1) If Google Sheets pushed any Row 35 MAP/ARRAYFORMULA data-column start row from `insertAtRow1Based` (36)
-  //    down to `insertAtRow1Based + rumors.length` (e.g. `AV44:AV307`), restore it to `insertAtRow1Based` (`AV36:AV307`).
-  // 2) If any Row 35 MAP formula still had a legacy 🔮 blanking guard, strip it using exact spreadsheet locale syntax.
-  try {
-    const [meta, postFormulas] = await Promise.all([
-      fetchSpreadsheetMetadata(spreadsheetId, accessToken),
-      fetchSheetValues(spreadsheetId, sheetTitle, accessToken, 'FORMULA'),
-    ]);
-    const useCommaDecimal = isCommaDecimalLocale(meta.locale);
-    const headerUpgrades: CellUpdateSpec[] = [];
-    const scanStart0 = Math.max(0, minProtectedModelRow - 5);
-    const scanEnd0 = Math.min(postFormulas.length - 1, insertAtRow1Based - 2);
-    const shiftedStartRow1Based = insertAtRow1Based + rumors.length;
-
-    for (let r0 = scanStart0; r0 <= scanEnd0; r0++) {
-      const fRow = postFormulas[r0] || [];
-      for (let c = 0; c < fRow.length; c++) {
-        const cellFormula = (fRow[c] || '').trim();
-        if (!/^=.*\b(MAP|ARRAYFORMULA|BYROW)\s*\(/i.test(cellFormula)) continue;
-
-        let upgraded = restoreShiftedTopRowInMapFormula(
-          cellFormula,
-          insertAtRow1Based,
-          shiftedStartRow1Based,
-          maxTableColExclusive
-        );
-        if (hasLegacyFutureEmojiGuardInHeader && upgraded.includes('🔮')) {
-          upgraded = stripFutureEmojiSkipFromMapFormula(upgraded);
-        }
-        if (upgraded !== cellFormula) {
-          headerUpgrades.push({
-            range: `${quotedTab}!${columnIndexToA1(c)}${r0 + 1}`,
-            value: localizeFormulaForLocale(upgraded, useCommaDecimal),
-          });
-        }
-      }
-    }
-    if (headerUpgrades.length > 0) {
-      await batchUpdateSheetCells(spreadsheetId, headerUpgrades, accessToken);
-    }
-  } catch {
-    // Non-fatal: future rows are already written cleanly
-  }
 
   return result;
 }

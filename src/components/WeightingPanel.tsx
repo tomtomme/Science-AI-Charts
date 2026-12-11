@@ -3,8 +3,9 @@ import { Sliders } from 'lucide-react';
 import { BENCHMARK_COMPONENTS, getBenchmarkCategoryLabel } from '../data/benchmarks';
 import { ActiveBenchmarkKey, BenchmarkWeights } from '../types';
 import { Language } from '../utils/i18n';
+import { BENCHMARK_ANCHOR_MAP } from '../utils/compareHelpers';
+import { Tooltip } from './Tooltip';
 import {
-  BENCHMARK_WEIGHT_PROMPTS,
   DEFAULT_BENCHMARK_WEIGHTS,
   WEIGHT_PRESETS,
   getNormalizedWeights,
@@ -20,6 +21,7 @@ interface WeightingPanelProps {
   isPreTranslatedCategoryNames?: boolean;
   lang: Language;
   onClose?: () => void;
+  onScrollToParagraph?: (targetId: string) => void;
 }
 
 export const WeightingPanel: React.FC<WeightingPanelProps> = React.memo(({
@@ -30,6 +32,7 @@ export const WeightingPanel: React.FC<WeightingPanelProps> = React.memo(({
   isPreTranslatedCategoryNames = false,
   lang,
   onClose,
+  onScrollToParagraph,
 }) => {
   const isDe = lang === 'de';
   const totalWeight = getTotalBenchmarkWeight(weights);
@@ -75,19 +78,52 @@ export const WeightingPanel: React.FC<WeightingPanelProps> = React.memo(({
               preset.id === 'standard'
                 ? !customActive
                 : isPresetActive(preset.weights);
+            const presetLabel = isDe ? preset.labelDe : preset.labelEn;
+            const presetBadge = isDe ? preset.badgeDe : preset.badgeEn;
+            const presetDesc = isDe ? preset.descriptionDe : preset.descriptionEn;
             return (
-              <button
+              <Tooltip
                 key={preset.id}
-                type="button"
-                onClick={() => onApplyWeights({ ...preset.weights })}
-                className={`px-2.5 py-1 rounded-md text-xs font-mono font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 border ${
-                  active
-                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
-                    : 'bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
-                }`}
+                title={presetLabel}
+                badge={presetBadge}
+                position="bottom"
+                align="center"
+                width="w-[360px]"
+                content={
+                  <div className="space-y-1.5">
+                    <p className="leading-snug">{presetDesc}</p>
+                    {preset.scrollTargetId && onScrollToParagraph && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onScrollToParagraph(preset.scrollTargetId!);
+                        }}
+                        className="w-full pt-1.5 border-t border-slate-700/60 text-xs text-slate-200 hover:text-emerald-300 flex items-center gap-1.5 cursor-pointer text-left transition-colors group"
+                      >
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0 group-hover:scale-125 transition-transform" />
+                        <span className="group-hover:underline font-medium">
+                          {isDe
+                            ? 'Klicken, um zur Erklärung zu springen'
+                            : 'Click to jump to explanation'}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                }
               >
-                {isDe ? preset.labelDe : preset.labelEn}
-              </button>
+                <button
+                  type="button"
+                  onClick={() => onApplyWeights({ ...preset.weights })}
+                  className={`px-2.5 py-1 rounded-md text-xs font-mono font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 border ${
+                    active
+                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
+                      : 'bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  {presetLabel}
+                </button>
+              </Tooltip>
             );
           })}
 
@@ -123,7 +159,7 @@ export const WeightingPanel: React.FC<WeightingPanelProps> = React.memo(({
       )}
 
       {/* 9 Criterion Sliders Grid (flat 3×3 layout, no nested card borders) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-3.5 pt-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-4 pt-3">
         {BENCHMARK_COMPONENTS.map((comp, idx) => {
           const key = comp.key as ActiveBenchmarkKey;
           const weightVal = Math.round(weights[key] ?? 100);
@@ -134,9 +170,8 @@ export const WeightingPanel: React.FC<WeightingPanelProps> = React.memo(({
             comp,
             isPreTranslatedCategoryNames
           );
-          const promptText = isDe
-            ? BENCHMARK_WEIGHT_PROMPTS[key].promptDe
-            : BENCHMARK_WEIGHT_PROMPTS[key].promptEn;
+          const descText = isDe ? comp.descriptionDe : comp.descriptionEn;
+          const targetId = BENCHMARK_ANCHOR_MAP[key] || 'note-col-d';
           const isZero = weightVal === 0;
 
           return (
@@ -177,13 +212,22 @@ export const WeightingPanel: React.FC<WeightingPanelProps> = React.memo(({
                 </div>
               </div>
 
-              {/* Row 2: Intuitive importance prompt */}
-              <p className="text-xs text-slate-600 dark:text-slate-400 truncate leading-tight">
-                {promptText}
+              {/* Row 2: Short explanation from label pop-up + jump link to detailed explanation below */}
+              <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">
+                {descText}{' '}
+                {onScrollToParagraph && (
+                  <button
+                    type="button"
+                    onClick={() => onScrollToParagraph(targetId)}
+                    className="inline-flex items-center font-medium text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer whitespace-nowrap"
+                  >
+                    {isDe ? 'Erklärung ↓' : 'Details ↓'}
+                  </button>
+                )}
               </p>
 
               {/* Row 3: 0% to 100% Slider */}
-              <div className="flex items-center gap-2 pt-0.5">
+              <div className="flex items-center gap-2 pt-0.5 mt-auto">
                 <button
                   type="button"
                   onClick={() => onWeightChange(key, weightVal === 0 ? 100 : 0)}
@@ -208,7 +252,7 @@ export const WeightingPanel: React.FC<WeightingPanelProps> = React.memo(({
                   step={1}
                   value={weightVal}
                   onChange={(e) => onWeightChange(key, Number(e.target.value))}
-                  aria-label={`${label}: ${promptText}`}
+                  aria-label={`${label}: ${descText}`}
                   style={{ accentColor: comp.color }}
                   className="w-full h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer"
                 />

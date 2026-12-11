@@ -12,6 +12,15 @@ import { BenchmarkComponent } from '../types';
  * 8. Col K: Economic & Legal Work (Vals.ai) — 0.5× (6.67%)
  * 9. Col AR: Plot Reading (MMMU-Pro, x²/100 power stretch) — 1.0× (13.33%)
  */
+/**
+ * Shared concise explanation for the "Final Score" / "Standard" weighting pop-ups across
+ * ScoreSlider, ExplodedBarChart, TimelineScatterplot, and WeightingPanel.
+ */
+export const FINAL_SCORE_TOOLTIP_DESCRIPTION = {
+  de: 'Gewichteter Durchschnitt aus 9 unabhängigen Benchmarks (Gesamtgewicht 7,5: IQ, Datenanalyse/Excel & Wirtschaft/Recht je 0,5× gegen Doppelzählung des allgemeinen g-Faktors; MMMU-Pro quadratisch gestreckt via x²/100, damit jeder Prozentpunkt näher an 100 % überproportional stark zählt und blinde Textmodelle bei 0 bleiben) — ausgelegt auf verlässliche wissenschaftliche und berufliche Nutzung.',
+  en: 'Weighted average of 9 independent benchmarks (total weight 7.5: IQ, Data Analysis/Excel & Econ/Legal each 0.5× to avoid double-counting the general g-factor; MMMU-Pro quadratically stretched via x²/100 so every percentage point closer to 100% carries disproportionately more weight while blind text-only models stay at 0) — built for reliable scientific and professional utility.',
+} as const;
+
 export const BENCHMARK_COMPONENTS: BenchmarkComponent[] = [
   {
     id: 'actCodeReason',
@@ -151,8 +160,8 @@ export const BENCHMARK_COMPONENTS: BenchmarkComponent[] = [
     color: '#EC4899', // Pink / Magenta
     darkColor: '#DB2777',
     lightBg: 'bg-pink-500/10 text-pink-400 border-pink-500/30',
-    descriptionDe: 'MMMU-Pro Bild- & Diagrammanalyse in % über 1.730 multidisziplinäre visuelle Fragen. Quadratisch gestreckt via x²/100 (ohne Bodenabzug): Blinde Modelle bleiben bei 0, jeder Prozentpunkt nahe 100 % zählt überproportional stark.',
-    descriptionEn: 'MMMU-Pro visual plot & chart reading score in % across 1,730 multi-discipline questions. Power-stretched via x²/100 (no floor subtraction): blind models stay at 0 while every percentage point near 100% carries stronger discriminatory weight.',
+    descriptionDe: 'MMMU-Pro Bild- & Diagrammanalyse in % über 1.730 multidisziplinäre visuelle Fragen. Quadratisch gestreckt via x²/100 (ohne Bodenabzug): Blinde Modelle bleiben bei 0, jeder Prozentpunkt näher an 100 % zählt überproportional stark.',
+    descriptionEn: 'MMMU-Pro visual plot & chart reading score in % across 1,730 multi-discipline questions. Power-stretched via x²/100 (no floor subtraction): blind models stay at 0 while every percentage point closer to 100% carries disproportionately more weight.',
     formulaDesc: '(Score² / 100) / 7.5',
     weightPct: 13.33,
     transform: (val: number) => {
@@ -177,8 +186,8 @@ export const RETIRED_TIMELINE_BENCHMARKS: BenchmarkComponent[] = [
     color: '#6366F1',
     darkColor: '#4F46E5',
     lightBg: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/30',
-    descriptionDe: 'SimpleBench Fangfragen (umskaliert: 1,2 × (Punktzahl − 16,67)). Verfügbar im Zeitreihen-, Vergleichs- und Korrelations-Tab.',
-    descriptionEn: 'SimpleBench trick questions (rescaled: 1.2 × (Score − 16.67)). Available in Timeline, Compare & Correlations.',
+    descriptionDe: 'SimpleBench (200 Einfachauswahl-Fangfragen, 1 aus 6): Prüft räumliches (3D) Vorstellungsvermögen, gesunden Menschenverstand und soziale Intuition — für Menschen leicht, für Bots ohne physische Welterfahrung schwer. Ratewahrscheinlichkeit (16,67 %) wird auf 0 % umskaliert (1,2 × (Wert − 16,67)); fließt nicht mehr in die Finale Punktzahl ein.',
+    descriptionEn: 'SimpleBench (200 single-choice trick questions, 1 of 6): Tests 3D spatial reasoning, common sense, and social intuition — easy for humans, notoriously hard for bots without physical-world experience. Rescaled so random guessing (16.67%) equals 0% (1.2 × (Score − 16.67)); no longer included in the Final Score.',
     formulaDesc: '1.2 × (Score − 16.67)',
     weightPct: 0,
     transform: (val: number) => Math.max(0, Math.min(100, 1.2 * (val - 16.6666))),

@@ -1,7 +1,7 @@
 import React, { useMemo, useState, useRef, useEffect, useCallback, useDeferredValue, memo } from 'react';
 import { ExternalLink, TrendingUp, Calendar, Building2, Plus, Minus, Sparkles, Layers, EyeOff, ArrowLeftRight } from 'lucide-react';
 import { ModelRecord, RegressionType, ScoreMode, TimelineDataPoint, Row33Metadata } from '../types';
-import { BENCHMARK_COMPONENTS, RETIRED_TIMELINE_BENCHMARKS, getBenchmarkCategoryLabel, getCompositeScoreLabel } from '../data/benchmarks';
+import { BENCHMARK_COMPONENTS, FINAL_SCORE_TOOLTIP_DESCRIPTION, RETIRED_TIMELINE_BENCHMARKS, getBenchmarkCategoryLabel, getCompositeScoreLabel } from '../data/benchmarks';
 import { calculateMultiLevelRegression, calculateRegression, extractFrontierPoints, isMultiLevelSupported } from '../utils/mathRegression';
 import { DEFAULT_TIMELINE_LAB_LEVELS, TIMELINE_MAIN_LAB_LEVELS, TimelineLabLevel } from '../data/labLevels';
 import { type CorrelationDataSource, calculatePearson, calculateSpearman, formatCorrelationDecimal, countActiveRawSubBenchmarks, computePartialRawComposite } from '../utils/correlationUtils';
@@ -1457,8 +1457,8 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
         ),
         desc:
           lang === 'de'
-            ? 'Mittelt 9 unabhängige Benchmarks (Gesamtgewicht 7,5×) zu Denkvermögen, Faktentreue, Fachwissen, Integrität, Praxisarbeit (Diagnostik, Excel, Engineering, Wirtschaft & Recht) sowie Diagrammanalyse (MMMU-Pro quadratisch gestreckt).'
-            : 'Averages 9 independent benchmarks (total weight 7.5×) spanning reasoning, non-hallucination, scientific knowledge, integrity, real-world work (diagnostics, Excel, engineering, finance & legal), and plot reading (MMMU-Pro quadratically stretched).',
+            ? FINAL_SCORE_TOOLTIP_DESCRIPTION.de
+            : FINAL_SCORE_TOOLTIP_DESCRIPTION.en,
       };
     }
     if (activeComponent) {
