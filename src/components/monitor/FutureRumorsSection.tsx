@@ -247,8 +247,21 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
           }
         }
 
-        // 2. Append checked NEW future models strictly below existing future rows (non-destructive!)
+        // 2. Insert checked NEW future models chronologically by date (newer higher up, non-destructive!)
         if (selectedModels.length > 0) {
+          const updatedDateByRow = new Map<number, string>();
+          for (const upd of selectedUpdates) {
+            if (/^\d{4}-\d{2}-\d{2}$/.test((upd.proposedReleaseDate || '').trim())) {
+              updatedDateByRow.set(upd.sheetRowNumber, upd.proposedReleaseDate.trim());
+            }
+          }
+          const existingFutureRows = existingFutureModels
+            .filter((m) => typeof m.sheetRowNumber === 'number')
+            .map((m) => ({
+              sheetRowNumber: m.sheetRowNumber as number,
+              releaseDate: updatedDateByRow.get(m.sheetRowNumber as number) || m.releaseDate || m.expectedRelease || null,
+            }));
+
           const addRes = await writeFutureRumorsToSheet({
             spreadsheetId: activeSpreadsheetId,
             sheetId: activeSheetId,
@@ -256,15 +269,20 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
             layout: columnLayout,
             firstReleasedHistoryRow,
             existingFutureRange,
+            existingFutureRows,
             replaceExisting: false,
             rumors: selectedModels,
             releasedModels: models.filter((m) => !m.isFuture),
             accessToken,
           });
+          const rowsLabel =
+            addRes.insertedRows.length <= 4
+              ? addRes.insertedRows.join(', ')
+              : `${addRes.insertedStartRow}–${addRes.insertedEndRow}`;
           summaryParts.push(
             isDe
-              ? `${selectedModels.length} neue Zukunfts-Prognose(n) in Zeilen ${addRes.insertedStartRow}–${addRes.insertedEndRow} ergänzt`
-              : `appended ${selectedModels.length} new future forecast(s) in rows ${addRes.insertedStartRow}–${addRes.insertedEndRow}`
+              ? `${selectedModels.length} neue Zukunfts-Prognose(n) chronologisch in Zeile(n) ${rowsLabel} einsortiert`
+              : `inserted ${selectedModels.length} new future forecast(s) chronologically at row(s) ${rowsLabel}`
           );
         }
 
@@ -320,9 +338,6 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
       );
     };
 
-    const appendStartRow = existingFutureRange
-      ? existingFutureRange.endRow1BasedInclusive + 1
-      : firstReleasedHistoryRow;
 
     return (
       <div className="rounded-lg border border-violet-200/80 dark:border-violet-900/60 bg-violet-50/40 dark:bg-violet-950/15 overflow-hidden">
@@ -352,8 +367,8 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
               </div>
               <p className="text-[11px] text-slate-600 dark:text-slate-400 truncate">
                 {isDe
-                  ? `Prüft bestehende Zukunfts-Modelle auf Änderungen (Datum/Codename/Storyline) & ergänzt nur neue LLMs ab Zeile ${appendStartRow}`
-                  : `Checks existing future models for diffs (date/codename/storyline) & appends only new LLMs at row ${appendStartRow}`}
+                  ? 'Prüft bestehende Zukunfts-Modelle auf Änderungen (Datum/Codename/Storyline) & sortiert neue LLMs chronologisch nach Datum ein (neueres weiter oben)'
+                  : 'Checks existing future models for diffs (date/codename/storyline) & inserts new LLMs chronologically by date (newer higher up)'}
               </p>
             </div>
           </button>
@@ -841,7 +856,7 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
                                       ? `${selectedUpdates.length} bestehende Zukunfts-Zeile(n) aktualisieren`
                                       : null,
                                     selectedModels.length > 0
-                                      ? `${selectedModels.length} neue Zukunfts-Prognose(n) ab Zeile ${appendStartRow} ergänzen`
+                                      ? `${selectedModels.length} neue Zukunfts-Prognose(n) chronologisch einfügen`
                                       : null,
                                   ]
                                     .filter(Boolean)
@@ -851,7 +866,7 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
                                       ? `Update ${selectedUpdates.length} existing future row(s)`
                                       : null,
                                     selectedModels.length > 0
-                                      ? `Append ${selectedModels.length} new future forecast(s) at row ${appendStartRow}`
+                                      ? `Insert ${selectedModels.length} new future forecast(s) chronologically`
                                       : null,
                                   ]
                                     .filter(Boolean)
@@ -859,8 +874,8 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
                             </div>
                             <div className="text-[11px] opacity-85">
                               {isDe
-                                ? 'Bestehende Zukunfts-Zeilen werden NIEMALS gelöscht. Diffs aktualisieren nur geänderte Zellen direkt in ihrer Zeile; neue Modelle werden direkt darunter ergänzt (Lookup-Tabelle BF:BH & alle Formeln bleiben synchron).'
-                                : 'Existing future rows are NEVER deleted. Diffs update only changed cells in-place; new models are appended directly below (BF:BH Lookup Table & all formulas stay in lockstep).'}
+                                ? 'Bestehende Zukunfts-Zeilen werden NIEMALS gelöscht. Diffs aktualisieren nur geänderte Zellen direkt in ihrer Zeile; neue Modelle werden absteigend nach Datum im Zukunftsblock einsortiert (neueres weiter oben · Lookup-Tabelle BF:BH & alle Formeln bleiben synchron).'
+                                : 'Existing future rows are NEVER deleted. Diffs update only changed cells in-place; new models are inserted descending by date inside the Future block (newer higher up · BF:BH Lookup Table & all formulas stay in lockstep).'}
                             </div>
                           </div>
                         </div>
@@ -945,8 +960,8 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
             {!report && !isResearching && !researchError && (
               <div className="text-[11px] text-slate-500 dark:text-slate-400">
                 {isDe
-                  ? 'Klicke oben auf „Diffs & neue Gerüchte prüfen“, um bestehende Zukunfts-Modelle auf Neuigkeiten (Datum, Codename, Labor) zu prüfen und zusätzlich neue Leaks der nächsten 2 Monate zu finden — ohne bestehende Zeilen zu löschen.'
-                  : 'Click "Check Diffs & New Rumors" above to check existing future models for updates (date, codename, lab) and discover additional leaks for the next 2 months — without deleting existing rows.'}
+                  ? 'Klicke oben auf „Diffs & neue Gerüchte prüfen“, um bestehende Zukunfts-Modelle auf Neuigkeiten (Datum, Codename, Labor) zu prüfen und zusätzlich neue Leaks der nächsten 4 Monate zu finden — ohne bestehende Zeilen zu löschen.'
+                  : 'Click "Check Diffs & New Rumors" above to check existing future models for updates (date, codename, lab) and discover additional leaks for the next 4 months — without deleting existing rows.'}
               </div>
             )}
           </div>

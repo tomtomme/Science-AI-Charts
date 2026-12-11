@@ -17,6 +17,7 @@ interface NewModelRowDraftDialogProps {
   lang: Language;
   draft: NewModelRowDraft;
   insertRowNumber: number;
+  resolveInsertRow?: (releaseDate: string) => number;
   isWriting: boolean;
   onCancel: () => void;
   onConfirmWrite: (editedDraft: NewModelRowDraft) => Promise<void>;
@@ -47,11 +48,13 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
   lang,
   draft,
   insertRowNumber,
+  resolveInsertRow,
   isWriting,
   onCancel,
   onConfirmWrite,
 }) => {
   const [form, setForm] = useState<NewModelRowDraft>(draft);
+  const effectiveInsertRow = resolveInsertRow ? resolveInsertRow(form.releaseDate) : insertRowNumber;
   const [benchText, setBenchText] = useState<Record<string, string>>({});
   const dialogRef = useRef<HTMLDivElement>(null);
   useModalDialog(true, onCancel, { disableEscape: isWriting, containerRef: dialogRef });
@@ -141,14 +144,14 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
             <div className="min-w-0">
               <h3 id="new-model-row-draft-title" className="text-sm font-bold text-slate-900 dark:text-white leading-tight">
                 {lang === 'de'
-                  ? `Komplette Zeile für „${form.canonicalName}“ anlegen (Zeile ${insertRowNumber})`
-                  : `Create complete Sheet row for "${form.canonicalName}" (Row ${insertRowNumber})`}
+                  ? `Komplette Zeile für „${form.canonicalName}“ anlegen (Zeile ${effectiveInsertRow})`
+                  : `Create complete Sheet row for "${form.canonicalName}" (Row ${effectiveInsertRow})`}
               </h3>
               <p className="text-xs text-slate-700 dark:text-slate-300 mt-0.5">
                 {tierLabel} · {populatedBenchCount}/10 Benchmarks
                 {lang === 'de'
-                  ? ` · Einfügen direkt unterhalb der Zukunftsliste (oberhalb der jüngsten Veröffentlichung) · Tabellen-Formeln werden automatisch geklont.`
-                  : ` · Inserts directly below the Future list (above the newest release) · Sheet formulas are cloned automatically.`}
+                  ? ` · Chronologisch absteigend nach Release-Datum (neueres weiter oben) · Tabellen-Formeln werden automatisch geklont.`
+                  : ` · Inserted chronologically descending by release date (newer higher up) · Sheet formulas are cloned automatically.`}
               </p>
             </div>
           </div>

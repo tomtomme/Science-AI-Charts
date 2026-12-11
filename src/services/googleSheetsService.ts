@@ -713,8 +713,24 @@ async function prepareWholeRowShiftContext(
     const formulaRows = await fetchSheetValues(spreadsheetId, resolvedTitle, accessToken, 'FORMULA');
     const spillingDataCols = new Set<number>();
     const topBoundaryFormulas: TopBoundaryFormulaSnapshot[] = [];
-    const maxScanRow0 = Math.min(formulaRows.length - 1, Math.max(0, insertAtRow1Based - 2));
-    const headerFloor0 = Math.max(0, insertAtRow1Based - 6);
+    // Detect the history table header row (typically Row 35: "Full AI Timeline" / "Model Name")
+    // so mid-table inserts (e.g. Row 120 for a 2025 model) still scan Row 1..35 for spilling MAP/FILTER
+    // formulas and never wastefully scan data rows 36..119.
+    let historyHeaderRow0 = 34;
+    const headerDetectCap0 = Math.min(formulaRows.length - 1, 45);
+    for (let r0 = 20; r0 <= headerDetectCap0; r0++) {
+      const fRow = formulaRows[r0] || [];
+      const rowJoined = fRow.slice(0, 10).join(' ').toLowerCase();
+      if (rowJoined.includes('full ai timeline') || rowJoined.includes('creator | release')) {
+        historyHeaderRow0 = r0;
+        break;
+      }
+    }
+    const maxScanRow0 = Math.min(
+      formulaRows.length - 1,
+      Math.max(0, Math.min(insertAtRow1Based - 2, historyHeaderRow0))
+    );
+    const headerFloor0 = Math.max(0, maxScanRow0 - 4);
 
     for (let r0 = 0; r0 <= maxScanRow0; r0++) {
       const fRow = formulaRows[r0] || [];
@@ -1011,7 +1027,8 @@ export async function replaceAndInsertMultipleRows(
     deleteRange1Based?: { startRow1Based: number; endRow1BasedInclusive: number } | null;
     insertAtRow1Based: number;
     rowCount: number;
-    copyFormulaColsFromRowBelow?: number[]; // 0-based column indices to PASTE_FORMULA from the row directly below the inserted block
+    copyFormulaColsFromRowBelow?: number[]; // 0-based column indices to PASTE_FORMULA from template row
+    copyFormulaSourceRow1BasedAfterInsert?: number; // optional explicit 1-based post-insert template row (defaults to row immediately below inserted block)
     cellUpdates: CellUpdateSpec[];
     rowStyle?: InsertedRowsVisualStyle;
     maxTableColumnExclusive?: number;
@@ -1025,6 +1042,7 @@ export async function replaceAndInsertMultipleRows(
     insertAtRow1Based,
     rowCount,
     copyFormulaColsFromRowBelow = [],
+    copyFormulaSourceRow1BasedAfterInsert,
     cellUpdates,
     rowStyle,
     maxTableColumnExclusive = 56,
@@ -1123,8 +1141,12 @@ export async function replaceAndInsertMultipleRows(
     });
   }
 
-  // Row directly below the newly inserted block (0-based index)
-  const sourceRow0BasedAfterInsert = insEnd0;
+  // Source template row (0-based index after insert; defaults to row directly below newly inserted block)
+  const sourceRow0BasedAfterInsert =
+    typeof copyFormulaSourceRow1BasedAfterInsert === 'number' &&
+    copyFormulaSourceRow1BasedAfterInsert >= 1
+      ? copyFormulaSourceRow1BasedAfterInsert - 1
+      : insEnd0;
   for (const col0Based of copyFormulaColsFromRowBelow) {
     if (ctx.spillingDataCols.has(col0Based)) continue;
     requests.push({

@@ -39,11 +39,13 @@ const EXPLICIT_LLM_MENTION_REGEX =
   /\b(gpt-?\d|astra|claude|sonnet|opus|opera|fable|gemini\s*\d|deepseek|grok\s*\d|qwen\s*\d|glm-?\d|mistral|kimi|muse\s*(?:spark|wonder|ember)|llama\s*\d|minimax|hunyuan|ergo|nemotron|stepfun|stealth\s+model|llm|reasoning\s+model|language\s+model|open-weight|open-source\s+model)\b/i;
 
 /**
- * Stealth/cloaked/preview model detector across OpenCode, models.dev & OpenRouter.
- * CRITICAL: Stealth models are HIGH-PRIORITY rumor candidates — NEVER put them in the exclusion list!
+ * Evergreen stealth/cloaked/alpha model detector across OpenCode, models.dev & OpenRouter.
+ * CRITICAL: Keep strictly evergreen — NEVER hardcode historical or already-shipped model names
+ * (like flint, optimus, quasar, sonoma) and NEVER treat OpenRouter's `~*-latest` redirect aliases
+ * or GA `-preview`/`-exp` suffixes as stealth models.
  */
 const STEALTH_MODEL_REGEX =
-  /(^~|\bstealth\b|\bcloaked\b|\balpha\b|\bpreview\b|\bmystery\b|\bexperimental\b|\bexp\b|\/stealth\/|tinsel|flint|hungerg|optimus|quasar|cypher|horizon|sonoma|pickle|crouton|ox-alpha|hunter-alpha|subq-savant)/i;
+  /(\bstealth\b|\bcloaked\b|\balpha\b|\bmystery\b|\/stealth\/)/i;
 
 /**
  * Strictly excludes non-LLM releases:
@@ -118,8 +120,8 @@ async function fetchWithTimeout(
 function parseRssOrAtomItems(
   xml: string,
   maxItems = 30
-): Array<{ title: string; url: string; publishedAt?: string }> {
-  const out: Array<{ title: string; url: string; publishedAt?: string }> = [];
+): Array<{ title: string; url: string; publishedAt?: string; description?: string }> {
+  const out: Array<{ title: string; url: string; publishedAt?: string; description?: string }> = [];
   const isAtom = /<entry[\s>]/i.test(xml) && !/<item[\s>]/i.test(xml);
   const blockRegex = isAtom ? /<entry[\s>]([\s\S]*?)<\/entry>/gi : /<item[\s>]([\s\S]*?)<\/item>/gi;
   let match: RegExpExecArray | null;
@@ -132,8 +134,10 @@ function parseRssOrAtomItems(
     const dateMatch = block.match(
       /<(?:pubDate|published|updated)>([\s\S]*?)<\/(?:pubDate|published|updated)>/i
     );
+    const descMatch = block.match(/<(?:description|summary)[^>]*>([\s\S]*?)<\/(?:description|summary)>/i);
     const title = decodeXmlEntities(titleMatch?.[1] || '');
     const url = decodeXmlEntities(linkMatch?.[1] || '').trim();
+    const description = decodeXmlEntities(descMatch?.[1] || '').slice(0, 240);
     if (!title || !/^https?:\/\//i.test(url)) continue;
 
     let publishedAt: string | undefined;
@@ -143,34 +147,47 @@ function parseRssOrAtomItems(
         ? new Date(parsed).toISOString().slice(0, 10)
         : dateMatch[1].trim().slice(0, 16);
     }
-    out.push({ title, url, publishedAt });
+    out.push({ title, url, publishedAt, description: description || undefined });
   }
   return out;
 }
+
+const TESTINGCATALOG_MODEL_SIGNAL_REGEX =
+  /\b(early\s+outputs?|arena|checkpoint|codename|stealth|cloaked|teaser|leak|leaked|rumor|rumored|spotted|routes?\s+some|a\/b\s+testing|prepares\s+to\s+release|preps?\s+(?:gpt|claude|gemini|grok|deepseek|qwen|glm|kimi|mistral)|gpt-?\d|astra|claude\s*(?:opus|sonnet|haiku|mythos|fable|opera)?\s*\d|gemini\s*\d|helium|krypton|gallium|cobalt|grok\s*\d|deepseek\s*[vr]\d|qwen\s*\d|glm-?\d|kimi\s*k?\d|minimax\s*m\d)\b/i;
+
+const TESTINGCATALOG_UI_ONLY_NOISE_REGEX =
+  /\b(wallet|flashcards?|movie\s+showtimes|gift\s+cards?|email\s+inbox|new\s+look|explore\s+for\s+sharing|workspace|comics?\s+powered|writing\s+modes?|personal\s+finance|memory\s+controls?|drive\s+file\s+browser|collaborative\s+projects?|live\s+event\s+search|dotmail|dots\s+their\s+own|dots\s+to\s+chatgpt)\b/i;
 
 /**
  * 1. TestingCatalog RSS (app/web datamining & hidden model IDs)
  */
 async function fetchTestingCatalogSnippets(): Promise<LiveRumorSnippet[]> {
   try {
-    const res = await fetchWithTimeout('https://www.testingcatalog.com/rss/', {}, 5000);
+    const res = await fetchWithTimeout('https://www.testingcatalog.com/rss/', {}, 5500);
     if (!res.ok) return [];
     const xml = await res.text();
-    const items = parseRssOrAtomItems(xml, 55);
+    const items = parseRssOrAtomItems(xml, 95);
     const snippets: LiveRumorSnippet[] = [];
     for (const item of items) {
-      if (isExcludedRoundupText(item.title)) continue;
-      if (!RUMOR_KEYWORD_REGEX.test(item.title) && !EXPLICIT_LLM_MENTION_REGEX.test(item.title)) {
+      if (isExcludedRoundupText(item.title, item.description || '')) continue;
+      if (TESTINGCATALOG_UI_ONLY_NOISE_REGEX.test(item.title) && !/\b(early\s+outputs?|arena|checkpoint|stealth|codename)\b/i.test(item.title)) {
         continue;
       }
+      if (!TESTINGCATALOG_MODEL_SIGNAL_REGEX.test(item.title)) {
+        continue;
+      }
+      const combinedTitle =
+        item.description && /\b(early\s+outputs?|arena|checkpoint|rumored|stealth|codename|leak)\b/i.test(`${item.title} ${item.description}`)
+          ? `${item.title} — ${item.description.slice(0, 170)}`
+          : item.title;
       snippets.push({
         sourceId: 'testingcatalog',
         sourceName: 'TestingCatalog',
-        title: item.title,
+        title: combinedTitle,
         url: item.url,
         publishedAt: item.publishedAt,
       });
-      if (snippets.length >= 10) break;
+      if (snippets.length >= 20) break;
     }
     return snippets;
   } catch {
@@ -227,15 +244,20 @@ async function fetchOpenCodeAndModelsDev(): Promise<OpenCodeModelsDevResult> {
         const prov = catalog?.[provKey];
         if (!prov?.models) continue;
         for (const [id, m] of Object.entries(prov.models)) {
+          // Never surface deprecated/retired stealth endpoints as upcoming future models
+          if (m?.status === 'deprecated') continue;
           const name = String(m?.name || id).trim();
           const date = String(m?.release_date || m?.last_updated || '').slice(0, 10);
           if (isExcludedNonLlmText(`${id} ${name}`)) continue;
+          // Ignore OpenRouter `~...-latest` redirect aliases
+          if (/^~|[-/]latest(?::|$)/i.test(id)) continue;
           const dateMs = date ? Date.parse(`${date}T00:00:00Z`) : 0;
           const isRecent = Number.isFinite(dateMs) && dateMs >= cutoff35dMs;
           const isStealth =
-            STEALTH_MODEL_REGEX.test(`${provKey}/${id} ${name}`) ||
-            m?.status === 'alpha' ||
-            m?.status === 'beta';
+            isRecent &&
+            (STEALTH_MODEL_REGEX.test(`${provKey}/${id} ${name}`) ||
+              m?.status === 'alpha' ||
+              m?.status === 'beta');
           if (isStealth || (isRecent && (provKey === 'opencode' || provKey === 'opencode-go'))) {
             entries.push({ provider: provKey, id, name, date, isStealth });
           }
@@ -355,7 +377,11 @@ async function fetchOpenRouterAndHuggingFace(): Promise<OpenRouterHfResult> {
         const desc = String(m.description || '').slice(0, 160);
         if (isExcludedNonLlmText(`${id} ${name}`, desc)) continue;
 
-        const isStealth = STEALTH_MODEL_REGEX.test(`${id} ${name} ${desc}`);
+        const isRedirectAlias = /^~|[-/]latest(?::|$)/i.test(id) || /always redirects to the latest/i.test(desc);
+        const isStealth =
+          !isRedirectAlias &&
+          createdMs >= cutoff21dMs &&
+          STEALTH_MODEL_REGEX.test(`${id} ${name} ${desc}`);
         const url = `https://openrouter.ai/models/${encodeURIComponent(id.replace(/:free$|:tee$/, ''))}`;
 
         if (isStealth) {
@@ -654,7 +680,7 @@ async function fetchYouTubeChaptersSnippets(): Promise<LiveRumorSnippet[]> {
       .map((l) => l.trim())
       .filter(Boolean);
 
-    // 1. Prefer explicit timestamped chapter lines (e.g. "1:01 Reuters: GLM-5.5 and Kimi K4 delayed")
+    // 1. Prefer explicit timestamped chapter lines (e.g. "1:01 Reuters: GLM-5.5 and Kimi K4 delayed", "33:38 - Qwen 4 27B Incoming")
     const chapterLines = lines.filter((l) => {
       if (!/^\d{1,2}:\d{2}(?::\d{2})?\s+/.test(l)) return false;
       // Drop pure sponsor/intro/outro chapter lines
@@ -662,15 +688,33 @@ async function fetchYouTubeChaptersSnippets(): Promise<LiveRumorSnippet[]> {
       return true;
     });
 
+    // Also keep the first meaningful non-promotional intro/summary line when it mentions concrete LLM leaks
+    const leadSummaryLine = lines.find((l) => {
+      if (l.length < 28 || /^\d{1,2}:\d{2}/.test(l)) return false;
+      if (/^https?:\/\//i.test(l)) return false;
+      if (
+        /\b(patreon|buymeacoffee|ko-fi|discord\.gg|subscribe|sponsor|business inquiries|follow me on|my twitter|merch|affiliate|referral|youtu\.be|youtube\.com|tags:)\b/i.test(
+          l
+        )
+      ) {
+        return false;
+      }
+      return RUMOR_KEYWORD_REGEX.test(l) || EXPLICIT_LLM_MENTION_REGEX.test(l);
+    });
+
     if (chapterLines.length > 0) {
-      return `Chapters: ${chapterLines.slice(0, 12).join(' | ')}`.slice(0, 560);
+      const chaptersPart = `Chapters: ${chapterLines.slice(0, 28).join(' | ')}`;
+      const combined = leadSummaryLine
+        ? `Intro: ${leadSummaryLine.slice(0, 240)} || ${chaptersPart}`
+        : chaptersPart;
+      return combined.slice(0, 1100);
     }
 
     // 2. Fallback to meaningful non-promotional description lines
     const cleanLines = lines.filter((l) => {
       if (l.length < 15) return false;
       if (
-        /\b(patreon|buymeacoffee|ko-fi|discord\.gg|subscribe|sponsor|business inquiries|follow me on|my twitter|merch|affiliate|referral)\b/i.test(
+        /\b(patreon|buymeacoffee|ko-fi|discord\.gg|subscribe|sponsor|business inquiries|follow me on|my twitter|merch|affiliate|referral|youtu\.be|youtube\.com|tags:)\b/i.test(
           l
         )
       ) {
@@ -678,7 +722,7 @@ async function fetchYouTubeChaptersSnippets(): Promise<LiveRumorSnippet[]> {
       }
       return true;
     });
-    return cleanLines.slice(0, 5).join(' | ').slice(0, 420);
+    return cleanLines.slice(0, 8).join(' | ').slice(0, 680);
   };
 
   const results = await Promise.allSettled(
@@ -686,14 +730,15 @@ async function fetchYouTubeChaptersSnippets(): Promise<LiveRumorSnippet[]> {
       const feedRes = await fetchWithTimeout(
         `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(ch.channelId)}`,
         {},
-        5000
+        5500
       );
       if (!feedRes.ok) return [];
       const xml = await feedRes.text();
       const entryRegex = /<entry>([\s\S]*?)<\/entry>/gi;
       const items: LiveRumorSnippet[] = [];
       let match: RegExpExecArray | null;
-      while ((match = entryRegex.exec(xml)) !== null && items.length < 6) {
+      // Scan ALL 15 RSS entries (~2 weeks) so slightly older scoops like GLM-5.5 / Gemini 4 Helium / Qwen 4 27B aren't cut off
+      while ((match = entryRegex.exec(xml)) !== null && items.length < 12) {
         const block = match[1];
         const titleMatch = block.match(/<title>([\s\S]*?)<\/title>/i);
         const linkMatch = block.match(/<link[^>]+href="([^"]+)"/i);
@@ -731,7 +776,7 @@ async function fetchYouTubeChaptersSnippets(): Promise<LiveRumorSnippet[]> {
   for (const r of results) {
     if (r.status === 'fulfilled') combined.push(...r.value);
   }
-  return combined.slice(0, 14);
+  return combined.slice(0, 24);
 }
 
 /**
@@ -790,7 +835,7 @@ async function fetchRedditViaArcticShift(
         url,
         publishedAt,
       });
-      if (snippets.length >= 10) break;
+      if (snippets.length >= 16) break;
     }
   }
 
@@ -799,26 +844,47 @@ async function fetchRedditViaArcticShift(
 
 /**
  * 9. Insider-Presse & X-Leaker Watch via Google News RSS
- *    (captures Reuters/Bloomberg/The Information scoops, @btibor91 / Tibor Blaho leaks, and stealth analyses like OrcaRouter)
+ *    Uses 3 clean flat queries (Google News RSS returns 0 items on deeply nested OR/AND queries!)
+ *    covering stealth/Arena scouts, Chinese/open-weight frontier families (GLM, Kimi, Qwen, DeepSeek),
+ *    and US/EU frontier leaks (Gemini, Claude, GPT, Grok, Mistral) over the last 45–60 days.
  */
 async function fetchInsiderPressAndXLeaks(): Promise<LiveRumorSnippet[]> {
-  try {
-    const query =
-      '("stealth model" OR "model leak" OR "btibor91" OR "Tibor Blaho" OR "TestingCatalog" OR "upcoming LLM" OR "LMArena" OR "OpenCode" OR ("AI model" AND (delayed OR leaked OR codename))) when:21d';
-    const res = await fetchWithTimeout(
-      `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=en-US&gl=US&ceid=US:en`,
-      {},
-      5200
-    );
-    if (!res.ok) return [];
-    const xml = await res.text();
-    const items = parseRssOrAtomItems(xml, 35);
-    const snippets: LiveRumorSnippet[] = [];
-    for (const item of items) {
+  const queries = [
+    '("stealth model" OR "model leak" OR "LMArena" OR "TestingCatalog" OR "Tibor Blaho" OR "OrcaRouter") when:45d',
+    '("GLM 5.5" OR "GLM-5.5" OR "Kimi K3.1" OR "Kimi 3.1" OR "Kimi Flash" OR "Kimi K4" OR "Qwen 4" OR "Qwen4" OR "DeepSeek V5") (leak OR rumor OR delayed OR preview OR upcoming OR Arena) when:60d',
+    '("Gemini 4" OR "Gemini 5" OR "Claude 5.6" OR "Claude 6" OR "GPT-6.3" OR "Grok 4.8" OR "Grok 5" OR "Mistral") (leak OR rumor OR stealth OR delayed OR Arena OR preview) when:60d',
+  ];
+
+  const results = await Promise.allSettled(
+    queries.map(async (query) => {
+      const res = await fetchWithTimeout(
+        `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=en-US&gl=US&ceid=US:en`,
+        {},
+        5500
+      );
+      if (!res.ok) return [];
+      const xml = await res.text();
+      return parseRssOrAtomItems(xml, 25);
+    })
+  );
+
+  const snippets: LiveRumorSnippet[] = [];
+  const seenUrls = new Set<string>();
+  const seenTitles = new Set<string>();
+
+  for (const r of results) {
+    if (r.status !== 'fulfilled') continue;
+    let addedForQuery = 0;
+    for (const item of r.value) {
+      if (seenUrls.has(item.url)) continue;
+      const titleKey = item.title.toLowerCase().slice(0, 65);
+      if (seenTitles.has(titleKey)) continue;
       if (isExcludedRoundupText(item.title)) continue;
       if (!RUMOR_KEYWORD_REGEX.test(item.title) && !EXPLICIT_LLM_MENTION_REGEX.test(item.title)) {
         continue;
       }
+      seenUrls.add(item.url);
+      seenTitles.add(titleKey);
       snippets.push({
         sourceId: 'insider_press_x',
         sourceName: 'Insider-Presse & X-Watch',
@@ -826,12 +892,13 @@ async function fetchInsiderPressAndXLeaks(): Promise<LiveRumorSnippet[]> {
         url: item.url,
         publishedAt: item.publishedAt,
       });
-      if (snippets.length >= 12) break;
+      addedForQuery += 1;
+      if (addedForQuery >= 9 || snippets.length >= 24) break;
     }
-    return snippets;
-  } catch {
-    return [];
+    if (snippets.length >= 24) break;
   }
+
+  return snippets;
 }
 
 /**
@@ -964,6 +1031,62 @@ function normalizeModelKey(name: string): string {
     .trim();
 }
 
+/**
+ * Evergreen regex scanner that surfaces concrete model-name tokens mentioned anywhere in the
+ * live RSS/YouTube/GitHub/Reddit/Stealth snippets (excluding already-released and already-tracked
+ * future models) so even fast/lite synthesis models don't miss models buried deep in video chapters.
+ */
+function extractCandidateModelMentions(
+  snippets: LiveRumorSnippet[],
+  existingReleasedNorm: Set<string>,
+  existingFutureNorm: Set<string>
+): Array<{ label: string; count: number; sampleSource: string }> {
+  const CANDIDATE_MODEL_REGEX =
+    /\b(?:GPT[-\s]?\d(?:\.\d+)?(?:\s+(?:Astra|Sol|Mini|Nano|Pro|Max|Turbo|Codex|Cyber))?|Claude\s+(?:Opus|Sonnet|Haiku|Opera|Fable|Mythos|Model)?\s*\d(?:\.\d+)?|Gemini\s+\d(?:\.\d+)?(?:\s+(?:Pro|Flash|Flash-Lite|Ultra|Max|Nano|Helium|Neon|Argon|Krypton|Xenon|Gallium|Cobalt|Gluon|Hydrogen|Carbon|Preview))?|DeepSeek[-\s]?[VR]\d(?:\.\d+)?(?:\s+(?:Flash|Lite|Pro|Turbo))?|Grok[-\s]?\d(?:\.\d+)?(?:\s+(?:Mini|Fast|Heavy|Pro))?|Qwen[-\s]?\d(?:\.\d+)?(?:[-\s]+(?:Max|Plus|Turbo|Flash|Air|Mini|Coder|\d+B(?:[-\s]A\d+B)?))?|GLM[-\s]?\d(?:\.\d+)?(?:\s+(?:Air|Flash|Turbo|Pro|Plus|Max))?|Kimi[-\s]?(?:K\d(?:\.\d+)?|\d(?:\.\d+)?)(?:\s+(?:Pro|Flash|Turbo|Mini|Thinking))?|Kimi\s+Flash|Mistral\s+(?:Large|Medium|Small)\s*\d(?:\.\d+)?|MiniMax[-\s]?M\d(?:\.\d+)?(?:\s+(?:Max|Pro|Flash))?|Llama[-\s]?\d(?:\.\d+)?(?:\s+(?:Scout|Maverick|Behemoth|Mini))?|Step[-\s]?\d(?:\.\d+)?(?:\s+(?:Flash|Pro))?|Nemotron[-\s]?\d(?:\.\d+)?(?:\s+(?:Super|Ultra|Mini|Nano|Bolt))?|Amazon\s+Ergo(?:\s+\d+(?:\.\d+)?[TB])?|Muse\s+(?:Spark|Wonder|Ember))\b/gi;
+
+  const byNorm = new Map<string, { label: string; count: number; sampleSource: string }>();
+
+  for (const s of snippets) {
+    const matches = s.title.match(CANDIDATE_MODEL_REGEX) || [];
+    const seenInSnippet = new Set<string>();
+    for (const raw of matches) {
+      const cleaned = raw.replace(/\s+/g, ' ').trim();
+      if (!cleaned || isExcludedNonLlmText(cleaned)) continue;
+      const norm = normalizeModelKey(cleaned);
+      if (!norm || seenInSnippet.has(norm)) continue;
+      seenInSnippet.add(norm);
+
+      // Skip bare generation headers without variant when already released (e.g. plain "Qwen 4" or "Gemini 4")
+      if (/^(?:gpt|gemini|claude|qwen|glm|kimi|grok|deepseek|llama)\s+\d$/i.test(norm) && !/^(?:grok 5|gemini 5|claude 6|kimi k4)$/i.test(norm)) {
+        continue;
+      }
+
+      if (existingReleasedNorm.has(norm) || existingFutureNorm.has(norm)) continue;
+      // Also check prefix match against existing future models (e.g. "GPT 6 3" matching "GPT 6 3 Astra")
+      let matchesExisting = false;
+      for (const ex of existingFutureNorm) {
+        if (ex === norm || (norm.length >= 6 && ex.includes(norm)) || (ex.length >= 6 && norm.includes(ex))) {
+          matchesExisting = true;
+          break;
+        }
+      }
+      if (matchesExisting) continue;
+
+      const prev = byNorm.get(norm);
+      if (prev) {
+        prev.count += 1;
+        if (cleaned.length > prev.label.length) prev.label = cleaned;
+      } else {
+        byNorm.set(norm, { label: cleaned, count: 1, sampleSource: s.sourceName });
+      }
+    }
+  }
+
+  return Array.from(byNorm.values())
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+    .slice(0, 28);
+}
+
 function extractJsonPayloadFromText(rawText: string): {
   isValid: boolean;
   models: unknown[];
@@ -1065,8 +1188,8 @@ function computeProjectedNewScore(s: {
 }
 
 /**
- * Enforces the 2-month (~65 day) imminent horizon (allowing up to ~95 days max if explicitly
- * backed by a concrete reported delay/quarter, never hallucinating 6–12+ months away).
+ * Enforces the 4-month (~125 day) near-term horizon (allowing up to ~150 days max if explicitly
+ * backed by a concrete reported delay/quarter, never hallucinating 9–18+ months away).
  */
 function inferEstimatedFutureDate(
   rawDate: unknown,
@@ -1077,7 +1200,7 @@ function inferEstimatedFutureDate(
   const todayMs = Date.parse(`${todayIso}T00:00:00Z`);
   const baseMs = Number.isFinite(todayMs) ? todayMs : Date.now();
   const minFutureMs = baseMs + 2 * 86400_000;
-  const maxHorizonMs = baseMs + 95 * 86400_000;
+  const maxHorizonMs = baseMs + 150 * 86400_000;
 
   const candidate = String(rawDate || '').trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(candidate)) {
@@ -1086,7 +1209,7 @@ function inferEstimatedFutureDate(
       return candidate;
     }
     if (Number.isFinite(parsedMs) && parsedMs > maxHorizonMs) {
-      return new Date(baseMs + Math.min(75, 42 + fallbackIndex * 4) * 86400_000)
+      return new Date(baseMs + Math.min(125, 75 + fallbackIndex * 5) * 86400_000)
         .toISOString()
         .slice(0, 10);
     }
@@ -1117,13 +1240,13 @@ function inferEstimatedFutureDate(
     }
   }
 
-  return new Date(minFutureMs + (6 + fallbackIndex * 6) * 86400_000).toISOString().slice(0, 10);
+  return new Date(minFutureMs + (8 + fallbackIndex * 7) * 86400_000).toISOString().slice(0, 10);
 }
 
 export async function researchFutureRumoredModels(
   input: FutureRumorsResearchRequest
 ): Promise<FutureRumorsReport> {
-  const targetCount = Math.max(5, Math.min(12, Number(input.targetCount) || 10));
+  const targetCount = Math.max(5, Math.min(18, Number(input.targetCount) || 14));
   const warnings: string[] = [];
 
   // 1. Gather LIVE intelligence from all 10 verified leak/stealth sources in parallel
@@ -1149,13 +1272,13 @@ export async function researchFutureRumoredModels(
       ['LocalLLaMA', 'opencode', 'LocalLLM'],
       'reddit_localllama',
       'Reddit r/LocalLLaMA',
-      45
+      100
     ),
     fetchRedditViaArcticShift(
       ['singularity', 'ClaudeAI', 'Bard'],
       'reddit_frontier',
       'Reddit r/singularity',
-      40
+      100
     ),
     fetchInsiderPressAndXLeaks(),
     fetchDecoderAndHackerNews(),
@@ -1316,7 +1439,7 @@ export async function researchFutureRumoredModels(
     if (seenSnippetUrls.has(key)) continue;
     seenSnippetUrls.add(key);
     dedupedSnippets.push(s);
-    if (dedupedSnippets.length >= 60) break;
+    if (dedupedSnippets.length >= 100) break;
   }
 
   const stealthBlockText =
@@ -1344,8 +1467,20 @@ export async function researchFutureRumoredModels(
       ? Array.from(new Set(recentlyShippedGa)).slice(0, 18).join('\n')
       : '(none)';
 
+  const candidateMentions = extractCandidateModelMentions(
+    dedupedSnippets,
+    existingNormSet,
+    existingFutureNormSet
+  );
+  const candidateMentionsText =
+    candidateMentions.length > 0
+      ? candidateMentions
+          .map((c) => `- ${c.label} (${c.count}x in live signals, e.g. ${c.sampleSource})`)
+          .join('\n')
+      : '(none pre-extracted)';
+
   const todayIso = new Date().toISOString().slice(0, 10);
-  const twoMonthHorizonIso = new Date(Date.now() + 65 * 86400_000).toISOString().slice(0, 10);
+  const fourMonthHorizonIso = new Date(Date.now() + 125 * 86400_000).toISOString().slice(0, 10);
 
   const ai = new GoogleGenAI({
     apiKey: getGeminiApiKey(),
@@ -1357,9 +1492,9 @@ export async function researchFutureRumoredModels(
   });
 
   // Evergreen, evidence-first, non-destructive diff-aware prompt
-  const prompt = `You are an investigative frontier-AI intelligence analyst curating the "Imminent Leaks & Rumors (Next 2 Months)" tracker of an AI Science Benchmark app.
+  const prompt = `You are an investigative frontier-AI intelligence analyst curating the "Upcoming Leaks & Rumors (Next 4 Months)" tracker of an AI Science Benchmark app.
 Today's date is ${todayIso}.
-Target near-term window: **${todayIso} to ${twoMonthHorizonIso} (next ~2 months)**.
+Target near-term window: **${todayIso} to ${fourMonthHorizonIso} (next ~4 months)**.
 
 TWO STRICTLY SEPARATED TASKS (NON-DESTRUCTIVE ADD-ONLY + DIFF MODE):
 
@@ -1372,27 +1507,27 @@ Below is the list of future/rumored models ALREADY tracked in the user's Google 
   3. Materially new leak, architecture, or benchmark evidence emerged that warrants updating the storyline.
 - If an existing future model has NO concrete new change in the live signals below, OMIT it completely from "updates"! Do NOT invent cosmetic rewrites of existing storylines.
 
-TASK B — FIND ONLY ADDITIONAL NEW UPCOMING LLMs NOT YET IN THE SHEET ("models"):
-1. Identify up to **${targetCount}** ADDITIONAL concrete, STILL UNRELEASED frontier general-purpose LLMs (text + vision/image input) expected within the **next ~2 months** (${todayIso} to ~${twoMonthHorizonIso}), ordered chronologically from SOONEST to LATEST.
-2. **STRICTLY EXCLUDE**:
+TASK B — FIND ALL ADDITIONAL NEW UPCOMING LLMs NOT YET IN THE SHEET ("models"):
+1. Systematically examine EVERY item in the PRE-EXTRACTED CANDIDATE MENTIONS and LIVE INTELLIGENCE SIGNALS below and identify up to **${targetCount}** ADDITIONAL concrete, STILL UNRELEASED frontier & notable mid-tier general-purpose LLMs (text + vision/image input — explicitly INCLUDING Flash / Air / Lite / Mini / open-weight variants like 27B, Helium, Gallium, Cobalt, GLM-5.5, Kimi K3.1 Flash / K4 when backed by concrete leaks!) expected within the **next ~4 months** (${todayIso} to ~${fourMonthHorizonIso}), ordered chronologically from SOONEST to LATEST.
+2. **BE THOROUGH — DO NOT STOP EARLY AFTER 2–3 MODELS**: Check every single candidate mention and YouTube chapter / TestingCatalog / Google News / Stealth signal. Include EVERY genuinely unreleased, evidence-backed multimodal LLM within the ~4-month horizon up to ${targetCount} entries. Only return fewer than ${targetCount} if you have exhausted all concrete unreleased candidates in the live signals (never pad with fabricated guesses or already-shipped GA models).
+3. **STRICTLY EXCLUDE**:
    - Every model ALREADY listed in EXISTING FUTURE MODELS IN SHEET below (never duplicate them in "models"!).
    - Every model that has ALREADY publicly launched GA on or before ${todayIso}, including everything in:
      a) User's Benchmark Sheet (already released): ${recentReleasedList || '(none)'}
      b) Recently Shipped GA Catalog (non-stealth public launches):
 ${recentlyShippedText}
-3. **SUBSTANCE OVER SPECULATION**: Every new entry in "models" MUST be backed by concrete evidence in the LIVE SIGNALS below — such as:
+4. **SUBSTANCE OVER SPECULATION**: Every new entry in "models" MUST be backed by concrete evidence in the LIVE SIGNALS below — such as:
    - An active **stealth / cloaked / alpha model** live on OpenCode, models.dev, OpenRouter, or LMArena (HIGH PRIORITY!).
    - An active **Polymarket release-timing market** naming an upcoming model & crowd-priced release window.
-   - A concrete **leaked model name / codename / silent routing report** from TestingCatalog, YouTube video chapters, Reddit, or Insider Press (Reuters / Bloomberg / The Information / @btibor91).
+   - A concrete **leaked model name / codename / delayed release report / silent routing report** from TestingCatalog, YouTube video chapters, Reddit, or Insider Press (Reuters / Bloomberg / The Information / @btibor91 / OrcaRouter).
    - A concrete **pre-release GitHub PR / gated Hugging Face repo** adding a new model architecture or checkpoint.
-   - An official teaser, confirmed delay report, or Row 36 watchlist item with a plausible 2-month window.
-   - If fewer than ${targetCount} genuinely new, evidence-backed models exist beyond the ones already in the Sheet, return ONLY the genuinely new ones (even 0–3 is completely fine — NEVER pad with duplicates or invented far-future guesses!).
-4. **NEVER INVENT FAR-FUTURE MAJOR VERSION JUMPS**:
-   - Do NOT fabricate hypothetical +1/+2 major generation jumps 6–18 months out unless a concrete live signal below explicitly names that exact model!
-5. **ONLY GENERAL-PURPOSE MULTIMODAL LLMs (+VISION / IMAGE INPUT)**:
+   - An official teaser, confirmed delay report (e.g. Q1/early Q2), or Row 36 watchlist item with a plausible 4-month window.
+5. **NEVER INVENT FAR-FUTURE MAJOR VERSION JUMPS**:
+   - Do NOT fabricate hypothetical +1/+2 major generation jumps 9–18 months out unless a concrete live signal below explicitly names that exact model!
+6. **ONLY GENERAL-PURPOSE MULTIMODAL LLMs (+VISION / IMAGE INPUT)**:
    - STRICTLY FORBIDDEN: NO video generators, NO image/diffusion generators, NO audio/speech/music models, NO embedding/OCR-only models, and NO standalone agent apps / IDEs / harnesses / wrappers.
-6. **DIVERSIFY ACROSS LABS**: At most 2 new upcoming LLMs per company.
-7. **CALIBRATED 8-BENCHMARK FORECAST**: For each NEW model in "models", extrapolate realistic 0–100 scores tightly from that lab's predecessor in the Baseline Table below (+1 to +4.5 points for flagship updates; lower/mixed for smaller, fast, or open-weight tiers — never lazily assign 95–100).
+7. **DIVERSIFY ACROSS LABS**: At most 4 new upcoming LLMs per company (so distinct leaked tiers from the same family — e.g., Flash/Air/27B or Helium/Krypton — can all be tracked without crowding out other labs).
+8. **CALIBRATED 8-BENCHMARK FORECAST**: For each NEW model in "models", extrapolate realistic 0–100 scores tightly from that lab's predecessor in the Baseline Table below (+1 to +4.5 points for flagship updates; lower/mixed for smaller, fast, or open-weight tiers — never lazily assign 95–100).
 
 CURRENT BENCHMARK SCALE DEFINITIONS (all scores use the 0–100 scale matching the baseline table):
 - iq (AA Intelligence Index v5): 0–100 (top frontier ~50–68)
@@ -1414,6 +1549,9 @@ ${labTrajectoriesText}
 
 USER'S EXISTING WATCHLIST NOTES (from Sheet Row 36):
 ${expectationsNote || '(none)'}
+
+PRE-EXTRACTED CANDIDATE MODEL MENTIONS IN LIVE SIGNALS (VERIFY EACH — INCLUDE EVERY GENUINELY UNRELEASED MULTIMODAL LLM EXPECTED WITHIN 4 MONTHS; EXCLUDE ALREADY-SHIPPED GA MODELS):
+${candidateMentionsText}
 
 LIVE STEALTH / CLOAKED / PREVIEW MODELS (HIGH-PRIORITY CANDIDATES — DO NOT EXCLUDE UNLISTED ONES!):
 ${stealthBlockText}
@@ -1443,8 +1581,8 @@ Return ONLY valid JSON (no markdown commentary outside the JSON):
       "aaModelName": "Model Name & expected reasoning tier (e.g. 'GPT-6.3 Astra (Max)', or same as modelName)",
       "companyName": "Canonical lab name (or 'Suspected: <Lab>' / 'Unknown (Stealth)' if unattributed stealth model)",
       "flag": "Country flag emoji (🇺🇸, 🇨🇳, 🇫🇷, 🌐)",
-      "expectedWindow": "Concise 2-month window (e.g. 'Mid Dec 2026', 'Late Dec 2026', 'Jan 2027', 'Feb 2027')",
-      "estimatedReleaseDate": "YYYY-MM-DD strictly after ${todayIso} and within the near-term ~2-month window",
+      "expectedWindow": "Concise 4-month window (e.g. 'Late Dec 2026', 'Jan 2027', 'Q1 2027', 'Mar 2027', 'Apr 2027')",
+      "estimatedReleaseDate": "YYYY-MM-DD strictly after ${todayIso} and within the near-term ~4-month window",
       "confidence": "high" | "medium" | "speculative",
       "storyline": "One crisp English sentence (max 150 chars) citing the exact leak, stealth sighting, PR, chapter, or Polymarket signal",
       "forecastBasis": "Short note (max 90 chars) explaining which predecessor baseline this score extrapolates from",
@@ -1489,7 +1627,7 @@ Return ONLY valid JSON (no markdown commentary outside the JSON):
     { model: 'gemini-3.1-flash-lite', timeoutMs: 22_000, delayMs: 4_500 },
   ];
 
-  const finalPrompt = `${prompt}\n\nFINAL CHECK: Output ONLY concrete, evidence-backed upcoming multimodal LLMs & active stealth models expected within the next ~2 months (${todayIso} to ~${twoMonthHorizonIso}). Cite real URLs from the live signals above. ZERO already-launched GA models, ZERO video/image/audio/agent-wrapper products, ZERO invented far-future version jumps.`;
+  const finalPrompt = `${prompt}\n\nFINAL CHECK: Output ONLY concrete, evidence-backed upcoming multimodal LLMs & active stealth models expected within the next ~4 months (${todayIso} to ~${fourMonthHorizonIso}). Cite real URLs from the live signals above. ZERO already-launched GA models, ZERO video/image/audio/agent-wrapper products, ZERO invented far-future version jumps.`;
 
   for (const attempt of synthesisAttempts) {
     if (attempt.delayMs > 0) {
@@ -1707,7 +1845,7 @@ Return ONLY valid JSON (no markdown commentary outside the JSON):
       'https://www.testingcatalog.com/';
 
     const sourceUrl = sanitizeHttpUrl(raw?.sourceUrl, fallbackUrl);
-    const expectedWindow = String(raw?.expectedWindow || raw?.timeframe || 'Next 2 Months')
+    const expectedWindow = String(raw?.expectedWindow || raw?.timeframe || 'Next 4 Months')
       .trim()
       .slice(0, 32);
     const estimatedReleaseDate = inferEstimatedFutureDate(

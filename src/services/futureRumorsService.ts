@@ -18,6 +18,11 @@ import {
   quoteSheetTitle,
   replaceAndInsertMultipleRows,
 } from './googleSheetsService';
+import {
+  findChronologicalFutureInsertRow,
+  normalizeChronologicalDate,
+  SheetRowDateEntry,
+} from '../utils/sheetChronology';
 
 const KNOWN_LAB_API_DEFAULTS: Record<string, { source: string; endpoint: string }> = {
   openai: { source: 'Official API', endpoint: 'https://api.openai.com/v1/chat/completions' },
@@ -160,7 +165,7 @@ export async function requestFutureRumorsResearch(
   models: ModelRecord[],
   rawRows?: string[][],
   columnLayout?: SheetColumnLayout,
-  targetCount = 10
+  targetCount = 14
 ): Promise<FutureRumorsReport> {
   const releasedModels = models
     .filter((m) => !m.isFuture)
@@ -442,6 +447,7 @@ export interface WriteFutureRumorsToSheetParams {
   layout: SheetColumnLayout;
   firstReleasedHistoryRow: number;
   existingFutureRange: { startRow1Based: number; endRow1BasedInclusive: number; count: number } | null;
+  existingFutureRows?: SheetRowDateEntry[];
   replaceExisting?: boolean;
   rumors: FutureRumorModel[];
   releasedModels?: ModelRecord[];
@@ -501,7 +507,12 @@ function resolveLabDefaultsForRumor(
  */
 export async function writeFutureRumorsToSheet(
   params: WriteFutureRumorsToSheetParams
-): Promise<{ totalUpdatedCells: number; insertedStartRow: number; insertedEndRow: number }> {
+): Promise<{
+  totalUpdatedCells: number;
+  insertedStartRow: number;
+  insertedEndRow: number;
+  insertedRows: number[];
+}> {
   const {
     spreadsheetId,
     sheetId,
@@ -509,6 +520,7 @@ export async function writeFutureRumorsToSheet(
     layout,
     firstReleasedHistoryRow,
     existingFutureRange,
+    existingFutureRows,
     replaceExisting,
     rumors,
     releasedModels,
@@ -531,9 +543,6 @@ export async function writeFutureRumorsToSheet(
         }
       : null;
 
-  // Non-destructive append by default: NEVER delete existing future rows unless explicitly requested.
-  // Appending directly below `existingFutureRange.endRow1BasedInclusive` keeps all existing rows intact
-  // AND inserts strictly inside row 36..bottom so Google Sheets expands all Row 3 / Row 35 ranges automatically!
   const deleteRange1Based =
     replaceExisting === true &&
     safeExistingRange &&
@@ -541,23 +550,11 @@ export async function writeFutureRumorsToSheet(
       ? safeExistingRange
       : null;
 
-  const deletedCount = deleteRange1Based
-    ? deleteRange1Based.endRow1BasedInclusive - deleteRange1Based.startRow1Based + 1
-    : 0;
-  const insertAtRow1Based = deleteRange1Based
-    ? Math.max(minProtectedModelRow, firstReleasedHistoryRow - deletedCount)
-    : safeExistingRange
-    ? safeExistingRange.endRow1BasedInclusive + 1
-    : Math.max(minProtectedModelRow, firstReleasedHistoryRow);
-  const previousBottomBorderRow1Based =
-    !deleteRange1Based && safeExistingRange ? safeExistingRange.endRow1BasedInclusive : undefined;
-
   const quotedTab = quoteSheetTitle(sheetTitle);
-  const cellUpdates: CellUpdateSpec[] = [];
 
   // Inspect live formulas BEFORE insert ONLY to detect:
   // 1) Spilling =MAP / =ARRAYFORMULA / =BYROW columns in Row 32..35 (never write static values into them!)
-  // 2) Single-row vs spilling formulas on the first released row below (never PASTE_FORMULA a MAP into 8 rows!)
+  // 2) Single-row vs spilling formulas on the first released row below (never PASTE_FORMULA a MAP into rows!)
   const spillingFormulaCols = new Set<number>();
   const singleRowFormulaBelowCols = new Set<number>();
   const spillingFormulaBelowCols = new Set<number>();
@@ -566,7 +563,7 @@ export async function writeFutureRumorsToSheet(
   try {
     const formulaRows = await fetchSheetValues(spreadsheetId, sheetTitle, accessToken, 'FORMULA');
     const scanStart0 = Math.max(0, minProtectedModelRow - 5);
-    const scanEnd0 = Math.min(formulaRows.length - 1, insertAtRow1Based - 2);
+    const scanEnd0 = Math.min(formulaRows.length - 1, minProtectedModelRow - 2);
     for (let r0 = scanStart0; r0 <= scanEnd0; r0++) {
       const fRow = formulaRows[r0] || [];
       for (let c = 0; c < fRow.length; c++) {
@@ -625,8 +622,6 @@ export async function writeFutureRumorsToSheet(
     { key: 'vals', liveCol: layout.colEconLegal, rawCol: layout.colEconLegalRaw, pattern: '0.00' },
   ];
 
-  // Decide whether AO (Trick Questions) and AR (Plot Reading) should copy their live single-row formula from the row below
-  // (which automatically reads AQ / AT when filled and imputes otherwise!)
   const copyTrickOldFormula =
     typeof layout.colTrickOld === 'number' &&
     layout.colTrickOld >= 0 &&
@@ -641,199 +636,6 @@ export async function writeFutureRumorsToSheet(
     !spillingFormulaBelowCols.has(layout.colMmmuProOld) &&
     singleRowFormulaBelowCols.has(layout.colMmmuProOld);
 
-  const formattedBenchmarkCols = new Map<number, string>();
-
-  rumors.forEach((rumor, idx) => {
-    const rowNum = insertAtRow1Based + idx;
-    const canonicalCreator = extractCanonicalCompanyName(rumor.companyName);
-    const rawFlag = (rumor.flag || '').trim();
-    const cleanFlag =
-      (!rawFlag || rawFlag === '🌐') && /\b(subquadratic|subq)\b/i.test(canonicalCreator)
-        ? '🇺🇸'
-        : rawFlag;
-    const nameLabel = `${cleanFlag ? `${cleanFlag} ` : ''}🔮 ${rumor.modelName.trim()}`;
-    const windowTag = rumor.expectedWindow.trim()
-      ? `Est. ${rumor.expectedWindow.trim()}`
-      : rumor.estimatedReleaseDate
-      ? `Est. ${rumor.estimatedReleaseDate.slice(0, 7)}`
-      : 'Forecast';
-    const creatorWindow = `${rumor.companyName.trim()} · ${windowTag}`;
-
-    const sourceSuffix = rumor.sourceUrl.trim()
-      ? ` [${rumor.sourceName.trim() || 'Source'}: ${rumor.sourceUrl.trim()}]`
-      : rumor.sourceName.trim()
-      ? ` [${rumor.sourceName.trim()}]`
-      : '';
-    const storylineWithSource = `[Prognose] ${rumor.storyline.trim()}${sourceSuffix}`;
-
-    if (!spillingFormulaCols.has(layout.colNameLabel)) {
-      cellUpdates.push({ range: `${quotedTab}!${colNameLetter}${rowNum}`, value: nameLabel });
-    }
-    cellUpdates.push(
-      { range: `${quotedTab}!${colCreatorYearLetter}${rowNum}`, value: creatorWindow },
-      { range: `${quotedTab}!${colStorylineLetter}${rowNum}`, value: storylineWithSource },
-      { range: `${quotedTab}!${colModelNameLetter}${rowNum}`, value: rumor.modelName.trim() },
-      {
-        range: `${quotedTab}!${colModelCreatorLetter}${rowNum}`,
-        value: canonicalCreator || rumor.companyName.trim(),
-      }
-    );
-
-    if (/^\d{4}-\d{2}-\d{2}$/.test((rumor.estimatedReleaseDate || '').trim())) {
-      cellUpdates.push({
-        range: `${quotedTab}!${colReleaseDateLetter}${rowNum}`,
-        value: rumor.estimatedReleaseDate.trim(),
-      });
-    }
-
-    // Write the 8 active benchmark scores strictly into non-MAP columns (Raw sidecar + any non-MAP primary column)
-    for (const bm of benchmarkSpecs) {
-      const norm0100 = normalizeEstimatedScoreTo0100(bm.key, rumor.estimatedScores?.[bm.key]);
-      if (norm0100 === null) continue;
-
-      const hasDistinctRaw = typeof bm.rawCol === 'number' && bm.rawCol >= 0 && bm.rawCol !== bm.liveCol;
-      if (hasDistinctRaw && !spillingFormulaCols.has(bm.rawCol!)) {
-        // Integrity Raw lives on [-300, +100] so the Row 35 MAP formula `(x_raw + 300) / 4` outputs `norm0100`
-        const rawScaleValue = bm.isIntegrity
-          ? Math.round((4 * norm0100 - 300) * 10) / 10
-          : norm0100;
-        cellUpdates.push({
-          range: `${quotedTab}!${columnIndexToA1(bm.rawCol!)}${rowNum}`,
-          value: rawScaleValue,
-        });
-        formattedBenchmarkCols.set(bm.rawCol!, bm.pattern);
-      }
-
-      if (typeof bm.liveCol === 'number' && bm.liveCol >= 0 && !spillingFormulaCols.has(bm.liveCol)) {
-        cellUpdates.push({
-          range: `${quotedTab}!${columnIndexToA1(bm.liveCol)}${rowNum}`,
-          value: norm0100,
-        });
-        formattedBenchmarkCols.set(bm.liveCol, bm.pattern);
-      }
-    }
-
-    // Populate AQ (Trick Questions Raw) & AO (Trick Questions) + AT (Plot Reading Raw) & AR (Plot Reading)
-    const estTrick = normalizeEstimatedScoreTo0100('trickQuestions', rumor.estimatedScores?.trickQuestions);
-    if (estTrick !== null) {
-      if (
-        typeof layout.colTrickOldRaw === 'number' &&
-        layout.colTrickOldRaw >= 0 &&
-        !spillingFormulaCols.has(layout.colTrickOldRaw)
-      ) {
-        cellUpdates.push({
-          range: `${quotedTab}!${columnIndexToA1(layout.colTrickOldRaw)}${rowNum}`,
-          value: estTrick,
-        });
-        formattedBenchmarkCols.set(layout.colTrickOldRaw, '0.0');
-      }
-      if (
-        !copyTrickOldFormula &&
-        typeof layout.colTrickOld === 'number' &&
-        layout.colTrickOld >= 0 &&
-        !spillingFormulaCols.has(layout.colTrickOld)
-      ) {
-        cellUpdates.push({
-          range: `${quotedTab}!${columnIndexToA1(layout.colTrickOld)}${rowNum}`,
-          value: estTrick,
-        });
-        formattedBenchmarkCols.set(layout.colTrickOld, '0.0');
-      }
-    }
-    if (copyTrickOldFormula && typeof layout.colTrickOld === 'number' && layout.colTrickOld >= 0) {
-      formattedBenchmarkCols.set(layout.colTrickOld, '0.0');
-    }
-
-    const estPlot = normalizeEstimatedScoreTo0100('plotReading', rumor.estimatedScores?.plotReading);
-    if (estPlot !== null) {
-      if (
-        typeof layout.colMmmuProOldRaw === 'number' &&
-        layout.colMmmuProOldRaw >= 0 &&
-        !spillingFormulaCols.has(layout.colMmmuProOldRaw)
-      ) {
-        cellUpdates.push({
-          range: `${quotedTab}!${columnIndexToA1(layout.colMmmuProOldRaw)}${rowNum}`,
-          value: estPlot,
-        });
-        formattedBenchmarkCols.set(layout.colMmmuProOldRaw, '0.0');
-      }
-      if (
-        !copyPlotOldFormula &&
-        typeof layout.colMmmuProOld === 'number' &&
-        layout.colMmmuProOld >= 0 &&
-        !spillingFormulaCols.has(layout.colMmmuProOld)
-      ) {
-        cellUpdates.push({
-          range: `${quotedTab}!${columnIndexToA1(layout.colMmmuProOld)}${rowNum}`,
-          value: estPlot,
-        });
-        formattedBenchmarkCols.set(layout.colMmmuProOld, '0.0');
-      }
-    }
-    if (copyPlotOldFormula && typeof layout.colMmmuProOld === 'number' && layout.colMmmuProOld >= 0) {
-      formattedBenchmarkCols.set(layout.colMmmuProOld, '0.0');
-    }
-
-    // Populate AJ (DE Price), AK (US Price), AW (Model Name & Reasoning Level), AY (API model name), AZ (Provider), BA (Endpoint URL)
-    const labDefaults = resolveLabDefaultsForRumor(rumor, releasedModels);
-    if (labDefaults.dePrice && typeof layout.colDePrice === 'number' && layout.colDePrice >= 0) {
-      cellUpdates.push({
-        range: `${quotedTab}!${columnIndexToA1(layout.colDePrice)}${rowNum}`,
-        value: labDefaults.dePrice,
-      });
-    }
-    if (labDefaults.usPrice && typeof layout.colUsPrice === 'number' && layout.colUsPrice >= 0) {
-      cellUpdates.push({
-        range: `${quotedTab}!${columnIndexToA1(layout.colUsPrice)}${rowNum}`,
-        value: labDefaults.usPrice,
-      });
-    }
-
-    const aaNameVal = (rumor.aaModelName || rumor.modelName || '').trim();
-    if (aaNameVal && typeof layout.colAaModelName === 'number' && layout.colAaModelName >= 0) {
-      cellUpdates.push({
-        range: `${quotedTab}!${columnIndexToA1(layout.colAaModelName)}${rowNum}`,
-        value: aaNameVal,
-      });
-    }
-
-    const defaultSlug = rumor.modelName
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9.+-]+/g, '-')
-      .replace(/^-+|-+$/g, '');
-    const apiModelVal = (rumor.apiModelName || defaultSlug).trim();
-    if (apiModelVal && typeof layout.colApiModelName === 'number' && layout.colApiModelName >= 0) {
-      cellUpdates.push({
-        range: `${quotedTab}!${columnIndexToA1(layout.colApiModelName)}${rowNum}`,
-        value: apiModelVal,
-      });
-    }
-
-    if (
-      labDefaults.apiProviderSource &&
-      typeof layout.colApiModelSource === 'number' &&
-      layout.colApiModelSource >= 0
-    ) {
-      cellUpdates.push({
-        range: `${quotedTab}!${columnIndexToA1(layout.colApiModelSource)}${rowNum}`,
-        value: labDefaults.apiProviderSource,
-      });
-    }
-
-    if (
-      labDefaults.apiEndpointUrl &&
-      typeof layout.colApiEndpointUrl === 'number' &&
-      layout.colApiEndpointUrl >= 0
-    ) {
-      cellUpdates.push({
-        range: `${quotedTab}!${columnIndexToA1(layout.colApiEndpointUrl)}${rowNum}`,
-        value: labDefaults.apiEndpointUrl,
-      });
-    }
-  });
-
-  // Copy ONLY non-MAP single-row formulas from the first released row below (never copy a spilling MAP formula!).
   const copyFormulaCandidates: number[] = [
     0,
     layout.colNewScore,
@@ -871,43 +673,357 @@ export async function writeFutureRumorsToSheet(
     )
   );
 
-  const result = await replaceAndInsertMultipleRows(
-    spreadsheetId,
-    sheetId,
-    {
-      sheetTitle,
-      deleteRange1Based,
-      insertAtRow1Based,
-      rowCount: rumors.length,
-      copyFormulaColsFromRowBelow: copyFormulaCols,
-      cellUpdates,
-      maxTableColumnExclusive: maxTableColExclusive,
-      transformHeaderFormula: hasLegacyFutureEmojiGuardInHeader
-        ? (formula) =>
-            formula.includes('🔮') ? stripFutureEmojiSkipFromMapFormula(formula) : formula
-        : undefined,
-      rowStyle: {
-        maxColumnExclusive: maxStyledCol,
-        // Pale silver-lavender tint (#F1EEFC) so Future Forecast rows stand out immediately in Google Sheets
-        backgroundColor: { red: 0.945, green: 0.933, blue: 0.988 },
-        // Deep muted indigo-violet text + italic non-bold (clearly marks estimates vs bold official scores)
-        textForegroundColor: { red: 0.28, green: 0.21, blue: 0.54 },
-        italic: true,
-        bold: false,
-        bottomSeparatorBorderColor: { red: 0.55, green: 0.46, blue: 0.88 },
-        clearBottomBorderOnRow1Based: previousBottomBorderRow1Based,
-        numberFormatCols: [
-          ...Array.from(formattedBenchmarkCols.entries()).map(([col0Based, pattern]) => ({
-            col0Based,
-            pattern,
-          })),
-          { col0Based: layout.colNewScore, pattern: '0.0' },
-          { col0Based: layout.colWorstCaseScore, pattern: '0.0' },
-        ],
-      },
-    },
-    accessToken
-  );
+  const buildRowUpdates = (
+    rumor: FutureRumorModel,
+    rowNum: number
+  ): { updates: CellUpdateSpec[]; formattedCols: Map<number, string> } => {
+    const updates: CellUpdateSpec[] = [];
+    const formattedCols = new Map<number, string>();
 
-  return result;
+    const canonicalCreator = extractCanonicalCompanyName(rumor.companyName);
+    const rawFlag = (rumor.flag || '').trim();
+    const cleanFlag =
+      (!rawFlag || rawFlag === '🌐') && /\b(subquadratic|subq)\b/i.test(canonicalCreator)
+        ? '🇺🇸'
+        : rawFlag;
+    const nameLabel = `${cleanFlag ? `${cleanFlag} ` : ''}🔮 ${rumor.modelName.trim()}`;
+    const windowTag = rumor.expectedWindow.trim()
+      ? `Est. ${rumor.expectedWindow.trim()}`
+      : rumor.estimatedReleaseDate
+      ? `Est. ${rumor.estimatedReleaseDate.slice(0, 7)}`
+      : 'Forecast';
+    const creatorWindow = `${rumor.companyName.trim()} · ${windowTag}`;
+
+    const sourceSuffix = rumor.sourceUrl.trim()
+      ? ` [${rumor.sourceName.trim() || 'Source'}: ${rumor.sourceUrl.trim()}]`
+      : rumor.sourceName.trim()
+      ? ` [${rumor.sourceName.trim()}]`
+      : '';
+    const storylineWithSource = `[Prognose] ${rumor.storyline.trim()}${sourceSuffix}`;
+
+    if (!spillingFormulaCols.has(layout.colNameLabel)) {
+      updates.push({ range: `${quotedTab}!${colNameLetter}${rowNum}`, value: nameLabel });
+    }
+    updates.push(
+      { range: `${quotedTab}!${colCreatorYearLetter}${rowNum}`, value: creatorWindow },
+      { range: `${quotedTab}!${colStorylineLetter}${rowNum}`, value: storylineWithSource },
+      { range: `${quotedTab}!${colModelNameLetter}${rowNum}`, value: rumor.modelName.trim() },
+      {
+        range: `${quotedTab}!${colModelCreatorLetter}${rowNum}`,
+        value: canonicalCreator || rumor.companyName.trim(),
+      }
+    );
+
+    if (/^\d{4}-\d{2}-\d{2}$/.test((rumor.estimatedReleaseDate || '').trim())) {
+      updates.push({
+        range: `${quotedTab}!${colReleaseDateLetter}${rowNum}`,
+        value: rumor.estimatedReleaseDate.trim(),
+      });
+    }
+
+    for (const bm of benchmarkSpecs) {
+      const norm0100 = normalizeEstimatedScoreTo0100(bm.key, rumor.estimatedScores?.[bm.key]);
+      if (norm0100 === null) continue;
+
+      const hasDistinctRaw = typeof bm.rawCol === 'number' && bm.rawCol >= 0 && bm.rawCol !== bm.liveCol;
+      if (hasDistinctRaw && !spillingFormulaCols.has(bm.rawCol!)) {
+        const rawScaleValue = bm.isIntegrity
+          ? Math.round((4 * norm0100 - 300) * 10) / 10
+          : norm0100;
+        updates.push({
+          range: `${quotedTab}!${columnIndexToA1(bm.rawCol!)}${rowNum}`,
+          value: rawScaleValue,
+        });
+        formattedCols.set(bm.rawCol!, bm.pattern);
+      }
+
+      if (typeof bm.liveCol === 'number' && bm.liveCol >= 0 && !spillingFormulaCols.has(bm.liveCol)) {
+        updates.push({
+          range: `${quotedTab}!${columnIndexToA1(bm.liveCol)}${rowNum}`,
+          value: norm0100,
+        });
+        formattedCols.set(bm.liveCol, bm.pattern);
+      }
+    }
+
+    const estTrick = normalizeEstimatedScoreTo0100('trickQuestions', rumor.estimatedScores?.trickQuestions);
+    if (estTrick !== null) {
+      if (
+        typeof layout.colTrickOldRaw === 'number' &&
+        layout.colTrickOldRaw >= 0 &&
+        !spillingFormulaCols.has(layout.colTrickOldRaw)
+      ) {
+        updates.push({
+          range: `${quotedTab}!${columnIndexToA1(layout.colTrickOldRaw)}${rowNum}`,
+          value: estTrick,
+        });
+        formattedCols.set(layout.colTrickOldRaw, '0.0');
+      }
+      if (
+        !copyTrickOldFormula &&
+        typeof layout.colTrickOld === 'number' &&
+        layout.colTrickOld >= 0 &&
+        !spillingFormulaCols.has(layout.colTrickOld)
+      ) {
+        updates.push({
+          range: `${quotedTab}!${columnIndexToA1(layout.colTrickOld)}${rowNum}`,
+          value: estTrick,
+        });
+        formattedCols.set(layout.colTrickOld, '0.0');
+      }
+    }
+    if (copyTrickOldFormula && typeof layout.colTrickOld === 'number' && layout.colTrickOld >= 0) {
+      formattedCols.set(layout.colTrickOld, '0.0');
+    }
+
+    const estPlot = normalizeEstimatedScoreTo0100('plotReading', rumor.estimatedScores?.plotReading);
+    if (estPlot !== null) {
+      if (
+        typeof layout.colMmmuProOldRaw === 'number' &&
+        layout.colMmmuProOldRaw >= 0 &&
+        !spillingFormulaCols.has(layout.colMmmuProOldRaw)
+      ) {
+        updates.push({
+          range: `${quotedTab}!${columnIndexToA1(layout.colMmmuProOldRaw)}${rowNum}`,
+          value: estPlot,
+        });
+        formattedCols.set(layout.colMmmuProOldRaw, '0.0');
+      }
+      if (
+        !copyPlotOldFormula &&
+        typeof layout.colMmmuProOld === 'number' &&
+        layout.colMmmuProOld >= 0 &&
+        !spillingFormulaCols.has(layout.colMmmuProOld)
+      ) {
+        updates.push({
+          range: `${quotedTab}!${columnIndexToA1(layout.colMmmuProOld)}${rowNum}`,
+          value: estPlot,
+        });
+        formattedCols.set(layout.colMmmuProOld, '0.0');
+      }
+    }
+    if (copyPlotOldFormula && typeof layout.colMmmuProOld === 'number' && layout.colMmmuProOld >= 0) {
+      formattedCols.set(layout.colMmmuProOld, '0.0');
+    }
+
+    const labDefaults = resolveLabDefaultsForRumor(rumor, releasedModels);
+    if (labDefaults.dePrice && typeof layout.colDePrice === 'number' && layout.colDePrice >= 0) {
+      updates.push({
+        range: `${quotedTab}!${columnIndexToA1(layout.colDePrice)}${rowNum}`,
+        value: labDefaults.dePrice,
+      });
+    }
+    if (labDefaults.usPrice && typeof layout.colUsPrice === 'number' && layout.colUsPrice >= 0) {
+      updates.push({
+        range: `${quotedTab}!${columnIndexToA1(layout.colUsPrice)}${rowNum}`,
+        value: labDefaults.usPrice,
+      });
+    }
+
+    const aaNameVal = (rumor.aaModelName || rumor.modelName || '').trim();
+    if (aaNameVal && typeof layout.colAaModelName === 'number' && layout.colAaModelName >= 0) {
+      updates.push({
+        range: `${quotedTab}!${columnIndexToA1(layout.colAaModelName)}${rowNum}`,
+        value: aaNameVal,
+      });
+    }
+
+    const defaultSlug = rumor.modelName
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9.+-]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+    const apiModelVal = (rumor.apiModelName || defaultSlug).trim();
+    if (apiModelVal && typeof layout.colApiModelName === 'number' && layout.colApiModelName >= 0) {
+      updates.push({
+        range: `${quotedTab}!${columnIndexToA1(layout.colApiModelName)}${rowNum}`,
+        value: apiModelVal,
+      });
+    }
+
+    if (
+      labDefaults.apiProviderSource &&
+      typeof layout.colApiModelSource === 'number' &&
+      layout.colApiModelSource >= 0
+    ) {
+      updates.push({
+        range: `${quotedTab}!${columnIndexToA1(layout.colApiModelSource)}${rowNum}`,
+        value: labDefaults.apiProviderSource,
+      });
+    }
+
+    if (
+      labDefaults.apiEndpointUrl &&
+      typeof layout.colApiEndpointUrl === 'number' &&
+      layout.colApiEndpointUrl >= 0
+    ) {
+      updates.push({
+        range: `${quotedTab}!${columnIndexToA1(layout.colApiEndpointUrl)}${rowNum}`,
+        value: labDefaults.apiEndpointUrl,
+      });
+    }
+
+    return { updates, formattedCols };
+  };
+
+  // Sort incoming new rumors strictly descending (undated TBA first, then farthest future -> nearest future)
+  const sortedRumors = [...rumors].sort((a, b) => {
+    const isoA = normalizeChronologicalDate(a.estimatedReleaseDate || a.expectedWindow);
+    const isoB = normalizeChronologicalDate(b.estimatedReleaseDate || b.expectedWindow);
+    if (!isoA && !isoB) return 0;
+    if (!isoA) return -1;
+    if (!isoB) return 1;
+    return isoB.localeCompare(isoA);
+  });
+
+  // Legacy full-replace path (only if explicitly requested)
+  if (deleteRange1Based) {
+    const deletedCount =
+      deleteRange1Based.endRow1BasedInclusive - deleteRange1Based.startRow1Based + 1;
+    const insertAtRow1Based = Math.max(minProtectedModelRow, firstReleasedHistoryRow - deletedCount);
+    const allUpdates: CellUpdateSpec[] = [];
+    const mergedFormattedCols = new Map<number, string>();
+    sortedRumors.forEach((rumor, idx) => {
+      const { updates, formattedCols } = buildRowUpdates(rumor, insertAtRow1Based + idx);
+      allUpdates.push(...updates);
+      formattedCols.forEach((pat, col) => mergedFormattedCols.set(col, pat));
+    });
+
+    const result = await replaceAndInsertMultipleRows(
+      spreadsheetId,
+      sheetId,
+      {
+        sheetTitle,
+        deleteRange1Based,
+        insertAtRow1Based,
+        rowCount: sortedRumors.length,
+        copyFormulaColsFromRowBelow: copyFormulaCols,
+        cellUpdates: allUpdates,
+        maxTableColumnExclusive: maxTableColExclusive,
+        transformHeaderFormula: hasLegacyFutureEmojiGuardInHeader
+          ? (formula) =>
+              formula.includes('🔮') ? stripFutureEmojiSkipFromMapFormula(formula) : formula
+          : undefined,
+        rowStyle: {
+          maxColumnExclusive: maxStyledCol,
+          backgroundColor: { red: 0.945, green: 0.933, blue: 0.988 },
+          textForegroundColor: { red: 0.28, green: 0.21, blue: 0.54 },
+          italic: true,
+          bold: false,
+          bottomSeparatorBorderColor: { red: 0.55, green: 0.46, blue: 0.88 },
+          numberFormatCols: [
+            ...Array.from(mergedFormattedCols.entries()).map(([col0Based, pattern]) => ({
+              col0Based,
+              pattern,
+            })),
+            { col0Based: layout.colNewScore, pattern: '0.0' },
+            { col0Based: layout.colWorstCaseScore, pattern: '0.0' },
+          ],
+        },
+      },
+      accessToken
+    );
+
+    const insertedRows = sortedRumors.map((_, idx) => result.insertedStartRow + idx);
+    return { ...result, insertedRows };
+  }
+
+  // Non-destructive chronological insertion (newer / farther future always higher up):
+  // Insert each new future rumor at its exact date position inside the Future block without ever deleting existing rows.
+  let workingFutureRows: SheetRowDateEntry[] =
+    Array.isArray(existingFutureRows) && existingFutureRows.length > 0
+      ? existingFutureRows.map((r) => ({ ...r }))
+      : safeExistingRange
+      ? Array.from(
+          { length: safeExistingRange.endRow1BasedInclusive - safeExistingRange.startRow1Based + 1 },
+          (_, i) => ({ sheetRowNumber: safeExistingRange.startRow1Based + i, releaseDate: null })
+        )
+      : [];
+
+  let workingFirstReleasedRow = firstReleasedHistoryRow;
+  let totalUpdatedCells = 0;
+  const insertedRows: number[] = [];
+
+  for (let i = 0; i < sortedRumors.length; i++) {
+    const rumor = sortedRumors[i];
+    const placement = findChronologicalFutureInsertRow({
+      targetReleaseDate: rumor.estimatedReleaseDate || rumor.expectedWindow,
+      existingFutureRows: workingFutureRows,
+      minFutureStartRow: minProtectedModelRow,
+      firstReleasedHistoryRow: workingFirstReleasedRow,
+    });
+
+    const rowNum = placement.insertAtRow1Based;
+    const { updates, formattedCols } = buildRowUpdates(rumor, rowNum);
+
+    const res = await replaceAndInsertMultipleRows(
+      spreadsheetId,
+      sheetId,
+      {
+        sheetTitle,
+        deleteRange1Based: null,
+        insertAtRow1Based: rowNum,
+        rowCount: 1,
+        copyFormulaColsFromRowBelow: copyFormulaCols,
+        // Always clone single-row formulas from the first released model row (shifted +1 after this insert)
+        copyFormulaSourceRow1BasedAfterInsert: workingFirstReleasedRow + 1,
+        cellUpdates: updates,
+        maxTableColumnExclusive: maxTableColExclusive,
+        transformHeaderFormula:
+          i === 0 && hasLegacyFutureEmojiGuardInHeader
+            ? (formula) =>
+                formula.includes('🔮') ? stripFutureEmojiSkipFromMapFormula(formula) : formula
+            : undefined,
+        rowStyle: {
+          maxColumnExclusive: maxStyledCol,
+          backgroundColor: { red: 0.945, green: 0.933, blue: 0.988 },
+          textForegroundColor: { red: 0.28, green: 0.21, blue: 0.54 },
+          italic: true,
+          bold: false,
+          ...(placement.becomesLastFutureRow
+            ? {
+                bottomSeparatorBorderColor: { red: 0.55, green: 0.46, blue: 0.88 },
+                clearBottomBorderOnRow1Based: placement.previousLastFutureRow1Based,
+              }
+            : {}),
+          numberFormatCols: [
+            ...Array.from(formattedCols.entries()).map(([col0Based, pattern]) => ({
+              col0Based,
+              pattern,
+            })),
+            { col0Based: layout.colNewScore, pattern: '0.0' },
+            { col0Based: layout.colWorstCaseScore, pattern: '0.0' },
+          ],
+        },
+      },
+      accessToken
+    );
+
+    totalUpdatedCells += res.totalUpdatedCells;
+    // Update previously recorded inserted row indices if this insert landed above them
+    for (let j = 0; j < insertedRows.length; j++) {
+      if (insertedRows[j] >= rowNum) insertedRows[j] += 1;
+    }
+    insertedRows.push(rowNum);
+
+    // Keep live row tracker synchronized for subsequent chronological inserts
+    workingFutureRows = workingFutureRows.map((entry) =>
+      entry.sheetRowNumber >= rowNum
+        ? { ...entry, sheetRowNumber: entry.sheetRowNumber + 1 }
+        : entry
+    );
+    workingFutureRows.push({
+      sheetRowNumber: rowNum,
+      releaseDate: rumor.estimatedReleaseDate || rumor.expectedWindow || null,
+    });
+    workingFirstReleasedRow += 1;
+  }
+
+  const sortedInserted = [...insertedRows].sort((a, b) => a - b);
+  return {
+    totalUpdatedCells,
+    insertedStartRow: sortedInserted[0] ?? firstReleasedHistoryRow,
+    insertedEndRow: sortedInserted[sortedInserted.length - 1] ?? firstReleasedHistoryRow,
+    insertedRows: sortedInserted,
+  };
 }

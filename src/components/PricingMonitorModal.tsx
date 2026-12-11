@@ -63,6 +63,10 @@ import {
 import { Language } from '../utils/i18n';
 import { syncStorylineFreeJaspTag } from '../utils/storylineUtils';
 import {
+  findChronologicalReleasedInsertRow,
+  SheetRowDateEntry,
+} from '../utils/sheetChronology';
+import {
   IGNORE_OPTION_VALUE,
   INSERT_NEW_ROW_OPTION_VALUE,
   PendingSheetCellChange,
@@ -1872,6 +1876,14 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       });
     };
 
+    const releasedRowsSnapshot: SheetRowDateEntry[] = loadedData.allModels
+      .filter((m) => !m.isFuture && typeof m.sheetRowNumber === 'number')
+      .map((m) => ({
+        sheetRowNumber: m.sheetRowNumber as number,
+        releaseDate: m.releaseDate,
+        hasConcreteReleaseDate: m.hasConcreteReleaseDate,
+      }));
+
     const pushBenchmarkNewRowInsert = (params: {
       kind: 'vals' | 'simpleBench';
       sourceId: string;
@@ -1888,14 +1900,20 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       const scoreDec = params.scoreDecimals ?? params.defaultDecimals;
       const numberFormatPattern = decimalsToPattern(params.liveScore, scoreDec);
       const companyMeta = resolveCompanyFlagAndName(params.companyRaw);
+      const placement = findChronologicalReleasedInsertRow({
+        targetReleaseDate: params.releaseDate,
+        releasedRows: releasedRowsSnapshot,
+        firstReleasedHistoryRow,
+      });
+      const targetRow = placement.insertAtRow1Based;
       changes.push({
-        cellRef: `${params.colLetter}${firstReleasedHistoryRow}-NEW`,
+        cellRef: `${params.colLetter}${targetRow}-NEW`,
         label: `${params.prefix}: ${params.sourceName} (${companyMeta.companyName})`,
         before: lang === 'de' ? '(neues Modell)' : '(new model)',
         beforeIsBold: false,
         after: formatExactScore(params.liveScore, lang, scoreDec),
         afterIsBold: true,
-        range: `${quoteSheetTitle(sheetTitle)}!${params.colLetter}${firstReleasedHistoryRow}`,
+        range: `${quoteSheetTitle(sheetTitle)}!${params.colLetter}${targetRow}`,
         value: params.liveScore,
         kind: params.kind,
         sourceId: params.sourceId,
@@ -1904,7 +1922,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         numberFormatPattern,
         isNewRowInsert: true,
         newRowSpec: {
-          insertAtRow1Based: firstReleasedHistoryRow,
+          insertAtRow1Based: targetRow,
           canonicalName: params.sourceName,
           companyName: companyMeta.companyName,
           releaseDate: params.releaseDate,
@@ -2224,11 +2242,22 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
 
       const colOldScoreIdx = layout?.colOldScore ?? -1;
 
-      // Inspect existing Sheet formulas in adjacent released rows so we clone the user's own
-      // formulas (Col A logo, Col B label, Col M/N composite scores, etc.) verbatim via PASTE_FORMULA
-      // without ever modifying or generating formula logic. Intentionally skip Col L (Old Score),
-      // because new models lack the legacy sub-benchmark inputs required by that formula.
-      const templateFormulaOffsets = new Map<number, number>();
+      // Inspect existing Sheet formulas in released rows so we clone the user's own formulas
+      // (Col A logo, Col B label, Col M/N composite scores, etc.) verbatim via PASTE_FORMULA.
+      // Store absolute 1-based template rows so mid-table & multi-row chronological inserts always
+      // compute the exact post-insert source row.
+      let workingReleasedRows: SheetRowDateEntry[] = loadedData.allModels
+        .filter((m) => !m.isFuture && typeof m.sheetRowNumber === 'number')
+        .map((m) => ({
+          sheetRowNumber: m.sheetRowNumber as number,
+          releaseDate: m.releaseDate,
+          hasConcreteReleaseDate: m.hasConcreteReleaseDate,
+        }));
+      const initialLastReleasedRow =
+        workingReleasedRows.length > 0
+          ? Math.max(...workingReleasedRows.map((r) => r.sheetRowNumber))
+          : firstReleasedHistoryRow;
+      const templateFormulaAbsRow = new Map<number, number>();
       if (newRowInserts.length > 0) {
         try {
           const lookupBoundaryCol =
@@ -2244,11 +2273,12 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
               45
             )
           );
+          const templateEndRow = Math.min(initialLastReleasedRow, firstReleasedHistoryRow + 14);
           const templateRows = await fetchMultiRowFormulas(
             activeSpreadsheetId,
             sheetTitle,
             firstReleasedHistoryRow,
-            firstReleasedHistoryRow + 14,
+            Math.max(firstReleasedHistoryRow, templateEndRow),
             accessToken,
             columnIndexToA1(maxInspectCol)
           );
@@ -2256,8 +2286,8 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
             const trow = templateRows[rowOffset] || [];
             for (let colIdx = 0; colIdx < trow.length; colIdx++) {
               if (colIdx === colOldScoreIdx) continue;
-              if (!templateFormulaOffsets.has(colIdx) && String(trow[colIdx] || '').startsWith('=')) {
-                templateFormulaOffsets.set(colIdx, rowOffset);
+              if (!templateFormulaAbsRow.has(colIdx) && String(trow[colIdx] || '').startsWith('=')) {
+                templateFormulaAbsRow.set(colIdx, firstReleasedHistoryRow + rowOffset);
               }
             }
           }
@@ -2279,9 +2309,27 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         integrityColIdx,
       ];
 
+      const priorInsertedRows: number[] = [];
+      const resolveLiveTemplateRowAfterInsert = (
+        origAbsRow: number,
+        currentInsertRow: number
+      ): number => {
+        let shifted = origAbsRow;
+        for (const p of priorInsertedRows) {
+          if (p <= shifted) shifted += 1;
+        }
+        if (currentInsertRow <= shifted) shifted += 1;
+        return shifted;
+      };
+
       for (const item of newRowInserts) {
         const spec = item.newRowSpec!;
-        const rowNum = spec.insertAtRow1Based;
+        const placement = findChronologicalReleasedInsertRow({
+          targetReleaseDate: spec.releaseDate,
+          releasedRows: workingReleasedRows,
+          firstReleasedHistoryRow,
+        });
+        const rowNum = placement.insertAtRow1Based;
         const companyMeta = resolveCompanyFlagAndName(spec.companyName);
         const colCValue = formatCreatorColC(companyMeta.companyName, spec.releaseDate);
         const targetColLetter = columnIndexToA1(spec.targetCol0Based);
@@ -2305,17 +2353,20 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         ]);
 
         const formulaCopySpecs: FormulaCopySpec[] = [];
-        for (const [colIdx, rowOffset] of templateFormulaOffsets.entries()) {
+        for (const [colIdx, origAbsRow] of templateFormulaAbsRow.entries()) {
           if (colIdx !== colOldScoreIdx && !explicitlyWrittenCols.has(colIdx)) {
             formulaCopySpecs.push({
-              sourceRow1BasedAfterInsert: rowNum + 1 + insertedRowsCount + rowOffset,
+              sourceRow1BasedAfterInsert: resolveLiveTemplateRowAfterInsert(origAbsRow, rowNum),
               col0Based: colIdx,
             });
           }
         }
-        if (!templateFormulaOffsets.has(colNameLabelIdx) && !explicitlyWrittenCols.has(colNameLabelIdx)) {
+        if (!templateFormulaAbsRow.has(colNameLabelIdx) && !explicitlyWrittenCols.has(colNameLabelIdx)) {
           formulaCopySpecs.push({
-            sourceRow1BasedAfterInsert: rowNum + 1 + insertedRowsCount,
+            sourceRow1BasedAfterInsert: resolveLiveTemplateRowAfterInsert(
+              firstReleasedHistoryRow,
+              rowNum
+            ),
             col0Based: colNameLabelIdx,
           });
         }
@@ -2343,6 +2394,17 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         didMutateSheet = true;
         totalUpdatedCells += insertRes.totalUpdatedCells;
         insertedRowsCount += 1;
+        priorInsertedRows.push(rowNum);
+        workingReleasedRows = workingReleasedRows.map((entry) =>
+          entry.sheetRowNumber >= rowNum
+            ? { ...entry, sheetRowNumber: entry.sheetRowNumber + 1 }
+            : entry
+        );
+        workingReleasedRows.push({
+          sheetRowNumber: rowNum,
+          releaseDate: spec.releaseDate,
+          hasConcreteReleaseDate: Boolean(spec.releaseDate),
+        });
       }
 
       const aaMappings: Record<string, ManualRowMapping> = {};
@@ -2480,7 +2542,19 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
 
     try {
       const targetSheetId = loadedData.activeSheetId ?? MAIN_SHEET_GID;
-      const rowNum = firstReleasedHistoryRow;
+      const releasedRowsForDraft: SheetRowDateEntry[] = loadedData.allModels
+        .filter((m) => !m.isFuture && typeof m.sheetRowNumber === 'number')
+        .map((m) => ({
+          sheetRowNumber: m.sheetRowNumber as number,
+          releaseDate: m.releaseDate,
+          hasConcreteReleaseDate: m.hasConcreteReleaseDate,
+        }));
+      const chronology = findChronologicalReleasedInsertRow({
+        targetReleaseDate: draft.releaseDate,
+        releasedRows: releasedRowsForDraft,
+        firstReleasedHistoryRow,
+      });
+      const rowNum = chronology.insertAtRow1Based;
       const quotedTitle = quoteSheetTitle(sheetTitle);
 
       const colNameLabelIdx = layout?.colNameLabel ?? 1;
@@ -2508,9 +2582,9 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
 
       const colOldScoreIdx = layout?.colOldScore ?? -1;
 
-      // Clone existing Sheet formulas (Col A Logo, Col B Label, Col M/N composite scores, etc.) verbatim.
-      // Intentionally skip Col L (Old Score), because new models lack the legacy sub-benchmarks it references.
-      const templateFormulaOffsets = new Map<number, number>();
+      // Clone existing Sheet formulas (Col A Logo, Col B Label, Col M/N composite scores, etc.) verbatim
+      // from adjacent released rows strictly inside the released block (never crossing into Sources & Notes).
+      const templateFormulaAbsRow = new Map<number, number>();
       try {
         const lookupBoundaryCol =
           layout?.colCompany && layout.colCompany > 40 ? layout.colCompany - 1 : 55;
@@ -2524,11 +2598,17 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
             45
           )
         );
+        const inspectStartRow = chronology.isAppendingAtBottom
+          ? Math.max(firstReleasedHistoryRow, chronology.lastReleasedRow1Based - 14)
+          : chronology.templateAnchorRow1Based;
+        const inspectEndRow = chronology.isAppendingAtBottom
+          ? chronology.lastReleasedRow1Based
+          : Math.min(chronology.lastReleasedRow1Based, chronology.templateAnchorRow1Based + 14);
         const templateRows = await fetchMultiRowFormulas(
           activeSpreadsheetId,
           sheetTitle,
-          rowNum,
-          rowNum + 14,
+          inspectStartRow,
+          Math.max(inspectStartRow, inspectEndRow),
           accessToken,
           columnIndexToA1(maxInspectCol)
         );
@@ -2536,8 +2616,8 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
           const trow = templateRows[rowOffset] || [];
           for (let colIdx = 0; colIdx < trow.length; colIdx++) {
             if (colIdx === colOldScoreIdx) continue;
-            if (!templateFormulaOffsets.has(colIdx) && String(trow[colIdx] || '').startsWith('=')) {
-              templateFormulaOffsets.set(colIdx, rowOffset);
+            if (!templateFormulaAbsRow.has(colIdx) && String(trow[colIdx] || '').startsWith('=')) {
+              templateFormulaAbsRow.set(colIdx, inspectStartRow + rowOffset);
             }
           }
         }
@@ -2628,17 +2708,18 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       }
 
       const formulaCopySpecs: FormulaCopySpec[] = [];
-      for (const [colIdx, rowOffset] of templateFormulaOffsets.entries()) {
+      for (const [colIdx, absRow] of templateFormulaAbsRow.entries()) {
         if (colIdx !== colOldScoreIdx && !explicitlyWrittenCols.has(colIdx)) {
           formulaCopySpecs.push({
-            sourceRow1BasedAfterInsert: rowNum + 1 + rowOffset,
+            sourceRow1BasedAfterInsert: absRow >= rowNum ? absRow + 1 : absRow,
             col0Based: colIdx,
           });
         }
       }
-      if (!templateFormulaOffsets.has(colNameLabelIdx) && !explicitlyWrittenCols.has(colNameLabelIdx)) {
+      if (!templateFormulaAbsRow.has(colNameLabelIdx) && !explicitlyWrittenCols.has(colNameLabelIdx)) {
+        const fallbackAnchor = chronology.templateAnchorRow1Based;
         formulaCopySpecs.push({
-          sourceRow1BasedAfterInsert: rowNum + 1,
+          sourceRow1BasedAfterInsert: fallbackAnchor >= rowNum ? fallbackAnchor + 1 : fallbackAnchor,
           col0Based: colNameLabelIdx,
         });
       }
@@ -2658,8 +2739,8 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       setActiveRowDraft(null);
       setWriteSuccess(
         lang === 'de'
-          ? `Komplette Zeile für „${draft.canonicalName}“ in Zeile ${rowNum} angelegt (${res.totalUpdatedCells} Zellen + Formeln geklont).`
-          : `Created complete row for "${draft.canonicalName}" at row ${rowNum} (${res.totalUpdatedCells} cells + cloned formulas).`
+          ? `Komplette Zeile für „${draft.canonicalName}“ chronologisch in Zeile ${rowNum} (${draft.releaseDate || 'ohne Datum'}) angelegt (${res.totalUpdatedCells} Zellen + Formeln geklont).`
+          : `Created complete row for "${draft.canonicalName}" chronologically at row ${rowNum} (${draft.releaseDate || 'undated'}) (${res.totalUpdatedCells} cells + cloned formulas).`
       );
       await onRefreshFromSheets(activeSpreadsheetId);
     } catch (err) {
@@ -3242,6 +3323,23 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
           lang={lang}
           draft={activeRowDraft}
           insertRowNumber={firstReleasedHistoryRow}
+          resolveInsertRow={(releaseDate) =>
+            findChronologicalReleasedInsertRow({
+              targetReleaseDate: releaseDate,
+              releasedRows: (loadedData?.allModels ?? [])
+                .filter(
+                  (m) =>
+                    !m.isFuture &&
+                    typeof m.sheetRowNumber === 'number' &&
+                    m.sheetRowNumber >= firstReleasedHistoryRow
+                )
+                .map((m) => ({
+                  sheetRowNumber: m.sheetRowNumber!,
+                  releaseDate: m.releaseDate,
+                })),
+              firstReleasedHistoryRow,
+            }).insertAtRow1Based
+          }
           isWriting={isWritingFullRow}
           onCancel={() => {
             if (!isWritingFullRow) setActiveRowDraft(null);
