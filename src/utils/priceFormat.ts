@@ -170,8 +170,8 @@ const PAID_CONSOLE_OR_ARCHIVE_HOSTS = new Set([
 
 /**
  * Returns true when the Sheet's Chat-Link cell indicates that the model does NOT have a free consumer web chat
- * (empty cell, discontinued/superseded note, Wikipedia/arXiv reference, or paid developer API console).
- * Note: openrouter.ai and consumer playgrounds (aistudio.google.com, claude.ai, chatgpt.com, etc.) remain free chat.
+ * (empty cell, discontinued/superseded note, Wikipedia/arXiv reference, paid developer API console, or
+ * openrouter.ai without an explicit :free / openrouter/free model target).
  */
 export function isNonFreeChatLinkOrText(
   chatLinkRaw?: string | null,
@@ -202,9 +202,16 @@ export function isNonFreeChatLinkOrText(
     if (host.endsWith('.wikipedia.org') || host === 'wikipedia.org') {
       return true;
     }
-    // Generic vendor /api landing pages without chat/playground (excluding OpenRouter)
+    // OpenRouter playground requires paid credits unless targeting a :free model or openrouter/free
+    if (host === 'openrouter.ai') {
+      const fullPathAndQuery = decodeURIComponent(`${parsed.pathname}${parsed.search}`).toLowerCase();
+      const isExplicitFreeOpenRouter =
+        /:free(?:$|[&#,\s/])/.test(fullPathAndQuery) ||
+        /openrouter\/free(?:$|[&#,\s/])/.test(fullPathAndQuery);
+      return !isExplicitFreeOpenRouter;
+    }
+    // Generic vendor /api landing pages without chat/playground
     if (
-      host !== 'openrouter.ai' &&
       /\/api(?:[/?#]|$)/i.test(parsed.pathname) &&
       !/(?:chat|playground|free)/i.test(`${parsed.pathname}${parsed.search}`)
     ) {
