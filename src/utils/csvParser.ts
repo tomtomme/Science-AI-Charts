@@ -10,6 +10,7 @@ import { computeWeightedBreakdown, isCustomWeighted } from './weighting';
 import {
   hasPaidChatPrice,
   isExplicitApiOrLegacyPriceMarker,
+  isFreeStarterPriceValue,
   isNonFreeChatLinkOrText,
 } from './priceFormat';
 
@@ -2011,12 +2012,17 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
       }
     }
 
+    const hasExplicitFreeStarterPrice =
+      isFreeStarterPriceValue(priceDeMonthly) || isFreeStarterPriceValue(priceUsMonthly);
     const hasExplicitApiOrLegacyMarker =
       !isPaid && isExplicitApiOrLegacyPriceMarker(priceDeMonthly, priceUsMonthly);
     const hasNonFreeChatLink = isNonFreeChatLinkOrText(chatLinkRaw, parsedChatLink);
-    const isApiOnlyOrArchived =
-      !isFuture && !isPaid && (hasExplicitApiOrLegacyMarker || hasNonFreeChatLink);
-    const hasFreeChat = !isFuture && !isPaid && !isApiOnlyOrArchived;
+    const isApiOnlyOrArchived = isFuture
+      ? !isPaid && !hasExplicitFreeStarterPrice && hasExplicitApiOrLegacyMarker
+      : !isPaid && (hasExplicitApiOrLegacyMarker || hasNonFreeChatLink);
+    const hasFreeChat = isFuture
+      ? !isPaid && hasExplicitFreeStarterPrice
+      : !isPaid && !isApiOnlyOrArchived;
 
     const normalizedCleanedName = cleanedName.replace(/^[🔮✨✦★⭐🌐\s]+/, '').trim().toLowerCase();
     const inCurrentTop30 =

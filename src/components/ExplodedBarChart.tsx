@@ -912,10 +912,12 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
         barTopY = effectiveExploded && topSegment ? topSegment.segY : (baselineY - totalBarHeight);
       }
 
-      const activeRegionPriceRaw = isFutureModel ? undefined : (lang === 'de' ? model.priceDeMonthly : model.priceUsMonthly);
-      const priceInfo = isFutureModel
-        ? { type: 'none' as const, displayPrice: '', tooltipTitle: '', tooltipText: '' }
-        : getPriceColInfo(activeRegionPriceRaw, lang === 'de' ? 'de' : 'us', model);
+      const activeRegionPriceRaw = lang === 'de' ? model.priceDeMonthly : model.priceUsMonthly;
+      const priceInfo = getPriceColInfo(
+        activeRegionPriceRaw,
+        lang === 'de' ? 'de' : 'us',
+        isFutureModel ? undefined : model
+      );
       const isBelowBar = catRaw < 0 && isScienceKnowledge;
       let basePriceY = barTopY - 8;
       if (activeComp && totalBarHeight < 36) {
@@ -983,8 +985,10 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
         return y;
       };
 
-      // Reserve the ~score / expected-release badge above Future bars so a Free API globe stacks cleanly above it
-      const futureBadgeMinY = showFreeApiGlobe ? 31 : 14;
+      const hasPriceOrNote = priceInfo.type !== 'none';
+
+      // Reserve the ~score / expected-release badge above Future bars so green price & Free API globe stack cleanly above it
+      const futureBadgeMinY = 14 + (hasPriceOrNote ? 16 : 0) + (showFreeApiGlobe ? 17 : 0);
       const futureBadgeY = isFutureModel
         ? Math.max(
             futureBadgeMinY,
@@ -998,20 +1002,21 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
         placedLabels.push({ leftX: barCenterX - 15, rightX: barCenterX + 15, y: futureBadgeY });
       }
 
-      const hasPriceOrNote = priceInfo.type !== 'none';
+      const effectiveBasePriceY = isFutureModel ? futureBadgeY - 16 : basePriceY;
+
       if (hasPriceOrNote) {
         const halfW = priceInfo.type === 'price' ? Math.max(8, textWidth / 2) : 8.5;
         const minPriceY = 15 + (showFreeApiGlobe ? 17 : 0) + (isBlind ? 16 : 0);
-        priceY = placeBox(basePriceY, priceX - halfW, priceX + halfW, minPriceY, 15);
+        priceY = placeBox(effectiveBasePriceY, priceX - halfW, priceX + halfW, minPriceY, 15);
       }
 
       if (showFreeApiGlobe) {
         const globeHalfW = 9;
         const stackGap = priceInfo.type === 'note' ? 19 : 17;
-        const globeStartY = isFutureModel
-          ? futureBadgeY - 17
-          : hasPriceOrNote
+        const globeStartY = hasPriceOrNote
           ? (isBelowBar ? priceY + stackGap : priceY - stackGap)
+          : isFutureModel
+          ? futureBadgeY - 17
           : basePriceY;
         const minGlobeY = isBlind ? 31 : 14;
         globeY = placeBox(globeStartY, globeX - globeHalfW, globeX + globeHalfW, minGlobeY, 16);
@@ -1049,7 +1054,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
         explosionGap,
         segments,
         priceInfo,
-        basePriceY,
+        basePriceY: effectiveBasePriceY,
         priceY,
         globeY,
         blindY,

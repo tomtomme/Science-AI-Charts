@@ -90,24 +90,44 @@ async function getFirestoreRuntime(): Promise<FirestoreRuntime> {
     firestoreRuntimePromise = Promise.all([
       import('firebase/firestore'),
       getFirebaseApp(),
-    ]).then(([sdk, firebaseApp]) => {
-      const db = firebaseConfig.firestoreDatabaseId
-        ? sdk.getFirestore(firebaseApp, firebaseConfig.firestoreDatabaseId)
-        : sdk.getFirestore(firebaseApp);
+    ])
+      .then(([sdk, firebaseApp]) => {
+        // Force HTTP long-polling so WebChannel chunked streams cannot stall for 10s
+        // behind buffering proxies, VPNs, antivirus HTTPS scanners, or preview iframes.
+        let db: Firestore;
+        try {
+          db = firebaseConfig.firestoreDatabaseId
+            ? sdk.initializeFirestore(
+                firebaseApp,
+                { experimentalForceLongPolling: true },
+                firebaseConfig.firestoreDatabaseId
+              )
+            : sdk.initializeFirestore(firebaseApp, {
+                experimentalForceLongPolling: true,
+              });
+        } catch {
+          db = firebaseConfig.firestoreDatabaseId
+            ? sdk.getFirestore(firebaseApp, firebaseConfig.firestoreDatabaseId)
+            : sdk.getFirestore(firebaseApp);
+        }
 
-      if (!hasTestedFirestoreConnection) {
-        hasTestedFirestoreConnection = true;
-        void sdk
-          .getDocFromServer(sdk.doc(db, 'test', 'connection'))
-          .catch((error: unknown) => {
-            if (error instanceof Error && error.message.includes('the client is offline')) {
-              console.error('Please check your Firebase configuration (Firestore client is offline).');
-            }
-          });
-      }
+        if (!hasTestedFirestoreConnection) {
+          hasTestedFirestoreConnection = true;
+          void sdk
+            .getDocFromServer(sdk.doc(db, 'test', 'connection'))
+            .catch((error: unknown) => {
+              if (error instanceof Error && error.message.includes('the client is offline')) {
+                console.error('Please check your Firebase configuration (Firestore client is offline).');
+              }
+            });
+        }
 
-      return { sdk, db };
-    });
+        return { sdk, db };
+      })
+      .catch((error) => {
+        firestoreRuntimePromise = null;
+        throw error;
+      });
   }
   return firestoreRuntimePromise;
 }

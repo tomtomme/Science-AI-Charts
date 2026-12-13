@@ -85,6 +85,8 @@ export function useBenchmarkMonitor<
     loadLocalMonitorPreferences(monitorKey, label, authUid)
   );
   const lastPushedSigRef = useRef<string | null>(null);
+  const lastAutoResyncSigRef = useRef<string | null>(null);
+  const resyncSeqRef = useRef<number>(0);
   const mutationSeqRef = useRef<number>(0);
   const hasAutoCheckedSessionRef = useRef<boolean>(false);
 
@@ -104,6 +106,7 @@ export function useBenchmarkMonitor<
     hasAutoCheckedSessionRef.current = false;
     setLoadedUid(null);
     lastPushedSigRef.current = null;
+    lastAutoResyncSigRef.current = null;
   }, []);
 
   const syncReportWithAuthoritativePrefs = useCallback(
@@ -325,6 +328,7 @@ export function useBenchmarkMonitor<
         }
 
         setApiAvailable(true);
+        lastAutoResyncSigRef.current = null;
         setReport(nextReport);
       } catch (err) {
         if (isStaticPreviewError(err)) {
@@ -420,6 +424,98 @@ export function useBenchmarkMonitor<
     handleRunCheck,
     checkStatus,
     doesReportMatchLiveSheet,
+  ]);
+
+  // Fast server-side re-diff whenever the live Sheet changes (e.g. after inserting a new model row
+  // or updating cells) while a fetched report is already loaded, so remaining unmatched/new models
+  // stay immediately visible with updated row numbers without forcing another "Check now" click.
+  useEffect(() => {
+    if (
+      !isModalOpen ||
+      !prefsReady ||
+      !authUid ||
+      !isSheetsConnected ||
+      !hasLoadedModels ||
+      !report ||
+      isDiffValidForSheet ||
+      isCheckingRef.current
+    ) {
+      return;
+    }
+
+    const reportMeta = report as unknown as { checkedAt?: string; models?: unknown[] };
+    if (!Array.isArray(reportMeta.models) || reportMeta.models.length === 0) {
+      return;
+    }
+
+    const snapshots = extractSnapshots();
+    if (snapshots.length === 0) return;
+
+    const resyncSig = `${reportMeta.checkedAt ?? ''}::${JSON.stringify(snapshots)}`;
+    if (lastAutoResyncSigRef.current === resyncSig) {
+      return;
+    }
+    lastAutoResyncSigRef.current = resyncSig;
+
+    let cancelled = false;
+    const myResyncSeq = ++resyncSeqRef.current;
+    const seqAtStart = mutationSeqRef.current;
+    const activePrefs = sanitizeMonitorPreferences(prefsRef.current);
+
+    void api
+      .updatePreferences({
+        replaceAll: true,
+        ignoredIds: activePrefs.ignoredIds,
+        manualMappings: activePrefs.manualMappings,
+        models: snapshots,
+      })
+      .then((updated) => {
+        if (
+          cancelled ||
+          !updated ||
+          mutationSeqRef.current !== seqAtStart ||
+          resyncSeqRef.current !== myResyncSeq
+        ) {
+          return;
+        }
+        if (updated.manualMappings) {
+          const healed = sanitizeMonitorPreferences({
+            ignoredIds: activePrefs.ignoredIds,
+            manualMappings: updated.manualMappings,
+          });
+          if (prefsSignature(healed) !== prefsSignature(activePrefs)) {
+            prefsRef.current = healed;
+            saveLocalMonitorPreferences(monitorKey, label, healed, authUid);
+            lastPushedSigRef.current = prefsSignature(healed);
+            if (authUid && firestoreKey) {
+              void saveMonitorPreferencesToFirestore(authUid, firestoreKey, healed).catch((err) => {
+                console.warn(`Could not persist healed ${label} mappings:`, err);
+              });
+            }
+          }
+        }
+        setReport(updated);
+      })
+      .catch(() => {
+        // Keep current report quietly if transient network error occurs during background re-diff
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    isModalOpen,
+    prefsReady,
+    authUid,
+    isSheetsConnected,
+    hasLoadedModels,
+    report,
+    isDiffValidForSheet,
+    extractSnapshots,
+    api,
+    firestoreKey,
+    label,
+    monitorKey,
   ]);
 
   const applyPreferenceMutation = useCallback(

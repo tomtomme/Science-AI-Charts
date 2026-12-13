@@ -18,6 +18,7 @@ import {
   CellBoldSpec,
   CellUpdateSpec,
   columnIndexToA1,
+  deleteWholeRowPreservingLookupTable,
   ensureSheetColumnCount,
   fetchMultiRowFormulas,
   FormulaCopySpec,
@@ -1818,6 +1819,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       itemMatchedModelId: string | null;
       isManualAssignment: boolean;
       applyBold?: boolean;
+      graduationReleaseDate?: string;
     }) => {
       if (!params.target.sheetRowNumber || params.target.sheetRowNumber < minHistoryRow) return;
       const sheetModel = sheetRowByNumber.get(params.target.sheetRowNumber);
@@ -1836,11 +1838,13 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
             : `±${formattedAbs}`;
         forecastDeltaSuffix =
           lang === 'de'
-            ? ` [🔮 Prognose → Echtwert (Δ ${signedDelta})]`
-            : ` [🔮 Forecast → Actual (Δ ${signedDelta})]`;
+            ? ` [🔮→Veröffentlicht · Δ ${signedDelta} · wird chronologisch einsortiert]`
+            : ` [🔮→Released · Δ ${signedDelta} · moved chronologically]`;
       } else if (isFutureForecastRow) {
         forecastDeltaSuffix =
-          lang === 'de' ? ' [🔮 Prognose → Echtwert]' : ' [🔮 Forecast → Actual]';
+          lang === 'de'
+            ? ' [🔮→Veröffentlicht · wird chronologisch einsortiert]'
+            : ' [🔮→Released · moved chronologically]';
       }
       const beforeFormatted =
         params.target.currentScore !== null
@@ -1862,7 +1866,15 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         beforeIsBold: isFutureForecastRow ? false : params.target.currentIsBold,
         after: formatExactScore(params.liveScore, lang, scoreDec),
         ...(shouldBold ? { afterIsBold: true, applyBold: true } : {}),
-        ...(isFutureForecastRow ? { clearForecastTint: true, isForecastToActual: true } : {}),
+        ...(isFutureForecastRow
+          ? {
+              clearForecastTint: true,
+              isForecastToActual: true,
+              ...(params.graduationReleaseDate
+                ? { graduationReleaseDate: params.graduationReleaseDate }
+                : {}),
+            }
+          : {}),
         range: `${quoteSheetTitle(sheetTitle)}!${params.colLetter}${params.target.sheetRowNumber}`,
         value: params.liveScore,
         kind: params.kind,
@@ -2056,6 +2068,10 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
             itemMatchedModelId: item.matchedModelId,
             isManualAssignment: typeof sbSel.manualRowOverrides[item.simpleBenchId] === 'number',
             applyBold: true,
+            graduationReleaseDate:
+              item.dateAdded && /^\d{4}-\d{2}-\d{2}$/.test(item.dateAdded)
+                ? item.dateAdded
+                : undefined,
           });
         }
       }
@@ -2178,12 +2194,46 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       const existingUpdates = pendingWrite.filter((c) => !c.isNewRowInsert);
       const newRowInserts = pendingWrite.filter((c) => c.isNewRowInsert && c.newRowSpec);
 
+      const sheetRowByNumber = new Map<number, (typeof loadedData.allModels)[number]>();
+      for (const m of loadedData.allModels) {
+        if (typeof m.sheetRowNumber === 'number') {
+          sheetRowByNumber.set(m.sheetRowNumber, m);
+        }
+      }
+
+      // Detect Future (🔮) rows that are receiving real measured benchmark scores -> graduate them
+      // out of the Future block into normal chronologically sorted Released rows!
+      const BENCHMARK_GRADUATION_KINDS = new Set([
+        'aa',
+        'gdpx',
+        'integrity',
+        'vals',
+        'simpleBench',
+      ]);
+      const graduatingFutureRowSet = new Set<number>();
+      for (const c of existingUpdates) {
+        if (
+          typeof c.sheetRowNumber === 'number' &&
+          BENCHMARK_GRADUATION_KINDS.has(c.kind) &&
+          sheetRowByNumber.get(c.sheetRowNumber)?.isFuture
+        ) {
+          graduatingFutureRowSet.add(c.sheetRowNumber);
+        }
+      }
+
+      const normalExistingUpdates = existingUpdates.filter(
+        (c) => !(typeof c.sheetRowNumber === 'number' && graduatingFutureRowSet.has(c.sheetRowNumber))
+      );
+      const graduatingFutureRows = Array.from(graduatingFutureRowSet).sort((a, b) => b - a);
+
       let totalUpdatedCells = 0;
       let insertedRowsCount = 0;
+      let graduatedRowsCount = 0;
+      const graduatedRowMap = new Map<number, number>();
 
-      // 1. Update existing rows FIRST before row insertions shift row indices
-      if (existingUpdates.length > 0) {
-        const maxUpdateCol = existingUpdates.reduce(
+      // 1. Update normal (already-released) existing rows FIRST before row shifts
+      if (normalExistingUpdates.length > 0) {
+        const maxUpdateCol = normalExistingUpdates.reduce(
           (acc, c) => (typeof c.col0Based === 'number' && c.col0Based > acc ? c.col0Based : acc),
           0
         );
@@ -2195,7 +2245,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
             accessToken
           );
         }
-        const updates: CellUpdateSpec[] = existingUpdates.map((c) => ({
+        const updates: CellUpdateSpec[] = normalExistingUpdates.map((c) => ({
           range: c.range,
           value: c.value,
         }));
@@ -2203,7 +2253,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         didMutateSheet = true;
         totalUpdatedCells += res.totalUpdatedCells;
 
-        const formatSpecs: CellBoldSpec[] = existingUpdates
+        const formatSpecs: CellBoldSpec[] = normalExistingUpdates
           .filter(
             (c) =>
               (c.applyBold || c.numberFormatPattern || c.clearForecastTint) &&
@@ -2228,12 +2278,20 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         }
       }
 
-      // 2. Insert new model rows sequentially at firstReleasedHistoryRow using dynamic column layout
+      // 2. Shared column layout & released template formula inspection for Graduation + New Row Inserts
       const colNameLabelIdx = layout?.colNameLabel ?? 1;
       const colCreatorYearIdx = layout?.colCreatorYear ?? 2;
+      const colStorylineIdx = layout?.colStoryline ?? 14;
+      const colChatLinkIdx = layout?.colChatLink ?? 15;
+      const colApiLinkIdx = layout?.colApiLink ?? 16;
       const colModelNameIdx = layout?.colModelName ?? 18;
       const colReleaseIdx = layout?.colReleaseDate ?? 25;
       const colCreatorIdx = layout?.colModelCreator ?? 26;
+      const colAaModelNameIdx = layout?.colAaModelName ?? 34;
+      const colApiModelNameIdx =
+        layout?.colApiModelName ?? Math.max(41, (layout?.colFlag ?? 55) + 2);
+      const colApiModelSourceIdx = layout?.colApiModelSource ?? colApiModelNameIdx + 1;
+      const colApiEndpointUrlIdx = layout?.colApiEndpointUrl ?? colApiModelNameIdx + 2;
 
       const colCreatorYearLetter = columnIndexToA1(colCreatorYearIdx);
       const colModelNameLetter = columnIndexToA1(colModelNameIdx);
@@ -2242,10 +2300,11 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
 
       const colOldScoreIdx = layout?.colOldScore ?? -1;
 
-      // Inspect existing Sheet formulas in released rows so we clone the user's own formulas
-      // (Col A logo, Col B label, Col M/N composite scores, etc.) verbatim via PASTE_FORMULA.
-      // Store absolute 1-based template rows so mid-table & multi-row chronological inserts always
-      // compute the exact post-insert source row.
+      let workingFirstReleasedRow = firstReleasedHistoryRow;
+      let workingFutureRowNums = loadedData.allModels
+        .filter((m) => m.isFuture && typeof m.sheetRowNumber === 'number')
+        .map((m) => m.sheetRowNumber as number)
+        .sort((a, b) => a - b);
       let workingReleasedRows: SheetRowDateEntry[] = loadedData.allModels
         .filter((m) => !m.isFuture && typeof m.sheetRowNumber === 'number')
         .map((m) => ({
@@ -2258,7 +2317,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
           ? Math.max(...workingReleasedRows.map((r) => r.sheetRowNumber))
           : firstReleasedHistoryRow;
       const templateFormulaAbsRow = new Map<number, number>();
-      if (newRowInserts.length > 0) {
+      if (graduatingFutureRows.length > 0 || newRowInserts.length > 0) {
         try {
           const lookupBoundaryCol =
             typeof layout?.colCompany === 'number' && layout.colCompany > 40
@@ -2309,31 +2368,287 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         integrityColIdx,
       ];
 
-      const priorInsertedRows: number[] = [];
+      const quotedTitle = quoteSheetTitle(sheetTitle);
+      const rowOps: Array<{ type: 'insert' | 'delete'; row: number }> = [];
       const resolveLiveTemplateRowAfterInsert = (
         origAbsRow: number,
         currentInsertRow: number
       ): number => {
         let shifted = origAbsRow;
-        for (const p of priorInsertedRows) {
-          if (p <= shifted) shifted += 1;
+        for (const op of rowOps) {
+          if (op.type === 'insert' && op.row <= shifted) shifted += 1;
+          else if (op.type === 'delete' && op.row < shifted) shifted -= 1;
         }
         if (currentInsertRow <= shifted) shifted += 1;
         return shifted;
       };
+      const todayIso = new Date().toISOString().slice(0, 10);
 
+      // 2a. Graduate any 🔮 Future rows receiving real benchmarks into clean, chronologically sorted Released rows
+      for (const origFutureRow of graduatingFutureRows) {
+        const rowChanges = existingUpdates.filter((c) => c.sheetRowNumber === origFutureRow);
+        const sheetModel = sheetRowByNumber.get(origFutureRow);
+        const rawRow = loadedData.rawRows?.[origFutureRow - 1] || [];
+
+        const rawModelName = (rawRow[colModelNameIdx] || sheetModel?.displayName || '')
+          .replace(/^🔮\s*/, '')
+          .trim();
+        const rawCreator = (rawRow[colCreatorIdx] || sheetModel?.companyName || '')
+          .replace(/^(?:suspected|rumored|probable|likely)\s*:\s*/i, '')
+          .replace(/\s*\((?:stealth|cloaked|rumor|preview|alpha|beta|leak)\)\s*/gi, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+        const companyName = rawCreator || 'Unknown';
+        const canonicalName = rawModelName || 'New Model';
+
+        let liveRelDate =
+          rowChanges
+            .map((c) => (c.graduationReleaseDate || '').trim())
+            .find((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= todayIso) || '';
+
+        // Research verified official release date + missing released metadata (API ID, links, pricing, storyline)
+        let researchedDraft: NewModelRowDraft | null = null;
+        try {
+          const primaryChange = rowChanges.find(
+            (c) =>
+              c.kind === 'aa' ||
+              c.kind === 'gdpx' ||
+              c.kind === 'vals' ||
+              c.kind === 'simpleBench' ||
+              c.kind === 'integrity'
+          );
+          const srcMonitor =
+            primaryChange && primaryChange.kind !== 'price' ? primaryChange.kind : 'aa';
+          researchedDraft = await requestNewModelRowDraft({
+            sourceMonitor: srcMonitor,
+            sourceId: primaryChange?.sourceId || canonicalName,
+            modelName: canonicalName,
+            creatorHint: companyName !== 'Unknown' ? companyName : undefined,
+            releaseDateHint: liveRelDate || undefined,
+          });
+          if (
+            !liveRelDate &&
+            researchedDraft?.releaseDate &&
+            /^\d{4}-\d{2}-\d{2}$/.test(researchedDraft.releaseDate) &&
+            researchedDraft.releaseDate <= todayIso
+          ) {
+            liveRelDate = researchedDraft.releaseDate;
+          }
+        } catch {
+          // Safe fallback to todayIso if live research endpoint is temporarily unavailable
+        }
+        if (!liveRelDate) liveRelDate = todayIso;
+
+        const finalCompanyName =
+          companyName !== 'Unknown'
+            ? companyName
+            : researchedDraft?.companyName?.trim() || 'Unknown';
+        const colCValue = formatCreatorColC(finalCompanyName, liveRelDate);
+
+        const placement = findChronologicalReleasedInsertRow({
+          targetReleaseDate: liveRelDate,
+          releasedRows: workingReleasedRows,
+          firstReleasedHistoryRow: workingFirstReleasedRow,
+        });
+        const insertRowNum = placement.insertAtRow1Based;
+
+        const sparseUpdates: CellUpdateSpec[] = [];
+        const writtenCols = new Set<number>();
+        const pushCell = (colIdx: number, value: string | number) => {
+          if (colIdx < 0) return;
+          sparseUpdates.push({
+            range: `${quotedTitle}!${columnIndexToA1(colIdx)}${insertRowNum}`,
+            value,
+          });
+          writtenCols.add(colIdx);
+        };
+
+        pushCell(colCreatorYearIdx, colCValue);
+        pushCell(colModelNameIdx, canonicalName);
+        pushCell(colReleaseIdx, liveRelDate);
+        pushCell(colCreatorIdx, finalCompanyName);
+
+        // Prefer researched released storyline over old [Prognose] stub; otherwise clean the existing storyline
+        const oldStoryRaw = (rawRow[colStorylineIdx] || '').trim();
+        const wasPrognoseStory = /^\s*(?:\[prognose\]|\[forecast\]|\[rumor\]|🔮)/i.test(oldStoryRaw);
+        const cleanedOldStory = oldStoryRaw
+          .replace(/^\s*(?:\[prognose\]|\[forecast\]|\[rumor\]|🔮)\s*/i, '')
+          .trim();
+        const finalStory =
+          (wasPrognoseStory || !cleanedOldStory) && researchedDraft?.storyline?.trim()
+            ? researchedDraft.storyline.trim()
+            : cleanedOldStory || researchedDraft?.storyline?.trim() || '';
+        if (finalStory) pushCell(colStorylineIdx, finalStory);
+
+        const preserveMetaCols: Array<{ col: number; fallback?: string }> = [
+          { col: colChatLinkIdx, fallback: researchedDraft?.chatLink },
+          { col: colApiLinkIdx, fallback: researchedDraft?.apiLink },
+          { col: colDeIdx, fallback: researchedDraft?.priceDeMonthly },
+          ...(colUsIdx !== null
+            ? [{ col: colUsIdx, fallback: researchedDraft?.priceUsMonthly }]
+            : []),
+          { col: colAaModelNameIdx, fallback: researchedDraft?.aaModelName },
+          { col: colApiModelNameIdx, fallback: researchedDraft?.apiModelId },
+          { col: colApiModelSourceIdx, fallback: researchedDraft?.apiModelIdSource },
+          { col: colApiEndpointUrlIdx, fallback: researchedDraft?.apiEndpointUrl },
+        ];
+        for (const { col: mCol, fallback } of preserveMetaCols) {
+          if (typeof mCol !== 'number' || mCol < 0 || writtenCols.has(mCol)) continue;
+          const val = (rawRow[mCol] || '').trim() || (fallback || '').trim();
+          if (val) pushCell(mCol, val);
+        }
+
+        // Write ONLY newly measured live benchmark & price changes (old forecast Raw scores are intentionally discarded!)
+        const boldSpecs: CellBoldSpec[] = [];
+        const measuredCols = new Set<number>();
+        for (const ch of rowChanges) {
+          if (typeof ch.col0Based !== 'number' || ch.col0Based < 0) continue;
+          const cellRange = `${quotedTitle}!${columnIndexToA1(ch.col0Based)}${insertRowNum}`;
+          const existingIdx = sparseUpdates.findIndex((u) => u.range === cellRange);
+          if (existingIdx >= 0) {
+            sparseUpdates[existingIdx].value = ch.value;
+          } else {
+            pushCell(ch.col0Based, ch.value);
+          }
+          measuredCols.add(ch.col0Based);
+          boldSpecs.push({
+            row1Based: insertRowNum,
+            col0Based: ch.col0Based,
+            bold: Boolean(ch.applyBold ?? true),
+            ...(ch.numberFormatPattern ? { numberFormatPattern: ch.numberFormatPattern } : {}),
+          });
+        }
+        // Preserve previously measured BOLD benchmark cells on the old 🔮 row (e.g. AA scores already written
+        // earlier) while STILL discarding all non-bold italic forecast Raw scores!
+        const oldBoldRow = loadedData.boldMask?.[origFutureRow - 1];
+        for (const bCol of benchmarkCols) {
+          if (measuredCols.has(bCol)) continue;
+          const isPreviouslyMeasuredBold = oldBoldRow?.[bCol] === true;
+          const prevRawStr = (rawRow[bCol] || '').trim();
+          const prevNum = prevRawStr ? parseMonitorCellNumber(prevRawStr) : null;
+          if (isPreviouslyMeasuredBold && prevNum !== null && Number.isFinite(prevNum)) {
+            pushCell(bCol, prevNum);
+            measuredCols.add(bCol);
+            boldSpecs.push({
+              row1Based: insertRowNum,
+              col0Based: bCol,
+              bold: true,
+              numberFormatPattern: decimalsToPattern(prevNum, bCol === valsColIdx ? 2 : 1),
+            });
+          } else {
+            boldSpecs.push({ row1Based: insertRowNum, col0Based: bCol, bold: false });
+          }
+        }
+
+        const formulaCopySpecs: FormulaCopySpec[] = [];
+        for (const [colIdx, origAbsRow] of templateFormulaAbsRow.entries()) {
+          if (colIdx !== colOldScoreIdx && !writtenCols.has(colIdx)) {
+            formulaCopySpecs.push({
+              sourceRow1BasedAfterInsert: resolveLiveTemplateRowAfterInsert(
+                origAbsRow,
+                insertRowNum
+              ),
+              col0Based: colIdx,
+            });
+          }
+        }
+        if (!templateFormulaAbsRow.has(colNameLabelIdx) && !writtenCols.has(colNameLabelIdx)) {
+          formulaCopySpecs.push({
+            sourceRow1BasedAfterInsert: resolveLiveTemplateRowAfterInsert(
+              firstReleasedHistoryRow,
+              insertRowNum
+            ),
+            col0Based: colNameLabelIdx,
+          });
+        }
+
+        const gradInsertRes = await insertRowAndWriteSparseCells(
+          activeSpreadsheetId,
+          targetSheetId,
+          insertRowNum,
+          sparseUpdates,
+          boldSpecs,
+          accessToken,
+          formulaCopySpecs,
+          56,
+          sheetTitle
+        );
+        didMutateSheet = true;
+        totalUpdatedCells += gradInsertRes.totalUpdatedCells;
+        rowOps.push({ type: 'insert', row: insertRowNum });
+
+        workingReleasedRows = workingReleasedRows.map((entry) =>
+          entry.sheetRowNumber >= insertRowNum
+            ? { ...entry, sheetRowNumber: entry.sheetRowNumber + 1 }
+            : entry
+        );
+        workingReleasedRows.push({
+          sheetRowNumber: insertRowNum,
+          releaseDate: liveRelDate,
+          hasConcreteReleaseDate: true,
+        });
+        workingFutureRowNums = workingFutureRowNums.map((r) =>
+          r >= insertRowNum ? r + 1 : r
+        );
+
+        // Delete the old 🔮 Future row cleanly (net Sheet row-count change = 0!)
+        const liveFutureRowToDelete =
+          origFutureRow >= insertRowNum ? origFutureRow + 1 : origFutureRow;
+        const futureBlockAboveReleased = workingFutureRowNums.filter(
+          (r) => r < workingFirstReleasedRow
+        );
+        const isLastFutureInBlock =
+          futureBlockAboveReleased.length > 0 &&
+          liveFutureRowToDelete === futureBlockAboveReleased[futureBlockAboveReleased.length - 1];
+        const restoreBorderRow =
+          isLastFutureInBlock && futureBlockAboveReleased.length > 1
+            ? futureBlockAboveReleased[futureBlockAboveReleased.length - 2]
+            : undefined;
+
+        await deleteWholeRowPreservingLookupTable({
+          spreadsheetId: activeSpreadsheetId,
+          sheetId: targetSheetId,
+          sheetTitle,
+          deleteRow1Based: liveFutureRowToDelete,
+          maxTableColumnExclusive:
+            typeof layout?.colCompany === 'number' && layout.colCompany > 40
+              ? layout.colCompany
+              : 56,
+          accessToken,
+          restorePurpleBorderOnRow1Based: restoreBorderRow,
+        });
+        rowOps.push({ type: 'delete', row: liveFutureRowToDelete });
+
+        if (liveFutureRowToDelete < workingFirstReleasedRow) {
+          workingFirstReleasedRow = Math.max(36, workingFirstReleasedRow - 1);
+        }
+        workingReleasedRows = workingReleasedRows.map((entry) =>
+          entry.sheetRowNumber > liveFutureRowToDelete
+            ? { ...entry, sheetRowNumber: entry.sheetRowNumber - 1 }
+            : entry
+        );
+        workingFutureRowNums = workingFutureRowNums
+          .filter((r) => r !== liveFutureRowToDelete)
+          .map((r) => (r > liveFutureRowToDelete ? r - 1 : r));
+
+        const finalGraduatedRow =
+          liveFutureRowToDelete < insertRowNum ? insertRowNum - 1 : insertRowNum;
+        graduatedRowMap.set(origFutureRow, finalGraduatedRow);
+        graduatedRowsCount += 1;
+      }
+
+      // 2b. Insert new unmatched model rows chronologically (descending by date: newer higher up)
       for (const item of newRowInserts) {
         const spec = item.newRowSpec!;
         const placement = findChronologicalReleasedInsertRow({
           targetReleaseDate: spec.releaseDate,
           releasedRows: workingReleasedRows,
-          firstReleasedHistoryRow,
+          firstReleasedHistoryRow: workingFirstReleasedRow,
         });
         const rowNum = placement.insertAtRow1Based;
         const companyMeta = resolveCompanyFlagAndName(spec.companyName);
         const colCValue = formatCreatorColC(companyMeta.companyName, spec.releaseDate);
         const targetColLetter = columnIndexToA1(spec.targetCol0Based);
-        const quotedTitle = quoteSheetTitle(sheetTitle);
 
         // Never write static text into Column B (colNameLabelIdx): it is formula-driven and cloned via PASTE_FORMULA.
         const sparseUpdates: CellUpdateSpec[] = [
@@ -2394,7 +2709,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         didMutateSheet = true;
         totalUpdatedCells += insertRes.totalUpdatedCells;
         insertedRowsCount += 1;
-        priorInsertedRows.push(rowNum);
+        rowOps.push({ type: 'insert', row: rowNum });
         workingReleasedRows = workingReleasedRows.map((entry) =>
           entry.sheetRowNumber >= rowNum
             ? { ...entry, sheetRowNumber: entry.sheetRowNumber + 1 }
@@ -2415,8 +2730,9 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       const freeApiMappings: Record<string, ManualRowMapping> = {};
       for (const c of existingUpdates) {
         if (!c.isManualAssignment || !c.sourceId || !c.sheetRowNumber) continue;
+        const mappedRowNum = graduatedRowMap.get(c.sheetRowNumber) ?? c.sheetRowNumber;
         const mapping: ManualRowMapping = {
-          sheetRowNumber: c.sheetRowNumber,
+          sheetRowNumber: mappedRowNum,
           ...(c.matchedModelId ? { matchedModelId: c.matchedModelId } : {}),
           ...(c.matchedDisplayName ? { matchedDisplayName: c.matchedDisplayName } : {}),
         };
@@ -2451,9 +2767,17 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       setWriteSuccess(
         lang === 'de'
           ? `${totalUpdatedCells} Wert(e)${
+              graduatedRowsCount > 0
+                ? `, ${graduatedRowsCount} Zukunftszeile(n) regulär einsortiert`
+                : ''
+            }${
               insertedRowsCount > 0 ? ` und ${insertedRowsCount} neues Modell` : ''
             } erfolgreich in Google Sheets aktualisiert.`
           : `Successfully updated ${totalUpdatedCells} value(s)${
+              graduatedRowsCount > 0
+                ? `, graduated ${graduatedRowsCount} future row(s) chronologically`
+                : ''
+            }${
               insertedRowsCount > 0 ? ` and ${insertedRowsCount} new model(s)` : ''
             } in Google Sheets.`
       );
@@ -2736,11 +3060,78 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         sheetTitle
       );
 
+      // If a matching 🔮 Future row already exists for this newly released model (e.g. GPT-6.3 Astra),
+      // automatically graduate & remove the old Future row while preserving BF:BH and the violet border.
+      const normFutureKey = (raw: string): string =>
+        raw
+          .replace(/[\uD83C][\uDDE6-\uDDFF][\uD83C][\uDDE6-\uDDFF]/g, ' ')
+          .replace(/[🔮🕶️💲🌐✦]/g, ' ')
+          .replace(/\bnew\b/gi, ' ')
+          .replace(/\bchatgpt\b/gi, 'gpt')
+          .replace(/\([^)]*\)/g, ' ')
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, ' ')
+          .trim();
+      const draftKeys = new Set(
+        [draft.canonicalName, draft.sourceName, draft.aaModelName || '']
+          .map(normFutureKey)
+          .filter((k) => k.length >= 4)
+      );
+      const futureRowsSorted = loadedData.allModels
+        .filter((m) => m.isFuture && typeof m.sheetRowNumber === 'number')
+        .sort((a, b) => (a.sheetRowNumber as number) - (b.sheetRowNumber as number));
+      const matchedFuture = futureRowsSorted.find((m) => {
+        const mKey = normFutureKey(m.displayName || m.name);
+        return mKey.length >= 4 && draftKeys.has(mKey);
+      });
+
+      let finalInsertedRowNum = rowNum;
+      let removedFutureRowNum: number | null = null;
+      if (matchedFuture && typeof matchedFuture.sheetRowNumber === 'number') {
+        const origFutureRow = matchedFuture.sheetRowNumber;
+        const rowToDelete = origFutureRow >= rowNum ? origFutureRow + 1 : origFutureRow;
+        const futureBlockAbove = futureRowsSorted
+          .map((m) => m.sheetRowNumber as number)
+          .filter((r) => r < firstReleasedHistoryRow);
+        const isLastFutureInBlock =
+          futureBlockAbove.length > 0 &&
+          origFutureRow === futureBlockAbove[futureBlockAbove.length - 1];
+        const restoreBorderRow =
+          isLastFutureInBlock && futureBlockAbove.length > 1
+            ? futureBlockAbove[futureBlockAbove.length - 2]
+            : undefined;
+
+        await deleteWholeRowPreservingLookupTable({
+          spreadsheetId: activeSpreadsheetId,
+          sheetId: targetSheetId,
+          sheetTitle,
+          deleteRow1Based: rowToDelete,
+          maxTableColumnExclusive:
+            typeof layout?.colCompany === 'number' && layout.colCompany > 40
+              ? layout.colCompany
+              : 56,
+          accessToken,
+          restorePurpleBorderOnRow1Based: restoreBorderRow,
+        });
+        removedFutureRowNum = origFutureRow;
+        if (rowToDelete < rowNum) {
+          finalInsertedRowNum = rowNum - 1;
+        }
+      }
+
       setActiveRowDraft(null);
       setWriteSuccess(
         lang === 'de'
-          ? `Komplette Zeile für „${draft.canonicalName}“ chronologisch in Zeile ${rowNum} (${draft.releaseDate || 'ohne Datum'}) angelegt (${res.totalUpdatedCells} Zellen + Formeln geklont).`
-          : `Created complete row for "${draft.canonicalName}" chronologically at row ${rowNum} (${draft.releaseDate || 'undated'}) (${res.totalUpdatedCells} cells + cloned formulas).`
+          ? `Komplette Zeile für „${draft.canonicalName}“ chronologisch in Zeile ${finalInsertedRowNum} (${draft.releaseDate || 'ohne Datum'}) angelegt (${res.totalUpdatedCells} Zellen + Formeln geklont)${
+              removedFutureRowNum !== null
+                ? ` · alte Zukunftszeile #${removedFutureRowNum} (🔮) automatisch entfernt.`
+                : '.'
+            }`
+          : `Created complete row for "${draft.canonicalName}" chronologically at row ${finalInsertedRowNum} (${draft.releaseDate || 'undated'}) (${res.totalUpdatedCells} cells + cloned formulas)${
+              removedFutureRowNum !== null
+                ? ` · automatically removed old future row #${removedFutureRowNum} (🔮).`
+                : '.'
+            }`
       );
       await onRefreshFromSheets(activeSpreadsheetId);
     } catch (err) {

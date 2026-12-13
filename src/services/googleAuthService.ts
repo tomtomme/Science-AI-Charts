@@ -76,6 +76,9 @@ async function getFirebaseAuthRuntime(): Promise<FirebaseAuthRuntime> {
       const runtime: FirebaseAuthRuntime = { app, auth, provider, authSdk };
       loadedRuntime = runtime;
       return runtime;
+    }).catch((err) => {
+      runtimePromise = null;
+      throw err;
     });
   }
   return runtimePromise;

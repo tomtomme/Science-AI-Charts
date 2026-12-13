@@ -60,7 +60,9 @@ export type FutureRumorDiffField =
   | 'modelName'
   | 'companyName'
   | 'estimatedReleaseDate'
-  | 'storyline';
+  | 'storyline'
+  | 'dePrice'
+  | 'usPrice';
 
 export interface ExistingFutureRumorSnapshot {
   sheetRowNumber: number;
@@ -68,6 +70,8 @@ export interface ExistingFutureRumorSnapshot {
   companyName: string;
   estimatedReleaseDate: string;
   storyline: string;
+  dePrice?: string;
+  usPrice?: string;
   aaModelName?: string;
   apiModelName?: string;
   scoreNew?: number | null;
@@ -80,10 +84,14 @@ export interface FutureRumorDiffUpdate {
   existingCompanyName: string;
   existingReleaseDate: string;
   existingStoryline: string;
+  existingDePrice?: string;
+  existingUsPrice?: string;
   proposedModelName: string;
   proposedCompanyName: string;
   proposedReleaseDate: string;
   proposedStoryline: string;
+  proposedDePrice?: string;
+  proposedUsPrice?: string;
   changeSummary: string;
   changedFields: FutureRumorDiffField[];
   sourceName: string;

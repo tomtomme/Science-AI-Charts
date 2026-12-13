@@ -1365,6 +1365,8 @@ export async function researchFutureRumoredModels(
           companyName: String(f.companyName || '').trim().slice(0, 60),
           estimatedReleaseDate: String(f.estimatedReleaseDate || '').trim().slice(0, 20),
           storyline: String(f.storyline || '').replace(/\s+/g, ' ').trim().slice(0, 220),
+          dePrice: f.dePrice ? String(f.dePrice).trim().slice(0, 32) : '',
+          usPrice: f.usPrice ? String(f.usPrice).trim().slice(0, 32) : '',
           aaModelName: f.aaModelName ? String(f.aaModelName).trim().slice(0, 90) : undefined,
           apiModelName: f.apiModelName ? String(f.apiModelName).trim().slice(0, 90) : undefined,
           scoreNew: typeof f.scoreNew === 'number' && Number.isFinite(f.scoreNew) ? f.scoreNew : null,
@@ -1388,7 +1390,7 @@ export async function researchFutureRumoredModels(
       ? existingFutureList
           .map(
             (ef) =>
-              `- Row ${ef.sheetRowNumber} | Name="${ef.modelName}" | Company="${ef.companyName || '?'}" | Date="${ef.estimatedReleaseDate || '?'}" | Storyline="${ef.storyline || ''}"`
+              `- Row ${ef.sheetRowNumber} | Name="${ef.modelName}" | Company="${ef.companyName || '?'}" | Date="${ef.estimatedReleaseDate || '?'}" | Price(DE/US)="${ef.dePrice || '-'} / ${ef.usPrice || '-'}" | Storyline="${ef.storyline || ''}"`
           )
           .join('\n')
       : '(none currently in Sheet)';
@@ -1397,7 +1399,7 @@ export async function researchFutureRumoredModels(
   const expectationsNote = String(input.existingExpectationsNote || '').trim().slice(0, 600);
 
   const labTrajectories = Array.isArray(input.labTrajectories)
-    ? input.labTrajectories.slice(0, 32)
+    ? input.labTrajectories.slice(0, 42)
     : [];
 
   const labTrajectoriesText =
@@ -1504,7 +1506,7 @@ Below is the list of future/rumored models ALREADY tracked in the user's Google 
 - Instead, compare each existing future model against the LIVE SIGNALS below ONLY to detect genuine, concrete updates:
   1. A stealth codename was newly attributed to a lab, renamed, or confirmed under an official model name (e.g. codename → confirmed name / company).
   2. The expected release date or window shifted meaningfully (e.g. delayed or narrowed down to a concrete date by >= 10 days).
-  3. Materially new leak, architecture, or benchmark evidence emerged that warrants updating the storyline.
+  3. Materially new leak, architecture, pricing, or benchmark evidence emerged (or a paid-lab future row currently has empty Price(DE/US)="- / -" and clearly belongs to a known paid subscription tier).
 - If an existing future model has NO concrete new change in the live signals below, OMIT it completely from "updates"! Do NOT invent cosmetic rewrites of existing storylines.
 
 TASK B — FIND ALL ADDITIONAL NEW UPCOMING LLMs NOT YET IN THE SHEET ("models"):
@@ -1528,6 +1530,7 @@ ${recentlyShippedText}
    - STRICTLY FORBIDDEN: NO video generators, NO image/diffusion generators, NO audio/speech/music models, NO embedding/OCR-only models, and NO standalone agent apps / IDEs / harnesses / wrappers.
 7. **DIVERSIFY ACROSS LABS**: At most 4 new upcoming LLMs per company (so distinct leaked tiers from the same family — e.g., Flash/Air/27B or Helium/Krypton — can all be tracked without crowding out other labs).
 8. **CALIBRATED 8-BENCHMARK FORECAST**: For each NEW model in "models", extrapolate realistic 0–100 scores tightly from that lab's predecessor in the Baseline Table below (+1 to +4.5 points for flagship updates; lower/mixed for smaller, fast, or open-weight tiers — never lazily assign 95–100).
+9. **TIER-MATCHED DE & US PRICE FORECAST**: For EVERY paid-lab model (OpenAI, Anthropic, Google, SpaceXSI/xAI, Meta paid tiers, Kimi Pro, etc.), ALWAYS populate realistic tier-matched \`dePrice\` (EUR, e.g. \`0-5€\`, \`0-8€\`, \`14-22€\`, \`18-21€\`, \`23€\`, \`100-220€\`, \`107-214€\`, \`103-510€\`) and \`usPrice\` (USD, e.g. \`$0-5\`, \`$0-8\`, \`$17-20\`, \`$20\`, \`$100-200\`, \`$100-500\`) matching that lab's equivalent tier in the Baseline Table below! Leave \`dePrice\`/\`usPrice\` as \`""\` ONLY for genuinely free-chat / open-weights labs (e.g. Qwen, DeepSeek, GLM, MiniMax, Llama, free stealth endpoints).
 
 CURRENT BENCHMARK SCALE DEFINITIONS (all scores use the 0–100 scale matching the baseline table):
 - iq (AA Intelligence Index v5): 0–100 (top frontier ~50–68)
@@ -1569,6 +1572,8 @@ Return ONLY valid JSON (no markdown commentary outside the JSON):
       "proposedCompanyName": "Updated canonical lab name (keep existing if unchanged)",
       "proposedReleaseDate": "YYYY-MM-DD (keep existing if unchanged)",
       "proposedStoryline": "Updated crisp English sentence (max 150 chars) citing the concrete new leak/change (keep existing if unchanged)",
+      "proposedDePrice": "Estimated DE monthly chat price if newly known/changed (e.g. '14-22€'), or keep existing exact value",
+      "proposedUsPrice": "Estimated US monthly chat price if newly known/changed (e.g. '$17-20'), or keep existing exact value",
       "changeSummary": "Short German or English summary (max 110 chars) of WHAT changed (e.g. 'Release shifted from Dec 2026 to Jan 2027 per Polymarket')",
       "sourceName": "Exact primary source name from the live signals above",
       "sourceUrl": "Exact verifiable https:// URL from the live signals above",
@@ -1589,8 +1594,8 @@ Return ONLY valid JSON (no markdown commentary outside the JSON):
       "sourceName": "Exact primary source name from the live signals above",
       "sourceUrl": "Exact verifiable https:// URL copied from the matching live signal above",
       "signals": ["Concrete evidence point 1 from live feed", "Concrete evidence point 2"],
-      "dePrice": "Expected DE monthly chat price matching that lab's tier (e.g. '20-23€', '107-214€', '14-22€') or '' if free/open-weights/stealth",
-      "usPrice": "Expected US monthly chat price matching that lab's tier (e.g. '$20', '$100-200', '$17-20') or '' if free/open-weights/stealth",
+      "dePrice": "REQUIRED for paid labs: expected DE monthly chat price matching that lab's tier (e.g. '0-5€', '0-8€', '14-22€', '18-21€', '23€', '100-220€', '107-214€', '103-510€'); '' ONLY if genuinely free chat / open-weights / stealth",
+      "usPrice": "REQUIRED for paid labs: expected US monthly chat price matching that lab's tier (e.g. '$0-5', '$0-8', '$17-20', '$20', '$100-200', '$100-500'); '' ONLY if genuinely free chat / open-weights / stealth",
       "apiModelName": "Exact leaked/stealth API slug if known or probable kebab-case slug",
       "apiProviderSource": "Expected API provider ('Official API', 'OpenRouter', 'Hugging Face', 'Stealth Endpoint', etc.)",
       "apiEndpointUrl": "Expected API chat/messages endpoint URL (matching that lab's baseline endpoint or OpenRouter)",
@@ -1756,12 +1761,27 @@ Return ONLY valid JSON (no markdown commentary outside the JSON):
     if (proposedReleaseDate && proposedReleaseDate !== existing.estimatedReleaseDate) {
       changedFields.push('estimatedReleaseDate');
     }
+    const rawPropDePrice = String(raw?.proposedDePrice ?? '').trim().slice(0, 32);
+    const rawPropUsPrice = String(raw?.proposedUsPrice ?? '').trim().slice(0, 32);
+    const cleanPropDePrice = /^(-|n\/a|none|null|unknown)$/i.test(rawPropDePrice) ? '' : rawPropDePrice;
+    const cleanPropUsPrice = /^(-|n\/a|none|null|unknown)$/i.test(rawPropUsPrice) ? '' : rawPropUsPrice;
+    const existingDePrice = (existing.dePrice || '').trim();
+    const existingUsPrice = (existing.usPrice || '').trim();
+    const proposedDePrice = cleanPropDePrice || existingDePrice;
+    const proposedUsPrice = cleanPropUsPrice || existingUsPrice;
+
     if (
       rawPropStory &&
       rawPropStory.toLowerCase() !== existingStoryClean.toLowerCase() &&
       rawPropStory.toLowerCase() !== existing.storyline.toLowerCase()
     ) {
       changedFields.push('storyline');
+    }
+    if (proposedDePrice && proposedDePrice !== existingDePrice) {
+      changedFields.push('dePrice');
+    }
+    if (proposedUsPrice && proposedUsPrice !== existingUsPrice) {
+      changedFields.push('usPrice');
     }
 
     if (changedFields.length === 0) continue;
@@ -1784,10 +1804,14 @@ Return ONLY valid JSON (no markdown commentary outside the JSON):
       existingCompanyName: existing.companyName,
       existingReleaseDate: existing.estimatedReleaseDate,
       existingStoryline: existingStoryClean || existing.storyline,
+      existingDePrice: existingDePrice || undefined,
+      existingUsPrice: existingUsPrice || undefined,
       proposedModelName,
       proposedCompanyName,
       proposedReleaseDate,
       proposedStoryline: rawPropStory || existingStoryClean || existing.storyline,
+      proposedDePrice: proposedDePrice || undefined,
+      proposedUsPrice: proposedUsPrice || undefined,
       changeSummary:
         changeSummary ||
         `Updated: ${changedFields.join(', ')}`,
@@ -1797,6 +1821,12 @@ Return ONLY valid JSON (no markdown commentary outside the JSON):
       confidence: sanitizeConfidence(raw?.confidence),
     });
   }
+
+  const parsePriceUpper = (s: string | undefined): number => {
+    const nums = (s || '').match(/\d+(?:[.,]\d+)?/g);
+    if (!nums || nums.length === 0) return -1;
+    return Math.max(...nums.map((n) => Number(n.replace(',', '.'))).filter(Number.isFinite));
+  };
 
   const findLabFallbackBaseline = (companyName: string) => {
     const low = companyName.toLowerCase();
@@ -1808,6 +1838,30 @@ Return ONLY valid JSON (no markdown commentary outside the JSON):
           low.includes(b.companyName.toLowerCase())
       ) || labTrajectories[0]
     );
+  };
+
+  const findTierMatchedPriceBaseline = (companyName: string, modelName: string) => {
+    const low = companyName.toLowerCase();
+    const labMatches = labTrajectories.filter(
+      (b) =>
+        (b.dePrice || b.usPrice) &&
+        (b.companyName.toLowerCase() === low ||
+          b.companyName.toLowerCase().includes(low) ||
+          low.includes(b.companyName.toLowerCase()))
+    );
+    if (labMatches.length === 0) return undefined;
+    if (labMatches.length === 1) return labMatches[0];
+    const sorted = [...labMatches].sort(
+      (a, b) => parsePriceUpper(a.usPrice || a.dePrice) - parsePriceUpper(b.usPrice || b.dePrice)
+    );
+    const nm = modelName.toLowerCase();
+    if (/\b(opera|fable|krypton|carbon|astra|ultra|heavy|max|pro\s*max|flagship|full)\b/i.test(nm)) {
+      return sorted[sorted.length - 1];
+    }
+    if (/\b(helium|hydrogen|flash|lite|mini|nano|haiku|small|air|fast|spark|ember|luna|grok)\b/i.test(nm)) {
+      return sorted[0];
+    }
+    return sorted[Math.floor((sorted.length - 1) / 2)];
   };
 
   const seenModels = new Set<string>();
@@ -1939,10 +1993,18 @@ Return ONLY valid JSON (no markdown commentary outside the JSON):
     const apiEndpointUrl =
       (rawEndpoint && /^https?:\/\//i.test(rawEndpoint) ? rawEndpoint : '') ||
       (!isStealthCompany ? labEntry?.apiEndpointUrl || '' : '');
+    const tierPriceBaseline = !isStealthCompany
+      ? findTierMatchedPriceBaseline(companyName, modelName)
+      : undefined;
+    const isExplicitlyFreeOrOpen =
+      /\b(open|free|oss|weights|\d+b\b)/i.test(modelName) &&
+      !/\b(openai|anthropic|google|gemini|claude|gpt|grok)\b/i.test(`${companyName} ${modelName}`);
     const dePrice =
-      cleanOptStr(raw?.dePrice, 32) || (!isStealthCompany ? labEntry?.dePrice || '' : '');
+      cleanOptStr(raw?.dePrice, 32) ||
+      (!isStealthCompany && !isExplicitlyFreeOrOpen ? tierPriceBaseline?.dePrice || '' : '');
     const usPrice =
-      cleanOptStr(raw?.usPrice, 32) || (!isStealthCompany ? labEntry?.usPrice || '' : '');
+      cleanOptStr(raw?.usPrice, 32) ||
+      (!isStealthCompany && !isExplicitlyFreeOrOpen ? tierPriceBaseline?.usPrice || '' : '');
 
     models.push({
       id: `rumor-${norm.replace(/\s+/g, '-')}-${i + 1}`,

@@ -101,7 +101,7 @@ export function isFreeStarterPriceValue(raw: string | undefined | null): boolean
   const trimmed = String(raw || '').trim();
   if (!trimmed) return false;
   return (
-    /^(?:[$€£¥]\s*)?0(?:\s*[-–—]\s*\d+(?:[.,]\d+)?)?(?:\s*[€$£¥])?$/i.test(trimmed) ||
+    /^(?:[~≈]\s*)?(?:[$€£¥]\s*)?0(?:\s*[-–—]\s*\d+(?:[.,]\d+)?)?(?:\s*[€$£¥])?$/i.test(trimmed) ||
     /^(?:free|gratis|kostenlos)\b/i.test(trimmed)
   );
 }

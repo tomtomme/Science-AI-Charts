@@ -29,6 +29,14 @@ export function isMonitoredLabCompany(companyName: string): boolean {
   return MONITORED_LAB_KEYWORDS.some((kw) => low.includes(kw));
 }
 
+function isUnreleasedFutureModel(m: ModelRecord, todayIso: string): boolean {
+  if (m.isFuture) return true;
+  if ((m.displayName || '').includes('🔮') || (m.name || '').includes('🔮')) return true;
+  const rel = (m.releaseDate || '').trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(rel) && rel > todayIso) return true;
+  return false;
+}
+
 function isReleasedModel(m: ModelRecord): boolean {
   return (
     m.hasConcreteReleaseDate ||
@@ -40,11 +48,13 @@ export function extractMonitoredModelSnapshots(
   models: ModelRecord[],
   minHistoryRow: number = 36
 ): ModelPricingSnapshot[] {
+  const todayIso = new Date().toISOString().slice(0, 10);
   return models
     .filter(
       (m) =>
         typeof m.sheetRowNumber === 'number' &&
         m.sheetRowNumber >= minHistoryRow &&
+        !isUnreleasedFutureModel(m, todayIso) &&
         isMonitoredLabCompany(m.companyName) &&
         !isIgnoredPricingMonitorModel(m.displayName) &&
         (Boolean(m.priceDeMonthly?.trim()) ||
@@ -60,6 +70,7 @@ export function extractMonitoredModelSnapshots(
       companyName: m.companyName,
       sheetRowNumber: m.sheetRowNumber as number,
       releaseDate: m.releaseDate,
+      isFuture: false,
       isAvailable: m.isAvailable,
       isPaid: m.isPaid,
       priceDeMonthly: m.priceDeMonthly,

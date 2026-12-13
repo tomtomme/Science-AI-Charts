@@ -108,6 +108,104 @@ export function extractCanonicalCompanyName(rawCompany: string): string {
   return stripped;
 }
 
+const DE_SHORT_MONTHS = [
+  'Jan',
+  'Feb',
+  'Mär',
+  'Apr',
+  'Mai',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sept',
+  'Okt',
+  'Nov',
+  'Dez',
+] as const;
+
+const MONTH_NAME_TO_IDX: Record<string, number> = {
+  jan: 0,
+  januar: 0,
+  january: 0,
+  feb: 1,
+  februar: 1,
+  february: 1,
+  mar: 2,
+  mär: 2,
+  märz: 2,
+  maerz: 2,
+  march: 2,
+  apr: 3,
+  april: 3,
+  may: 4,
+  mai: 4,
+  jun: 5,
+  juni: 5,
+  june: 5,
+  jul: 6,
+  juli: 6,
+  july: 6,
+  aug: 7,
+  august: 7,
+  sep: 8,
+  sept: 8,
+  september: 8,
+  oct: 9,
+  okt: 9,
+  oktober: 9,
+  october: 9,
+  nov: 10,
+  november: 10,
+  dec: 11,
+  dez: 11,
+  dezember: 11,
+  december: 11,
+};
+
+/**
+ * Formats Future model Column C ("Creator | Release") in concise German short form,
+ * e.g. "Anthropic · Dez 26" or "Google · Mär 27" (never "Est. Late Dec 2026").
+ */
+export function formatFutureCreatorColC(
+  companyName: string,
+  estimatedReleaseDate?: string,
+  expectedWindow?: string
+): string {
+  const company = (companyName || '').trim();
+  const iso = (estimatedReleaseDate || '').trim();
+
+  const isoMatch = /^(\d{4})-(\d{2})(?:-\d{2})?$/.exec(iso);
+  if (isoMatch) {
+    const yy = isoMatch[1].slice(2);
+    const monIdx = Math.max(0, Math.min(11, parseInt(isoMatch[2], 10) - 1));
+    return company ? `${company} · ${DE_SHORT_MONTHS[monIdx]} ${yy}` : `${DE_SHORT_MONTHS[monIdx]} ${yy}`;
+  }
+
+  const win = (expectedWindow || '').trim();
+  if (win) {
+    const monYearMatch =
+      /\b(jan(?:uary|uar)?|feb(?:ruary|ruar)?|mar(?:ch)?|m[äa]r(?:z)?|maerz|apr(?:il)?|ma[iy]|jun[ie]?|jul[iy]?|aug(?:ust)?|sep(?:t(?:ember)?)?|o[ck]t(?:ober)?|nov(?:ember)?|de[cz](?:ember)?)\b\.?\s*['’]?(?:20)?(\d{2})\b/i.exec(
+        win
+      );
+    if (monYearMatch) {
+      const mKey = monYearMatch[1].toLowerCase().replace(/\.$/, '');
+      const mIdx = MONTH_NAME_TO_IDX[mKey];
+      if (typeof mIdx === 'number') {
+        const tag = `${DE_SHORT_MONTHS[mIdx]} ${monYearMatch[2]}`;
+        return company ? `${company} · ${tag}` : tag;
+      }
+    }
+
+    const qMatch = /\bQ([1-4])\s*['’]?(?:20)?(\d{2})\b/i.exec(win);
+    if (qMatch) {
+      const tag = `Q${qMatch[1]} ${qMatch[2]}`;
+      return company ? `${company} · ${tag}` : tag;
+    }
+  }
+
+  return company ? `${company} · Prognose` : 'Prognose';
+}
+
 function a1ColumnLettersToIndex(colLetters: string): number {
   const clean = colLetters.replace(/\$/g, '').toUpperCase();
   let idx = 0;
@@ -176,9 +274,10 @@ export async function requestFutureRumorsResearch(
     .map((m) => m.displayName || m.name)
     .filter(Boolean);
 
-  // Build compact trajectory baselines (latest 2 frontier models per company, top 30 overall)
+  // Build trajectory baselines covering up to 4 recent models per company (prioritizing distinct DE/US price tiers)
   const labTrajectories: LabTrajectoryBaseline[] = [];
   const countPerCompany = new Map<string, number>();
+  const seenTierPerCompany = new Map<string, Set<string>>();
   const scoredRecent = [...releasedModels]
     .filter((m) => m.hasConcreteReleaseDate && (m.scoreNew ?? m.scoreNewReported ?? 0) > 0)
     .sort((a, b) => (b.releaseDate || '').localeCompare(a.releaseDate || ''));
@@ -186,8 +285,13 @@ export async function requestFutureRumorsResearch(
   for (const m of scoredRecent) {
     const compKey = (m.companyName || '').toLowerCase();
     const seen = countPerCompany.get(compKey) ?? 0;
-    if (seen >= 2) continue;
+    const priceKey = `${(m.priceDeMonthly || '').trim()}|${(m.priceUsMonthly || '').trim()}`;
+    const seenTiers = seenTierPerCompany.get(compKey) ?? new Set<string>();
+    const isNewPaidTier = Boolean(m.priceDeMonthly || m.priceUsMonthly) && !seenTiers.has(priceKey);
+    if (seen >= 4 || (seen >= 2 && !isNewPaidTier)) continue;
     countPerCompany.set(compKey, seen + 1);
+    seenTiers.add(priceKey);
+    seenTierPerCompany.set(compKey, seenTiers);
     labTrajectories.push({
       modelName: m.displayName || m.name,
       companyName: m.companyName,
@@ -210,7 +314,7 @@ export async function requestFutureRumorsResearch(
       apiProviderSource: m.apiModelSource || undefined,
       apiEndpointUrl: m.apiEndpointUrl || undefined,
     });
-    if (labTrajectories.length >= 30) break;
+    if (labTrajectories.length >= 42) break;
   }
 
   // Extract optional existing Row 36 "Expectations for the next months" storyline note as extra watchlist context
@@ -257,6 +361,15 @@ export async function requestFutureRumorsResearch(
           ? (rawRow[columnLayout.colAaModelName] || '').trim()
           : '';
 
+      const rawDePriceCell =
+        rawRow && columnLayout && typeof columnLayout.colDePrice === 'number' && columnLayout.colDePrice >= 0
+          ? (rawRow[columnLayout.colDePrice] || '').trim()
+          : '';
+      const rawUsPriceCell =
+        rawRow && columnLayout && typeof columnLayout.colUsPrice === 'number' && columnLayout.colUsPrice >= 0
+          ? (rawRow[columnLayout.colUsPrice] || '').trim()
+          : '';
+
       const cleanModelName = (rawNameCell || m.displayName || m.name || '')
         .replace(/^🔮\s*/, '')
         .trim();
@@ -267,6 +380,8 @@ export async function requestFutureRumorsResearch(
         companyName: rawCreatorCell || m.companyName || '',
         estimatedReleaseDate: rawDateCell || m.releaseDate || '',
         storyline: rawStoryCell || m.storyline || '',
+        dePrice: rawDePriceCell || m.priceDeMonthly || '',
+        usPrice: rawUsPriceCell || m.priceUsMonthly || '',
         aaModelName: rawAaNameCell || undefined,
         apiModelName: m.apiModelName || undefined,
         scoreNew: m.scoreNew ?? m.scoreNewReported ?? null,
@@ -384,11 +499,9 @@ export async function applyFutureRumorDiffUpdatesToSheet(
     }
 
     const cleanProposedCompany = extractCanonicalCompanyName(upd.proposedCompanyName);
-    if (
-      cleanProposedCompany &&
-      cleanProposedCompany !== upd.existingCompanyName.trim() &&
-      layout.colModelCreator >= 0
-    ) {
+    const companyChanged =
+      Boolean(cleanProposedCompany) && cleanProposedCompany !== upd.existingCompanyName.trim();
+    if (companyChanged && layout.colModelCreator >= 0) {
       cellUpdates.push({
         range: `${quotedTab}!${columnIndexToA1(layout.colModelCreator)}${rowNum}`,
         value: cleanProposedCompany,
@@ -397,14 +510,22 @@ export async function applyFutureRumorDiffUpdatesToSheet(
     }
 
     const cleanProposedDate = upd.proposedReleaseDate.trim();
-    if (
-      cleanProposedDate &&
-      cleanProposedDate !== upd.existingReleaseDate.trim() &&
-      layout.colReleaseDate >= 0
-    ) {
+    const dateChanged =
+      Boolean(cleanProposedDate) && cleanProposedDate !== upd.existingReleaseDate.trim();
+    if (dateChanged && layout.colReleaseDate >= 0) {
       cellUpdates.push({
         range: `${quotedTab}!${columnIndexToA1(layout.colReleaseDate)}${rowNum}`,
         value: cleanProposedDate,
+      });
+      touchedRows.add(rowNum);
+    }
+
+    if ((companyChanged || dateChanged) && layout.colCreatorYear >= 0) {
+      const finalCompany = cleanProposedCompany || upd.existingCompanyName.trim();
+      const finalDate = cleanProposedDate || upd.existingReleaseDate.trim();
+      cellUpdates.push({
+        range: `${quotedTab}!${columnIndexToA1(layout.colCreatorYear)}${rowNum}`,
+        value: formatFutureCreatorColC(finalCompany, finalDate),
       });
       touchedRows.add(rowNum);
     }
@@ -424,6 +545,36 @@ export async function applyFutureRumorDiffUpdatesToSheet(
       cellUpdates.push({
         range: `${quotedTab}!${columnIndexToA1(layout.colStoryline)}${rowNum}`,
         value: storyWithSource,
+      });
+      touchedRows.add(rowNum);
+    }
+
+    const cleanProposedDePrice = (upd.proposedDePrice ?? '').trim();
+    const cleanExistingDePrice = (upd.existingDePrice ?? '').trim();
+    if (
+      upd.proposedDePrice !== undefined &&
+      cleanProposedDePrice !== cleanExistingDePrice &&
+      typeof layout.colDePrice === 'number' &&
+      layout.colDePrice >= 0
+    ) {
+      cellUpdates.push({
+        range: `${quotedTab}!${columnIndexToA1(layout.colDePrice)}${rowNum}`,
+        value: cleanProposedDePrice,
+      });
+      touchedRows.add(rowNum);
+    }
+
+    const cleanProposedUsPrice = (upd.proposedUsPrice ?? '').trim();
+    const cleanExistingUsPrice = (upd.existingUsPrice ?? '').trim();
+    if (
+      upd.proposedUsPrice !== undefined &&
+      cleanProposedUsPrice !== cleanExistingUsPrice &&
+      typeof layout.colUsPrice === 'number' &&
+      layout.colUsPrice >= 0
+    ) {
+      cellUpdates.push({
+        range: `${quotedTab}!${columnIndexToA1(layout.colUsPrice)}${rowNum}`,
+        value: cleanProposedUsPrice,
       });
       touchedRows.add(rowNum);
     }
@@ -454,12 +605,43 @@ export interface WriteFutureRumorsToSheetParams {
   accessToken: string;
 }
 
-function resolveLabDefaultsForRumor(
+function parsePriceUpperBound(priceStr: string | undefined): number {
+  const nums = (priceStr || '').match(/\d+(?:[.,]\d+)?/g);
+  if (!nums || nums.length === 0) return -1;
+  return Math.max(...nums.map((n) => Number(n.replace(',', '.'))).filter(Number.isFinite));
+}
+
+function pickTierMatchedPriceModel(
+  modelName: string,
+  candidatesWithPrice: ModelRecord[]
+): ModelRecord | undefined {
+  if (candidatesWithPrice.length === 0) return undefined;
+  if (candidatesWithPrice.length === 1) return candidatesWithPrice[0];
+  const low = modelName.toLowerCase();
+  const sortedByPrice = [...candidatesWithPrice].sort(
+    (a, b) =>
+      parsePriceUpperBound(a.priceUsMonthly || a.priceDeMonthly) -
+      parsePriceUpperBound(b.priceUsMonthly || b.priceDeMonthly)
+  );
+  if (/\b(opera|fable|krypton|carbon|astra|ultra|heavy|max|pro\s*max|flagship|full)\b/i.test(low)) {
+    return sortedByPrice[sortedByPrice.length - 1];
+  }
+  if (/\b(helium|hydrogen|flash|lite|mini|nano|haiku|small|air|fast|spark|ember|luna|grok)\b/i.test(low)) {
+    return sortedByPrice[0];
+  }
+  // Mid-tier (Sonnet / Opus / Neon / Cobalt / Gluon / Sol / Terra / Pro)
+  return sortedByPrice[Math.floor((sortedByPrice.length - 1) / 2)];
+}
+
+export function resolveLabDefaultsForRumor(
   rumor: FutureRumorModel,
   releasedModels?: ModelRecord[]
 ): { dePrice: string; usPrice: string; apiProviderSource: string; apiEndpointUrl: string } {
   const compLow = (rumor.companyName || '').trim().toLowerCase();
   const isStealth = /stealth|unknown/i.test(compLow);
+  const isLikelyOpenOrFree =
+    /\b(open|free|oss|weights|\d+b\b)/i.test(rumor.modelName || '') &&
+    !/\b(openai|anthropic|google|gemini|claude|gpt|grok)\b/i.test(`${compLow} ${rumor.modelName || ''}`);
 
   const matchingReleased = (releasedModels || [])
     .filter((m) => !m.isFuture)
@@ -469,7 +651,8 @@ function resolveLabDefaultsForRumor(
       return mc && (mc === compLow || (compLow.length >= 3 && (mc.includes(compLow) || compLow.includes(mc))));
     });
 
-  const latestWithPrice = matchingReleased.find((m) => m.priceDeMonthly || m.priceUsMonthly);
+  const pricedModels = matchingReleased.filter((m) => m.priceDeMonthly || m.priceUsMonthly);
+  const tierMatchedPrice = pickTierMatchedPriceModel(rumor.modelName || '', pricedModels);
   const latestWithApi = matchingReleased.find((m) => m.apiEndpointUrl || m.apiModelSource);
 
   let knownFallback: { source: string; endpoint: string } | undefined;
@@ -480,11 +663,13 @@ function resolveLabDefaultsForRumor(
     }
   }
 
+  // Respect explicit user edits (including clearing to '') when rumor.dePrice/usPrice is already a string
+  const fallbackDe = !isStealth && !isLikelyOpenOrFree ? (tierMatchedPrice?.priceDeMonthly || '').trim() : '';
+  const fallbackUs = !isStealth && !isLikelyOpenOrFree ? (tierMatchedPrice?.priceUsMonthly || '').trim() : '';
+
   return {
-    dePrice:
-      (rumor.dePrice || '').trim() || (!isStealth ? (latestWithPrice?.priceDeMonthly || '').trim() : ''),
-    usPrice:
-      (rumor.usPrice || '').trim() || (!isStealth ? (latestWithPrice?.priceUsMonthly || '').trim() : ''),
+    dePrice: typeof rumor.dePrice === 'string' ? rumor.dePrice.trim() : fallbackDe,
+    usPrice: typeof rumor.usPrice === 'string' ? rumor.usPrice.trim() : fallbackUs,
     apiProviderSource:
       (rumor.apiProviderSource || '').trim() ||
       (isStealth
@@ -687,12 +872,11 @@ export async function writeFutureRumorsToSheet(
         ? '🇺🇸'
         : rawFlag;
     const nameLabel = `${cleanFlag ? `${cleanFlag} ` : ''}🔮 ${rumor.modelName.trim()}`;
-    const windowTag = rumor.expectedWindow.trim()
-      ? `Est. ${rumor.expectedWindow.trim()}`
-      : rumor.estimatedReleaseDate
-      ? `Est. ${rumor.estimatedReleaseDate.slice(0, 7)}`
-      : 'Forecast';
-    const creatorWindow = `${rumor.companyName.trim()} · ${windowTag}`;
+    const creatorWindow = formatFutureCreatorColC(
+      canonicalCreator || rumor.companyName.trim(),
+      rumor.estimatedReleaseDate,
+      rumor.expectedWindow
+    );
 
     const sourceSuffix = rumor.sourceUrl.trim()
       ? ` [${rumor.sourceName.trim() || 'Source'}: ${rumor.sourceUrl.trim()}]`

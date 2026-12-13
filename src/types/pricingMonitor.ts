@@ -31,6 +31,7 @@ export interface ModelPricingSnapshot {
   companyName: string;
   sheetRowNumber: number;
   releaseDate?: string;
+  isFuture?: boolean;
   isAvailable: boolean;
   isPaid: boolean;
   priceDeMonthly?: string;

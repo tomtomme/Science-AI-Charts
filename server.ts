@@ -48,7 +48,7 @@ async function createAppServer() {
   });
   const monitorPrefsLimiter = createRateLimiter({
     name: 'monitor-prefs',
-    maxRequests: 60,
+    maxRequests: 180,
     windowMs: 5 * 60_000,
   });
   const translationLimiter = createRateLimiter({

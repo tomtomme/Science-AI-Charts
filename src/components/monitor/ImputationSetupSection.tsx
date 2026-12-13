@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowRightLeft,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -24,10 +25,12 @@ import {
   CompositeScoreUpdateKey,
   executeImputationColumnsSetup,
   IMPUTATION_VARIABLE_SPECS,
+  ImpToLivePromoStatus,
   ImputationFormulaDiffStatus,
   ImputationSelectionMap,
   ImputationVariableKey,
   planImputationColumnsSetup,
+  promoteImpFormulasToLive,
 } from '../../services/imputationSetupService';
 
 interface ImputationSetupSectionProps {
@@ -100,11 +103,21 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
     const [liveCompositeStatus, setLiveCompositeStatus] = useState<
       Partial<Record<CompositeScoreUpdateKey, ImputationFormulaDiffStatus>>
     >({});
+    const [livePromoStatus, setLivePromoStatus] = useState<
+      Partial<Record<ImputationVariableKey, ImpToLivePromoStatus>>
+    >({});
+    const [promotableKeys, setPromotableKeys] = useState<ImputationVariableKey[]>([]);
+    const [livePromoSelection, setLivePromoSelection] = useState<
+      Partial<Record<ImputationVariableKey, boolean>>
+    >({});
     const [isCheckingLiveFormulas, setIsCheckingLiveFormulas] = useState(false);
     const [formulaCheckVersion, setFormulaCheckVersion] = useState(0);
     const [showConfirmDialog, setShowConfirmDialog] = useState(false);
+    const [showPromoteConfirmDialog, setShowPromoteConfirmDialog] = useState(false);
     const [isExecuting, setIsExecuting] = useState(false);
+    const [isPromotingLive, setIsPromotingLive] = useState(false);
     const confirmDialogRef = useRef<HTMLDivElement>(null);
+    const promoteDialogRef = useRef<HTMLDivElement>(null);
     const hasManualSelectionRef = useRef(false);
 
     const reportsBundle = useMemo(
@@ -197,6 +210,15 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
           if (cancelled) return;
           setLiveFormulaStatus(res.statusByVar);
           setLiveCompositeStatus(res.compositeScoreStatus);
+          setLivePromoStatus(res.livePromoStatusByVar);
+          setPromotableKeys(res.promotableLiveKeys);
+          setLivePromoSelection(() => {
+            const next: Partial<Record<ImputationVariableKey, boolean>> = {};
+            for (const k of res.promotableLiveKeys) {
+              next[k] = true;
+            }
+            return next;
+          });
           if (!hasManualSelectionRef.current) {
             const changedSet = new Set<ImputationVariableKey>(res.changedKeys);
             setSelection((prev) => {
@@ -214,7 +236,11 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
               finalScore: changedCompSet.has('finalScore'),
             });
           }
-          if (res.changedKeys.length > 0 || res.changedCompositeKeys.length > 0) {
+          if (
+            res.changedKeys.length > 0 ||
+            res.changedCompositeKeys.length > 0 ||
+            res.promotableLiveKeys.length > 0
+          ) {
             setIsExpanded(true);
           }
         })
@@ -266,10 +292,100 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
         ? 'Alle Formeln aktuell'
         : 'All Formulas Up to Date';
 
+    const promotablePreviews = useMemo(
+      () => plan.previews.filter((p) => promotableKeys.includes(p.spec.key)),
+      [plan.previews, promotableKeys]
+    );
+    const selectedPromoKeys = useMemo(
+      () => promotableKeys.filter((k) => Boolean(livePromoSelection[k])),
+      [promotableKeys, livePromoSelection]
+    );
+    const canPromoteLive = Boolean(
+      isSheetsConnected && accessToken && promotableKeys.length > 0
+    );
+
     useModalDialog(showConfirmDialog, () => !isExecuting && setShowConfirmDialog(false), {
       disableEscape: isExecuting,
       containerRef: confirmDialogRef,
     });
+
+    useModalDialog(
+      showPromoteConfirmDialog,
+      () => !isPromotingLive && setShowPromoteConfirmDialog(false),
+      {
+        disableEscape: isPromotingLive,
+        containerRef: promoteDialogRef,
+      }
+    );
+
+    const togglePromoteKey = (key: ImputationVariableKey) => {
+      setLivePromoSelection((prev) => ({
+        ...prev,
+        [key]: !prev[key],
+      }));
+    };
+
+    const handleOpenPromoteDialog = () => {
+      // Ensure at least all promotable keys are pre-checked when opening if none are currently selected
+      if (selectedPromoKeys.length === 0 && promotableKeys.length > 0) {
+        const next: Partial<Record<ImputationVariableKey, boolean>> = {};
+        for (const k of promotableKeys) next[k] = true;
+        setLivePromoSelection(next);
+      }
+      setShowPromoteConfirmDialog(true);
+    };
+
+    const handleConfirmPromoteLive = async () => {
+      if (!accessToken || selectedPromoKeys.length === 0) return;
+      setIsPromotingLive(true);
+      try {
+        const res = await promoteImpFormulasToLive({
+          spreadsheetId: activeSpreadsheetId,
+          sheetId: activeSheetId ?? MAIN_SHEET_GID,
+          sheetTitle: activeSheetTitle || 'Sheet1',
+          accessToken,
+          keys: selectedPromoKeys,
+        });
+
+        setShowPromoteConfirmDialog(false);
+        const backfillDe =
+          res.backfilledRawCount > 0
+            ? ` (${res.backfilledRawCount} Messwert(e) vorab nach Raw gesichert)`
+            : '';
+        const backfillEn =
+          res.backfilledRawCount > 0
+            ? ` (${res.backfilledRawCount} measurement(s) backed up to Raw first)`
+            : '';
+        onWriteSuccess(
+          lang === 'de'
+            ? `${res.promotedCount} Live-Spalte(n) auf die geprüfte Imp-Formel umgestellt: ${res.promotedLabels.join(', ')}${backfillDe}.`
+            : `Promoted ${res.promotedCount} Live column(s) from verified Imp formulas: ${res.promotedLabels.join(', ')}${backfillEn}.`
+        );
+        await onRefreshFromSheets(activeSpreadsheetId);
+        setFormulaCheckVersion((v) => v + 1);
+      } catch (err) {
+        setShowPromoteConfirmDialog(false);
+        const isAuthExpired = err instanceof GoogleSheetsApiError && err.isAuthError;
+        if (isAuthExpired) {
+          onSheetsAuthExpired?.();
+          onWriteError(
+            lang === 'de'
+              ? 'Google-Sheets-Sitzung abgelaufen. Bitte oben rechts erneut mit Google anmelden.'
+              : 'Google Sheets session expired. Please sign in with Google again.'
+          );
+        } else {
+          onWriteError(
+            err instanceof Error
+              ? err.message
+              : lang === 'de'
+              ? 'Konnte Imp-Formeln nicht live schalten.'
+              : 'Failed to promote Imp formulas to Live.'
+          );
+        }
+      } finally {
+        setIsPromotingLive(false);
+      }
+    };
 
     const toggleVar = (key: ImputationVariableKey) => {
       hasManualSelectionRef.current = true;
@@ -436,6 +552,12 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                   : 'new formulas'}
               </span>
             )}
+            {promotableKeys.length > 0 && (
+              <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 font-mono text-[10px] font-bold whitespace-nowrap">
+                {promotableKeys.length}{' '}
+                {lang === 'de' ? 'bereit für Live' : 'ready for Live'}
+              </span>
+            )}
             {formulaErrorCount > 0 && (
               <span className="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 font-mono text-[10px] font-bold whitespace-nowrap">
                 {formulaErrorCount} #ERROR!
@@ -443,7 +565,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
             )}
           </button>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
             {onOpenMethodology && (
               <button
                 type="button"
@@ -464,9 +586,37 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                 +{plan.totalNewColumns} {lang === 'de' ? 'Spalten' : 'Cols'}
               </span>
             )}
+            {promotableKeys.length > 0 && (
+              <button
+                type="button"
+                disabled={isPromotingLive || isExecuting || !canPromoteLive}
+                onClick={handleOpenPromoteDialog}
+                title={
+                  !accessToken
+                    ? lang === 'de'
+                      ? 'Bitte oben rechts mit Google anmelden'
+                      : 'Please sign in with Google at the top right'
+                    : lang === 'de'
+                    ? 'Geprüfte Imp-Test-Formeln sicher in die Live-Spalten übernehmen'
+                    : 'Safely promote verified Imp test formulas into Live columns'
+                }
+                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md font-sans font-bold text-[11px] shadow-2xs transition-colors bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer disabled:opacity-50"
+              >
+                {isPromotingLive ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <ArrowRightLeft className="w-3 h-3" />
+                )}
+                <span>
+                  {lang === 'de'
+                    ? `Test → Live (${promotableKeys.length})…`
+                    : `Promote Live (${promotableKeys.length})…`}
+                </span>
+              </button>
+            )}
             <button
               type="button"
-              disabled={isExecuting || !canExecute}
+              disabled={isExecuting || isPromotingLive || !canExecute}
               onClick={() => setShowConfirmDialog(true)}
               title={
                 !accessToken
@@ -576,6 +726,21 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                               {liveFormulaStatus[item.spec.key] === 'formula_error' && (
                                 <span className="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 text-[10px] font-bold">
                                   #ERROR!
+                                </span>
+                              )}
+                              {livePromoStatus[item.spec.key] === 'ready_to_promote' && (
+                                <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 text-[10px] font-bold">
+                                  {lang === 'de' ? 'Imp ≠ Live' : 'Imp ≠ Live'}
+                                </span>
+                              )}
+                              {livePromoStatus[item.spec.key] === 'live_error' && (
+                                <span className="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 text-[10px] font-bold">
+                                  {lang === 'de' ? 'Live #ERROR!' : 'Live #ERROR!'}
+                                </span>
+                              )}
+                              {livePromoStatus[item.spec.key] === 'synced' && (
+                                <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 text-[10px] font-semibold">
+                                  {lang === 'de' ? 'Live synchron' : 'Live synced'}
                                 </span>
                               )}
                             </div>
@@ -706,45 +871,71 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
               <span className="text-[11px] text-slate-600 dark:text-slate-400">
                 {totalSelectedFormulaCols > 0
                   ? lang === 'de'
-                    ? `${totalSelectedFormulaCols} Spalte(n) zum Schreiben ausgewählt`
-                    : `${totalSelectedFormulaCols} column(s) selected to update`
+                    ? `${totalSelectedFormulaCols} Spalte(n) zum Schreiben in Imp (Test) ausgewählt`
+                    : `${totalSelectedFormulaCols} column(s) selected to update in Imp (Test)`
+                  : promotableKeys.length > 0
+                  ? lang === 'de'
+                    ? `${promotableKeys.length} Imp-Test-Spalte(n) weichen von Live ab — nach Prüfung mit 1 Klick live schaltbar.`
+                    : `${promotableKeys.length} Imp test column(s) differ from Live — ready to promote in 1 click after inspection.`
                   : lang === 'de'
-                  ? 'Alle MAP-Formeln im Sheet stimmen mit dem aktuellen Stand überein.'
-                  : 'All MAP formulas in the sheet match the current definitions.'}
+                  ? 'Alle Imp- und Live-MAP-Formeln im Sheet sind aktuell und synchron.'
+                  : 'All Imp and Live MAP formulas in the sheet are up to date and synced.'}
               </span>
 
-              <button
-                type="button"
-                disabled={isExecuting || !canExecute}
-                onClick={() => setShowConfirmDialog(true)}
-                title={
-                  !accessToken
-                    ? lang === 'de'
-                      ? 'Bitte oben rechts mit Google anmelden'
-                      : 'Please sign in with Google at the top right'
-                    : totalSelectedFormulaCols === 0
-                    ? lang === 'de'
-                      ? 'Keine offenen Formel-Änderungen ausgewählt'
-                      : 'No pending formula updates selected'
-                    : undefined
-                }
-                className={`inline-flex items-center gap-1 px-3 py-1 rounded-md font-sans font-bold text-[11px] shadow-2xs transition-colors shrink-0 ${
-                  !canExecute
-                    ? 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 cursor-not-allowed'
-                    : formulaErrorCount > 0
-                    ? 'bg-amber-600 hover:bg-amber-700 text-white cursor-pointer disabled:opacity-50'
-                    : 'bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer disabled:opacity-50'
-                }`}
-              >
-                {isExecuting ? (
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                ) : !canExecute && totalSelectedFormulaCols === 0 ? (
-                  <CheckCircle2 className="w-3 h-3" />
-                ) : (
-                  <Sparkles className="w-3 h-3" />
+              <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                {promotableKeys.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={isPromotingLive || isExecuting || !canPromoteLive}
+                    onClick={handleOpenPromoteDialog}
+                    className="inline-flex items-center gap-1 px-3 py-1 rounded-md font-sans font-bold text-[11px] shadow-2xs transition-colors bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer disabled:opacity-50"
+                  >
+                    {isPromotingLive ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <ArrowRightLeft className="w-3 h-3" />
+                    )}
+                    <span>
+                      {lang === 'de'
+                        ? `Test → Live schalten (${promotableKeys.length})…`
+                        : `Promote Test → Live (${promotableKeys.length})…`}
+                    </span>
+                  </button>
                 )}
-                <span>{actionButtonLabel}</span>
-              </button>
+
+                <button
+                  type="button"
+                  disabled={isExecuting || isPromotingLive || !canExecute}
+                  onClick={() => setShowConfirmDialog(true)}
+                  title={
+                    !accessToken
+                      ? lang === 'de'
+                        ? 'Bitte oben rechts mit Google anmelden'
+                        : 'Please sign in with Google at the top right'
+                      : totalSelectedFormulaCols === 0
+                      ? lang === 'de'
+                        ? 'Keine offenen Formel-Änderungen ausgewählt'
+                        : 'No pending formula updates selected'
+                      : undefined
+                  }
+                  className={`inline-flex items-center gap-1 px-3 py-1 rounded-md font-sans font-bold text-[11px] shadow-2xs transition-colors shrink-0 ${
+                    !canExecute
+                      ? 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 cursor-not-allowed'
+                      : formulaErrorCount > 0
+                      ? 'bg-amber-600 hover:bg-amber-700 text-white cursor-pointer disabled:opacity-50'
+                      : 'bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer disabled:opacity-50'
+                  }`}
+                >
+                  {isExecuting ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : !canExecute && totalSelectedFormulaCols === 0 ? (
+                    <CheckCircle2 className="w-3 h-3" />
+                  ) : (
+                    <Sparkles className="w-3 h-3" />
+                  )}
+                  <span>{actionButtonLabel}</span>
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -902,6 +1093,152 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                       : lang === 'de'
                       ? 'Bestätigen & in Google Sheets schreiben'
                       : 'Confirm & Write to Google Sheets'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Dedicated Confirmation Modal for 1-Click Test (Imp) → Live Promotion */}
+        {showPromoteConfirmDialog && (
+          <div
+            className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-2 sm:p-4"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !isPromotingLive) {
+                setShowPromoteConfirmDialog(false);
+              }
+            }}
+          >
+            <div
+              ref={promoteDialogRef}
+              tabIndex={-1}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="imp-promote-live-title"
+              className="w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] outline-none"
+            >
+              <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-emerald-50/80 dark:bg-emerald-950/35 flex items-start gap-3 shrink-0">
+                <ArrowRightLeft className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                <div>
+                  <h3
+                    id="imp-promote-live-title"
+                    className="text-sm font-bold text-slate-900 dark:text-white"
+                  >
+                    {lang === 'de'
+                      ? `${selectedPromoKeys.length} geprüfte Imp-Formel(n) live schalten?`
+                      : `Promote ${selectedPromoKeys.length} verified Imp formula(s) to Live?`}
+                  </h3>
+                  <p className="text-xs text-slate-700 dark:text-slate-300 mt-1">
+                    {lang === 'de'
+                      ? 'Übernimmt die exakte, bereits im Sheet geprüfte MAP-Formel aus jeder gewählten Imp-Test-Spalte in die zugehörige Live-Spalte.'
+                      : 'Copies the exact already-verified MAP formula from each selected Imp test column into its corresponding Live column.'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex-1 min-h-0 p-4 overflow-y-auto space-y-3 text-xs">
+                <div className="p-3 rounded-lg border border-emerald-200 dark:border-emerald-900/80 bg-emerald-50/60 dark:bg-emerald-950/25 space-y-1 text-[11px] text-slate-700 dark:text-slate-300">
+                  <div className="font-bold text-emerald-800 dark:text-emerald-300">
+                    {lang === 'de'
+                      ? 'Automatische Schutzschritte vor der Umstellung:'
+                      : 'Automatic safety steps before switching:'}
+                  </div>
+                  <ul className="list-disc pl-4 space-y-0.5">
+                    <li>
+                      {lang === 'de'
+                        ? 'Fette Messwerte (und 🔮 Prognosen), die bisher nur in der Live-Spalte stehen, werden zuerst automatisch in die Raw-Spalte gesichert.'
+                        : 'Any bold measured values (and 🔮 forecasts) missing from Raw are backed up into Raw first.'}
+                    </li>
+                    <li>
+                      {lang === 'de'
+                        ? `Nur die Kopfzeilen-Bezeichnung in Z.${plan.anchorRow} wird auf den Live-Spaltentitel angepasst; alle Koeffizienten bleiben identisch.`
+                        : `Only the header label in R${plan.anchorRow} is adapted to the Live column title; all coefficients remain identical.`}
+                    </li>
+                    <li>
+                      {lang === 'de'
+                        ? `Zellen in Z.${plan.anchorRow + 1}–${plan.lastHistoryRow} der Live-Spalte werden atomar geleert (#REF!-frei) und mit Zahlenformat sowie bedingter Fett-Formatierung (=ISNUMBER(Raw)) versehen.`
+                        : `Cells in R${plan.anchorRow + 1}–${plan.lastHistoryRow} of the Live column are atomically cleared (zero #REF!) and formatted with number format + conditional bolding (=ISNUMBER(Raw)).`}
+                    </li>
+                  </ul>
+                </div>
+
+                <div className="space-y-1.5">
+                  {promotablePreviews.map((item) => {
+                    const checked = Boolean(livePromoSelection[item.spec.key]);
+                    const isLiveErr = livePromoStatus[item.spec.key] === 'live_error';
+                    return (
+                      <label
+                        key={item.spec.key}
+                        className={`px-3 py-2 rounded-lg border flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                          checked
+                            ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/40 dark:bg-emerald-950/20'
+                            : 'border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 opacity-60'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => togglePromoteKey(item.spec.key)}
+                            className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer shrink-0"
+                          />
+                          <span className="font-mono font-bold text-emerald-700 dark:text-emerald-300 shrink-0">
+                            {item.existingImpColLetter} → {item.primaryColLetter}
+                          </span>
+                          <span className="font-semibold text-slate-900 dark:text-white truncate">
+                            {lang === 'de' ? item.spec.labelDe : item.spec.labelEn}
+                          </span>
+                        </div>
+                        <span
+                          className={`font-mono text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
+                            isLiveErr
+                              ? 'bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300'
+                              : 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300'
+                          }`}
+                        >
+                          {isLiveErr
+                            ? lang === 'de'
+                              ? 'Live #ERROR! reparieren'
+                              : 'Fix Live #ERROR!'
+                            : lang === 'de'
+                            ? `Raw: ${item.existingRawColLetter}`
+                            : `Raw: ${item.existingRawColLetter}`}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 flex items-center justify-end gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  disabled={isPromotingLive}
+                  onClick={() => setShowPromoteConfirmDialog(false)}
+                  className="px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {lang === 'de' ? 'Abbrechen' : 'Cancel'}
+                </button>
+                <button
+                  type="button"
+                  disabled={isPromotingLive || selectedPromoKeys.length === 0}
+                  onClick={() => void handleConfirmPromoteLive()}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {isPromotingLive ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {isPromotingLive
+                      ? lang === 'de'
+                        ? 'Schalte live…'
+                        : 'Promoting to Live…'
+                      : lang === 'de'
+                      ? `${selectedPromoKeys.length} Spalte(n) jetzt live schalten`
+                      : `Promote ${selectedPromoKeys.length} Column(s) to Live`}
                   </span>
                 </button>
               </div>

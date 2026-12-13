@@ -1381,8 +1381,17 @@ export async function runPricingCheck(options?: {
         );
       }
 
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const isFutureSnapshot = (m: ModelPricingSnapshot): boolean => {
+        if (m.isFuture) return true;
+        if ((m.displayName || '').includes('🔮')) return true;
+        const rel = (m.releaseDate || '').trim();
+        return /^\d{4}-\d{2}-\d{2}$/.test(rel) && rel > todayIso;
+      };
+
       const candidateModels = rawModels
         .filter((m) => m.sheetRowNumber >= 2 && normalizeLab(m.companyName) !== null)
+        .filter((m) => !isFutureSnapshot(m))
         .filter((m) => !/\bgpt[-\s]?4[-\s]?turbo\b/i.test(m.displayName));
 
       // Group models by (lab, subscription family line) to identify active winners & superseded predecessors

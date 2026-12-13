@@ -193,32 +193,41 @@ export function useBenchmarkFilters(
     };
   }, [activeScoreBase, futureModelsPool]);
 
+  const matchesPriceFilter = useCallback(
+    (m: ModelRecord): boolean => {
+      if (priceFilter === 'free_api') {
+        return Boolean(m.isFreeApi);
+      }
+      if (priceFilter === 'free_chat' || priceFilter === 'free') {
+        return typeof m.hasFreeChat === 'boolean'
+          ? m.hasFreeChat || Boolean(m.isFreeApi)
+          : !m.isPaid || Boolean(m.isFreeApi);
+      }
+      if (priceFilter === 'paid') {
+        return Boolean(m.isPaid);
+      }
+      return true;
+    },
+    [priceFilter]
+  );
+
   const currentModels = useMemo(() => {
     const wantPast = effectiveModelScope.includes('past');
     const wantPresent = effectiveModelScope.includes('present');
     const wantFuture = effectiveModelScope.includes('future');
 
-    let releasedList = activeScoreBase.filter((m) => {
+    const releasedList = activeScoreBase.filter((m) => {
       if (m.isFuture) return false;
-      if (m.era === 'present') return wantPresent;
-      return wantPast;
+      if (!(m.era === 'present' ? wantPresent : wantPast)) return false;
+      return matchesPriceFilter(m);
     });
-
-    if (priceFilter === 'free_api') {
-      releasedList = releasedList.filter((m) => m.isFreeApi);
-    } else if (priceFilter === 'free_chat' || priceFilter === 'free') {
-      releasedList = releasedList.filter((m) =>
-        typeof m.hasFreeChat === 'boolean' ? (m.hasFreeChat || m.isFreeApi) : (!m.isPaid || m.isFreeApi)
-      );
-    } else if (priceFilter === 'paid') {
-      releasedList = releasedList.filter((m) => m.isPaid);
-    }
 
     if (!wantFuture) {
       return releasedList;
     }
-    return [...releasedList, ...futureModelsPool];
-  }, [activeScoreBase, effectiveModelScope, priceFilter, futureModelsPool]);
+    const filteredFuture = futureModelsPool.filter(matchesPriceFilter);
+    return [...releasedList, ...filteredFuture];
+  }, [activeScoreBase, effectiveModelScope, futureModelsPool, matchesPriceFilter]);
 
   const fullTimelineModels = useMemo(() => {
     return weightedDataset.allModels.filter((m) => !m.isFuture);

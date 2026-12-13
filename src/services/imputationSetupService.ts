@@ -10,12 +10,14 @@ import {
   batchUpdateCellsGrid,
   columnIndexToA1,
   ColumnInsertSpec,
+  fetchSheetConditionalFormatRules,
   fetchSheetGridWithFormatting,
   fetchSheetValues,
   fetchSpreadsheetMetadata,
   GridRangeCellBlock,
   ImputationColumnFormatSpec,
   insertColumnsBatch,
+  SheetConditionalFormatRuleSummary,
 } from './googleSheetsService';
 
 export type ImputationVariableKey =
@@ -657,6 +659,11 @@ function fitIntegrityEmpiricalBayes(
     return DEFAULT_INTEGRITY_EB_PARAMS;
   }
 
+  // Round numeric inputs consistently to 1 decimal place (matching Google Sheets' displayed precision)
+  // so checkLiveImputationFormulaUpdates (FORMATTED_VALUE) and executeImputationColumnsSetup
+  // (fetchSheetGridWithFormatting / effectiveValue.numberValue) ALWAYS produce identical EB fits.
+  const round1 = (v: number): number => Math.round(v * 10) / 10;
+
   // Collect (releaseIso, iq) across all released history rows to mirror sheet MAXIFS(IQ, Date <= rowDate)
   const iqCol = layout.colActCodeReason;
   const allIqDates: Array<{ iso: string; iq: number }> = [];
@@ -665,7 +672,8 @@ function fitIntegrityEmpiricalBayes(
       const row = rows[rowNum - 1];
       if (!row) continue;
       const iso = parseReleaseIsoDate(row[layout.colReleaseDate]);
-      const iqVal = parseSheetNumericValue(row[iqCol]);
+      const iqRawVal = parseSheetNumericValue(row[iqCol]);
+      const iqVal = iqRawVal !== null ? round1(iqRawVal) : null;
       if (iso && iqVal !== null && iqVal > 0) {
         allIqDates.push({ iso, iq: iqVal });
       }
@@ -702,8 +710,9 @@ function fitIntegrityEmpiricalBayes(
   for (const rowNum of modelRowNumbers) {
     const row = rows[rowNum - 1];
     if (!row) continue;
-    const rawVal = parseSheetNumericValue(row[rawCol]);
-    if (rawVal === null) continue;
+    const parsedRawVal = parseSheetNumericValue(row[rawCol]);
+    if (parsedRawVal === null) continue;
+    const rawVal = round1(parsedRawVal);
     const y = Math.min(100, Math.max(0, (rawVal + 300) / 4));
     const relIso =
       layout.colReleaseDate >= 0 ? parseReleaseIsoDate(row[layout.colReleaseDate]) : null;
@@ -712,7 +721,8 @@ function fitIntegrityEmpiricalBayes(
     } else {
       const creator =
         layout.colModelCreator >= 0 ? (row[layout.colModelCreator] || '').trim().toLowerCase() : '';
-      const iqVal = iqCol >= 0 ? parseSheetNumericValue(row[iqCol]) : null;
+      const parsedIqVal = iqCol >= 0 ? parseSheetNumericValue(row[iqCol]) : null;
+      const iqVal = parsedIqVal !== null ? round1(parsedIqVal) : null;
       const frontierIq = frontierIqAt(relIso);
       const relIq =
         iqVal !== null && frontierIq !== null && frontierIq > 0
@@ -721,8 +731,9 @@ function fitIntegrityEmpiricalBayes(
       const mmmuRawVal = mmmuRawCol !== undefined && mmmuRawCol >= 0 ? parseSheetNumericValue(row[mmmuRawCol]) : null;
       const mmmuLiveVal = mmmuLiveCol >= 0 ? parseSheetNumericValue(row[mmmuLiveCol]) : null;
       const isBlind = mmmuRawVal === 0 || mmmuLiveVal === 0 ? 1 : 0;
-      const gdpxVal =
+      const parsedGdpxVal =
         gdpxRawCol !== undefined && gdpxRawCol >= 0 ? parseSheetNumericValue(row[gdpxRawCol]) : null;
+      const gdpxVal = parsedGdpxVal !== null ? round1(parsedGdpxVal) : null;
       const gdpxRaw = gdpxVal !== null && gdpxVal > 0 ? gdpxVal : null;
       postValues.push({ creator, y, relIq, isBlind, gdpxRaw });
     }
@@ -812,6 +823,379 @@ function fitIntegrityEmpiricalBayes(
   return { intercept, betaRelIq, betaBlind, betaLogGdpx, meanLogGdpx, preMean, creatorOffsets };
 }
 
+export interface LiveImputationFits {
+  integrity: IntegrityEmpiricalBayesParams;
+  vals: {
+    lnIqIntercept: number;
+    lnIqSlope: number;
+  };
+  dataAnalysis: {
+    lnIqIntercept: number;
+    lnIqSlope: number;
+  };
+  gdpx: {
+    iqSciIntercept: number;
+    iqSciBetaIq: number;
+    iqSciBetaSci: number;
+    iqIntercept: number;
+    iqBetaIq: number;
+  };
+  science: {
+    iqIntercept: number;
+    iqBetaIq: number;
+  };
+  diagnostics: {
+    iqSciIntercept: number;
+    iqSciBetaIq: number;
+    iqSciBetaSci: number;
+    iqIntercept: number;
+    iqBetaIq: number;
+  };
+  trickQuestionsOld: {
+    iqSciIntercept: number;
+    iqSciBetaLnIq: number;
+    iqSciBetaSci: number;
+    iqIntercept: number;
+    iqBetaLnIq: number;
+    creatorOffsets: Array<[string, number]>;
+  };
+  plotReadingOld: {
+    iqSciDaIntercept: number;
+    iqSciDaBetaLnIq: number;
+    iqSciDaBetaSci: number;
+    iqSciDaBetaDa: number;
+    iqSciIntercept: number;
+    iqSciBetaLnIq: number;
+    iqSciBetaSci: number;
+    creatorOffsets: Array<[string, number]>;
+  };
+}
+
+const DEFAULT_LIVE_IMPUTATION_FITS: LiveImputationFits = {
+  integrity: DEFAULT_INTEGRITY_EB_PARAMS,
+  vals: { lnIqIntercept: -26.31, lnIqSlope: 23.25 },
+  dataAnalysis: { lnIqIntercept: -23.32, lnIqSlope: 19.211 },
+  gdpx: {
+    iqSciIntercept: -7.87,
+    iqSciBetaIq: 0.1361,
+    iqSciBetaSci: 0.1949,
+    iqIntercept: -3.91,
+    iqBetaIq: 0.2613,
+  },
+  science: { iqIntercept: 12.9, iqBetaIq: 0.735 },
+  diagnostics: {
+    iqSciIntercept: -0.27,
+    iqSciBetaIq: 0.3838,
+    iqSciBetaSci: 0.1971,
+    iqIntercept: 2.16,
+    iqBetaIq: 0.5343,
+  },
+  trickQuestionsOld: {
+    iqSciIntercept: -7.1,
+    iqSciBetaLnIq: 18.895,
+    iqSciBetaSci: 0.2375,
+    iqIntercept: -11.41,
+    iqBetaLnIq: 23.367,
+    creatorOffsets: [
+      ['google', 8],
+      ['meta', 2.3],
+      ['spacexsi', 2.3],
+      ['anthropic', 1.5],
+      ['alibaba', 1.3],
+      ['z ai', -1.8],
+      ['deepseek', -2.1],
+      ['openai', -3.3],
+      ['kimi', -3.7],
+      ['minimax', -6.4],
+    ],
+  },
+  plotReadingOld: {
+    iqSciDaIntercept: 55.51,
+    iqSciDaBetaLnIq: 4.39,
+    iqSciDaBetaSci: 0.131,
+    iqSciDaBetaDa: 0.114,
+    iqSciIntercept: 54.3,
+    iqSciBetaLnIq: 6.09,
+    iqSciBetaSci: 0.134,
+    creatorOffsets: [
+      ['google', 3.3],
+      ['alibaba', 2.8],
+      ['meta', 1.9],
+      ['kimi', 0.8],
+      ['minimax', 0.5],
+      ['amazon', -0.7],
+      ['xiaomi', -1.0],
+      ['openai', -1.1],
+      ['z ai', -1.2],
+      ['deepseek', -1.6],
+      ['anthropic', -3.4],
+    ],
+  },
+};
+
+function fitMixedEffectsCreatorModel(
+  obs: Array<{ creator: string; y: number; features: number[] }>,
+  kShrinkage: number,
+  minOffsetAbs = 0.2
+): { beta: number[]; creatorOffsets: Array<[string, number]> } {
+  const creatorU = new Map<string, number>();
+  let beta: number[] = [];
+  for (let iter = 0; iter < 30; iter++) {
+    const yAdj = obs.map((o) => o.y - (creatorU.get(o.creator) ?? 0));
+    beta = solveSmallRidgeOls(
+      obs.map((o) => o.features),
+      yAdj,
+      1e-4
+    );
+    const resByCreator = new Map<string, number[]>();
+    for (const o of obs) {
+      if (!o.creator) continue;
+      let pred = beta[0];
+      for (let j = 0; j < o.features.length; j++) {
+        pred += beta[j + 1] * o.features[j];
+      }
+      const list = resByCreator.get(o.creator) ?? [];
+      list.push(o.y - pred);
+      resByCreator.set(o.creator, list);
+    }
+    creatorU.clear();
+    for (const [creator, residuals] of resByCreator.entries()) {
+      const sumRes = residuals.reduce((a, b) => a + b, 0);
+      creatorU.set(creator, sumRes / (residuals.length + kShrinkage));
+    }
+  }
+  const creatorOffsets: Array<[string, number]> = [];
+  for (const [creator, deltaRaw] of creatorU.entries()) {
+    const delta = Number(deltaRaw.toFixed(1));
+    if (Math.abs(delta) >= minOffsetAbs) {
+      creatorOffsets.push([creator, delta]);
+    }
+  }
+  creatorOffsets.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  return { beta, creatorOffsets };
+}
+
+/**
+ * Dynamically fits active cross-benchmark score imputation parameters directly from the live Sheet's
+ * released `Raw` measured cells (excluding unreleased future models, rounded consistently to 1 decimal).
+ * Frozen legacy benchmark branches (IQ Old, Non-Hallu Old, Science Old, Vals v2/v2.1) stay static.
+ */
+export function fitAllLiveImputations(
+  rows: string[][],
+  layout: SheetColumnLayout,
+  modelRowNumbers: number[]
+): LiveImputationFits {
+  const round1 = (v: number): number => Math.round(v * 10) / 10;
+  const readNum1 = (row: string[], col: number | undefined): number | null => {
+    if (col === undefined || col < 0) return null;
+    const v = parseSheetNumericValue(row[col]);
+    return v !== null ? round1(v) : null;
+  };
+  const distinctRaw = (rawCol: number | undefined, primaryCol: number): number | undefined =>
+    rawCol !== undefined && rawCol >= 0 && rawCol !== primaryCol ? rawCol : undefined;
+
+  const iqRawCol = distinctRaw(layout.colActCodeReasonRaw, layout.colActCodeReason);
+  const sciRawCol = distinctRaw(layout.colScienceKnowledgeRaw, layout.colScienceKnowledge);
+  const diagRawCol = distinctRaw(layout.colMedReasoningRaw, layout.colMedReasoning);
+  const daRawCol = distinctRaw(layout.colExcelAgentRaw, layout.colExcelAgent);
+  const gdpxRawCol = distinctRaw(layout.colTrickQuestionsRaw, layout.colTrickQuestions);
+  const valsRawCol = distinctRaw(layout.colEconLegalRaw, layout.colEconLegal);
+  const trickOldRawCol = distinctRaw(layout.colTrickOldRaw, layout.colTrickOld);
+  const mmmuOldRawCol = distinctRaw(layout.colMmmuProOldRaw, layout.colMmmuProOld);
+
+  const valsObs: Array<{ x: number[]; y: number }> = [];
+  const daObs: Array<{ x: number[]; y: number }> = [];
+  const gdpx2Obs: Array<{ x: number[]; y: number }> = [];
+  const gdpx1Obs: Array<{ x: number[]; y: number }> = [];
+  const sciObs: Array<{ x: number[]; y: number }> = [];
+  const diag2Obs: Array<{ x: number[]; y: number }> = [];
+  const diag1Obs: Array<{ x: number[]; y: number }> = [];
+  const sb2Obs: Array<{ creator: string; y: number; features: number[] }> = [];
+  const sb1Obs: Array<{ creator: string; y: number; features: number[] }> = [];
+  const mmmu3Obs: Array<{ creator: string; y: number; features: number[] }> = [];
+  const mmmu2Obs: Array<{ creator: string; y: number; features: number[] }> = [];
+
+  for (const rowNum of modelRowNumbers) {
+    const row = rows[rowNum - 1];
+    if (!row) continue;
+    const creator =
+      layout.colModelCreator >= 0 ? (row[layout.colModelCreator] || '').trim().toLowerCase() : '';
+    const iq = readNum1(row, iqRawCol);
+    const sci = readNum1(row, sciRawCol);
+    const diag = readNum1(row, diagRawCol);
+    const da = readNum1(row, daRawCol);
+    const gdpx = readNum1(row, gdpxRawCol);
+    const vals = readNum1(row, valsRawCol);
+    const sb = readNum1(row, trickOldRawCol);
+    const mmmu = readNum1(row, mmmuOldRawCol);
+
+    if (vals !== null && iq !== null && iq > 0) {
+      valsObs.push({ x: [Math.log(iq)], y: vals });
+    }
+    if (da !== null && iq !== null && iq > 0) {
+      daObs.push({ x: [Math.log(iq)], y: da });
+    }
+    if (gdpx !== null && iq !== null) {
+      gdpx1Obs.push({ x: [iq], y: gdpx });
+      if (sci !== null) gdpx2Obs.push({ x: [iq, sci], y: gdpx });
+    }
+    if (sci !== null && iq !== null) {
+      sciObs.push({ x: [iq], y: sci });
+    }
+    if (diag !== null && iq !== null) {
+      diag1Obs.push({ x: [iq], y: diag });
+      if (sci !== null) diag2Obs.push({ x: [iq, sci], y: diag });
+    }
+    if (sb !== null && iq !== null && iq > 0) {
+      sb1Obs.push({ creator, y: sb, features: [Math.log(iq)] });
+      if (sci !== null) {
+        sb2Obs.push({ creator, y: sb, features: [Math.log(iq), sci] });
+      }
+    }
+    // Exclude text-only blind models (mmmu === 0) and sub-12 IQ outliers from vision curve fit
+    if (mmmu !== null && mmmu > 0 && iq !== null && iq >= 12 && sci !== null) {
+      mmmu2Obs.push({ creator, y: mmmu, features: [Math.log(iq), sci] });
+      if (da !== null) {
+        mmmu3Obs.push({ creator, y: mmmu, features: [Math.log(iq), sci, da] });
+      }
+    }
+  }
+
+  const fits: LiveImputationFits = {
+    integrity: fitIntegrityEmpiricalBayes(rows, layout, modelRowNumbers),
+    vals: { ...DEFAULT_LIVE_IMPUTATION_FITS.vals },
+    dataAnalysis: { ...DEFAULT_LIVE_IMPUTATION_FITS.dataAnalysis },
+    gdpx: { ...DEFAULT_LIVE_IMPUTATION_FITS.gdpx },
+    science: { ...DEFAULT_LIVE_IMPUTATION_FITS.science },
+    diagnostics: { ...DEFAULT_LIVE_IMPUTATION_FITS.diagnostics },
+    trickQuestionsOld: {
+      ...DEFAULT_LIVE_IMPUTATION_FITS.trickQuestionsOld,
+      creatorOffsets: [...DEFAULT_LIVE_IMPUTATION_FITS.trickQuestionsOld.creatorOffsets],
+    },
+    plotReadingOld: {
+      ...DEFAULT_LIVE_IMPUTATION_FITS.plotReadingOld,
+      creatorOffsets: [...DEFAULT_LIVE_IMPUTATION_FITS.plotReadingOld.creatorOffsets],
+    },
+  };
+
+  if (valsObs.length >= 10) {
+    const b = solveSmallRidgeOls(valsObs.map((o) => o.x), valsObs.map((o) => o.y), 1e-4);
+    if (Number.isFinite(b[0]) && Number.isFinite(b[1]) && b[1] > 5 && b[1] < 60) {
+      fits.vals = { lnIqIntercept: Number(b[0].toFixed(2)), lnIqSlope: Number(b[1].toFixed(2)) };
+    }
+  }
+
+  if (daObs.length >= 10) {
+    const b = solveSmallRidgeOls(daObs.map((o) => o.x), daObs.map((o) => o.y), 1e-4);
+    if (Number.isFinite(b[0]) && Number.isFinite(b[1]) && b[1] > 5 && b[1] < 50) {
+      fits.dataAnalysis = {
+        lnIqIntercept: Number(b[0].toFixed(2)),
+        lnIqSlope: Number(b[1].toFixed(3)),
+      };
+    }
+  }
+
+  if (gdpx2Obs.length >= 10) {
+    const b = solveSmallRidgeOls(gdpx2Obs.map((o) => o.x), gdpx2Obs.map((o) => o.y), 1e-4);
+    if (Number.isFinite(b[0]) && Number.isFinite(b[1]) && Number.isFinite(b[2]) && b[1] + b[2] > 0.05) {
+      fits.gdpx.iqSciIntercept = Number(b[0].toFixed(2));
+      fits.gdpx.iqSciBetaIq = Number(b[1].toFixed(4));
+      fits.gdpx.iqSciBetaSci = Number(b[2].toFixed(4));
+    }
+  }
+  if (gdpx1Obs.length >= 10) {
+    const b = solveSmallRidgeOls(gdpx1Obs.map((o) => o.x), gdpx1Obs.map((o) => o.y), 1e-4);
+    if (Number.isFinite(b[0]) && Number.isFinite(b[1]) && b[1] > 0.05 && b[1] < 1.5) {
+      fits.gdpx.iqIntercept = Number(b[0].toFixed(2));
+      fits.gdpx.iqBetaIq = Number(b[1].toFixed(4));
+    }
+  }
+
+  if (sciObs.length >= 15) {
+    const b = solveSmallRidgeOls(sciObs.map((o) => o.x), sciObs.map((o) => o.y), 1e-4);
+    if (Number.isFinite(b[0]) && Number.isFinite(b[1]) && b[1] > 0.2 && b[1] < 2.0) {
+      fits.science = { iqIntercept: Number(b[0].toFixed(1)), iqBetaIq: Number(b[1].toFixed(3)) };
+    }
+  }
+
+  if (diag2Obs.length >= 10) {
+    const b = solveSmallRidgeOls(diag2Obs.map((o) => o.x), diag2Obs.map((o) => o.y), 1e-4);
+    if (Number.isFinite(b[0]) && Number.isFinite(b[1]) && Number.isFinite(b[2]) && b[1] + b[2] > 0.1) {
+      fits.diagnostics.iqSciIntercept = Number(b[0].toFixed(2));
+      fits.diagnostics.iqSciBetaIq = Number(b[1].toFixed(4));
+      fits.diagnostics.iqSciBetaSci = Number(b[2].toFixed(4));
+    }
+  }
+  if (diag1Obs.length >= 10) {
+    const b = solveSmallRidgeOls(diag1Obs.map((o) => o.x), diag1Obs.map((o) => o.y), 1e-4);
+    if (Number.isFinite(b[0]) && Number.isFinite(b[1]) && b[1] > 0.1 && b[1] < 2.0) {
+      fits.diagnostics.iqIntercept = Number(b[0].toFixed(2));
+      fits.diagnostics.iqBetaIq = Number(b[1].toFixed(4));
+    }
+  }
+
+  if (sb2Obs.length >= 12) {
+    const res = fitMixedEffectsCreatorModel(sb2Obs, 5, 0.2);
+    if (res.beta.length === 3 && Number.isFinite(res.beta[0]) && res.beta[1] > 3) {
+      fits.trickQuestionsOld.iqSciIntercept = Number(res.beta[0].toFixed(2));
+      fits.trickQuestionsOld.iqSciBetaLnIq = Number(res.beta[1].toFixed(3));
+      fits.trickQuestionsOld.iqSciBetaSci = Number(res.beta[2].toFixed(4));
+      fits.trickQuestionsOld.creatorOffsets = res.creatorOffsets;
+
+      const offsetMap = new Map(res.creatorOffsets);
+      const b1 = solveSmallRidgeOls(
+        sb1Obs.map((o) => o.features),
+        sb1Obs.map((o) => o.y - (offsetMap.get(o.creator) ?? 0)),
+        1e-4
+      );
+      if (Number.isFinite(b1[0]) && Number.isFinite(b1[1]) && b1[1] > 3) {
+        fits.trickQuestionsOld.iqIntercept = Number(b1[0].toFixed(2));
+        fits.trickQuestionsOld.iqBetaLnIq = Number(b1[1].toFixed(3));
+      }
+    }
+  }
+
+  if (mmmu2Obs.length >= 15) {
+    const res = fitMixedEffectsCreatorModel(mmmu2Obs, 5, 0.2);
+    if (res.beta.length === 3 && Number.isFinite(res.beta[0]) && res.beta[1] + res.beta[2] > 0.5) {
+      fits.plotReadingOld.iqSciIntercept = Number(res.beta[0].toFixed(2));
+      fits.plotReadingOld.iqSciBetaLnIq = Number(res.beta[1].toFixed(2));
+      fits.plotReadingOld.iqSciBetaSci = Number(res.beta[2].toFixed(3));
+      fits.plotReadingOld.creatorOffsets = res.creatorOffsets;
+
+      const offsetMap = new Map(res.creatorOffsets);
+      if (mmmu3Obs.length >= 15) {
+        const b3 = solveSmallRidgeOls(
+          mmmu3Obs.map((o) => o.features),
+          mmmu3Obs.map((o) => o.y - (offsetMap.get(o.creator) ?? 0)),
+          1e-4
+        );
+        if (
+          Number.isFinite(b3[0]) &&
+          Number.isFinite(b3[1]) &&
+          Number.isFinite(b3[2]) &&
+          Number.isFinite(b3[3]) &&
+          b3[1] + b3[2] > 0.5 &&
+          b3[3] >= 0
+        ) {
+          fits.plotReadingOld.iqSciDaIntercept = Number(b3[0].toFixed(2));
+          fits.plotReadingOld.iqSciDaBetaLnIq = Number(b3[1].toFixed(2));
+          fits.plotReadingOld.iqSciDaBetaSci = Number(b3[2].toFixed(3));
+          fits.plotReadingOld.iqSciDaBetaDa = Number(b3[3].toFixed(3));
+        } else {
+          // If Data Analysis adds no positive marginal signal in the smaller subset, mirror the 2-predictor fit
+          fits.plotReadingOld.iqSciDaIntercept = fits.plotReadingOld.iqSciIntercept;
+          fits.plotReadingOld.iqSciDaBetaLnIq = fits.plotReadingOld.iqSciBetaLnIq;
+          fits.plotReadingOld.iqSciDaBetaSci = fits.plotReadingOld.iqSciBetaSci;
+          fits.plotReadingOld.iqSciDaBetaDa = 0;
+        }
+      }
+    }
+  }
+
+  return fits;
+}
+
 export interface RowPredictorAvailability {
   useIqOld?: boolean;
   useNonHalluOld?: boolean;
@@ -819,6 +1203,7 @@ export interface RowPredictorAvailability {
   useValsV21?: boolean;
   useValsV2?: boolean;
   integrityEb?: IntegrityEmpiricalBayesParams;
+  liveFits?: LiveImputationFits;
   minHistoryRow?: number;
   maxHistoryRow?: number;
   headerLabel?: string;
@@ -897,10 +1282,14 @@ function buildImputationCoreExpr(
     return acc;
   };
 
+  const fits = options?.liveFits ?? DEFAULT_LIVE_IMPUTATION_FITS;
+  const fmtTerm = (coeff: number, expr: string): string =>
+    `${coeff >= 0 ? '+' : ''}${coeff}*${expr}`;
+
   switch (key) {
     case 'vals': {
-      // Pure official vals.ai calibration (v2.1 -> v2.2: LOOCV R²=0.963 MAE=1.70, n=23;
-      // chained v2 -> v2.1 -> v2.2: R²=0.914 MAE=2.76, n=40+23).
+      // Pure official vals.ai calibration (v2.1 -> active, v2 -> active; LN(IQ) branch live-fitted to active Vals 2.2/2.3)
+      const vFit = fits.vals;
       const branches: Array<{ cond: string; expr: string }> = [];
       if (valsRaw) branches.push({ cond: `ISNUMBER(${valsRaw})`, expr: valsRaw });
       if (valsV21) {
@@ -918,7 +1307,7 @@ function buildImputationCoreExpr(
       if (iqRaw) {
         branches.push({
           cond: `AND(ISNUMBER(${iqRaw}),${iqRaw}>0)`,
-          expr: clampRound(`-26.31+23.25*LN(${iqRaw})`, 5, 95, 2),
+          expr: clampRound(`${vFit.lnIqIntercept}${fmtTerm(vFit.lnIqSlope, `LN(${iqRaw})`)}`, 5, 95, 2),
         });
       }
       if (iqOld) {
@@ -931,12 +1320,13 @@ function buildImputationCoreExpr(
     }
 
     case 'dataAnalysis': {
+      const daFit = fits.dataAnalysis;
       const branches: Array<{ cond: string; expr: string }> = [];
       if (daRaw) branches.push({ cond: `ISNUMBER(${daRaw})`, expr: daRaw });
       if (iqRaw) {
         branches.push({
           cond: `AND(ISNUMBER(${iqRaw}),${iqRaw}>0)`,
-          expr: clampRound(`-23.32+19.211*LN(${iqRaw})`, 1, 95, 1),
+          expr: clampRound(`${daFit.lnIqIntercept}${fmtTerm(daFit.lnIqSlope, `LN(${iqRaw})`)}`, 1, 95, 1),
         });
       }
       if (iqOld && sciOld) {
@@ -955,18 +1345,24 @@ function buildImputationCoreExpr(
     }
 
     case 'gdpx': {
+      const gFit = fits.gdpx;
       const branches: Array<{ cond: string; expr: string }> = [];
       if (gdpxRaw) branches.push({ cond: `ISNUMBER(${gdpxRaw})`, expr: gdpxRaw });
       if (iqRaw && sciRaw) {
         branches.push({
           cond: `AND(ISNUMBER(${iqRaw}),ISNUMBER(${sciRaw}))`,
-          expr: clampRound(`-7.87+0.1361*${iqRaw}+0.1949*${sciRaw}`, 0, 95, 1),
+          expr: clampRound(
+            `${gFit.iqSciIntercept}${fmtTerm(gFit.iqSciBetaIq, iqRaw)}${fmtTerm(gFit.iqSciBetaSci, sciRaw)}`,
+            0,
+            95,
+            1
+          ),
         });
       }
       if (iqRaw) {
         branches.push({
           cond: `ISNUMBER(${iqRaw})`,
-          expr: clampRound(`-3.91+0.2613*${iqRaw}`, 0, 95, 1),
+          expr: clampRound(`${gFit.iqIntercept}${fmtTerm(gFit.iqBetaIq, iqRaw)}`, 0, 95, 1),
         });
       }
       if (iqOld && sciOld) {
@@ -1009,6 +1405,7 @@ function buildImputationCoreExpr(
     }
 
     case 'science': {
+      const sFit = fits.science;
       const branches: Array<{ cond: string; expr: string }> = [];
       if (sciRaw) branches.push({ cond: `ISNUMBER(${sciRaw})`, expr: sciRaw });
       if (sciOld && iqRaw) {
@@ -1032,25 +1429,31 @@ function buildImputationCoreExpr(
       if (iqRaw) {
         branches.push({
           cond: `ISNUMBER(${iqRaw})`,
-          expr: clampRound(`12.9+0.735*${iqRaw}`, 0, 100, 1),
+          expr: clampRound(`${sFit.iqIntercept}${fmtTerm(sFit.iqBetaIq, iqRaw)}`, 0, 100, 1),
         });
       }
       return buildChainExpr(branches);
     }
 
     case 'diagnostics': {
+      const dFit = fits.diagnostics;
       const branches: Array<{ cond: string; expr: string }> = [];
       if (diagRaw) branches.push({ cond: `ISNUMBER(${diagRaw})`, expr: diagRaw });
       if (iqRaw && sciRaw) {
         branches.push({
           cond: `AND(ISNUMBER(${iqRaw}),ISNUMBER(${sciRaw}))`,
-          expr: clampRound(`-0.27+0.3838*${iqRaw}+0.1971*${sciRaw}`, 0, 95, 1),
+          expr: clampRound(
+            `${dFit.iqSciIntercept}${fmtTerm(dFit.iqSciBetaIq, iqRaw)}${fmtTerm(dFit.iqSciBetaSci, sciRaw)}`,
+            0,
+            95,
+            1
+          ),
         });
       }
       if (iqRaw) {
         branches.push({
           cond: `ISNUMBER(${iqRaw})`,
-          expr: clampRound(`2.16+0.5343*${iqRaw}`, 0, 95, 1),
+          expr: clampRound(`${dFit.iqIntercept}${fmtTerm(dFit.iqBetaIq, iqRaw)}`, 0, 95, 1),
         });
       }
       if (iqOld && sciOld) {
@@ -1069,31 +1472,31 @@ function buildImputationCoreExpr(
     }
 
     case 'trickQuestionsOld': {
-      // SimpleBench (Trick Questions) with Empirical Bayes family offsets (k=5, n=109 pure measured)
-      const famOffset = buildFamilyOffsetExpr([
-        ['google', 8],
-        ['meta', 2.3],
-        ['spacexsi', 2.3],
-        ['anthropic', 1.5],
-        ['alibaba', 1.3],
-        ['z ai', -1.8],
-        ['deepseek', -2.1],
-        ['openai', -3.3],
-        ['kimi', -3.7],
-        ['minimax', -6.4],
-      ]);
+      // SimpleBench (Trick Questions) with live Empirical Bayes family offsets (k=5)
+      const sbFit = fits.trickQuestionsOld;
+      const famOffset = buildFamilyOffsetExpr(sbFit.creatorOffsets);
       const branches: Array<{ cond: string; expr: string }> = [];
       if (trickOldRaw) branches.push({ cond: `ISNUMBER(${trickOldRaw})`, expr: trickOldRaw });
       if (iqRaw && sciRaw) {
         branches.push({
           cond: `AND(ISNUMBER(${iqRaw}),${iqRaw}>0,ISNUMBER(${sciRaw}))`,
-          expr: clampRound(`-7.1+18.895*LN(${iqRaw})+0.2375*${sciRaw}+${famOffset}`, 5, 95, 1),
+          expr: clampRound(
+            `${sbFit.iqSciIntercept}${fmtTerm(sbFit.iqSciBetaLnIq, `LN(${iqRaw})`)}${fmtTerm(sbFit.iqSciBetaSci, sciRaw)}+${famOffset}`,
+            5,
+            95,
+            1
+          ),
         });
       }
       if (iqRaw) {
         branches.push({
           cond: `AND(ISNUMBER(${iqRaw}),${iqRaw}>0)`,
-          expr: clampRound(`-11.41+23.367*LN(${iqRaw})+${famOffset}`, 5, 95, 1),
+          expr: clampRound(
+            `${sbFit.iqIntercept}${fmtTerm(sbFit.iqBetaLnIq, `LN(${iqRaw})`)}+${famOffset}`,
+            5,
+            95,
+            1
+          ),
         });
       }
       if (iqOld) {
@@ -1106,32 +1509,31 @@ function buildImputationCoreExpr(
     }
 
     case 'plotReadingOld': {
-      // MMMU-Pro (Plot Reading) Empirical Bayes model (LOOCV R²=0.882, n=107+ pure AA scores)
-      const famOffset = buildFamilyOffsetExpr([
-        ['google', 3.3],
-        ['alibaba', 2.8],
-        ['meta', 1.9],
-        ['kimi', 0.8],
-        ['minimax', 0.5],
-        ['amazon', -0.7],
-        ['xiaomi', -1.0],
-        ['openai', -1.1],
-        ['z ai', -1.2],
-        ['deepseek', -1.6],
-        ['anthropic', -3.4],
-      ]);
+      // MMMU-Pro (Plot Reading) live Empirical Bayes model (k=5)
+      const mFit = fits.plotReadingOld;
+      const famOffset = buildFamilyOffsetExpr(mFit.creatorOffsets);
       const branches: Array<{ cond: string; expr: string }> = [];
       if (mmmuOldRaw) branches.push({ cond: `ISNUMBER(${mmmuOldRaw})`, expr: mmmuOldRaw });
       if (iqRaw && sciRaw && daRaw) {
         branches.push({
           cond: `AND(ISNUMBER(${iqRaw}),${iqRaw}>=12,ISNUMBER(${sciRaw}),ISNUMBER(${daRaw}))`,
-          expr: clampRound(`55.51+4.39*LN(${iqRaw})+0.131*${sciRaw}+0.114*${daRaw}+${famOffset}`, 15, 95, 1),
+          expr: clampRound(
+            `${mFit.iqSciDaIntercept}${fmtTerm(mFit.iqSciDaBetaLnIq, `LN(${iqRaw})`)}${fmtTerm(mFit.iqSciDaBetaSci, sciRaw)}${fmtTerm(mFit.iqSciDaBetaDa, daRaw)}+${famOffset}`,
+            15,
+            95,
+            1
+          ),
         });
       }
       if (iqRaw && sciRaw) {
         branches.push({
           cond: `AND(ISNUMBER(${iqRaw}),${iqRaw}>=12,ISNUMBER(${sciRaw}))`,
-          expr: clampRound(`54.3+6.09*LN(${iqRaw})+0.134*${sciRaw}+${famOffset}`, 15, 95, 1),
+          expr: clampRound(
+            `${mFit.iqSciIntercept}${fmtTerm(mFit.iqSciBetaLnIq, `LN(${iqRaw})`)}${fmtTerm(mFit.iqSciBetaSci, sciRaw)}+${famOffset}`,
+            15,
+            95,
+            1
+          ),
         });
       }
       if (iqOld && sciOld) {
@@ -1155,7 +1557,7 @@ function buildImputationCoreExpr(
       // 2) Era-Split (< 2025-04-15 -> preMean)
       // 3) Post-Era mixed-effects model: intercept + betaRelIq * (IQ / MAXIFS(IQ, Date <= rowDate))
       //    + betaBlind * (MMMU-Pro = 0) + betaLogGdpx * centered LN(GDPx Raw) + Creator Empirical Bayes (k=2)
-      const eb = options?.integrityEb ?? DEFAULT_INTEGRITY_EB_PARAMS;
+      const eb = options?.integrityEb ?? fits.integrity;
       const startRow = Math.max(2, options?.minHistoryRow ?? layout.historyStartRow ?? 36);
       const endRowSuffix =
         typeof options?.maxHistoryRow === 'number' && options.maxHistoryRow >= startRow
@@ -2134,19 +2536,33 @@ export type ImputationFormulaDiffStatus =
   | 'formula_changed'
   | 'up_to_date';
 
+export type ImpToLivePromoStatus =
+  | 'synced'
+  | 'ready_to_promote'
+  | 'live_error'
+  | 'imp_not_ready';
+
 export interface ImputationLiveCheckResult {
   statusByVar: Record<ImputationVariableKey, ImputationFormulaDiffStatus>;
   changedKeys: ImputationVariableKey[];
   compositeScoreStatus: Record<CompositeScoreUpdateKey, ImputationFormulaDiffStatus>;
   changedCompositeKeys: CompositeScoreUpdateKey[];
+  livePromoStatusByVar: Record<ImputationVariableKey, ImpToLivePromoStatus>;
+  promotableLiveKeys: ImputationVariableKey[];
 }
 
 const GERMAN_TO_US_FUNC_MAP: Array<[RegExp, string]> = [
+  [/\bWENNFEHLER\(/g, 'IFERROR('],
+  [/\bMAXWENNS\(/g, 'MAXIFS('],
   [/\bWENN\(/g, 'IF('],
   [/\bISTZAHL\(/g, 'ISNUMBER('],
   [/\bRUNDEN\(/g, 'ROUND('],
+  [/\bNICHT\(/g, 'NOT('],
   [/\bUND\(/g, 'AND('],
   [/\bODER\(/g, 'OR('],
+  [/\bDATUM\(/g, 'DATE('],
+  [/\bKLEIN\(/g, 'LOWER('],
+  [/\bGLÄTTEN\(/g, 'TRIM('],
   [/\bZEILEN\(/g, 'ROWS('],
   [/\bSEQUENZ\(/g, 'SEQUENCE('],
   [/\bSUCHEN\(/g, 'SEARCH('],
@@ -2259,7 +2675,295 @@ function normalizeFormulaForDiff(formula: string): string {
     .replace(/(\d+\.\d*[1-9])0+(?![0-9])/g, '$1');
 }
 
+/**
+ * Strips ONLY the header string inside a canonicalized spilling MAP formula's
+ * `IF(X_I=1,"...",` guard so Imp (Test) and Live columns can be compared purely on
+ * their computation logic & range bounds while ignoring the column header title.
+ */
+export function stripMapHeaderForComparison(normFormula: string): string {
+  return normFormula.replace(/IF\(X_I=1,"(?:[^"]|"")*",/, 'IF(X_I=1,"__HDR__",');
+}
+
+/**
+ * Surgically replaces ONLY the header string literal inside a spilling `=MAP(...)` formula's
+ * `IF(x_i=1,"<OldHeader>",...)` / `WENN(x_i=1;"<OldHeader>";...)` branch, preserving all
+ * coefficients, cell ranges, and logic verbatim.
+ */
+export function rewriteMapHeaderLabel(formula: string, newHeaderLabel: string): string {
+  const safeNew = escapeSheetsStringLiteral(newHeaderLabel);
+  const match = /\b(?:IF|WENN)\s*\(\s*x_i\s*=\s*1\s*([,;])\s*"((?:[^"]|"")*)"/i.exec(formula);
+  if (!match || match.index === undefined) {
+    return formula;
+  }
+  const fullMatch = match[0];
+  const sep = match[1];
+  const prefix = fullMatch.slice(0, fullMatch.lastIndexOf(sep) + 1);
+  const replacement = `${prefix}"${safeNew}"`;
+  return formula.slice(0, match.index) + replacement + formula.slice(match.index + fullMatch.length);
+}
+
+interface ParsedIntegrityFormulaSignature {
+  skeleton: string;
+  preMean: number;
+  intercept: number;
+  betaRelIq: number;
+  betaBlind: number;
+  betaLogGdpx: number;
+  meanLogGdpx: number;
+  creatorOffsets: Map<string, number>;
+}
+
+/**
+ * Parses a normalized Integrity MAP formula into an exact structural skeleton (preserving all ranges,
+ * header labels, and functions verbatim) plus its live-fitted Empirical Bayes parameters so tiny
+ * floating-point drifts (< 0.3 pts) do not repeatedly trigger unnecessary rewrites.
+ */
+function parseIntegrityFormulaSignature(normFormula: string): ParsedIntegrityFormulaSignature | null {
+  if (!normFormula.startsWith('=MAP(') || !normFormula.includes('MAXIFS(')) return null;
+
+  let skeleton = normFormula;
+  let preMean = 0;
+  let intercept = 0;
+  let betaRelIq = 0;
+  let betaBlind = 0;
+  let betaLogGdpx = 0;
+  let meanLogGdpx = 0;
+  const creatorOffsets = new Map<string, number>();
+
+  // 1. Pre-era mean right after <DATE(2025,4,15)),
+  const preMatch = /(<DATE\(2025,4,15\)\),)(-?\d+(?:\.\d+)?)(,ROUND\()/.exec(skeleton);
+  if (!preMatch) return null;
+  preMean = Number(preMatch[2]);
+  skeleton = skeleton.replace(preMatch[0], `${preMatch[1]}__PRE__${preMatch[3]}`);
+
+  // 2. Intercept + betaRelIq * IFERROR(
+  const coreMatch = /(MAX\(0,)(-?\d+(?:\.\d+)?)([+-]\d+(?:\.\d+)?)(\*IFERROR\()/.exec(skeleton);
+  if (!coreMatch) return null;
+  intercept = Number(coreMatch[2]);
+  betaRelIq = Number(coreMatch[3]);
+  skeleton = skeleton.replace(coreMatch[0], `${coreMatch[1]}__INT__+__BRELIQ__${coreMatch[4]}`);
+
+  // 3. Optional blind penalty term
+  const blindMatch = /(,X_MMMU_[RL]=0\)\)?,)(-?\d+(?:\.\d+)?)(,0\))/.exec(skeleton);
+  if (blindMatch) {
+    betaBlind = Number(blindMatch[2]);
+    skeleton = skeleton.replace(blindMatch[0], `${blindMatch[1]}__BBLIND__${blindMatch[3]}`);
+  }
+
+  // 4. Optional centered log(GDPx Raw) term
+  const gdpxMatch =
+    /(X_GDPX>0\),)(-?\d+(?:\.\d+)?)(\*\(LN\(MAX\(0\.5,X_GDPX\)\)-)(-?\d+(?:\.\d+)?)(\),0\))/.exec(
+      skeleton
+    );
+  if (gdpxMatch) {
+    betaLogGdpx = Number(gdpxMatch[2]);
+    meanLogGdpx = Number(gdpxMatch[4]);
+    skeleton = skeleton.replace(
+      gdpxMatch[0],
+      `${gdpxMatch[1]}__BGDPX__${gdpxMatch[3]}__MGDPX__${gdpxMatch[5]}`
+    );
+  }
+
+  // 5. Optional creator offset chain: +IF(LOWER(TRIM(X_LAB))="...",val,...,0))))
+  const creatorStart = skeleton.indexOf('+IF(LOWER(TRIM(X_LAB))=');
+  if (creatorStart !== -1) {
+    let depth = 0;
+    let endIdx = -1;
+    for (let i = creatorStart + 1; i < skeleton.length; i++) {
+      if (skeleton[i] === '(') depth += 1;
+      else if (skeleton[i] === ')') {
+        depth -= 1;
+        if (depth === 0) {
+          endIdx = i + 1;
+          break;
+        }
+      }
+    }
+    if (endIdx === -1) return null;
+    const chain = skeleton.slice(creatorStart + 1, endIdx);
+    const pairRe = /IF\(LOWER\(TRIM\(X_LAB\)\)="([^"]+)",(-?\d+(?:\.\d+)?),/g;
+    let m: RegExpExecArray | null;
+    while ((m = pairRe.exec(chain)) !== null) {
+      creatorOffsets.set(m[1], Number(m[2]));
+    }
+    skeleton = `${skeleton.slice(0, creatorStart)}+__CREATORS__${skeleton.slice(endIdx)}`;
+  }
+
+  return {
+    skeleton,
+    preMean,
+    intercept,
+    betaRelIq,
+    betaBlind,
+    betaLogGdpx,
+    meanLogGdpx,
+    creatorOffsets,
+  };
+}
+
+function areIntegrityFormulasWithinTolerance(
+  normLiveFormula: string,
+  normExpectedFormula: string
+): boolean {
+  if (normLiveFormula === normExpectedFormula) return true;
+  const live = parseIntegrityFormulaSignature(normLiveFormula);
+  const exp = parseIntegrityFormulaSignature(normExpectedFormula);
+  if (!live || !exp) return false;
+  if (live.skeleton !== exp.skeleton) return false;
+
+  if (Math.abs(live.preMean - exp.preMean) >= 0.3) return false;
+  if (Math.abs(live.intercept - exp.intercept) >= 0.3) return false;
+  if (Math.abs(live.betaRelIq - exp.betaRelIq) >= 0.3) return false;
+  if (Math.abs(live.betaBlind - exp.betaBlind) >= 0.3) return false;
+  if (Math.abs(live.betaLogGdpx - exp.betaLogGdpx) >= 0.25) return false;
+  if (Math.abs(live.meanLogGdpx - exp.meanLogGdpx) >= 0.15) return false;
+
+  const allCreators = new Set<string>([
+    ...live.creatorOffsets.keys(),
+    ...exp.creatorOffsets.keys(),
+  ]);
+  for (const creator of allCreators) {
+    const liveVal = live.creatorOffsets.get(creator) ?? 0;
+    const expVal = exp.creatorOffsets.get(creator) ?? 0;
+    if (Math.abs(liveVal - expVal) >= 0.3) return false;
+  }
+
+  return true;
+}
+
 const SHEET_ERROR_TOKENS = new Set(['#ERROR!', '#NAME?', '#REF!', '#VALUE!', '#N/A', '#DIV/0!']);
+
+const LIVE_FITTED_VARIABLE_KEYS = new Set<ImputationVariableKey>([
+  'vals',
+  'dataAnalysis',
+  'gdpx',
+  'science',
+  'diagnostics',
+  'trickQuestionsOld',
+  'plotReadingOld',
+  'integrity',
+]);
+
+/**
+ * Extracts all creator offset maps (`+IF(LOWER(TRIM(X_LAB))="...",val,...,0)`) and masks them,
+ * then masks structural numeric constants (cell refs, DATE, clamp bounds, rounding digits) and
+ * collects the remaining live-fitted regression coefficients so Option A drift tolerance works
+ * uniformly across ALL live-fitted score imputations while keeping structure & ranges 100% exact.
+ */
+function decomposeLiveFittedFormula(normFormula: string): {
+  skeleton: string;
+  coeffs: number[];
+  creatorOffsets: Map<string, number>;
+} | null {
+  if (!normFormula.startsWith('=MAP(')) return null;
+
+  let work = normFormula;
+  const creatorOffsets = new Map<string, number>();
+
+  // 1. Replace every +IF(LOWER(TRIM(X_LAB))=... chain with +__CREATORS__
+  let searchPos = 0;
+  while (true) {
+    const start = work.indexOf('+IF(LOWER(TRIM(X_LAB))=', searchPos);
+    if (start === -1) break;
+    let depth = 0;
+    let endIdx = -1;
+    for (let i = start + 1; i < work.length; i++) {
+      if (work[i] === '(') depth += 1;
+      else if (work[i] === ')') {
+        depth -= 1;
+        if (depth === 0) {
+          endIdx = i + 1;
+          break;
+        }
+      }
+    }
+    if (endIdx === -1) return null;
+    const chain = work.slice(start + 1, endIdx);
+    const pairRe = /IF\(LOWER\(TRIM\(X_LAB\)\)="([^"]+)",(-?\d+(?:\.\d+)?),/g;
+    let m: RegExpExecArray | null;
+    while ((m = pairRe.exec(chain)) !== null) {
+      creatorOffsets.set(m[1], Number(m[2]));
+    }
+    work = `${work.slice(0, start)}+__CREATORS__${work.slice(endIdx)}`;
+    searchPos = start + '+__CREATORS__'.length;
+  }
+
+  // 2. Protect non-fitted structural numeric literals so they MUST match 100% verbatim
+  const protectedTokens: string[] = [];
+  const hold = (token: string): string => {
+    const id = `__HOLD_${protectedTokens.length}__`;
+    protectedTokens.push(token);
+    return id;
+  };
+
+  // Quoted strings (header labels, "<=", etc.)
+  work = work.replace(/"(?:""|[^"])*"/g, (s) => hold(s));
+  // Cell references & ranges (e.g. AI35:AI310, D35)
+  work = work.replace(/\b[A-Z]{1,3}\d+\b/g, (s) => hold(s));
+  // Structural calls & constants: DATE(...), MAX(0.5,, (X_RAW+300)/4, clamp bounds, guards, ROUND(...,d)
+  work = work.replace(/DATE\(\d+,\d+,\d+\)/g, (s) => hold(s));
+  work = work.replace(/\(X_RAW\+300\)\/4/g, (s) => hold(s));
+  work = work.replace(/X_I=1/g, (s) => hold(s));
+  work = work.replace(/X_DT\+0,(?:0|999999)\)/g, (s) => hold(s));
+  work = work.replace(/,0\.75\)/g, (s) => hold(s));
+  work = work.replace(/MAX\(0\.5,/g, (s) => hold(s));
+  work = work.replace(/(?:MIN\((?:100|95|1),|MAX\((?:0|1|5|15),)/g, (s) => hold(s));
+  work = work.replace(/(?:>=12|>0|=0)/g, (s) => hold(s));
+  work = work.replace(/,0\)/g, (s) => hold(s));
+  work = work.replace(/,[012]\)/g, (s) => hold(s));
+
+  // 3. Extract remaining numeric literals (strictly the fitted regression coefficients!)
+  const coeffs: number[] = [];
+  const skeleton = work.replace(/(?<![A-Z0-9_.])([+-]?\d+(?:\.\d+)?)(?![A-Z0-9_.])/g, (full) => {
+    const val = Number(full);
+    if (!Number.isFinite(val)) return full;
+    coeffs.push(val);
+    // Normalize explicit leading '+' vs '-' into canonical '+__C__' so sign flips still compare numerically
+    return full.startsWith('+') || full.startsWith('-') ? '+__C__' : '__C__';
+  });
+
+  // Restore protected tokens into skeleton so exact structural equality is checked;
+  // also normalize unary '+__C__' right after ',' or '(' so intercepts crossing 0 still match structurally.
+  const restoredSkeleton = skeleton
+    .replace(/__HOLD_(\d+)__/g, (_, idx) => protectedTokens[Number(idx)] ?? '')
+    .replace(/([,(])\+__C__/g, '$1__C__');
+
+  return { skeleton: restoredSkeleton, coeffs, creatorOffsets };
+}
+
+function areLiveFittedFormulasWithinTolerance(
+  normLiveFormula: string,
+  normExpectedFormula: string
+): boolean {
+  if (normLiveFormula === normExpectedFormula) return true;
+  // Prefer dedicated Integrity parser first, then fall back to generic live-fitted comparator
+  if (areIntegrityFormulasWithinTolerance(normLiveFormula, normExpectedFormula)) return true;
+
+  const live = decomposeLiveFittedFormula(normLiveFormula);
+  const exp = decomposeLiveFittedFormula(normExpectedFormula);
+  if (!live || !exp) return false;
+  if (live.skeleton !== exp.skeleton) return false;
+  if (live.coeffs.length !== exp.coeffs.length) return false;
+
+  for (let i = 0; i < exp.coeffs.length; i++) {
+    const lv = live.coeffs[i];
+    const ev = exp.coeffs[i];
+    const tol = Math.abs(ev) < 2 && Math.abs(lv) < 2 ? 0.03 : 0.35;
+    if (Math.abs(lv - ev) >= tol) return false;
+  }
+
+  const allCreators = new Set<string>([
+    ...live.creatorOffsets.keys(),
+    ...exp.creatorOffsets.keys(),
+  ]);
+  for (const creator of allCreators) {
+    const lv = live.creatorOffsets.get(creator) ?? 0;
+    const ev = exp.creatorOffsets.get(creator) ?? 0;
+    if (Math.abs(lv - ev) >= 0.35) return false;
+  }
+
+  return true;
+}
 
 /**
  * Compares the live Google Sheet formulas in each Imp column (and Final Score / Worst Case columns)
@@ -2294,11 +2998,12 @@ export async function checkLiveImputationFormulaUpdates(params: {
     minHistoryRow
   );
   const hasHeaderAnchor = histHeaderRow1Based > 0 && anchorRow === histHeaderRow1Based;
-  const integrityEb = fitIntegrityEmpiricalBayes(effectiveRows, effectiveLayout, modelRowNumbers);
+  const liveFits = fitAllLiveImputations(effectiveRows, effectiveLayout, modelRowNumbers);
 
   const checkColumnSpillingFormula = (
     col0Based: number,
-    expectedFormula: string
+    expectedFormula: string,
+    useLiveFitDriftTolerance = false
   ): ImputationFormulaDiffStatus => {
     for (let rowNum = anchorRow; rowNum <= lastHistoryRow; rowNum++) {
       const val = (effectiveRows[rowNum - 1]?.[col0Based] || '').trim().toUpperCase();
@@ -2311,7 +3016,13 @@ export async function checkLiveImputationFormulaUpdates(params: {
     const normAnchor = normalizeFormulaForDiff(anchorCell);
     const normExpectedUs = normalizeFormulaForDiff(expectedFormula);
     const normExpectedDe = normalizeFormulaForDiff(localizeFormulaForLocale(expectedFormula, true));
-    if (normAnchor !== normExpectedUs && normAnchor !== normExpectedDe) {
+    const exactMatch = normAnchor === normExpectedUs || normAnchor === normExpectedDe;
+    const tolerantMatch =
+      !exactMatch &&
+      useLiveFitDriftTolerance &&
+      (areLiveFittedFormulasWithinTolerance(normAnchor, normExpectedUs) ||
+        areLiveFittedFormulasWithinTolerance(normAnchor, normExpectedDe));
+    if (!exactMatch && !tolerantMatch) {
       return 'formula_changed';
     }
 
@@ -2327,13 +3038,17 @@ export async function checkLiveImputationFormulaUpdates(params: {
 
   const statusByVar = {} as Record<ImputationVariableKey, ImputationFormulaDiffStatus>;
   const changedKeys: ImputationVariableKey[] = [];
+  const livePromoStatusByVar = {} as Record<ImputationVariableKey, ImpToLivePromoStatus>;
+  const promotableLiveKeys: ImputationVariableKey[] = [];
 
   for (const spec of IMPUTATION_VARIABLE_SPECS) {
+    const primaryCol = spec.getPrimaryCol(effectiveLayout);
     const impCol = spec.getImpCol(effectiveLayout);
     const rawCol = spec.getRawCol(effectiveLayout);
     if (impCol === undefined || rawCol === undefined) {
       statusByVar[spec.key] = 'missing_column';
       changedKeys.push(spec.key);
+      livePromoStatusByVar[spec.key] = 'imp_not_ready';
       continue;
     }
 
@@ -2343,7 +3058,8 @@ export async function checkLiveImputationFormulaUpdates(params: {
 
     const expectedFormula = spec.defaultWriteFormula
       ? buildImputationArrayFormula(spec.key, anchorRow, lastHistoryRow, effectiveLayout, {
-          integrityEb,
+          integrityEb: liveFits.integrity,
+          liveFits,
           minHistoryRow: anchorRow,
           maxHistoryRow: lastHistoryRow,
           headerLabel,
@@ -2364,10 +3080,73 @@ export async function checkLiveImputationFormulaUpdates(params: {
           headerLabel
         );
 
-    const status = checkColumnSpillingFormula(impCol, expectedFormula);
+    const status = checkColumnSpillingFormula(
+      impCol,
+      expectedFormula,
+      spec.defaultWriteFormula && LIVE_FITTED_VARIABLE_KEYS.has(spec.key)
+    );
     statusByVar[spec.key] = status;
     if (status !== 'up_to_date') {
       changedKeys.push(spec.key);
+    }
+
+    // Compare Imp (Test) vs Live (primaryCol) to detect formulas ready for 1-click Live promotion
+    if (primaryCol === undefined || primaryCol < 0) {
+      livePromoStatusByVar[spec.key] = 'imp_not_ready';
+    } else {
+      const impAnchorCell = liveFormulas[anchorRow - 1]?.[impCol] ?? '';
+      const normImp = normalizeFormulaForDiff(impAnchorCell);
+      let impHasError = false;
+      let impHasLegacySubFormula = false;
+      for (let rowNum = anchorRow; rowNum <= lastHistoryRow; rowNum++) {
+        const val = (effectiveRows[rowNum - 1]?.[impCol] || '').trim().toUpperCase();
+        if (SHEET_ERROR_TOKENS.has(val)) {
+          impHasError = true;
+          break;
+        }
+        if (rowNum > anchorRow && (liveFormulas[rowNum - 1]?.[impCol] ?? '').trim().startsWith('=')) {
+          impHasLegacySubFormula = true;
+          break;
+        }
+      }
+
+      if (!normImp.startsWith('=MAP(') || impHasError || impHasLegacySubFormula) {
+        livePromoStatusByVar[spec.key] = 'imp_not_ready';
+      } else {
+        let liveHasError = false;
+        let liveHasLegacySubFormula = false;
+        for (let rowNum = anchorRow; rowNum <= lastHistoryRow; rowNum++) {
+          const val = (effectiveRows[rowNum - 1]?.[primaryCol] || '').trim().toUpperCase();
+          if (SHEET_ERROR_TOKENS.has(val)) {
+            liveHasError = true;
+            break;
+          }
+          if (
+            rowNum > anchorRow &&
+            (liveFormulas[rowNum - 1]?.[primaryCol] ?? '').trim().startsWith('=')
+          ) {
+            liveHasLegacySubFormula = true;
+          }
+        }
+
+        if (liveHasError) {
+          livePromoStatusByVar[spec.key] = 'live_error';
+          promotableLiveKeys.push(spec.key);
+        } else {
+          const liveAnchorCell = liveFormulas[anchorRow - 1]?.[primaryCol] ?? '';
+          const normLive = normalizeFormulaForDiff(liveAnchorCell);
+          const sameMapBody =
+            normLive.startsWith('=MAP(') &&
+            !liveHasLegacySubFormula &&
+            stripMapHeaderForComparison(normImp) === stripMapHeaderForComparison(normLive);
+          if (sameMapBody) {
+            livePromoStatusByVar[spec.key] = 'synced';
+          } else {
+            livePromoStatusByVar[spec.key] = 'ready_to_promote';
+            promotableLiveKeys.push(spec.key);
+          }
+        }
+      }
     }
   }
 
@@ -2391,7 +3170,14 @@ export async function checkLiveImputationFormulaUpdates(params: {
     if (st !== 'up_to_date') changedCompositeKeys.push('finalScore');
   }
 
-  return { statusByVar, changedKeys, compositeScoreStatus, changedCompositeKeys };
+  return {
+    statusByVar,
+    changedKeys,
+    compositeScoreStatus,
+    changedCompositeKeys,
+    livePromoStatusByVar,
+    promotableLiveKeys,
+  };
 }
 
 export interface ImputationSetupExecutionResult {
@@ -2516,7 +3302,7 @@ export async function executeImputationColumnsSetup(params: {
     rawValuesByVar.set(spec.key, rowMap);
   }
 
-  const integrityEb = fitIntegrityEmpiricalBayes(freshGrid.rows, preLayout, modelRowNumbers);
+  const liveFits = fitAllLiveImputations(freshGrid.rows, preLayout, modelRowNumbers);
 
   // 2. Plan atomic column insertions immediately right of each primary column
   interface PendingInsertionAction {
@@ -2784,7 +3570,8 @@ export async function executeImputationColumnsSetup(params: {
       : undefined;
     const rawArrayFormula = writeFormula
       ? buildImputationArrayFormula(spec.key, anchorRow, lastHistoryRow, postLayout, {
-          integrityEb,
+          integrityEb: liveFits.integrity,
+          liveFits,
           minHistoryRow: anchorRow,
           maxHistoryRow: lastHistoryRow,
           headerLabel: impHeaderLabel,
@@ -3036,5 +3823,252 @@ export async function executeImputationColumnsSetup(params: {
     repairedScoreFormulasCount,
     repairedScoreBreakdown,
     createdHeaders,
+  };
+}
+
+export interface PromoteImpToLiveResult {
+  promotedCount: number;
+  backfilledRawCount: number;
+  promotedLabels: string[];
+  addedConditionalRulesCount: number;
+}
+
+function hasBoldConditionalRuleForColumn(
+  rules: SheetConditionalFormatRuleSummary[],
+  targetCol0Based: number,
+  rawColLetter: string
+): boolean {
+  const rawColUpper = rawColLetter.toUpperCase();
+  const refRegex = new RegExp(`\\$?${rawColUpper}\\$?\\d+`, 'i');
+  return rules.some((rule) => {
+    if (!rule.bold) return false;
+    const coversCol = rule.ranges.some((r) => {
+      const startCol = r.startColumnIndex ?? 0;
+      const endCol = r.endColumnIndex ?? startCol + 1;
+      return targetCol0Based >= startCol && targetCol0Based < endCol;
+    });
+    if (!coversCol) return false;
+    return rule.formulaValues.some((f) => {
+      const upper = f.toUpperCase();
+      return (upper.includes('ISNUMBER') || upper.includes('ISTZAHL')) && refRegex.test(upper);
+    });
+  });
+}
+
+function resolveLiveHeaderLabel(
+  rows: string[][],
+  anchorRow1Based: number,
+  primaryCol0Based: number,
+  fallback: string
+): string {
+  const anchorText = (rows[anchorRow1Based - 1]?.[primaryCol0Based] || '').trim();
+  if (
+    anchorText &&
+    !anchorText.startsWith('=') &&
+    !SHEET_ERROR_TOKENS.has(anchorText.toUpperCase()) &&
+    !/\bimp$/i.test(anchorText)
+  ) {
+    return anchorText;
+  }
+  const row2Text = (rows[1]?.[primaryCol0Based] || '').trim();
+  if (
+    row2Text &&
+    !row2Text.startsWith('=') &&
+    !SHEET_ERROR_TOKENS.has(row2Text.toUpperCase()) &&
+    !/\bimp$/i.test(row2Text)
+  ) {
+    return row2Text;
+  }
+  return fallback;
+}
+
+/**
+ * Safely promotes verified spilling `=MAP(...)` formulas from `Imp` (Test) columns into their
+ * corresponding `Live` (`primaryCol`) columns in a single atomic batch:
+ * 1. Backfills any bold measured values (or `🔮` future forecast values) present in `Live` but
+ *    missing from `Raw` BEFORE clearing `Live` so zero measurements can ever be lost.
+ * 2. Copies the exact verified `=MAP(...)` formula from `impCol` Row 35 into `primaryCol` Row 35,
+ *    rewriting ONLY the header string literal (`x_i=1,"<Live Header>"`).
+ * 3. Atomically clears `anchorRow+1..lastHistoryRow` in `primaryCol` so `=MAP(...)` spills
+ *    cleanly with zero `#REF!` collisions.
+ * 4. Applies number formatting (`0.0` / `0.00`), non-bold base styling, and adds the conditional
+ *    bold rule (`=ISNUMBER($<RawCol>36)`) ONLY if no equivalent rule already exists on that column.
+ */
+export async function promoteImpFormulasToLive(params: {
+  spreadsheetId: string;
+  sheetId: number;
+  sheetTitle: string;
+  accessToken: string;
+  keys: ImputationVariableKey[];
+}): Promise<PromoteImpToLiveResult> {
+  const { spreadsheetId, sheetId, sheetTitle, accessToken, keys } = params;
+  const uniqueKeys = Array.from(new Set(keys));
+  if (uniqueKeys.length === 0) {
+    throw new Error('Keine Spalten für die Live-Schaltung ausgewählt.');
+  }
+
+  const [meta, freshGrid, liveFormulas, existingRules] = await Promise.all([
+    fetchSpreadsheetMetadata(spreadsheetId, accessToken),
+    fetchSheetGridWithFormatting(spreadsheetId, sheetTitle, accessToken),
+    fetchSheetValues(spreadsheetId, sheetTitle, accessToken, 'FORMULA'),
+    fetchSheetConditionalFormatRules(spreadsheetId, sheetId, accessToken).catch(
+      () => [] as SheetConditionalFormatRuleSummary[]
+    ),
+  ]);
+
+  const useCommaDecimalSyntax = isCommaDecimalLocale(meta.locale);
+  const layout = detectSheetColumns(freshGrid.rows);
+  const { minHistoryRow, lastHistoryRow } = findHistoryRowBounds(freshGrid.rows, layout);
+  const { histHeaderRow1Based, anchorRow } = findHistoryHeaderRows(
+    freshGrid.rows,
+    layout,
+    minHistoryRow
+  );
+  const hasHeaderAnchor = histHeaderRow1Based > 0 && anchorRow === histHeaderRow1Based;
+
+  const cellBlocks: GridRangeCellBlock[] = [];
+  const formatSpecs: ImputationColumnFormatSpec[] = [];
+  const promotedLabels: string[] = [];
+  let backfilledRawCount = 0;
+  let addedConditionalRulesCount = 0;
+
+  for (const key of uniqueKeys) {
+    const spec = IMPUTATION_VARIABLE_SPECS.find((s) => s.key === key);
+    if (!spec) continue;
+
+    const primaryCol = spec.getPrimaryCol(layout);
+    const impCol = spec.getImpCol(layout);
+    const rawCol = spec.getRawCol(layout);
+
+    if (
+      primaryCol === undefined ||
+      primaryCol < 0 ||
+      impCol === undefined ||
+      impCol < 0 ||
+      rawCol === undefined ||
+      rawCol < 0
+    ) {
+      throw new Error(
+        `Für ${spec.labelDe} fehlen Live-, Imp- oder Raw-Spalten im Sheet.`
+      );
+    }
+
+    const impAnchorFormula = (liveFormulas[anchorRow - 1]?.[impCol] ?? '').trim();
+    const normImp = normalizeFormulaForDiff(impAnchorFormula);
+    if (!normImp.startsWith('=MAP(')) {
+      throw new Error(
+        `In ${spec.impHeader} (Zeile ${anchorRow}) liegt noch keine gültige MAP-Formel vor. Bitte zuerst die Imp-Formel schreiben.`
+      );
+    }
+
+    for (let rowNum = anchorRow; rowNum <= lastHistoryRow; rowNum++) {
+      const val = (freshGrid.rows[rowNum - 1]?.[impCol] || '').trim().toUpperCase();
+      if (SHEET_ERROR_TOKENS.has(val)) {
+        throw new Error(
+          `In ${spec.impHeader} (Zeile ${rowNum}) steht ein Formelfehler (${val}). Live-Schaltung zur Sicherheit abgebrochen.`
+        );
+      }
+    }
+
+    // 1. Safety backfill: rescue any bold measured value (or 🔮 future value) in Live that is missing in Raw
+    let rawBackfilledForCol = 0;
+    for (let rowNum = minHistoryRow; rowNum <= lastHistoryRow; rowNum++) {
+      const rIdx = rowNum - 1;
+      const existingRaw = (freshGrid.rows[rIdx]?.[rawCol] || '').trim();
+      if (existingRaw !== '') continue;
+
+      const primaryNum = parseSheetNumericValue(freshGrid.rows[rIdx]?.[primaryCol]);
+      if (primaryNum === null) continue;
+
+      const isBoldMeasured = Boolean(freshGrid.boldMask[rIdx]?.[primaryCol]);
+      const nameLabel = (freshGrid.rows[rIdx]?.[layout.colNameLabel] || '').trim();
+      const modelName = (freshGrid.rows[rIdx]?.[layout.colModelName] || '').trim();
+      const isFutureRow = nameLabel.includes('🔮') || modelName.includes('🔮');
+
+      if (!isBoldMeasured && !isFutureRow) continue;
+
+      let valueToWrite = primaryNum;
+      if (spec.key === 'integrity' && primaryNum >= 0 && primaryNum <= 100) {
+        valueToWrite = Math.round((4 * primaryNum - 300) * 10) / 10;
+      }
+
+      cellBlocks.push({
+        startRow0Based: rIdx,
+        startCol0Based: rawCol,
+        rows: [[valueToWrite]],
+      });
+      rawBackfilledForCol += 1;
+      backfilledRawCount += 1;
+    }
+
+    // 2. Rewrite ONLY the header literal in the exact verified Imp MAP formula
+    const fallbackLiveTitle = spec.impHeader.replace(/\s+Imp$/i, '').trim();
+    const liveHeaderLabel = resolveLiveHeaderLabel(
+      freshGrid.rows,
+      anchorRow,
+      primaryCol,
+      fallbackLiveTitle
+    );
+    const rewrittenFormula = hasHeaderAnchor
+      ? rewriteMapHeaderLabel(impAnchorFormula, liveHeaderLabel)
+      : impAnchorFormula;
+    const localizedPromotedFormula = localizeFormulaForLocale(
+      rewrittenFormula,
+      useCommaDecimalSyntax
+    );
+
+    // 3. Atomically write promoted MAP formula in anchorRow + clear anchorRow+1..lastHistoryRow
+    const liveColMatrix: Array<Array<string | number | null>> = [[localizedPromotedFormula]];
+    for (let rowNum = anchorRow + 1; rowNum <= lastHistoryRow; rowNum++) {
+      liveColMatrix.push([null]);
+    }
+    cellBlocks.push({
+      startRow0Based: anchorRow - 1,
+      startCol0Based: primaryCol,
+      rows: liveColMatrix,
+    });
+
+    // 4. Deduplicated conditional bold formatting + clean number format on Live column
+    const rawColLetter = columnIndexToA1(rawCol);
+    const alreadyHasBoldRule = hasBoldConditionalRuleForColumn(
+      existingRules,
+      primaryCol,
+      rawColLetter
+    );
+    if (!alreadyHasBoldRule) {
+      addedConditionalRulesCount += 1;
+    }
+
+    formatSpecs.push({
+      impCol0Based: primaryCol,
+      rawCol0Based: rawCol,
+      startRow1Based: minHistoryRow,
+      endRow1Based: lastHistoryRow,
+      numberFormatPattern: spec.numberFormatPattern,
+      headerRows1Based: [],
+      addBoldConditionalRule: !alreadyHasBoldRule,
+      skipRawFormatting: rawBackfilledForCol === 0,
+      skipImpHeaderFormatting: true,
+    });
+
+    promotedLabels.push(
+      `${columnIndexToA1(impCol)} → ${columnIndexToA1(primaryCol)} (${liveHeaderLabel})`
+    );
+  }
+
+  if (cellBlocks.length === 0) {
+    throw new Error('Keine gültigen Spalten für die Live-Schaltung gefunden.');
+  }
+
+  await batchUpdateCellsGrid(spreadsheetId, sheetId, cellBlocks, accessToken);
+  if (formatSpecs.length > 0) {
+    await applyImputationColumnFormatting(spreadsheetId, sheetId, formatSpecs, accessToken);
+  }
+
+  return {
+    promotedCount: promotedLabels.length,
+    backfilledRawCount,
+    promotedLabels,
+    addedConditionalRulesCount,
   };
 }

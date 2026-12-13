@@ -1314,6 +1314,118 @@ export async function replaceAndInsertMultipleRows(
   };
 }
 
+/**
+ * Deletes a single whole row (e.g. a graduated 🔮 Future row that has just launched as a real released model)
+ * while counter-shifting the right-hand Lookup Table (BF:BH) so it stays pinned to its exact rows
+ * and optionally restoring the violet separator border onto the new last future row directly above.
+ */
+export async function deleteWholeRowPreservingLookupTable(options: {
+  spreadsheetId: string;
+  sheetId: number;
+  sheetTitle: string;
+  deleteRow1Based: number;
+  maxTableColumnExclusive?: number;
+  accessToken: string;
+  restorePurpleBorderOnRow1Based?: number;
+}): Promise<void> {
+  const {
+    spreadsheetId,
+    sheetId,
+    sheetTitle,
+    deleteRow1Based,
+    maxTableColumnExclusive = 56,
+    accessToken,
+    restorePurpleBorderOnRow1Based,
+  } = options;
+
+  if (!Number.isFinite(deleteRow1Based) || deleteRow1Based < 36) {
+    throw new Error(`Refusing to delete protected row ${deleteRow1Based}.`);
+  }
+
+  const batchUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+    spreadsheetId
+  )}:batchUpdate`;
+  const safeEndCol = Math.max(30, maxTableColumnExclusive);
+
+  const ctx = await prepareWholeRowShiftContext(
+    spreadsheetId,
+    sheetId,
+    sheetTitle,
+    deleteRow1Based,
+    safeEndCol,
+    accessToken
+  );
+
+  const delStart0 = deleteRow1Based - 1;
+  const delEnd0 = deleteRow1Based;
+  const requests: Array<Record<string, unknown>> = [];
+
+  // Counter-shift BF:BH down by 1 first so deleteDimension snaps BF:BH back to its exact original rows
+  if (ctx.sheetColumnCount > safeEndCol) {
+    requests.push({
+      insertRange: {
+        range: {
+          sheetId,
+          startRowIndex: delStart0,
+          endRowIndex: delEnd0,
+          startColumnIndex: safeEndCol,
+          endColumnIndex: ctx.sheetColumnCount,
+        },
+        shiftDimension: 'ROWS',
+      },
+    });
+  }
+
+  requests.push({
+    deleteDimension: {
+      range: {
+        sheetId,
+        dimension: 'ROWS',
+        startIndex: delStart0,
+        endIndex: delEnd0,
+      },
+    },
+  });
+
+  if (
+    typeof restorePurpleBorderOnRow1Based === 'number' &&
+    restorePurpleBorderOnRow1Based >= 36
+  ) {
+    const borderRowAfterDelete1Based =
+      restorePurpleBorderOnRow1Based > deleteRow1Based
+        ? restorePurpleBorderOnRow1Based - 1
+        : restorePurpleBorderOnRow1Based;
+    requests.push({
+      updateBorders: {
+        range: {
+          sheetId,
+          startRowIndex: borderRowAfterDelete1Based - 1,
+          endRowIndex: borderRowAfterDelete1Based,
+          startColumnIndex: 0,
+          endColumnIndex: safeEndCol,
+        },
+        bottom: {
+          style: 'SOLID_MEDIUM',
+          color: { red: 0.486, green: 0.227, blue: 0.929 },
+        },
+      },
+    });
+  }
+
+  const res = await sheetsFetch(batchUrl, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ requests }),
+  });
+
+  if (!res.ok) {
+    throw await parseApiError(res, `Failed to delete graduated future row ${deleteRow1Based}`);
+  }
+}
+
 export interface LookupTableEntry {
   company: string;
   domain: string;
@@ -1925,8 +2037,9 @@ export async function appendLabColumnsToEcosystemSheet(
     const templateCol = blockEndCol !== -1 ? blockEndCol : Math.max(1, insertCol - 1);
     const tierRow = resolveClosestTierRow(geom.tierRows, draft.sizeTier);
 
-    // Clone cell formatting (fonts, borders, alignment, text wrap, country-header fill) & column width
+    // Clone cell formatting (fonts, borders, alignment, text wrap, country-header fill)
     // from the adjacent column in the same horizontal section so newly inserted columns match seamlessly.
+    // Note: Google Sheets API v4 PasteType does not support PASTE_COLUMN_WIDTHS.
     if (templateCol >= 1 && templateCol !== insertCol) {
       const formatRequests: Record<string, unknown>[] = [
         {
@@ -1946,25 +2059,6 @@ export async function appendLabColumnsToEcosystemSheet(
               endColumnIndex: insertCol + 1,
             },
             pasteType: 'PASTE_FORMAT',
-          },
-        },
-        {
-          copyPaste: {
-            source: {
-              sheetId: tab.sheetId,
-              startRowIndex: geom.headerRow,
-              endRowIndex: geom.sectionEndRow + 1,
-              startColumnIndex: templateCol,
-              endColumnIndex: templateCol + 1,
-            },
-            destination: {
-              sheetId: tab.sheetId,
-              startRowIndex: geom.headerRow,
-              endRowIndex: geom.sectionEndRow + 1,
-              startColumnIndex: insertCol,
-              endColumnIndex: insertCol + 1,
-            },
-            pasteType: 'PASTE_COLUMN_WIDTHS',
           },
         },
       ];
@@ -2239,6 +2333,72 @@ export interface ImputationColumnFormatSpec {
   skipImpHeaderFormatting?: boolean;
 }
 
+export interface SheetConditionalFormatRuleSummary {
+  ranges: Array<{
+    sheetId: number;
+    startRowIndex?: number;
+    endRowIndex?: number;
+    startColumnIndex?: number;
+    endColumnIndex?: number;
+  }>;
+  conditionType?: string;
+  formulaValues: string[];
+  bold: boolean;
+}
+
+/**
+ * Fetches existing conditional formatting rules for a specific sheet tab so callers
+ * can avoid adding duplicate bold/highlight rules when promoting formulas to Live columns.
+ */
+export async function fetchSheetConditionalFormatRules(
+  spreadsheetId: string,
+  sheetId: number,
+  accessToken: string
+): Promise<SheetConditionalFormatRuleSummary[]> {
+  const url = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+    spreadsheetId
+  )}?fields=sheets(properties(sheetId),conditionalFormats)`;
+
+  const res = await sheetsFetch(url, {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+
+  if (!res.ok) {
+    throw await parseApiError(res, 'Failed to fetch conditional format rules');
+  }
+
+  const data = await res.json();
+  const sheets = Array.isArray(data?.sheets) ? data.sheets : [];
+  const target = sheets.find((s: any) => Number(s?.properties?.sheetId) === sheetId);
+  const rawRules = Array.isArray(target?.conditionalFormats) ? target.conditionalFormats : [];
+
+  return rawRules.map((rule: any) => {
+    const ranges = Array.isArray(rule?.ranges)
+      ? rule.ranges.map((r: any) => ({
+          sheetId: Number(r?.sheetId ?? sheetId),
+          startRowIndex: typeof r?.startRowIndex === 'number' ? r.startRowIndex : undefined,
+          endRowIndex: typeof r?.endRowIndex === 'number' ? r.endRowIndex : undefined,
+          startColumnIndex: typeof r?.startColumnIndex === 'number' ? r.startColumnIndex : undefined,
+          endColumnIndex: typeof r?.endColumnIndex === 'number' ? r.endColumnIndex : undefined,
+        }))
+      : [];
+    const cond = rule?.booleanRule?.condition;
+    const formulaValues = Array.isArray(cond?.values)
+      ? cond.values
+          .map((v: any) => String(v?.userEnteredValue ?? ''))
+          .filter((s: string) => s.length > 0)
+      : [];
+    return {
+      ranges,
+      conditionType: typeof cond?.type === 'string' ? cond.type : undefined,
+      formulaValues,
+      bold: Boolean(rule?.booleanRule?.format?.textFormat?.bold),
+    };
+  });
+}
+
 /**
  * Applies clean number formatting, bold styling on newly created Raw values & headers,
  * non-bold default on Imp-test columns, and (only if explicitly requested) a bold conditional rule.
@@ -2306,7 +2466,7 @@ export async function applyImputationColumnFormatting(
       });
     }
 
-    // 3. Optional conditional formatting on Imp column (disabled by default; live score columns carry conditional bolding)
+    // 3. Optional conditional formatting on Imp/Live column (disabled by default; live score columns carry conditional bolding)
     if (spec.addBoldConditionalRule === true) {
       requests.push({
         addConditionalFormatRule: {
@@ -2325,7 +2485,7 @@ export async function applyImputationColumnFormatting(
                 type: 'CUSTOM_FORMULA',
                 values: [
                   {
-                    userEnteredValue: `=ISNUMBER(${rawColLetter}${spec.startRow1Based})`,
+                    userEnteredValue: `=ISNUMBER($${rawColLetter}${spec.startRow1Based})`,
                   },
                 ],
               },

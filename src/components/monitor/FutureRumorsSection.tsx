@@ -28,6 +28,7 @@ import {
   computeEstimatedNewScore,
   findExistingFutureRowRange,
   requestFutureRumorsResearch,
+  resolveLabDefaultsForRumor,
   writeFutureRumorsToSheet,
 } from '../../services/futureRumorsService';
 import { GoogleSheetsApiError } from '../../services/googleSheetsService';
@@ -94,6 +95,7 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
     const [selectedUpdateIds, setSelectedUpdateIds] = useState<Record<string, boolean>>({});
     const [confirmingWrite, setConfirmingWrite] = useState(false);
     const [isWriting, setIsWriting] = useState(false);
+    const [hasWrittenCurrentReport, setHasWrittenCurrentReport] = useState(false);
 
     const existingFutureRange = useMemo(
       () =>
@@ -133,14 +135,24 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
       setIsResearching(true);
       setResearchError(null);
       setConfirmingWrite(false);
+      setHasWrittenCurrentReport(false);
       try {
         const nextReport = await requestFutureRumorsResearch(models, rawRows, columnLayout, 10);
+        const releasedOnly = models.filter((m) => !m.isFuture);
+        const hydratedModels = nextReport.models.map((m) => {
+          const defaults = resolveLabDefaultsForRumor(m, releasedOnly);
+          return {
+            ...m,
+            dePrice: m.dePrice ?? defaults.dePrice,
+            usPrice: m.usPrice ?? defaults.usPrice,
+          };
+        });
         setReport(nextReport);
-        setEditableModels(nextReport.models);
+        setEditableModels(hydratedModels);
         setEditableUpdates(nextReport.updates || []);
 
         const initialModelSel: Record<string, boolean> = {};
-        for (const m of nextReport.models) {
+        for (const m of hydratedModels) {
           initialModelSel[m.id] = true;
         }
         setSelectedModelIds(initialModelSel);
@@ -167,10 +179,18 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
       id: string,
       field: keyof Pick<
         FutureRumorModel,
-        'modelName' | 'companyName' | 'expectedWindow' | 'estimatedReleaseDate' | 'storyline' | 'sourceUrl'
+        | 'modelName'
+        | 'companyName'
+        | 'expectedWindow'
+        | 'estimatedReleaseDate'
+        | 'storyline'
+        | 'sourceUrl'
+        | 'dePrice'
+        | 'usPrice'
       >,
       value: string
     ) => {
+      setHasWrittenCurrentReport(false);
       setEditableModels((prev) =>
         prev.map((item) => (item.id === id ? { ...item, [field]: value } : item))
       );
@@ -180,10 +200,16 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
       id: string,
       field: keyof Pick<
         FutureRumorDiffUpdate,
-        'proposedModelName' | 'proposedCompanyName' | 'proposedReleaseDate' | 'proposedStoryline'
+        | 'proposedModelName'
+        | 'proposedCompanyName'
+        | 'proposedReleaseDate'
+        | 'proposedStoryline'
+        | 'proposedDePrice'
+        | 'proposedUsPrice'
       >,
       value: string
     ) => {
+      setHasWrittenCurrentReport(false);
       setEditableUpdates((prev) =>
         prev.map((item) => (item.id === id ? { ...item, [field]: value } : item))
       );
@@ -194,6 +220,7 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
       key: keyof FutureEstimatedScores,
       rawVal: string
     ) => {
+      setHasWrittenCurrentReport(false);
       const cleaned = rawVal.trim().replace(',', '.');
       const parsed = cleaned === '' ? null : Number(cleaned);
       setEditableModels((prev) =>
@@ -287,6 +314,7 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
         }
 
         setConfirmingWrite(false);
+        setHasWrittenCurrentReport(true);
         onWriteSuccess(
           summaryParts.length > 0
             ? isDe
@@ -485,6 +513,7 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
                         const allSelected = selectedUpdates.length === editableUpdates.length;
                         const next: Record<string, boolean> = {};
                         for (const u of editableUpdates) next[u.id] = !allSelected;
+                        setHasWrittenCurrentReport(false);
                         setSelectedUpdateIds(next);
                       }}
                       className="text-amber-700 dark:text-amber-300 font-semibold hover:underline cursor-pointer"
@@ -528,12 +557,13 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
                             <input
                               type="checkbox"
                               checked={checked}
-                              onChange={(e) =>
+                              onChange={(e) => {
+                                setHasWrittenCurrentReport(false);
                                 setSelectedUpdateIds((prev) => ({
                                   ...prev,
                                   [upd.id]: e.target.checked,
-                                }))
-                              }
+                                }));
+                              }}
                               className="mt-1 rounded border-slate-300 accent-amber-600 cursor-pointer shrink-0"
                               aria-label={upd.existingModelName}
                             />
@@ -630,6 +660,52 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
                                 className="w-full px-1.5 py-0.5 text-[11px] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-700 dark:text-slate-200"
                                 aria-label="Updated storyline"
                               />
+
+                              {(upd.changedFields.includes('dePrice') ||
+                                upd.changedFields.includes('usPrice') ||
+                                upd.proposedDePrice ||
+                                upd.proposedUsPrice) && (
+                                <div className="grid grid-cols-2 gap-1.5">
+                                  <label className="flex flex-col gap-0.5">
+                                    <span className="text-[10px] text-slate-500 dark:text-slate-400 inline-flex items-center gap-1">
+                                      <span>{isDe ? 'Preis DE:' : 'DE Price:'}</span>
+                                      {upd.changedFields.includes('dePrice') && (
+                                        <span className="text-amber-700 dark:text-amber-300 font-mono">
+                                          {upd.existingDePrice || '—'} <ArrowRight className="inline w-2.5 h-2.5" />
+                                        </span>
+                                      )}
+                                    </span>
+                                    <input
+                                      type="text"
+                                      value={upd.proposedDePrice ?? ''}
+                                      placeholder={isDe ? 'z. B. 14-22€ (leer = frei)' : 'e.g. 14-22€ (blank = free)'}
+                                      onChange={(e) =>
+                                        handleUpdateFieldChange(upd.id, 'proposedDePrice', e.target.value)
+                                      }
+                                      className="px-1.5 py-0.5 text-[11px] font-mono bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100"
+                                    />
+                                  </label>
+                                  <label className="flex flex-col gap-0.5">
+                                    <span className="text-[10px] text-slate-500 dark:text-slate-400 inline-flex items-center gap-1">
+                                      <span>{isDe ? 'Preis US:' : 'US Price:'}</span>
+                                      {upd.changedFields.includes('usPrice') && (
+                                        <span className="text-amber-700 dark:text-amber-300 font-mono">
+                                          {upd.existingUsPrice || '—'} <ArrowRight className="inline w-2.5 h-2.5" />
+                                        </span>
+                                      )}
+                                    </span>
+                                    <input
+                                      type="text"
+                                      value={upd.proposedUsPrice ?? ''}
+                                      placeholder={isDe ? 'z. B. $17-20 (leer = frei)' : 'e.g. $17-20 (blank = free)'}
+                                      onChange={(e) =>
+                                        handleUpdateFieldChange(upd.id, 'proposedUsPrice', e.target.value)
+                                      }
+                                      className="px-1.5 py-0.5 text-[11px] font-mono bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100"
+                                    />
+                                  </label>
+                                </div>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -659,6 +735,7 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
                         const allSelected = selectedModels.length === editableModels.length;
                         const next: Record<string, boolean> = {};
                         for (const m of editableModels) next[m.id] = !allSelected;
+                        setHasWrittenCurrentReport(false);
                         setSelectedModelIds(next);
                       }}
                       className="text-violet-700 dark:text-violet-300 font-semibold hover:underline cursor-pointer"
@@ -698,12 +775,13 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
                             <input
                               type="checkbox"
                               checked={checked}
-                              onChange={(e) =>
+                              onChange={(e) => {
+                                setHasWrittenCurrentReport(false);
                                 setSelectedModelIds((prev) => ({
                                   ...prev,
                                   [item.id]: e.target.checked,
-                                }))
-                              }
+                                }));
+                              }}
                               className="mt-1 rounded border-slate-300 accent-violet-600 cursor-pointer shrink-0"
                               aria-label={item.modelName}
                             />
@@ -750,6 +828,28 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
                                   }
                                   className="px-1.5 py-0.5 text-[11px] font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-600 dark:text-slate-300 w-20"
                                   aria-label={isDe ? 'Zeitfenster' : 'Window'}
+                                />
+                                <input
+                                  type="text"
+                                  value={item.dePrice ?? ''}
+                                  onChange={(e) =>
+                                    handleFieldChange(item.id, 'dePrice', e.target.value)
+                                  }
+                                  placeholder={isDe ? 'DE € (frei)' : 'DE € (free)'}
+                                  title={isDe ? 'Geschätzter DE-Monatspreis (Spalte AJ, leer = kostenlos)' : 'Estimated DE monthly price (Col AJ, blank = free)'}
+                                  className="px-1.5 py-0.5 text-[11px] font-mono bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/70 rounded text-emerald-800 dark:text-emerald-200 w-24"
+                                  aria-label={isDe ? 'Geschätzter DE-Preis' : 'Estimated DE price'}
+                                />
+                                <input
+                                  type="text"
+                                  value={item.usPrice ?? ''}
+                                  onChange={(e) =>
+                                    handleFieldChange(item.id, 'usPrice', e.target.value)
+                                  }
+                                  placeholder={isDe ? 'US $ (frei)' : 'US $ (free)'}
+                                  title={isDe ? 'Geschätzter US-Monatspreis (Spalte AK, leer = kostenlos)' : 'Estimated US monthly price (Col AK, blank = free)'}
+                                  className="px-1.5 py-0.5 text-[11px] font-mono bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/70 rounded text-emerald-800 dark:text-emerald-200 w-24"
+                                  aria-label={isDe ? 'Geschätzter US-Preis' : 'Estimated US price'}
                                 />
                                 {item.estimatedNewScore !== null && (
                                   <span
@@ -842,9 +942,9 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
                 )}
 
                 {/* Unified Non-Destructive Write Confirmation Bar */}
-                {totalActionCount > 0 && (
+                {(totalActionCount > 0 || hasWrittenCurrentReport) && (
                   isSheetsConnected && accessToken ? (
-                    confirmingWrite ? (
+                    confirmingWrite && !hasWrittenCurrentReport ? (
                       <div className="rounded-md border border-emerald-300 dark:border-emerald-800 bg-emerald-50/80 dark:bg-emerald-950/30 p-2.5 flex flex-wrap items-center justify-between gap-2">
                         <div className="text-xs text-emerald-900 dark:text-emerald-200 flex items-start gap-2">
                           <Info className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
@@ -890,9 +990,9 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
                           </button>
                           <button
                             type="button"
-                            disabled={isWriting}
+                            disabled={isWriting || hasWrittenCurrentReport}
                             onClick={() => void handleConfirmApply()}
-                            className="inline-flex items-center gap-1.5 px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs cursor-pointer disabled:opacity-55"
+                            className="inline-flex items-center gap-1.5 px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed"
                           >
                             {isWriting ? (
                               <RefreshCw className="w-3.5 h-3.5 animate-spin" />
@@ -915,13 +1015,25 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
                       <div className="flex items-center justify-end">
                         <button
                           type="button"
-                          disabled={totalActionCount === 0 || isWriting}
+                          disabled={totalActionCount === 0 || isWriting || hasWrittenCurrentReport}
                           onClick={() => setConfirmingWrite(true)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer disabled:opacity-45"
+                          className={
+                            hasWrittenCurrentReport
+                              ? 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-slate-300 dark:bg-slate-700 text-slate-600 dark:text-slate-300 text-xs font-bold shadow-2xs cursor-not-allowed opacity-75'
+                              : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed'
+                          }
                         >
-                          <Save className="w-3.5 h-3.5" />
+                          {hasWrittenCurrentReport ? (
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                          ) : (
+                            <Save className="w-3.5 h-3.5" />
+                          )}
                           <span>
-                            {isDe
+                            {hasWrittenCurrentReport
+                              ? isDe
+                                ? 'Ins Sheet geschrieben'
+                                : 'Written to Sheet'
+                              : isDe
                               ? [
                                   selectedUpdates.length > 0
                                     ? `${selectedUpdates.length} Diff(s) anwenden`

@@ -138,9 +138,21 @@ export function useAllMonitors({
         return false;
       }
       const liveById = new Map(liveSnapshots.map((m) => [m.id, m]));
+      const futureNames = new Set(
+        allModels
+          .filter((m) => m.isFuture)
+          .map((m) => (m.displayName || '').replace(/^🔮\s*/, '').trim().toLowerCase())
+          .filter(Boolean)
+      );
       for (const diff of report.diffs) {
         const live = liveById.get(diff.modelId);
         if (!live || live.sheetRowNumber !== diff.sheetRowNumber) return false;
+        if (diff.supersededBy) {
+          const cleanSup = diff.supersededBy.replace(/^🔮\s*/, '').trim().toLowerCase();
+          if (diff.supersededBy.includes('🔮') || futureNames.has(cleanSup)) {
+            return false;
+          }
+        }
         if (roundCurrencyString(live.priceDeMonthly || '') !== roundCurrencyString(diff.currentDe || '')) {
           return false;
         }
