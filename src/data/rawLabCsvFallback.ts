@@ -568,6 +568,30 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "group": "contender",
     "country": "China",
     "countryFlag": "🇨🇳",
+    "creator": "Joy Future Academy",
+    "engineName": "JoyAI",
+    "famousFor": "",
+    "notesLabel": "Notes",
+    "weightsType": "open",
+    "openWeights": {
+      "massive": true
+    },
+    "parameterSizes": {
+      "tiny": "",
+      "small": "",
+      "medium": "",
+      "large": "",
+      "massive": "VL-Preview",
+      "colossal": "",
+      "planetary": ""
+    },
+    "specialties": ""
+  },
+  {
+    "id": "contender-11",
+    "group": "contender",
+    "country": "China",
+    "countryFlag": "🇨🇳",
     "creator": "Meituan",
     "engineName": "LongCat",
     "famousFor": "",
@@ -590,7 +614,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": ""
   },
   {
-    "id": "contender-11",
+    "id": "contender-12",
     "group": "contender",
     "country": "China",
     "countryFlag": "🇨🇳",
@@ -617,7 +641,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": ""
   },
   {
-    "id": "contender-12",
+    "id": "contender-13",
     "group": "contender",
     "country": "China",
     "countryFlag": "🇨🇳",
@@ -643,7 +667,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": ""
   },
   {
-    "id": "contender-13",
+    "id": "contender-14",
     "group": "contender",
     "country": "China",
     "countryFlag": "🇨🇳",
@@ -668,7 +692,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": ""
   },
   {
-    "id": "contender-14",
+    "id": "contender-15",
     "group": "contender",
     "country": "China",
     "countryFlag": "🇨🇳",
@@ -696,7 +720,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": ""
   },
   {
-    "id": "contender-15",
+    "id": "contender-16",
     "group": "contender",
     "country": "China",
     "countryFlag": "🇨🇳",
@@ -723,7 +747,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": "Chinese WhatsApp \"WeChat\""
   },
   {
-    "id": "contender-16",
+    "id": "contender-17",
     "group": "contender",
     "country": "China",
     "countryFlag": "🇨🇳",
@@ -749,7 +773,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": ""
   },
   {
-    "id": "contender-17",
+    "id": "contender-18",
     "group": "contender",
     "country": "France",
     "countryFlag": "🇫🇷",
@@ -777,7 +801,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": ""
   },
   {
-    "id": "contender-18",
+    "id": "contender-19",
     "group": "contender",
     "country": "Israel",
     "countryFlag": "🇮🇱",
@@ -802,7 +826,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": ""
   },
   {
-    "id": "contender-19",
+    "id": "contender-20",
     "group": "contender",
     "country": "Singapore",
     "countryFlag": "🇸🇬",
@@ -827,7 +851,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": ""
   },
   {
-    "id": "contender-20",
+    "id": "contender-21",
     "group": "contender",
     "country": "South Korea",
     "countryFlag": "🇰🇷",
@@ -852,7 +876,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": ""
   },
   {
-    "id": "contender-21",
+    "id": "contender-22",
     "group": "contender",
     "country": "South Korea",
     "countryFlag": "🇰🇷",
@@ -878,7 +902,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": ""
   },
   {
-    "id": "contender-22",
+    "id": "contender-23",
     "group": "contender",
     "country": "South Korea",
     "countryFlag": "🇰🇷",
@@ -902,7 +926,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": ""
   },
   {
-    "id": "contender-23",
+    "id": "contender-24",
     "group": "contender",
     "country": "South Korea",
     "countryFlag": "🇰🇷",
@@ -929,7 +953,32 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": ""
   },
   {
-    "id": "contender-24",
+    "id": "contender-25",
+    "group": "contender",
+    "country": "South Korea",
+    "countryFlag": "🇰🇷",
+    "creator": "Korea Telecom",
+    "engineName": "Mi:dm",
+    "famousFor": "",
+    "notesLabel": "Notes",
+    "weightsType": "closed",
+    "openWeights": {
+      "medium": false,
+      "large": false
+    },
+    "parameterSizes": {
+      "tiny": "",
+      "small": "",
+      "medium": "K 2.5 Pro",
+      "large": "K 3.0 Pro",
+      "massive": "",
+      "colossal": "",
+      "planetary": ""
+    },
+    "specialties": ""
+  },
+  {
+    "id": "contender-26",
     "group": "contender",
     "country": "UAE",
     "countryFlag": "🇦🇪",
@@ -955,30 +1004,6 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
       "planetary": ""
     },
     "specialties": "*Institute of Foundation Models"
-  },
-  {
-    "id": "contender-25",
-    "group": "contender",
-    "country": "China",
-    "countryFlag": "🇨🇳",
-    "creator": "Joy Future Academy",
-    "engineName": "JoyAI",
-    "famousFor": "",
-    "notesLabel": "Notes",
-    "weightsType": "open",
-    "openWeights": {
-      "massive": true
-    },
-    "parameterSizes": {
-      "tiny": "",
-      "small": "",
-      "medium": "",
-      "large": "",
-      "massive": "VL-Preview",
-      "colossal": "",
-      "planetary": ""
-    },
-    "specialties": ""
   },
   {
     "id": "tweaker-1",
@@ -1445,6 +1470,30 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
   {
     "id": "small-8",
     "group": "small",
+    "country": "America (US)",
+    "countryFlag": "🇺🇸",
+    "creator": "Subquadratic",
+    "engineName": "SubQ",
+    "famousFor": "",
+    "notesLabel": "Notes",
+    "weightsType": "closed",
+    "openWeights": {
+      "small": false,
+      "large": false
+    },
+    "parameterSizes": {
+      "micro": "",
+      "mini": "",
+      "tiny": "",
+      "small": "Small",
+      "medium": "",
+      "large": "Savant"
+    },
+    "specialties": ""
+  },
+  {
+    "id": "small-9",
+    "group": "small",
     "country": "China",
     "countryFlag": "🇨🇳",
     "creator": "01.AI",
@@ -1468,7 +1517,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": ""
   },
   {
-    "id": "small-9",
+    "id": "small-10",
     "group": "small",
     "country": "China",
     "countryFlag": "🇨🇳",
@@ -1478,20 +1527,21 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "notesLabel": "Notes",
     "weightsType": "open",
     "openWeights": {
-      "medium": true
+      "tiny": true,
+      "small": true
     },
     "parameterSizes": {
       "micro": "",
       "mini": "",
-      "tiny": "",
-      "small": "",
-      "medium": "v4",
+      "tiny": "3B",
+      "small": "33B",
+      "medium": "",
       "large": ""
     },
     "specialties": ""
   },
   {
-    "id": "small-10",
+    "id": "small-11",
     "group": "small",
     "country": "China",
     "countryFlag": "🇨🇳",
@@ -1516,7 +1566,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": "known for TikTok"
   },
   {
-    "id": "small-11",
+    "id": "small-12",
     "group": "small",
     "country": "China",
     "countryFlag": "🇨🇳",
@@ -1539,7 +1589,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": ""
   },
   {
-    "id": "small-12",
+    "id": "small-13",
     "group": "small",
     "country": "China",
     "countryFlag": "🇨🇳",
@@ -1565,7 +1615,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": ""
   },
   {
-    "id": "small-13",
+    "id": "small-14",
     "group": "small",
     "country": "China",
     "countryFlag": "🇨🇳",
@@ -1589,7 +1639,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": ""
   },
   {
-    "id": "small-14",
+    "id": "small-15",
     "group": "small",
     "country": "China",
     "countryFlag": "🇨🇳",
@@ -1615,7 +1665,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": "GLM 5.2 re-spin Atria Dawn"
   },
   {
-    "id": "small-15",
+    "id": "small-16",
     "group": "small",
     "country": "India",
     "countryFlag": "🇮🇳",
@@ -1639,7 +1689,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": ""
   },
   {
-    "id": "small-16",
+    "id": "small-17",
     "group": "small",
     "country": "South Korea",
     "countryFlag": "🇰🇷",
@@ -1662,6 +1712,29 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
       "large": "Supreme"
     },
     "specialties": "AI for GalaxyPhones"
+  },
+  {
+    "id": "small-18",
+    "group": "small",
+    "country": "Germany",
+    "countryFlag": "🇩🇪",
+    "creator": "DeepL SE",
+    "engineName": "DeepL",
+    "famousFor": "also known for linguee",
+    "notesLabel": "Notes",
+    "weightsType": "closed",
+    "openWeights": {
+      "small": false
+    },
+    "parameterSizes": {
+      "micro": "",
+      "mini": "",
+      "tiny": "",
+      "small": "Translator",
+      "medium": "",
+      "large": ""
+    },
+    "specialties": "also known for linguee"
   },
   {
     "id": "harness-1",
