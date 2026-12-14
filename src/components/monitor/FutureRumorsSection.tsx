@@ -9,7 +9,6 @@ import {
   Sparkles,
   CheckCircle2,
   AlertTriangle,
-  Info,
   ArrowRight,
   PlusCircle,
   GitCompareArrows,
@@ -25,15 +24,22 @@ import { Language } from '../../utils/i18n';
 import { toSafeHttpUrl } from '../../utils/urlSafety';
 import {
   applyFutureRumorDiffUpdatesToSheet,
-  computeEstimatedNewScore,
+  applyLiveImputationToFutureRumor,
   findExistingFutureRowRange,
   requestFutureRumorsResearch,
   resolveLabDefaultsForRumor,
+  syncFutureModelRename,
   writeFutureRumorsToSheet,
 } from '../../services/futureRumorsService';
+import {
+  DEFAULT_FUTURE_CORE_ANCHOR_KEYS,
+  fitLiveImputationsFromRows,
+} from '../../services/imputationSetupService';
 import { GoogleSheetsApiError } from '../../services/googleSheetsService';
 import type { FutureEstimatedScores } from '../../types/futureRumors';
 import { TOP_LLM_RUMOR_SOURCES } from '../../data/futureRumorSources';
+
+const CORE_ANCHOR_SET = new Set<keyof FutureEstimatedScores>(DEFAULT_FUTURE_CORE_ANCHOR_KEYS);
 
 const FORECAST_BENCH_FIELDS: Array<{
   key: keyof FutureEstimatedScores;
@@ -130,6 +136,11 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
 
     const totalActionCount = selectedModels.length + selectedUpdates.length;
 
+    const liveImputationCtx = useMemo(
+      () => (rawRows && rawRows.length > 0 ? fitLiveImputationsFromRows(rawRows, columnLayout) : null),
+      [rawRows, columnLayout]
+    );
+
     const handleRunResearch = async () => {
       setIsExpanded(true);
       setIsResearching(true);
@@ -141,11 +152,14 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
         const releasedOnly = models.filter((m) => !m.isFuture);
         const hydratedModels = nextReport.models.map((m) => {
           const defaults = resolveLabDefaultsForRumor(m, releasedOnly);
-          return {
-            ...m,
-            dePrice: m.dePrice ?? defaults.dePrice,
-            usPrice: m.usPrice ?? defaults.usPrice,
-          };
+          return applyLiveImputationToFutureRumor(
+            {
+              ...m,
+              dePrice: m.dePrice ?? defaults.dePrice,
+              usPrice: m.usPrice ?? defaults.usPrice,
+            },
+            liveImputationCtx
+          );
         });
         setReport(nextReport);
         setEditableModels(hydratedModels);
@@ -187,12 +201,24 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
         | 'sourceUrl'
         | 'dePrice'
         | 'usPrice'
+        | 'chatUrl'
+        | 'apiUrl'
       >,
       value: string
     ) => {
       setHasWrittenCurrentReport(false);
       setEditableModels((prev) =>
-        prev.map((item) => (item.id === id ? { ...item, [field]: value } : item))
+        prev.map((item) => {
+          if (item.id !== id) return item;
+          if (field === 'modelName') {
+            return syncFutureModelRename(item, value);
+          }
+          const updated: FutureRumorModel = { ...item, [field]: value };
+          if (field === 'companyName') {
+            return applyLiveImputationToFutureRumor(updated, liveImputationCtx);
+          }
+          return updated;
+        })
       );
     };
 
@@ -206,6 +232,8 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
         | 'proposedStoryline'
         | 'proposedDePrice'
         | 'proposedUsPrice'
+        | 'proposedChatUrl'
+        | 'proposedApiUrl'
       >,
       value: string
     ) => {
@@ -223,18 +251,31 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
       setHasWrittenCurrentReport(false);
       const cleaned = rawVal.trim().replace(',', '.');
       const parsed = cleaned === '' ? null : Number(cleaned);
+      const validVal = parsed !== null && Number.isFinite(parsed) ? parsed : null;
       setEditableModels((prev) =>
         prev.map((item) => {
           if (item.id !== id) return item;
-          const nextScores: FutureEstimatedScores = {
-            ...item.estimatedScores,
-            [key]: parsed !== null && Number.isFinite(parsed) ? parsed : null,
-          };
-          return {
+          const anchorSet = new Set<keyof FutureEstimatedScores>(
+            item.rawAnchorKeys && item.rawAnchorKeys.length > 0
+              ? item.rawAnchorKeys
+              : DEFAULT_FUTURE_CORE_ANCHOR_KEYS
+          );
+          if (CORE_ANCHOR_SET.has(key)) {
+            anchorSet.add(key);
+          } else if (validVal !== null) {
+            anchorSet.add(key);
+          } else {
+            anchorSet.delete(key);
+          }
+          const nextItem: FutureRumorModel = {
             ...item,
-            estimatedScores: nextScores,
-            estimatedNewScore: computeEstimatedNewScore(nextScores),
+            rawAnchorKeys: Array.from(anchorSet),
+            estimatedScores: {
+              ...item.estimatedScores,
+              [key]: validVal,
+            },
           };
+          return applyLiveImputationToFutureRumor(nextItem, liveImputationCtx);
         })
       );
     };
@@ -264,6 +305,7 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
             layout: columnLayout,
             updates: selectedUpdates,
             accessToken,
+            rawRows,
           });
           if (updRes.updatedRowCount > 0) {
             summaryParts.push(
@@ -385,19 +427,12 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-violet-700 dark:group-hover:text-violet-300 transition-colors">
-                  {isDe
-                    ? 'Zukunfts-Modelle & Prognosen (Diffs & Ergänzungen · Nichts wird gelöscht)'
-                    : 'Future Models & Forecasts (Diffs & Additions · Non-Destructive)'}
+                  {isDe ? 'Zukunfts-Modelle & Prognosen' : 'Future Models & Forecasts'}
                 </span>
                 <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-violet-100 dark:bg-violet-900/50 text-violet-700 dark:text-violet-300">
-                  {existingFutureModels.length} {isDe ? 'im Sheet' : 'in Sheet'}
+                  {existingFutureModels.length}
                 </span>
               </div>
-              <p className="text-[11px] text-slate-600 dark:text-slate-400 truncate">
-                {isDe
-                  ? 'Prüft bestehende Zukunfts-Modelle auf Änderungen (Datum/Codename/Storyline) & sortiert neue LLMs chronologisch nach Datum ein (neueres weiter oben)'
-                  : 'Checks existing future models for diffs (date/codename/storyline) & inserts new LLMs chronologically by date (newer higher up)'}
-              </p>
             </div>
           </button>
 
@@ -418,8 +453,8 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
                   ? 'Neu prüfen'
                   : 'Re-check'
                 : isDe
-                ? 'Diffs & neue Gerüchte prüfen'
-                : 'Check Diffs & New Rumors'}
+                ? 'Prüfen'
+                : 'Check'}
             </span>
           </button>
         </div>
@@ -429,11 +464,9 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
           <div className="px-3 pb-3 pt-1.5 border-t border-violet-200/70 dark:border-violet-900/50 space-y-2.5">
             {/* Existing future models summary in Sheet */}
             {existingFutureModels.length > 0 && (
-              <div className="text-[11px] text-slate-600 dark:text-slate-400 bg-white/70 dark:bg-slate-900/50 rounded-md px-2.5 py-1.5 border border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center gap-1.5">
+              <div className="text-[11px] text-slate-600 dark:text-slate-400 bg-white/70 dark:bg-slate-900/50 rounded-md px-2 py-1 border border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center gap-1">
                 <span className="font-semibold text-slate-700 dark:text-slate-300">
-                  {isDe
-                    ? 'Bereits im Sheet (bleiben erhalten):'
-                    : 'Already in Sheet (preserved):'}
+                  {isDe ? 'Im Sheet:' : 'In Sheet:'}
                 </span>
                 {existingFutureModels.map((m) => (
                   <span
@@ -441,7 +474,7 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
                     className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-violet-100/80 dark:bg-violet-950/60 text-violet-800 dark:text-violet-200 font-mono text-[10px]"
                   >
                     {m.flag} {m.displayName}
-                    {m.releaseDate ? ` · ${m.releaseDate}` : ''}
+                    {m.releaseDate ? ` ${m.releaseDate}` : ''}
                     {m.sheetRowNumber ? ` #${m.sheetRowNumber}` : ''}
                   </span>
                 ))}
@@ -706,6 +739,32 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
                                   </label>
                                 </div>
                               )}
+
+                              {(upd.changedFields.includes('chatUrl') ||
+                                upd.changedFields.includes('apiUrl') ||
+                                upd.proposedChatUrl ||
+                                upd.proposedApiUrl) && (
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                                  <input
+                                    type="url"
+                                    value={upd.proposedChatUrl ?? ''}
+                                    placeholder="Chat URL (AF)"
+                                    onChange={(e) =>
+                                      handleUpdateFieldChange(upd.id, 'proposedChatUrl', e.target.value)
+                                    }
+                                    className="px-1.5 py-0.5 text-[11px] font-mono bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100"
+                                  />
+                                  <input
+                                    type="url"
+                                    value={upd.proposedApiUrl ?? ''}
+                                    placeholder="API URL (AG)"
+                                    onChange={(e) =>
+                                      handleUpdateFieldChange(upd.id, 'proposedApiUrl', e.target.value)
+                                    }
+                                    className="px-1.5 py-0.5 text-[11px] font-mono bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100"
+                                  />
+                                </div>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -879,17 +938,39 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
                                 )}
                               </div>
 
-                              {/* Editable 8 estimated benchmark scores */}
+                              {/* Core anchors (bold Raw) + live-imputed dependent scores (italic Imp, manually overridable) */}
                               <div className="grid grid-cols-4 sm:grid-cols-8 gap-1 pt-0.5">
                                 {FORECAST_BENCH_FIELDS.map((bf) => {
                                   const val = item.estimatedScores?.[bf.key];
+                                  const isCoreAnchor = CORE_ANCHOR_SET.has(bf.key);
+                                  const isAnchoredRaw =
+                                    isCoreAnchor || Boolean(item.rawAnchorKeys?.includes(bf.key));
                                   return (
                                     <label
                                       key={bf.key}
-                                      className="flex flex-col gap-0.5 bg-violet-50/50 dark:bg-violet-950/25 border border-violet-200/70 dark:border-violet-800/50 rounded px-1 py-0.5"
+                                      className={`flex flex-col gap-0.5 rounded px-1 py-0.5 border ${
+                                        isCoreAnchor
+                                          ? 'bg-violet-100/70 dark:bg-violet-950/45 border-violet-300 dark:border-violet-700'
+                                          : isAnchoredRaw
+                                          ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-300/80 dark:border-amber-700/70'
+                                          : 'bg-slate-50/70 dark:bg-slate-900/40 border-slate-200/80 dark:border-slate-800'
+                                      }`}
                                     >
-                                      <span className="text-[9px] font-mono font-bold text-violet-700 dark:text-violet-300 leading-none truncate">
-                                        {isDe ? bf.shortDe : bf.shortEn}
+                                      <span className="flex items-center justify-between gap-0.5 text-[9px] font-mono leading-none truncate">
+                                        <span
+                                          className={
+                                            isCoreAnchor
+                                              ? 'font-bold text-violet-800 dark:text-violet-200'
+                                              : 'font-semibold text-slate-600 dark:text-slate-400'
+                                          }
+                                        >
+                                          {isDe ? bf.shortDe : bf.shortEn}
+                                        </span>
+                                        {!isAnchoredRaw && (
+                                          <span className="text-[8px] text-slate-400 dark:text-slate-500">
+                                            Imp
+                                          </span>
+                                        )}
                                       </span>
                                       <input
                                         type="number"
@@ -898,13 +979,45 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
                                         onChange={(e) =>
                                           handleEstimatedScoreChange(item.id, bf.key, e.target.value)
                                         }
-                                        className="w-full text-[11px] font-mono italic bg-transparent text-slate-800 dark:text-slate-100 focus:outline-hidden tabular-nums"
+                                        className={`w-full text-[11px] font-mono bg-transparent focus:outline-hidden tabular-nums ${
+                                          isAnchoredRaw
+                                            ? 'font-semibold text-slate-900 dark:text-white'
+                                            : 'italic text-slate-600 dark:text-slate-300'
+                                        }`}
                                         aria-label={`${item.modelName} ${bf.shortEn}`}
                                       />
                                     </label>
                                   );
                                 })}
                               </div>
+
+                              {(item.isLiveStealth ||
+                                item.chatUrl ||
+                                item.apiUrl ||
+                                /stealth|unknown/i.test(item.companyName)) && (
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                                  <input
+                                    type="url"
+                                    value={item.chatUrl ?? ''}
+                                    placeholder="Chat URL (AF)"
+                                    onChange={(e) =>
+                                      handleFieldChange(item.id, 'chatUrl', e.target.value)
+                                    }
+                                    className="px-1.5 py-0.5 text-[11px] font-mono bg-cyan-50/50 dark:bg-cyan-950/25 border border-cyan-200/80 dark:border-cyan-800/60 rounded text-slate-800 dark:text-slate-100"
+                                    aria-label="Live Stealth Chat URL"
+                                  />
+                                  <input
+                                    type="url"
+                                    value={item.apiUrl ?? ''}
+                                    placeholder="API URL (AG)"
+                                    onChange={(e) =>
+                                      handleFieldChange(item.id, 'apiUrl', e.target.value)
+                                    }
+                                    className="px-1.5 py-0.5 text-[11px] font-mono bg-cyan-50/50 dark:bg-cyan-950/25 border border-cyan-200/80 dark:border-cyan-800/60 rounded text-slate-800 dark:text-slate-100"
+                                    aria-label="Live Stealth API URL"
+                                  />
+                                </div>
+                              )}
 
                               <input
                                 type="text"
@@ -945,39 +1058,29 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
                 {(totalActionCount > 0 || hasWrittenCurrentReport) && (
                   isSheetsConnected && accessToken ? (
                     confirmingWrite && !hasWrittenCurrentReport ? (
-                      <div className="rounded-md border border-emerald-300 dark:border-emerald-800 bg-emerald-50/80 dark:bg-emerald-950/30 p-2.5 flex flex-wrap items-center justify-between gap-2">
-                        <div className="text-xs text-emerald-900 dark:text-emerald-200 flex items-start gap-2">
-                          <Info className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
-                          <div>
-                            <div className="font-bold">
-                              {isDe
-                                ? [
-                                    selectedUpdates.length > 0
-                                      ? `${selectedUpdates.length} bestehende Zukunfts-Zeile(n) aktualisieren`
-                                      : null,
-                                    selectedModels.length > 0
-                                      ? `${selectedModels.length} neue Zukunfts-Prognose(n) chronologisch einfügen`
-                                      : null,
-                                  ]
-                                    .filter(Boolean)
-                                    .join(' + ') + '?'
-                                : [
-                                    selectedUpdates.length > 0
-                                      ? `Update ${selectedUpdates.length} existing future row(s)`
-                                      : null,
-                                    selectedModels.length > 0
-                                      ? `Insert ${selectedModels.length} new future forecast(s) chronologically`
-                                      : null,
-                                  ]
-                                    .filter(Boolean)
-                                    .join(' + ') + '?'}
-                            </div>
-                            <div className="text-[11px] opacity-85">
-                              {isDe
-                                ? 'Bestehende Zukunfts-Zeilen werden NIEMALS gelöscht. Diffs aktualisieren nur geänderte Zellen direkt in ihrer Zeile; neue Modelle werden absteigend nach Datum im Zukunftsblock einsortiert (neueres weiter oben · Lookup-Tabelle BF:BH & alle Formeln bleiben synchron).'
-                                : 'Existing future rows are NEVER deleted. Diffs update only changed cells in-place; new models are inserted descending by date inside the Future block (newer higher up · BF:BH Lookup Table & all formulas stay in lockstep).'}
-                            </div>
-                          </div>
+                      <div className="rounded-md border border-emerald-300 dark:border-emerald-800 bg-emerald-50/80 dark:bg-emerald-950/30 p-2 flex flex-wrap items-center justify-between gap-2">
+                        <div className="text-xs font-bold text-emerald-900 dark:text-emerald-200">
+                          {isDe
+                            ? [
+                                selectedUpdates.length > 0
+                                  ? `${selectedUpdates.length} Diff(s)`
+                                  : null,
+                                selectedModels.length > 0
+                                  ? `${selectedModels.length} neue Prognose(n)`
+                                  : null,
+                              ]
+                                .filter(Boolean)
+                                .join(' + ') + ' schreiben?'
+                            : [
+                                selectedUpdates.length > 0
+                                  ? `${selectedUpdates.length} diff(s)`
+                                  : null,
+                                selectedModels.length > 0
+                                  ? `${selectedModels.length} new forecast(s)`
+                                  : null,
+                              ]
+                                .filter(Boolean)
+                                .join(' + ') + '?'}
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
                           <button
@@ -1061,19 +1164,11 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
                   ) : (
                     <div className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 rounded px-2.5 py-1.5">
                       {isDe
-                        ? 'Zum Übernehmen oben im Prüfer mit Google Sheets verbinden.'
-                        : 'Connect to Google Sheets at the top of the Checker to apply these changes.'}
+                        ? 'Google Sheets oben verbinden.'
+                        : 'Connect Google Sheets above.'}
                     </div>
                   )
                 )}
-              </div>
-            )}
-
-            {!report && !isResearching && !researchError && (
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                {isDe
-                  ? 'Klicke oben auf „Diffs & neue Gerüchte prüfen“, um bestehende Zukunfts-Modelle auf Neuigkeiten (Datum, Codename, Labor) zu prüfen und zusätzlich neue Leaks der nächsten 4 Monate zu finden — ohne bestehende Zeilen zu löschen.'
-                  : 'Click "Check Diffs & New Rumors" above to check existing future models for updates (date, codename, lab) and discover additional leaks for the next 4 months — without deleting existing rows.'}
               </div>
             )}
           </div>

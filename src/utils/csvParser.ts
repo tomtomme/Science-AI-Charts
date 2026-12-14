@@ -1989,7 +1989,7 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
         expectedRelease = rawReleaseDate;
       } else {
         const windowMatch = rawCreatorCell.match(
-          /\b(Q[1-4]\s*20\d{2}|H[12]\s*20\d{2}|(?:Early|Mid|Late|Frühjahr|Sommer|Herbst|Winter)\s+20\d{2}|202[6-9]|203\d|TBA)\b/i
+          /\b((?:Jan|Feb|Mär|März|Mar|Apr|Mai|May|Jun|Jul|Aug|Sep|Sept|Okt|Oct|Nov|Dez|Dec)\s*\d{2}|Q[1-4]\s*(?:20)?\d{2}|H[12]\s*(?:20)?\d{2}|(?:Early|Mid|Late|Frühjahr|Sommer|Herbst|Winter)\s+20\d{2}|202[6-9]|203\d|TBA)\b/i
         );
         if (windowMatch) {
           expectedRelease = windowMatch[1].trim();
@@ -2021,7 +2021,7 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
       ? !isPaid && !hasExplicitFreeStarterPrice && hasExplicitApiOrLegacyMarker
       : !isPaid && (hasExplicitApiOrLegacyMarker || hasNonFreeChatLink);
     const hasFreeChat = isFuture
-      ? !isPaid && hasExplicitFreeStarterPrice
+      ? !isPaid && !isApiOnlyOrArchived && (!isFreeApi || hasExplicitFreeStarterPrice || Boolean(parsedChatLink))
       : !isPaid && !isApiOnlyOrArchived;
 
     const normalizedCleanedName = cleanedName.replace(/^[🔮✨✦★⭐🌐\s]+/, '').trim().toLowerCase();

@@ -2782,8 +2782,15 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
             } in Google Sheets.`
       );
       setPendingWrite(null);
+      setSelectedPriceIds({});
+      setSelectedAaCells({});
+      setSelectedFreeApiIds({});
       setAaManualOverrides({});
       setFreeApiManualOverrides({});
+      gdpxSel.toggleAll(false);
+      valsSel.toggleAll(false);
+      sbSel.toggleAll(false);
+      intSel.toggleAll(false);
       gdpxSel.clearOverrides();
       valsSel.clearOverrides();
       sbSel.clearOverrides();
@@ -3683,15 +3690,15 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
 
             <button
               type="button"
-              disabled={totalSelectedCount === 0}
+              disabled={totalSelectedCount === 0 || isWriting}
               onClick={handlePrepareSheetUpdates}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:bg-slate-300 dark:disabled:bg-slate-700 disabled:text-slate-500 dark:disabled:text-slate-400 disabled:cursor-not-allowed"
             >
               <Save className="w-3.5 h-3.5" />
               <span>
                 {lang === 'de'
-                  ? `${totalSelectedCount} Änderung(en) prüfen & in Tabelle schreiben`
-                  : `Review & Write ${totalSelectedCount} Update(s) to Sheet`}
+                  ? `${totalSelectedCount} Änderung(en) schreiben`
+                  : `Write ${totalSelectedCount} Update(s)`}
               </span>
             </button>
           </div>

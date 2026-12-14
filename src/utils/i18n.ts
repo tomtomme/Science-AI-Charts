@@ -72,9 +72,9 @@ export const TRANSLATIONS = {
     hover: 'teils',
     off: 'aus',
 
-    // Erweitert & Preis-Filter
-    advanced: 'Erweitert',
-    advancedDesc: 'Erweiterte Filter & Schieberegler ein-/ausblenden',
+    // Filter & Preis-Filter
+    advanced: 'Filter',
+    advancedDesc: 'Suche & Modellfamilien-Filter ein-/ausblenden',
     priceFree: 'Kostenlos',
     priceFreeApi: 'Gratis-API',
     priceFreeChat: 'Gratis-Chat oder API',
@@ -189,9 +189,9 @@ export const TRANSLATIONS = {
     hover: 'hover',
     off: 'off',
 
-    // Advanced & Price Filter
-    advanced: 'Advanced',
-    advancedDesc: 'Show/hide advanced filters & sliders',
+    // Filter & Price Filter
+    advanced: 'Filter',
+    advancedDesc: 'Show/hide search & model family filters',
     priceFree: 'Free',
     priceFreeApi: 'Free API',
     priceFreeChat: 'Free Chat OR API',

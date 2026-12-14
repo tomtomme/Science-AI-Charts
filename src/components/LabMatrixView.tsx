@@ -575,7 +575,7 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
               }`}
             >
               <SlidersHorizontal className={`w-3.5 h-3.5 ${showAdvanced ? 'text-white' : 'text-blue-500'}`} />
-              <span>{lang === 'de' ? 'Erweitert' : 'Advanced'}</span>
+              <span>Filter</span>
               {activeAdvancedFiltersCount > 0 && (
                 <span className={`text-xs px-1.5 py-0.5 leading-none rounded-full font-bold ${
                   showAdvanced ? 'bg-white text-blue-700' : 'bg-blue-600 text-white'

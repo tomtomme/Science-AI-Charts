@@ -149,9 +149,6 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
               </h3>
               <p className="text-xs text-slate-700 dark:text-slate-300 mt-0.5">
                 {tierLabel} · {populatedBenchCount}/10 Benchmarks
-                {lang === 'de'
-                  ? ` · Chronologisch absteigend nach Release-Datum (neueres weiter oben) · Tabellen-Formeln werden automatisch geklont.`
-                  : ` · Inserted chronologically descending by release date (newer higher up) · Sheet formulas are cloned automatically.`}
               </p>
             </div>
           </div>

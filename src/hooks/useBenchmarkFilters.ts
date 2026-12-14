@@ -222,12 +222,52 @@ export function useBenchmarkFilters(
       return matchesPriceFilter(m);
     });
 
-    if (!wantFuture) {
-      return releasedList;
+    const combined = wantFuture
+      ? [...releasedList, ...futureModelsPool.filter(matchesPriceFilter)]
+      : releasedList;
+
+    // Assign dynamic sequential ranks (1..N) across the active era, price, category & imputation scope
+    // so toggling Future models off/on immediately realigns #1 (e.g. Gemini 4 Neon = #1 when Future is off).
+    const activeComp = getCategoryComponentByIndex(selectedCategoryIndex);
+    const rankedOrder = [...combined].sort((a, b) => {
+      if (activeComp) {
+        const rawA = a.rawScores[activeComp.key];
+        const rawB = b.rawScores[activeComp.key];
+        const hasA = typeof rawA === 'number' && !isNaN(rawA);
+        const hasB = typeof rawB === 'number' && !isNaN(rawB);
+        if (!hasA && !hasB) return (a.sheetRowNumber ?? 9999) - (b.sheetRowNumber ?? 9999);
+        if (!hasA) return 1;
+        if (!hasB) return -1;
+        const valA = activeComp.transform(rawA as number);
+        const valB = activeComp.transform(rawB as number);
+        if (valB !== valA) return valB - valA;
+        return (b.score ?? 0) - (a.score ?? 0);
+      }
+      const scoreA = a.score ?? 0;
+      const scoreB = b.score ?? 0;
+      const hasA = !a.isFuture || scoreA > 0;
+      const hasB = !b.isFuture || scoreB > 0;
+      if (!hasA && !hasB) return (a.sheetRowNumber ?? 9999) - (b.sheetRowNumber ?? 9999);
+      if (!hasA) return 1;
+      if (!hasB) return -1;
+      if (scoreB !== scoreA) return scoreB - scoreA;
+      return (a.sheetRowNumber ?? 9999) - (b.sheetRowNumber ?? 9999);
+    });
+
+    const rankById = new Map<string, number>();
+    let nextRank = 1;
+    for (const m of rankedOrder) {
+      const hasScore = activeComp
+        ? typeof m.rawScores[activeComp.key] === 'number' && !isNaN(m.rawScores[activeComp.key] as number)
+        : !m.isFuture || (m.score ?? 0) > 0;
+      rankById.set(m.id, hasScore ? nextRank++ : 0);
     }
-    const filteredFuture = futureModelsPool.filter(matchesPriceFilter);
-    return [...releasedList, ...filteredFuture];
-  }, [activeScoreBase, effectiveModelScope, futureModelsPool, matchesPriceFilter]);
+
+    return combined.map((m) => ({
+      ...m,
+      rank: rankById.get(m.id) ?? m.rank,
+    }));
+  }, [activeScoreBase, effectiveModelScope, futureModelsPool, matchesPriceFilter, selectedCategoryIndex]);
 
   const fullTimelineModels = useMemo(() => {
     return weightedDataset.allModels.filter((m) => !m.isFuture);
@@ -376,12 +416,11 @@ export function useBenchmarkFilters(
 
   const activeAdvancedFiltersCount = useMemo(() => {
     let count = 0;
-    if (explosionMode !== 'hover') count++;
     if (searchFilter.trim() !== '') count++;
     if (selectedFamilies.length > 0) count += selectedFamilies.length;
     if (selectedCompany !== null) count++;
     return count;
-  }, [explosionMode, searchFilter, selectedFamilies, selectedCompany]);
+  }, [searchFilter, selectedFamilies, selectedCompany]);
 
   return {
     scoreMode,

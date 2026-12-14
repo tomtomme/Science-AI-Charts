@@ -46,6 +46,8 @@ export interface FutureRumorModel {
   sourceName: string;
   signals: string[];
   estimatedScores: FutureEstimatedScores;
+  /** Which score keys are written as Raw anchors (others stay blank in Raw so Sheet MAP imputation computes them). */
+  rawAnchorKeys?: Array<keyof FutureEstimatedScores>;
   estimatedNewScore: number | null;
   forecastBasis?: string;
   dePrice?: string;
@@ -54,6 +56,12 @@ export interface FutureRumorModel {
   apiModelName?: string;
   apiProviderSource?: string;
   apiEndpointUrl?: string;
+  /** True when a stealth / codename model is already publicly usable right now (e.g. OpenRouter / LMArena / Playground). */
+  isLiveStealth?: boolean;
+  /** Direct Chat / Arena / Playground URL for already-live stealth models (written to Col AF). */
+  chatUrl?: string;
+  /** Direct API / Key / OpenRouter console URL for already-live stealth models (written to Col AG). */
+  apiUrl?: string;
 }
 
 export type FutureRumorDiffField =
@@ -62,7 +70,9 @@ export type FutureRumorDiffField =
   | 'estimatedReleaseDate'
   | 'storyline'
   | 'dePrice'
-  | 'usPrice';
+  | 'usPrice'
+  | 'chatUrl'
+  | 'apiUrl';
 
 export interface ExistingFutureRumorSnapshot {
   sheetRowNumber: number;
@@ -74,6 +84,8 @@ export interface ExistingFutureRumorSnapshot {
   usPrice?: string;
   aaModelName?: string;
   apiModelName?: string;
+  chatUrl?: string;
+  apiUrl?: string;
   scoreNew?: number | null;
 }
 
@@ -86,12 +98,16 @@ export interface FutureRumorDiffUpdate {
   existingStoryline: string;
   existingDePrice?: string;
   existingUsPrice?: string;
+  existingChatUrl?: string;
+  existingApiUrl?: string;
   proposedModelName: string;
   proposedCompanyName: string;
   proposedReleaseDate: string;
   proposedStoryline: string;
   proposedDePrice?: string;
   proposedUsPrice?: string;
+  proposedChatUrl?: string;
+  proposedApiUrl?: string;
   changeSummary: string;
   changedFields: FutureRumorDiffField[];
   sourceName: string;

@@ -1,7 +1,6 @@
 import React from 'react';
 import { Search, X } from 'lucide-react';
 import { Language, TRANSLATIONS } from '../utils/i18n';
-import { ExplosionMode } from '../types';
 import { TIMELINE_MAIN_LAB_LEVELS, getBrandColorForEntity } from '../data/labLevels';
 import { Tooltip } from './Tooltip';
 
@@ -13,17 +12,6 @@ interface SearchBarProps {
   onClearFamilies: () => void;
   lang: Language;
   showAdvanced?: boolean;
-  explosionMode?: ExplosionMode;
-  onExplosionModeChange?: (mode: ExplosionMode) => void;
-  showAverageLine?: boolean;
-  onToggleAverageLine?: () => void;
-  barAverageMetrics?: {
-    avg: number;
-    aboveCount: number;
-    belowCount: number;
-    totalCount: number;
-    isCategory: boolean;
-  } | null;
   selectedCompany?: string | null;
   onSelectCompany?: (company: string | null) => void;
 }
@@ -36,11 +24,6 @@ export const SearchBar: React.FC<SearchBarProps> = React.memo(({
   onClearFamilies,
   lang,
   showAdvanced = false,
-  explosionMode,
-  onExplosionModeChange,
-  showAverageLine = false,
-  onToggleAverageLine,
-  barAverageMetrics = null,
   selectedCompany,
   onSelectCompany,
 }) => {
@@ -155,132 +138,6 @@ export const SearchBar: React.FC<SearchBarProps> = React.memo(({
             </span>
           )}
         </div>
-      </div>
-
-      {/* 3. Explosions-Schalter: an / teils / aus + Ø Schnitt (rechts) */}
-      <div className="order-2 xl:order-3 flex flex-wrap xl:flex-nowrap items-center justify-between md:justify-end gap-1.5 w-full md:w-auto shrink-0 xl:border-l xl:border-slate-200 dark:xl:border-slate-800 xl:pl-2 min-w-0 max-w-full">
-        {explosionMode && onExplosionModeChange && (
-          <div className="flex items-center gap-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-1.5 py-0.5 w-auto min-w-0 max-w-full font-mono text-xs xl:text-[11px] self-center">
-            <span className="text-xs xl:text-[11px] font-mono font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap shrink-0">
-              {t.explosionToggle}
-            </span>
-            <div className="flex items-center bg-slate-200/60 dark:bg-slate-800/60 rounded p-0.5 gap-0.5 min-w-0 max-w-full">
-              {/* an */}
-              <Tooltip
-                title={<span className="text-emerald-400">{lang === 'de' ? 'Explosion: an' : 'Explosion: on'}</span>}
-                align="center"
-                width="w-60"
-                content={
-                  lang === 'de'
-                    ? 'Alle Balken werden permanent voll in 8 Kriterien aufgefächert dargestellt.'
-                    : 'All bars are permanently expanded into their 8 benchmark criteria.'
-                }
-              >
-                <button
-                  type="button"
-                  onClick={() => onExplosionModeChange('on')}
-                  aria-pressed={explosionMode === 'on'}
-                  className={`px-1.5 py-1 sm:py-0.5 rounded text-xs xl:text-[11px] font-mono font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                    explosionMode === 'on'
-                      ? 'bg-emerald-600 text-white shadow-2xs'
-                      : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
-                  }`}
-                >
-                  {t.explosionOn}
-                </button>
-              </Tooltip>
-
-              {/* teils */}
-              <Tooltip
-                title={<span className="text-blue-400">{lang === 'de' ? 'Explosion: teils (Mauszeiger)' : 'Explosion: hover'}</span>}
-                align="center"
-                width="w-60"
-                content={
-                  lang === 'de'
-                    ? 'Nur der Balken unter dem Mauszeiger und seine direkten Nachbarn fächern auf.'
-                    : 'Only the bar under the mouse cursor and adjacent neighbors expand.'
-                }
-              >
-                <button
-                  type="button"
-                  onClick={() => onExplosionModeChange('hover')}
-                  aria-pressed={explosionMode === 'hover'}
-                  className={`px-1.5 py-1 sm:py-0.5 rounded text-xs xl:text-[11px] font-mono font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                    explosionMode === 'hover'
-                      ? 'bg-blue-600 text-white shadow-2xs'
-                      : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
-                  }`}
-                >
-                  {t.explosionHover}
-                </button>
-              </Tooltip>
-
-              {/* aus */}
-              <Tooltip
-                title={<span className="text-slate-300">{lang === 'de' ? 'Explosion: aus' : 'Explosion: off'}</span>}
-                align="center"
-                width="w-56"
-                content={
-                  lang === 'de'
-                    ? 'Balken bleiben immer kompakt und fächern auch bei Mausberührung nicht auf.'
-                    : 'Bars stay compact as single bars and never expand on hover.'
-                }
-              >
-                <button
-                  type="button"
-                  onClick={() => onExplosionModeChange('off')}
-                  aria-pressed={explosionMode === 'off'}
-                  className={`px-1.5 py-1 sm:py-0.5 rounded text-xs xl:text-[11px] font-mono font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                    explosionMode === 'off'
-                      ? 'bg-slate-600 text-white shadow-2xs'
-                      : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
-                  }`}
-                >
-                  {t.explosionOff}
-                </button>
-              </Tooltip>
-            </div>
-          </div>
-        )}
-
-        {/* Global Average Trendline Toggle (fixed width to prevent layout jumping when toggled) */}
-        {barAverageMetrics !== null && onToggleAverageLine && (
-          <Tooltip
-            align="right"
-            position="bottom"
-            width="w-64"
-            title={lang === 'de' ? 'Globaler Durchschnitt (Ø)' : 'Global Average Trendline'}
-            content={
-              lang === 'de'
-                ? `Mittelwert über alle ${barAverageMetrics.totalCount} angezeigten Modelle: ${barAverageMetrics.avg.toFixed(1).replace('.', ',')}${barAverageMetrics.isCategory ? '%' : ' Pkt.'} (↑ ${barAverageMetrics.aboveCount} darüber · ↓ ${barAverageMetrics.belowCount} darunter).`
-                : `Mean across all ${barAverageMetrics.totalCount} visible models: ${barAverageMetrics.avg.toFixed(1)}${barAverageMetrics.isCategory ? '%' : ' pts'} (↑ ${barAverageMetrics.aboveCount} above · ↓ ${barAverageMetrics.belowCount} below).`
-            }
-          >
-            <button
-              type="button"
-              onClick={onToggleAverageLine}
-              aria-pressed={showAverageLine}
-              className={`w-[92px] xl:w-[88px] 2xl:w-[96px] shrink-0 inline-flex items-center justify-center gap-1 px-1.5 py-1.5 sm:py-1 rounded-lg border text-xs xl:text-[11px] font-mono font-bold transition-colors cursor-pointer tabular-nums whitespace-nowrap ${
-                showAverageLine
-                  ? 'bg-amber-500 text-white border-amber-600 shadow-2xs hover:bg-amber-600'
-                  : 'bg-slate-50 dark:bg-slate-950 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800 hover:border-amber-400 hover:text-amber-600 dark:hover:text-amber-400'
-              }`}
-            >
-              <span
-                className={`w-2.5 h-0 border-t-2 border-dashed shrink-0 ${
-                  showAverageLine ? 'border-white' : 'border-amber-500'
-                }`}
-              />
-              <span className="truncate">
-                {showAverageLine
-                  ? `Ø ${lang === 'de' ? barAverageMetrics.avg.toFixed(1).replace('.', ',') : barAverageMetrics.avg.toFixed(1)}${barAverageMetrics.isCategory ? '%' : ''}`
-                  : lang === 'de'
-                  ? 'Ø Schnitt'
-                  : 'Ø Avg'}
-              </span>
-            </button>
-          </Tooltip>
-        )}
       </div>
     </div>
   );

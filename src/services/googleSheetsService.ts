@@ -5,6 +5,34 @@ const SHEETS_API_TIMEOUT_MS = 25_000;
 const sheetsFetch = (url: string, init?: RequestInit): Promise<Response> =>
   fetchWithTimeout(url, init, SHEETS_API_TIMEOUT_MS);
 
+const RETRYABLE_SHEETS_STATUSES = new Set([429, 500, 502, 503, 504]);
+
+/**
+ * Retry wrapper strictly for IDEMPOTENT Google Sheets API requests (reads & coordinate-addressed
+ * cell value writes). Retries transient 429/5xx responses and network timeouts with backoff.
+ */
+async function sheetsFetchIdempotent(
+  url: string,
+  init?: RequestInit,
+  maxRetries = 2
+): Promise<Response> {
+  let lastErr: unknown;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      const res = await sheetsFetch(url, init);
+      if (!RETRYABLE_SHEETS_STATUSES.has(res.status) || attempt === maxRetries) {
+        return res;
+      }
+    } catch (err) {
+      lastErr = err;
+      if (attempt === maxRetries) throw err;
+    }
+    const delayMs = attempt === 0 ? 800 : 1800;
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+  }
+  throw lastErr instanceof Error ? lastErr : new Error('Google Sheets request failed after retries.');
+}
+
 import {
   DEFAULT_SPREADSHEET_ID,
   MAIN_SHEET_GID,
@@ -463,7 +491,7 @@ export async function batchUpdateSheetCells(
     spreadsheetId
   )}/values:batchUpdate`;
 
-  const res = await sheetsFetch(url, {
+  const res = await sheetsFetchIdempotent(url, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -983,7 +1011,25 @@ export async function insertRowAndWriteSparseCells(
     accessToken
   );
 
-  const writeResult = await batchUpdateSheetCells(spreadsheetId, cellUpdates, accessToken);
+  let writeResult: { totalUpdatedCells: number };
+  try {
+    writeResult = await batchUpdateSheetCells(spreadsheetId, cellUpdates, accessToken);
+  } catch (writeErr) {
+    // Roll back the freshly inserted blank row if writing values fails after retries
+    try {
+      await deleteWholeRowPreservingLookupTable({
+        spreadsheetId,
+        sheetId,
+        sheetTitle: ctx.resolvedTitle || sheetTitle || 'Sheet1',
+        deleteRow1Based: insertAtRow1Based,
+        maxTableColumnExclusive: safeEndCol,
+        accessToken,
+      });
+    } catch {
+      // Best-effort cleanup; surface the original write error
+    }
+    throw writeErr;
+  }
   if (boldCells.length > 0) {
     await applyCellsBoldFormatting(spreadsheetId, sheetId, boldCells, accessToken);
   }
@@ -1306,7 +1352,28 @@ export async function replaceAndInsertMultipleRows(
     transformHeaderFormula
   );
 
-  const writeResult = await batchUpdateSheetCells(spreadsheetId, cellUpdates, accessToken);
+  let writeResult: { totalUpdatedCells: number };
+  try {
+    writeResult = await batchUpdateSheetCells(spreadsheetId, cellUpdates, accessToken);
+  } catch (writeErr) {
+    // If writing values into a newly inserted single row still fails after retries,
+    // roll back the blank row so no orphan empty row is left behind.
+    if (!hasDeleteRange && rowCount === 1) {
+      try {
+        await deleteWholeRowPreservingLookupTable({
+          spreadsheetId,
+          sheetId,
+          sheetTitle: ctx.resolvedTitle || sheetTitle || 'Sheet1',
+          deleteRow1Based: insertAtRow1Based,
+          maxTableColumnExclusive: safeEndCol,
+          accessToken,
+        });
+      } catch {
+        // Best-effort cleanup; surface the original write error
+      }
+    }
+    throw writeErr;
+  }
   return {
     totalUpdatedCells: writeResult.totalUpdatedCells,
     insertedStartRow: insertAtRow1Based,
@@ -2467,6 +2534,7 @@ export async function applyImputationColumnFormatting(
     }
 
     // 3. Optional conditional formatting on Imp/Live column (disabled by default; live score columns carry conditional bolding)
+    // Omit endRowIndex so Google Sheets applies the rule down to the end of the sheet (covering future rows automatically)
     if (spec.addBoldConditionalRule === true) {
       requests.push({
         addConditionalFormatRule: {
@@ -2475,7 +2543,6 @@ export async function applyImputationColumnFormatting(
               {
                 sheetId,
                 startRowIndex: startRowIdx,
-                endRowIndex: endRowIdx,
                 startColumnIndex: spec.impCol0Based,
                 endColumnIndex: spec.impCol0Based + 1,
               },

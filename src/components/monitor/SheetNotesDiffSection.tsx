@@ -93,6 +93,13 @@ export const SheetNotesDiffSection: React.FC<SheetNotesDiffSectionProps> = ({
       await batchUpdateSheetCells(activeSpreadsheetId, updates, accessToken, 'RAW');
 
       const cellsList = selectedActionable.map((i) => i.cellA1).join(', ');
+      setSelectedIds((prev) => {
+        const next = { ...prev };
+        for (const key of Object.keys(next) as SheetNoteItemId[]) {
+          next[key] = false;
+        }
+        return next;
+      });
       onWriteSuccess(
         isDe
           ? `Sheet-Texte (${cellsList}) formatierungserhaltend aktualisiert.`
@@ -132,18 +139,7 @@ export const SheetNotesDiffSection: React.FC<SheetNotesDiffSectionProps> = ({
           <FileText className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
           <div className="min-w-0">
             <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
-              {isDe
-                ? 'Sheet-Texte & Hinweise prüfen (Lokal beim Laden · Schreiben manuell)'
-                : 'Audit Sheet Notes (Local on Load · Manual Write)'}
-            </div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">
-              {report.changedCount > 0
-                ? isDe
-                  ? `${report.changedCount} Textblock/-blöcke mit veralteten Stellen gefunden · formatierungserhaltendes Update (RAW)`
-                  : `${report.changedCount} text block(s) with outdated passages found · format-preserving update (RAW)`
-                : isDe
-                ? 'Alle drei Hinweistexte im Sheet sind aktuell.'
-                : 'All three documentation blocks in the Sheet are up to date.'}
+              {isDe ? 'Sheet-Texte & Hinweise' : 'Sheet Notes'}
             </div>
           </div>
         </div>
@@ -165,13 +161,7 @@ export const SheetNotesDiffSection: React.FC<SheetNotesDiffSectionProps> = ({
       </button>
 
       {isOpen && (
-        <div className="px-3.5 pb-3.5 pt-2 border-t border-slate-200 dark:border-slate-800 space-y-3 bg-slate-50/40 dark:bg-slate-950/30">
-          <div className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
-            {isDe
-              ? 'Änderungen greifen ausschließlich gezielt in veraltete Sätze ein (eigene Anpassungen bleiben erhalten). Das Schreiben nutzt den RAW-Modus der Sheets API: Zeilenformatierung, Farben, Umbrüche und App-Überschriften (--- / - Titel:) bleiben vollständig erhalten.'
-              : 'Updates surgically target only outdated sentences (preserving your custom edits). Writing uses Sheets API RAW mode so cell formatting, wrapping, and app headings (--- / - Heading:) remain completely intact.'}
-          </div>
-
+        <div className="px-3.5 pb-3.5 pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2.5 bg-slate-50/40 dark:bg-slate-950/30">
           <div className="space-y-2.5">
             {report.items.map((item) => {
               const checked = Boolean(selectedIds[item.id]);
@@ -262,7 +252,7 @@ export const SheetNotesDiffSection: React.FC<SheetNotesDiffSectionProps> = ({
                 selectedActionable.length === 0
               }
               onClick={handleWriteSelected}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors cursor-pointer disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-500 dark:disabled:text-slate-400 disabled:cursor-not-allowed"
             >
               {isWriting ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />

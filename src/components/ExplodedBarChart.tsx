@@ -48,6 +48,14 @@ interface ExplodedBarChartProps {
   onExplosionStateChange?: (isExplodedActive: boolean) => void;
   hoveredCategoryComp?: BenchmarkComponent | null;
   showAverageLine?: boolean;
+  onToggleAverageLine?: () => void;
+  barAverageMetrics?: {
+    avg: number;
+    aboveCount: number;
+    belowCount: number;
+    totalCount: number;
+    isCategory: boolean;
+  } | null;
   showAdvanced?: boolean;
   onToggleAdvanced?: () => void;
   priceFilter?: PriceFilter;
@@ -91,17 +99,25 @@ interface HoveredSegmentInfo {
 }
 
 /**
- * Formats a raw score strictly matching the original CSV notation:
- * Formats a raw score strictly matching the original CSV notation:
- * All 8 benchmark categories in % (e.g. 83%).
+ * Formats a category score for single-category views.
+ * For rescaled benchmarks (MMMU-Pro x²/100 and SimpleBench guessing-adjusted),
+ * shows the transformed score alongside the raw percentage for full clarity.
  */
-function formatRawCategoryScore(_comp: BenchmarkComponent, raw: number, lang: Language): string {
-  const formatted = Number.isInteger(raw)
-    ? raw.toString()
-    : lang === 'de'
-    ? raw.toFixed(1).replace('.', ',')
-    : raw.toFixed(1);
-  return `${formatted}%`;
+function formatRawCategoryScore(comp: BenchmarkComponent, raw: number, lang: Language): string {
+  const transformed = Math.round(comp.transform(raw) * 10) / 10;
+  const fmt = (val: number) =>
+    Number.isInteger(val)
+      ? val.toString()
+      : lang === 'de'
+      ? val.toFixed(1).replace('.', ',')
+      : val.toFixed(1);
+  if (comp.id === 'visionPlotOld' || comp.id === 'trickQuestionsOld') {
+    const rawRounded = Math.round(raw * 10) / 10;
+    if (Math.abs(transformed - rawRounded) >= 0.05) {
+      return `${fmt(transformed)}% (${lang === 'de' ? 'Roh' : 'raw'}: ${fmt(rawRounded)}%)`;
+    }
+  }
+  return `${fmt(transformed)}%`;
 }
 
 export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
@@ -124,6 +140,8 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
   onExplosionStateChange,
   hoveredCategoryComp = null,
   showAverageLine = false,
+  onToggleAverageLine,
+  barAverageMetrics = null,
   showAdvanced = false,
   onToggleAdvanced,
   priceFilter = 'paid',
@@ -267,8 +285,13 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
     };
   }, []);
 
-  // Horizontal scroll container reference and vertical mousewheel converter
+  // Horizontal scroll container reference, SVG ref for interactive reference line dragging, and scroll offset
   const chartScrollRef = useRef<HTMLDivElement>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [scrollLeftPx, setScrollLeftPx] = useState<number>(0);
+  const [customRefLineVal, setCustomRefLineVal] = useState<number | null>(null);
+  const [isDraggingRefLine, setIsDraggingRefLine] = useState<boolean>(false);
+
   const handleChartWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && chartScrollRef.current) {
       const el = chartScrollRef.current;
@@ -282,13 +305,69 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
     }
   };
 
+  // Floating top-right chart controls (Explosion + Ø Schnitt): appear on chart/bar hover or tap and stay reachable
+  const [showExplosionOverlay, setShowExplosionOverlay] = useState<boolean>(false);
+  const explosionHideTimerRef = useRef<number | null>(null);
+  const isHoveringExplosionRef = useRef<boolean>(false);
+  const hasExplosionControl = Boolean(
+    activeCategoryIndex === 0 && onExplosionModeChange && !isAllWeightsZero
+  );
+  const hasAverageControl = Boolean(barAverageMetrics !== null && onToggleAverageLine);
+  const hasChartOverlayControls =
+    models.length > 0 && (hasExplosionControl || hasAverageControl);
+
+  const revealExplosionOverlay = useCallback(() => {
+    if (!hasChartOverlayControls) return;
+    if (explosionHideTimerRef.current !== null) {
+      window.clearTimeout(explosionHideTimerRef.current);
+      explosionHideTimerRef.current = null;
+    }
+    setShowExplosionOverlay(true);
+  }, [hasChartOverlayControls]);
+
+  const scheduleHideExplosionOverlay = useCallback((delayMs = 2200) => {
+    if (isHoveringExplosionRef.current) return;
+    if (explosionHideTimerRef.current !== null) {
+      window.clearTimeout(explosionHideTimerRef.current);
+    }
+    explosionHideTimerRef.current = window.setTimeout(() => {
+      explosionHideTimerRef.current = null;
+      if (!isHoveringExplosionRef.current) {
+        setShowExplosionOverlay(false);
+      }
+    }, delayMs);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (explosionHideTimerRef.current !== null) {
+        window.clearTimeout(explosionHideTimerRef.current);
+      }
+    };
+  }, []);
+
   // Reset persistent bar info when switching categories, scoreMode, or when explosion is set to 'off'
   useEffect(() => {
     setPersistentModel(null);
     setPersistentSegment(null);
     setHoveredSegment(null);
     setPriceTooltip(null);
-  }, [activeCategoryIndex, hoveredCategoryComp, scoreMode, currentExplosionMode]);
+    if (!hasChartOverlayControls) {
+      setShowExplosionOverlay(false);
+    }
+  }, [activeCategoryIndex, hoveredCategoryComp, scoreMode, currentExplosionMode, hasChartOverlayControls]);
+
+  // Reset custom comparison line back to exact average when toggled off or when axis/category changes
+  useEffect(() => {
+    if (!showAverageLine) {
+      setCustomRefLineVal(null);
+      setIsDraggingRefLine(false);
+    }
+  }, [showAverageLine]);
+
+  useEffect(() => {
+    setCustomRefLineVal(null);
+  }, [activeCategoryIndex, scoreMode]);
 
   // Smooth scroll down to "How to read this" section at the exact anchor explaining this category
   const scrollToCategoryExplanation = (compOrId: BenchmarkComponent | string) => {
@@ -436,6 +515,8 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
   };
 
   const handleMouseEnter = (index: number) => {
+    if (isDraggingRefLine) return;
+    revealExplosionOverlay();
     const m = models[index];
     if (m) {
       setHoveredModelId(m.id);
@@ -483,6 +564,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
       setHoveredModelId((prev) => (prev === modelId ? null : prev));
     } else {
       setHoveredModelId(null);
+      scheduleHideExplosionOverlay(2200);
     }
     setHoveredSegment(null);
     setPriceTooltip(null);
@@ -832,10 +914,11 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
       const highlighted = isModelHighlighted(model);
 
       const catRaw = activeComp ? (model.rawScores[activeComp.key] ?? 0) : 0;
+      const catVal = activeComp ? activeComp.transform(catRaw) : 0;
       const catBreakdown = activeComp ? model.breakdown.find((b) => b.id === activeComp.id) : null;
       const catPoints =
         catBreakdown?.pointsContribution ??
-        (activeComp ? activeComp.transform(catRaw) / 7.5 : 0);
+        (activeComp ? catVal / 7.5 : 0);
 
       const score =
         activeCategoryIndex === 0
@@ -847,8 +930,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
         isFutureModel &&
         (activeComp
           ? model.rawScores[activeComp.key] !== null &&
-            model.rawScores[activeComp.key] !== undefined &&
-            catRaw !== 0
+            model.rawScores[activeComp.key] !== undefined
           : typeof score === 'number' && score > 0);
       const effectiveExploded = isFutureModel && !hasFutureEstimatedScore ? false : exploded;
 
@@ -863,7 +945,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
         barBottomY = baselineY;
         barCenterY = baselineY - totalBarHeight / 2;
       } else if (activeComp) {
-        totalBarHeight = scaleY(Math.max(0, catRaw - minAxisScore));
+        totalBarHeight = scaleY(Math.max(0, catVal - minAxisScore));
         barTopY = baselineY - totalBarHeight;
         barBottomY = baselineY;
         barCenterY = baselineY - totalBarHeight / 2;
@@ -941,7 +1023,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
       const charAdvance = isLongPrice ? priceFontSize * 0.56 : priceFontSize * 0.6;
       const textWidth = displayPrice.length * charAdvance;
 
-      const isBlind = !isFutureModel && Boolean(model.isBlind || model.rawScores?.visionPlotOld === 0);
+      const isBlind = Boolean(model.isBlind || model.rawScores?.visionPlotOld === 0);
       const showFreeApiGlobe = Boolean(model.isFreeApi);
 
       // Always keep price/note, free-API globe, and text-only (blind) icon horizontally centered
@@ -986,10 +1068,13 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
       };
 
       const hasPriceOrNote = priceInfo.type !== 'none';
+      const showFutureBadge =
+        isFutureModel &&
+        ((sortBy === 'date' && Boolean(model.releaseDate)) || !hasFutureEstimatedScore);
 
-      // Reserve the ~score / expected-release badge above Future bars so green price & Free API globe stack cleanly above it
+      // Reserve the date/placeholder badge above Future bars only when actually rendered (no ~score numbers above bars)
       const futureBadgeMinY = 14 + (hasPriceOrNote ? 16 : 0) + (showFreeApiGlobe ? 17 : 0);
-      const futureBadgeY = isFutureModel
+      const futureBadgeY = showFutureBadge
         ? Math.max(
             futureBadgeMinY,
             activeCategoryIndex === 0 && effectiveExploded
@@ -998,11 +1083,11 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
           )
         : basePriceY;
 
-      if (isFutureModel) {
+      if (showFutureBadge) {
         placedLabels.push({ leftX: barCenterX - 15, rightX: barCenterX + 15, y: futureBadgeY });
       }
 
-      const effectiveBasePriceY = isFutureModel ? futureBadgeY - 16 : basePriceY;
+      const effectiveBasePriceY = showFutureBadge ? futureBadgeY - 16 : basePriceY;
 
       if (hasPriceOrNote) {
         const halfW = priceInfo.type === 'price' ? Math.max(8, textWidth / 2) : 8.5;
@@ -1015,7 +1100,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
         const stackGap = priceInfo.type === 'note' ? 19 : 17;
         const globeStartY = hasPriceOrNote
           ? (isBelowBar ? priceY + stackGap : priceY - stackGap)
-          : isFutureModel
+          : showFutureBadge
           ? futureBadgeY - 17
           : basePriceY;
         const minGlobeY = isBlind ? 31 : 14;
@@ -1046,6 +1131,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
         isHovered,
         highlighted,
         catRaw,
+        catVal,
         catPoints,
         totalBarHeight,
         barTopY,
@@ -1096,9 +1182,13 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
   );
 
   const averageMetrics = useMemo(() => {
-    const scoredLayouts = barLayouts.filter((b) => !b.model.isFuture);
+    const releasedLayouts = barLayouts.filter((b) => !b.model.isFuture);
+    const scoredLayouts =
+      releasedLayouts.length > 0
+        ? releasedLayouts
+        : barLayouts.filter((b) => b.hasFutureEstimatedScore);
     if (scoredLayouts.length === 0) return null;
-    const values = scoredLayouts.map((b) => (activeComp ? b.catRaw : b.score));
+    const values = scoredLayouts.map((b) => (activeComp ? b.catVal : b.score));
     const sum = values.reduce((acc, v) => acc + v, 0);
     const avg = sum / values.length;
     const aboveCount = values.filter((v) => v >= avg).length;
@@ -1106,15 +1196,234 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
     return { avg, aboveCount, belowCount };
   }, [barLayouts, activeComp]);
 
+  const activeRefLineVal = useMemo(() => {
+    if (averageMetrics === null) return null;
+    if (customRefLineVal === null) return averageMetrics.avg;
+    return Math.max(minAxisScore, Math.min(maxAxisScore, customRefLineVal));
+  }, [averageMetrics, customRefLineVal, minAxisScore, maxAxisScore]);
+
+  const updateRefLineFromClientY = useCallback(
+    (clientY: number) => {
+      const svg = svgRef.current;
+      if (!svg || averageMetrics === null) return;
+      const rect = svg.getBoundingClientRect();
+      if (rect.height <= 0) return;
+      const svgY = ((clientY - rect.top) / rect.height) * chartHeight;
+      const rawVal = minAxisScore + ((baselineY - svgY) / availablePlotHeight) * axisSpan;
+      const clamped = Math.max(minAxisScore, Math.min(maxAxisScore, rawVal));
+      const rounded = Math.round(clamped * 10) / 10;
+      // Magnetic snap back to exact average when dragging close to Ø
+      if (Math.abs(rounded - averageMetrics.avg) <= 0.4) {
+        setCustomRefLineVal(null);
+      } else {
+        setCustomRefLineVal(rounded);
+      }
+    },
+    [averageMetrics, chartHeight, minAxisScore, maxAxisScore, baselineY, availablePlotHeight, axisSpan]
+  );
+
+  const handleRefLinePointerDown = useCallback(
+    (e: React.PointerEvent<SVGGElement>) => {
+      e.stopPropagation();
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setIsDraggingRefLine(true);
+      setPriceTooltip(null);
+      updateRefLineFromClientY(e.clientY);
+    },
+    [updateRefLineFromClientY]
+  );
+
+  const handleRefLinePointerMove = useCallback(
+    (e: React.PointerEvent<SVGGElement>) => {
+      if (!isDraggingRefLine) return;
+      e.stopPropagation();
+      e.preventDefault();
+      updateRefLineFromClientY(e.clientY);
+    },
+    [isDraggingRefLine, updateRefLineFromClientY]
+  );
+
+  const handleRefLinePointerUp = useCallback((e: React.PointerEvent<SVGGElement>) => {
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    setIsDraggingRefLine(false);
+  }, []);
+
   return (
-    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 pb-3 pt-1.5 sm:px-3.5 sm:pb-3.5 sm:pt-2 shadow-xs transition-colors">
+    <div className="relative bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 pb-3 pt-1.5 sm:px-3.5 sm:pb-3.5 sm:pt-2 shadow-xs transition-colors">
+      {/* Floating Top-Right Chart Controls (Explosion + Ø Schnitt): appear on chart/bar hover or tap and stay reachable for 2.2s */}
+      {hasChartOverlayControls && (
+        <div
+          onMouseEnter={() => {
+            isHoveringExplosionRef.current = true;
+            revealExplosionOverlay();
+          }}
+          onMouseLeave={() => {
+            isHoveringExplosionRef.current = false;
+            scheduleHideExplosionOverlay(1400);
+          }}
+          className={`absolute top-2.5 right-2.5 sm:right-3.5 z-30 flex flex-wrap items-center justify-end gap-1.5 transition-all duration-200 ${
+            showExplosionOverlay
+              ? 'opacity-100 translate-y-0 pointer-events-auto'
+              : 'opacity-0 -translate-y-1 pointer-events-none'
+          }`}
+        >
+          {hasExplosionControl && onExplosionModeChange && (
+            <div className="flex items-center gap-1.5 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs border border-slate-200/90 dark:border-slate-700/80 rounded-lg px-2 py-0.5 shadow-md font-mono text-xs leading-4">
+              <span className="font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap shrink-0 pl-0.5">
+                {t.explosionToggle}
+              </span>
+              <div className="flex items-center bg-slate-100 dark:bg-slate-800 rounded p-0.5 gap-0.5">
+                <Tooltip
+                  title={<span className="text-emerald-400">{lang === 'de' ? 'Explosion: an' : 'Explosion: on'}</span>}
+                  align="right"
+                  position="bottom"
+                  width="w-60"
+                  content={
+                    lang === 'de'
+                      ? 'Alle Balken werden permanent voll in 9 Kriterien aufgefächert dargestellt.'
+                      : 'All bars are permanently expanded into their 9 benchmark criteria.'
+                  }
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onExplosionModeChange('on');
+                      revealExplosionOverlay();
+                      scheduleHideExplosionOverlay(2200);
+                    }}
+                    aria-pressed={currentExplosionMode === 'on'}
+                    className={`px-2 py-0.5 rounded text-xs leading-4 font-mono font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                      currentExplosionMode === 'on'
+                        ? 'bg-emerald-600 text-white shadow-2xs'
+                        : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+                    }`}
+                  >
+                    {t.explosionOn}
+                  </button>
+                </Tooltip>
+
+                <Tooltip
+                  title={<span className="text-blue-400">{lang === 'de' ? 'Explosion: teils (Mauszeiger)' : 'Explosion: hover'}</span>}
+                  align="right"
+                  position="bottom"
+                  width="w-60"
+                  content={
+                    lang === 'de'
+                      ? 'Nur der Balken unter dem Mauszeiger und seine direkten Nachbarn fächern auf.'
+                      : 'Only the bar under the mouse cursor and adjacent neighbors expand.'
+                  }
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onExplosionModeChange('hover');
+                      revealExplosionOverlay();
+                      scheduleHideExplosionOverlay(2200);
+                    }}
+                    aria-pressed={currentExplosionMode === 'hover'}
+                    className={`px-2 py-0.5 rounded text-xs leading-4 font-mono font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                      currentExplosionMode === 'hover'
+                        ? 'bg-blue-600 text-white shadow-2xs'
+                        : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+                    }`}
+                  >
+                    {t.explosionHover}
+                  </button>
+                </Tooltip>
+
+                <Tooltip
+                  title={<span className="text-slate-300">{lang === 'de' ? 'Explosion: aus' : 'Explosion: off'}</span>}
+                  align="right"
+                  position="bottom"
+                  width="w-56"
+                  content={
+                    lang === 'de'
+                      ? 'Balken bleiben immer kompakt und fächern auch bei Mausberührung nicht auf.'
+                      : 'Bars stay compact as single bars and never expand on hover.'
+                  }
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onExplosionModeChange('off');
+                      revealExplosionOverlay();
+                      scheduleHideExplosionOverlay(2200);
+                    }}
+                    aria-pressed={currentExplosionMode === 'off'}
+                    className={`px-2 py-0.5 rounded text-xs leading-4 font-mono font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                      currentExplosionMode === 'off'
+                        ? 'bg-slate-600 text-white shadow-2xs'
+                        : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+                    }`}
+                  >
+                    {t.explosionOff}
+                  </button>
+                </Tooltip>
+              </div>
+            </div>
+          )}
+
+          {hasAverageControl && barAverageMetrics !== null && onToggleAverageLine && (
+            <Tooltip
+              align="right"
+              position="bottom"
+              width="w-64"
+              title={lang === 'de' ? 'Durchschnitt & Vergleichslinie (Ø)' : 'Average & Comparison Line (Ø)'}
+              content={
+                lang === 'de'
+                  ? `Mittelwert über alle ${barAverageMetrics.totalCount} angezeigten Modelle: ${barAverageMetrics.avg.toFixed(1).replace('.', ',')}${barAverageMetrics.isCategory ? '%' : ' Pkt.'} (↑ ${barAverageMetrics.aboveCount} darüber · ↓ ${barAverageMetrics.belowCount} darunter). Linie im Diagramm vertikal als Maßstab verschiebbar.`
+                  : `Mean across all ${barAverageMetrics.totalCount} visible models: ${barAverageMetrics.avg.toFixed(1)}${barAverageMetrics.isCategory ? '%' : ' pts'} (↑ ${barAverageMetrics.aboveCount} above · ↓ ${barAverageMetrics.belowCount} below). Drag the line vertically in the chart as a comparison ruler.`
+              }
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  onToggleAverageLine();
+                  revealExplosionOverlay();
+                  scheduleHideExplosionOverlay(2200);
+                }}
+                aria-pressed={showAverageLine}
+                className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs leading-4 font-mono font-bold shadow-md backdrop-blur-xs transition-colors cursor-pointer tabular-nums whitespace-nowrap shrink-0 ${
+                  showAverageLine
+                    ? 'bg-amber-500 text-white border-amber-600 hover:bg-amber-600'
+                    : 'bg-white/95 dark:bg-slate-900/95 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200/90 dark:border-slate-700/80 hover:border-amber-400 hover:text-amber-600 dark:hover:text-amber-400'
+                }`}
+              >
+                <span
+                  className={`w-2.5 h-0 border-t-2 border-dashed shrink-0 ${
+                    showAverageLine ? 'border-white' : 'border-amber-500'
+                  }`}
+                />
+                <span>
+                  {showAverageLine
+                    ? `Ø ${lang === 'de' ? barAverageMetrics.avg.toFixed(1).replace('.', ',') : barAverageMetrics.avg.toFixed(1)}${barAverageMetrics.isCategory ? '%' : ''}`
+                    : lang === 'de'
+                    ? 'Ø Schnitt'
+                    : 'Ø Avg'}
+                </span>
+              </button>
+            </Tooltip>
+          )}
+        </div>
+      )}
+
       {/* SVG Chart Container: Retains full readable bar scale and supports smooth mousewheel scrolling */}
       <div
         ref={chartScrollRef}
         onWheel={handleChartWheel}
+        onScroll={(e) => setScrollLeftPx(e.currentTarget.scrollLeft)}
+        onMouseEnter={() => revealExplosionOverlay()}
+        onMouseLeave={() => scheduleHideExplosionOverlay(2200)}
         onPointerDown={(e) => {
           lastPointerTypeRef.current =
             e.pointerType === 'touch' || e.pointerType === 'pen' ? e.pointerType : 'mouse';
+          if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+            revealExplosionOverlay();
+            scheduleHideExplosionOverlay(3500);
+          }
         }}
         className="relative select-none w-full overflow-x-auto overflow-y-hidden pb-2 sm:pb-3 custom-scrollbar"
       >
@@ -1148,6 +1457,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
               className="mx-auto"
             >
               <svg
+                ref={svgRef}
                 role="img"
                 aria-label={
                   lang === 'de'
@@ -1160,7 +1470,9 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                 className="block overflow-visible"
                 preserveAspectRatio="xMidYMid meet"
                 onMouseLeave={() => {
-                  handleMouseLeave();
+                  if (!isDraggingRefLine) {
+                    handleMouseLeave();
+                  }
                 }}
               >
             <defs>
@@ -1945,13 +2257,11 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                   );
                 })()}
 
-                {/* Future / Rumored model forecast badge above bar */}
-                {model.isFuture && (() => {
+                {/* Future / Rumored model badge above bar: only show date (when date-sorted) or placeholder (when unscored); omit ~score numbers */}
+                {model.isFuture && ((sortBy === 'date' && Boolean(model.releaseDate)) || !hasFutureEstimatedScore) && (() => {
                   const labelText =
                     sortBy === 'date' && model.releaseDate
                       ? `~${formatMonthYearShort(model.releaseDate)}`
-                      : hasFutureEstimatedScore
-                      ? `~${Math.round(activeComp ? catRaw : score)}`
                       : model.expectedRelease
                       ? model.expectedRelease.replace(/\b20(\d{2})\b/, '$1').slice(0, 8)
                       : '🔮 ?';
@@ -2385,13 +2695,14 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                   {(() => {
                     const safeModelHref = toSafeHttpUrl(model.modelUrl);
                     return safeModelHref ? (() => {
-                    const modelNameTooltipText = model.isFuture
-                      ? (lang === 'de' ? 'Gerüchte-Quelle öffnen' : 'Open rumor source')
-                      : model.isPaid
-                      ? (lang === 'de' ? 'zum kostenpflichtigen\nChat' : 'to paid\nchat')
-                      : model.isApiOnlyOrArchived
-                      ? (lang === 'de' ? 'zur API-Konsole / Info' : 'to API console / info')
-                      : (lang === 'de' ? 'zum Chat' : 'to chat');
+                    const modelNameTooltipText =
+                      model.isFuture && !model.chatLink && !model.apiLink
+                        ? (lang === 'de' ? 'Gerüchte-Quelle öffnen' : 'Open rumor source')
+                        : model.isPaid
+                        ? (lang === 'de' ? 'zum kostenpflichtigen\nChat' : 'to paid\nchat')
+                        : model.isApiOnlyOrArchived
+                        ? (lang === 'de' ? 'zur API-Konsole / Info' : 'to API console / info')
+                        : (lang === 'de' ? 'zum Chat' : 'to chat');
 
                     return (
                       <a
@@ -2428,9 +2739,6 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                           fontWeight={isHovered || (hasActiveHighlight && highlighted) ? '700' : '600'}
                         >
                           {model.displayName}
-                          {model.isFuture && (
-                            <tspan fill="#7C3AED" fontWeight="bold"> 🔮</tspan>
-                          )}
                           {!model.isFuture && model.isNew && (
                             <tspan fill="#F59E0B" fontWeight="bold">{lang === 'de' ? ' ✦ NEU' : ' ✦ NEW'}</tspan>
                           )}
@@ -2460,9 +2768,6 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                       fontWeight={isHovered || (hasActiveHighlight && highlighted) ? '700' : '600'}
                     >
                       {model.displayName}
-                      {model.isFuture && (
-                        <tspan fill="#7C3AED" fontWeight="bold"> 🔮</tspan>
-                      )}
                       {!model.isFuture && model.isNew && (
                         <tspan fill="#F59E0B" fontWeight="bold">{lang === 'de' ? ' ✦ NEU' : ' ✦ NEW'}</tspan>
                       )}
@@ -2482,9 +2787,9 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
             const rightEdgeX = lineEndX - 2;
             const avgCollisionLeft =
               showAverageLine &&
-              averageMetrics !== null &&
-              Math.abs(getYPosForVal(averageMetrics.avg) - y75) < 38;
-            const badge75X = avgCollisionLeft ? marginLeft + 104 : marginLeft + 8;
+              activeRefLineVal !== null &&
+              Math.abs(getYPosForVal(activeRefLineVal) - y75) < 38;
+            const badge75X = avgCollisionLeft ? marginLeft + 116 : marginLeft + 8;
 
             const aboveText =
               lang === 'de'
@@ -2597,59 +2902,189 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
             );
           })()}
 
-          {/* Global Average Trendline Overlay */}
-          {showAverageLine && averageMetrics !== null && (() => {
+          {/* Interactive Draggable Average / Reference Scale Line Overlay */}
+          {showAverageLine && averageMetrics !== null && activeRefLineVal !== null && (() => {
+            const isCustom = customRefLineVal !== null;
             const avgY = getYPosForVal(averageMetrics.avg);
+            const refY = getYPosForVal(activeRefLineVal);
             const lineStartX = marginLeft - 4;
             const lineEndX = Math.max(lineStartX + 40, chartWidth - marginRight + 8);
-            const badgeText = `Ø ${formatDec(averageMetrics.avg, 1)}${activeComp ? '%' : ''}`;
-            const badgeW = badgeText.length * 8.2 + 16;
-            const badgeY = Math.max(12, avgY - 25);
+            const valueText = `${formatDec(activeRefLineVal, 1)}${activeComp ? '%' : ''}`;
+            const badgeText = isCustom ? `↕ ${valueText}` : `↕ Ø ${valueText}`;
+            const resetBtnW = isCustom ? 20 : 0;
+            const badgeW = badgeText.length * 7.8 + 16 + resetBtnW;
+            const badgeH = 23;
+            const badgeY = refY < topPadding + 14 ? Math.min(baselineY - badgeH - 4, refY + 6) : Math.max(8, refY - badgeH - 4);
+            const badgeX = Math.max(
+              marginLeft + 4,
+              Math.min(lineEndX - badgeW - 4, Math.max(marginLeft + 4, scrollLeftPx + 12))
+            );
+            const lineStroke = isCustom ? '#0284C7' : '#D97706';
+            const badgeFill = isCustom ? '#0369A1' : '#B45309';
+
             return (
-              <g className="pointer-events-none select-none">
-                {/* Soft backdrop stroke so dashed amber line reads clearly over dark flags and light gaps */}
-                <line
-                  x1={lineStartX}
-                  y1={avgY}
-                  x2={lineEndX}
-                  y2={avgY}
-                  stroke="#FFFFFF"
-                  strokeOpacity="0.8"
-                  strokeWidth="4"
-                  strokeLinecap="round"
-                />
-                <line
-                  x1={lineStartX}
-                  y1={avgY}
-                  x2={lineEndX}
-                  y2={avgY}
-                  stroke="#D97706"
-                  strokeWidth="2.25"
-                  strokeDasharray="7,4"
-                  strokeLinecap="round"
-                />
-                <rect
-                  x={marginLeft + 4}
-                  y={badgeY}
-                  width={badgeW}
-                  height={22}
-                  rx={5}
-                  fill="#B45309"
-                  stroke="#FFFFFF"
-                  strokeWidth="1.25"
-                />
-                <text
-                  x={marginLeft + 4 + badgeW / 2}
-                  y={badgeY + 15}
-                  textAnchor="middle"
-                  fill="#FFFFFF"
-                  fontSize="13"
-                  fontFamily="var(--font-mono)"
-                  fontWeight="700"
-                  className="font-mono tabular-nums"
+              <g className="select-none">
+                {/* Subtle ghost reference at true Ø whenever user dragged the ruler away from average */}
+                {isCustom && (
+                  <g className="pointer-events-none">
+                    <line
+                      x1={lineStartX}
+                      y1={avgY}
+                      x2={lineEndX}
+                      y2={avgY}
+                      stroke="#D97706"
+                      strokeOpacity="0.48"
+                      strokeWidth="1.5"
+                      strokeDasharray="3,4"
+                      strokeLinecap="round"
+                    />
+                    <text
+                      x={lineStartX - 4}
+                      y={avgY + 3.5}
+                      textAnchor="end"
+                      fill="#B45309"
+                      className="dark:fill-amber-400 font-mono font-bold"
+                      fontSize="10"
+                    >
+                      Ø
+                    </text>
+                  </g>
+                )}
+
+                {/* Draggable line & handle group */}
+                <g
+                  role="slider"
+                  aria-label={
+                    lang === 'de'
+                      ? 'Verschiebbare Vergleichslinie (Maßstab)'
+                      : 'Draggable comparison reference line'
+                  }
+                  aria-valuemin={minAxisScore}
+                  aria-valuemax={maxAxisScore}
+                  aria-valuenow={Math.round(activeRefLineVal * 10) / 10}
+                  className={isDraggingRefLine ? 'cursor-grabbing' : 'cursor-ns-resize'}
+                  style={{ touchAction: 'none' }}
+                  onPointerDown={handleRefLinePointerDown}
+                  onPointerMove={handleRefLinePointerMove}
+                  onPointerUp={handleRefLinePointerUp}
+                  onPointerCancel={handleRefLinePointerUp}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    setCustomRefLineVal(null);
+                  }}
                 >
-                  {badgeText}
-                </text>
+                  <title>
+                    {lang === 'de'
+                      ? isCustom
+                        ? `Vergleichslinie: ${valueText} (Ø ${formatDec(averageMetrics.avg, 1)}${activeComp ? '%' : ''}) — vertikal ziehen oder Doppelklick für Ø`
+                        : `Durchschnitt Ø ${valueText} — vertikal ziehen als Vergleichslinie / Maßstab`
+                      : isCustom
+                      ? `Reference line: ${valueText} (Ø ${formatDec(averageMetrics.avg, 1)}${activeComp ? '%' : ''}) — drag vertically or double-click to reset to Ø`
+                      : `Average Ø ${valueText} — drag vertically as a comparison ruler`}
+                  </title>
+
+                  {/* Wide invisible vertical hit target along the entire comparison line */}
+                  <rect
+                    x={lineStartX}
+                    y={refY - 11}
+                    width={Math.max(40, lineEndX - lineStartX)}
+                    height={22}
+                    fill="transparent"
+                    pointerEvents="all"
+                  />
+
+                  {/* Soft backdrop stroke so dashed line reads clearly over dark flags and light gaps */}
+                  <line
+                    x1={lineStartX}
+                    y1={refY}
+                    x2={lineEndX}
+                    y2={refY}
+                    stroke="#FFFFFF"
+                    strokeOpacity="0.88"
+                    strokeWidth={isDraggingRefLine ? '5' : '4.2'}
+                    strokeLinecap="round"
+                  />
+                  <line
+                    x1={lineStartX}
+                    y1={refY}
+                    x2={lineEndX}
+                    y2={refY}
+                    stroke={lineStroke}
+                    strokeWidth={isDraggingRefLine ? '2.8' : '2.25'}
+                    strokeDasharray={isCustom ? '8,3' : '7,4'}
+                    strokeLinecap="round"
+                  />
+
+                  {/* Draggable badge handle (tracks horizontal scroll so it stays reachable) */}
+                  <rect
+                    x={badgeX}
+                    y={badgeY}
+                    width={badgeW}
+                    height={badgeH}
+                    rx={6}
+                    fill={badgeFill}
+                    stroke="#FFFFFF"
+                    strokeWidth={isDraggingRefLine ? '1.75' : '1.25'}
+                  />
+                  <text
+                    x={badgeX + (badgeW - resetBtnW) / 2}
+                    y={badgeY + 15.5}
+                    textAnchor="middle"
+                    fill="#FFFFFF"
+                    fontSize="12.5"
+                    fontFamily="var(--font-mono)"
+                    fontWeight="700"
+                    className="font-mono tabular-nums pointer-events-none"
+                  >
+                    {badgeText}
+                  </text>
+
+                  {/* Integrated 1-click Reset-to-Ø button inside badge when moved off average */}
+                  {isCustom && (
+                    <g
+                      className="cursor-pointer"
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                      }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setCustomRefLineVal(null);
+                      }}
+                    >
+                      <title>
+                        {lang === 'de' ? 'Zurück auf Durchschnitt (Ø)' : 'Reset to average (Ø)'}
+                      </title>
+                      <line
+                        x1={badgeX + badgeW - resetBtnW}
+                        y1={badgeY + 4}
+                        x2={badgeX + badgeW - resetBtnW}
+                        y2={badgeY + badgeH - 4}
+                        stroke="rgba(255,255,255,0.4)"
+                        strokeWidth="1"
+                      />
+                      <rect
+                        x={badgeX + badgeW - resetBtnW}
+                        y={badgeY}
+                        width={resetBtnW}
+                        height={badgeH}
+                        rx={5}
+                        fill="transparent"
+                        pointerEvents="all"
+                      />
+                      <text
+                        x={badgeX + badgeW - resetBtnW / 2}
+                        y={badgeY + 15.5}
+                        textAnchor="middle"
+                        fill="#FFFFFF"
+                        fontSize="12"
+                        fontWeight="700"
+                        className="pointer-events-none"
+                      >
+                        ↺
+                      </text>
+                    </g>
+                  )}
+                </g>
               </g>
             );
           })()}
@@ -2666,11 +3101,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
             <>
               {/* Row 1: Flowing sentence — Rank, Favicon + Model Link, Release Date, Score, Active Segment, Storyline */}
               <div className="flex flex-wrap items-baseline gap-x-1 gap-y-0.5 text-slate-600 dark:text-slate-300 min-h-[20px] text-xs leading-5 font-sans">
-                {displayedModel.isFuture ? (
-                  <span className="shrink-0 leading-5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-violet-100 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 font-semibold border border-violet-200 dark:border-violet-800/70">
-                    🔮 {lang === 'de' ? 'Zukunft / Gerücht' : 'Future / Rumor'}
-                  </span>
-                ) : (
+                {displayedModel.rank > 0 && (
                   <span className="shrink-0 leading-5">
                     {lang === 'de' ? 'Auf Rang' : 'Rank'}{' '}
                     <strong className="font-semibold text-slate-900 dark:text-white tabular-nums">
@@ -2767,9 +3198,9 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                   <span className="shrink-0 leading-5 text-violet-700 dark:text-violet-300 font-medium">
                     🔮{' '}
                     {displayedModel.releaseDate
-                      ? `${lang === 'de' ? 'erwartet ca.' : 'est.'} ${formatReleaseDateLocalized(displayedModel.releaseDate, lang)}`
+                      ? `${lang === 'de' ? 'ca.' : 'est.'} ${formatReleaseDateLocalized(displayedModel.releaseDate, lang)}`
                       : displayedModel.expectedRelease
-                      ? `${lang === 'de' ? 'erwartet' : 'expected'} ${displayedModel.expectedRelease}`
+                      ? `${lang === 'de' ? 'ca.' : 'est.'} ${displayedModel.expectedRelease}`
                       : lang === 'de'
                       ? 'noch unveröffentlicht'
                       : 'unreleased'}
@@ -2791,26 +3222,30 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                     displayedModel.scoreNewReported ??
                     displayedModel.scoreNewCalculated;
                   if (rawScore === null || rawScore === undefined || (displayedModel.isFuture && rawScore <= 0)) return null;
+                  const displayScoreNum =
+                    displayedModel.isFuture && typeof rawScore === 'number'
+                      ? Math.round(rawScore)
+                      : rawScore;
                   const formattedScore =
-                    typeof rawScore === 'number'
-                      ? Number.isInteger(rawScore)
-                        ? String(rawScore)
-                        : formatDec(rawScore, 1)
-                      : String(rawScore);
+                    typeof displayScoreNum === 'number'
+                      ? Number.isInteger(displayScoreNum)
+                        ? String(displayScoreNum)
+                        : formatDec(displayScoreNum, 1)
+                      : String(displayScoreNum);
                   const pointsWord =
                     lang === 'de'
-                      ? rawScore === 1
+                      ? displayScoreNum === 1
                         ? 'Punkt'
                         : 'Punkten'
-                      : rawScore === 1
+                      : displayScoreNum === 1
                       ? 'point'
                       : 'points';
                   return (
                     <span className="shrink-0 leading-5">
                       {displayedModel.isFuture
                         ? lang === 'de'
-                          ? 'mit Prognose'
-                          : 'with forecast'
+                          ? 'mit rund'
+                          : 'with around'
                         : lang === 'de'
                         ? 'mit'
                         : 'with'}{' '}
@@ -2821,7 +3256,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                             : 'text-emerald-700 dark:text-emerald-400'
                         }`}
                       >
-                        {displayedModel.isFuture ? `~${formattedScore}` : formattedScore}
+                        {formattedScore}
                       </strong>{' '}
                       {pointsWord}
                     </span>

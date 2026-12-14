@@ -436,9 +436,7 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                 <Trophy className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
               )}
               <h3 className="text-xs font-bold text-slate-900 dark:text-white whitespace-nowrap">
-                {lang === 'de'
-                  ? 'Benchmark-Scores (5 Quellen · Täglich / 24 Std.)'
-                  : 'Benchmark Scores (5 Sources · Daily / 24h)'}
+                {lang === 'de' ? 'Benchmark-Scores' : 'Benchmark Scores'}
               </h3>
               {isAnyScoreChecking && (
                 <span className="text-[11px] text-slate-600 dark:text-slate-400 truncate">

@@ -46,11 +46,6 @@ export const SheetWriteConfirmDialog: React.FC<SheetWriteConfirmDialogProps> = (
               ? `${pendingWrite.length} Änderung(en) in Google Sheets schreiben?`
               : `Write ${pendingWrite.length} change(s) to Google Sheets?`}
           </h3>
-          <p className="text-xs text-slate-700 dark:text-slate-300 mt-1">
-            {lang === 'de'
-              ? 'Alle ausgewählten Änderungen werden direkt in Google Sheets übernommen.'
-              : 'All selected updates will be applied directly to Google Sheets.'}
-          </p>
         </div>
       </div>
 

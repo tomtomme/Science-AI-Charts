@@ -4,6 +4,7 @@ import { fetchWithTimeout as baseFetchWithTimeout } from '../src/utils/fetchWith
 import { TOP_LLM_RUMOR_SOURCES } from '../src/data/futureRumorSources.ts';
 import type {
   ExistingFutureRumorSnapshot,
+  FutureEstimatedScores,
   FutureRumorConfidence,
   FutureRumorDiffField,
   FutureRumorDiffUpdate,
@@ -1166,21 +1167,30 @@ function computeProjectedNewScore(s: {
   excelAnalyst: number | null;
   gdpx: number | null;
   vals: number | null;
+  plotReading?: number | null;
 }): number | null {
   const weighted: Array<{ val: number; weight: number }> = [];
-  const push = (v: number | null, weight: number, isIntegrity = false) => {
-    if (v === null || !Number.isFinite(v)) return;
-    const norm = isIntegrity && v < 0 ? Math.max(0, Math.min(100, (v + 300) / 4)) : Math.max(0, Math.min(100, v));
-    weighted.push({ val: norm, weight });
+  const push = (
+    v: number | null | undefined,
+    weight: number,
+    options?: { isIntegrity?: boolean; quadratic?: boolean }
+  ) => {
+    if (typeof v !== 'number' || !Number.isFinite(v)) return;
+    const norm =
+      options?.isIntegrity && v < 0
+        ? Math.max(0, Math.min(100, (v + 300) / 4))
+        : Math.max(0, Math.min(100, v));
+    weighted.push({ val: options?.quadratic ? (norm * norm) / 100 : norm, weight });
   };
   push(s.iq, 0.5);
   push(s.nonHallucination, 1.0);
   push(s.scienceKnowledge, 1.0);
-  push(s.integrity, 1.0, true);
+  push(s.integrity, 1.0, { isIntegrity: true });
   push(s.diagnostics, 1.0);
-  push(s.excelAnalyst, 1.0);
+  push(s.excelAnalyst, 0.5);
   push(s.gdpx, 1.0);
   push(s.vals, 0.5);
+  push(s.plotReading, 1.0, { quadratic: true });
   const totalWeight = weighted.reduce((acc, item) => acc + item.weight, 0);
   if (totalWeight <= 0) return null;
   const sum = weighted.reduce((acc, item) => acc + item.val * item.weight, 0);
@@ -1369,6 +1379,8 @@ export async function researchFutureRumoredModels(
           usPrice: f.usPrice ? String(f.usPrice).trim().slice(0, 32) : '',
           aaModelName: f.aaModelName ? String(f.aaModelName).trim().slice(0, 90) : undefined,
           apiModelName: f.apiModelName ? String(f.apiModelName).trim().slice(0, 90) : undefined,
+          chatUrl: f.chatUrl ? String(f.chatUrl).trim().slice(0, 240) : undefined,
+          apiUrl: f.apiUrl ? String(f.apiUrl).trim().slice(0, 240) : undefined,
           scoreNew: typeof f.scoreNew === 'number' && Number.isFinite(f.scoreNew) ? f.scoreNew : null,
         }))
     : [];
@@ -1390,7 +1402,7 @@ export async function researchFutureRumoredModels(
       ? existingFutureList
           .map(
             (ef) =>
-              `- Row ${ef.sheetRowNumber} | Name="${ef.modelName}" | Company="${ef.companyName || '?'}" | Date="${ef.estimatedReleaseDate || '?'}" | Price(DE/US)="${ef.dePrice || '-'} / ${ef.usPrice || '-'}" | Storyline="${ef.storyline || ''}"`
+              `- Row ${ef.sheetRowNumber} | Name="${ef.modelName}" | Company="${ef.companyName || '?'}" | Date="${ef.estimatedReleaseDate || '?'}" | Price(DE/US)="${ef.dePrice || '-'} / ${ef.usPrice || '-'}" | Chat="${ef.chatUrl || '-'}" | API="${ef.apiUrl || '-'}" | Storyline="${ef.storyline || ''}"`
           )
           .join('\n')
       : '(none currently in Sheet)';
@@ -1493,6 +1505,47 @@ export async function researchFutureRumoredModels(
     },
   });
 
+  // Compute empirical recent frontier pace from labTrajectories so Gemini doesn't under-predict distant releases
+  const frontierPaceSummary = (() => {
+    const dated = labTrajectories
+      .filter((b) => /^\d{4}-\d{2}-\d{2}$/.test(b.releaseDate) && typeof b.scoreNew === 'number')
+      .sort((a, b) => a.releaseDate.localeCompare(b.releaseDate));
+    if (dated.length < 3) return '';
+    let maxIq = 0;
+    let maxSci = 0;
+    let maxFinal = 0;
+    for (const b of dated) {
+      if (typeof b.scores.iq === 'number' && b.scores.iq > maxIq) maxIq = b.scores.iq;
+      if (typeof b.scores.scienceKnowledge === 'number' && b.scores.scienceKnowledge > maxSci) {
+        maxSci = b.scores.scienceKnowledge;
+      }
+      if (typeof b.scoreNew === 'number' && b.scoreNew > maxFinal) maxFinal = b.scoreNew;
+    }
+    const topByDate: Array<{ date: string; iq: number; sci: number; final: number }> = [];
+    let runIq = 0;
+    let runSci = 0;
+    let runFinal = 0;
+    for (const b of dated) {
+      runIq = Math.max(runIq, b.scores.iq ?? 0);
+      runSci = Math.max(runSci, b.scores.scienceKnowledge ?? 0);
+      runFinal = Math.max(runFinal, b.scoreNew ?? 0);
+      topByDate.push({ date: b.releaseDate, iq: runIq, sci: runSci, final: runFinal });
+    }
+    const latest = topByDate[topByDate.length - 1];
+    const cutoffMs = Date.parse(`${latest.date}T00:00:00Z`) - 180 * 86400_000;
+    const earlier =
+      topByDate.find((p) => Date.parse(`${p.date}T00:00:00Z`) >= cutoffMs) || topByDate[0];
+    const spanMonths = Math.max(
+      1,
+      (Date.parse(`${latest.date}T00:00:00Z`) - Date.parse(`${earlier.date}T00:00:00Z`)) /
+        (30.4 * 86400_000)
+    );
+    const iqPerMonth = Math.max(1.2, (latest.iq - earlier.iq) / spanMonths);
+    const sciPerMonth = Math.max(1.2, (latest.sci - earlier.sci) / spanMonths);
+    const finalPerMonth = Math.max(1.0, (latest.final - earlier.final) / spanMonths);
+    return `Current Released Frontier Peak: Final=${maxFinal.toFixed(1)}, IQ=${maxIq.toFixed(1)}, Science=${maxSci.toFixed(1)}. Recent ~${spanMonths.toFixed(1)}-month empirical frontier velocity: ~+${iqPerMonth.toFixed(1)} IQ/month, ~+${sciPerMonth.toFixed(1)} Science/month, ~+${finalPerMonth.toFixed(1)} Final/month (accelerating non-linearly!).`;
+  })();
+
   // Evergreen, evidence-first, non-destructive diff-aware prompt
   const prompt = `You are an investigative frontier-AI intelligence analyst curating the "Upcoming Leaks & Rumors (Next 4 Months)" tracker of an AI Science Benchmark app.
 Today's date is ${todayIso}.
@@ -1507,6 +1560,7 @@ Below is the list of future/rumored models ALREADY tracked in the user's Google 
   1. A stealth codename was newly attributed to a lab, renamed, or confirmed under an official model name (e.g. codename → confirmed name / company).
   2. The expected release date or window shifted meaningfully (e.g. delayed or narrowed down to a concrete date by >= 10 days).
   3. Materially new leak, architecture, pricing, or benchmark evidence emerged (or a paid-lab future row currently has empty Price(DE/US)="- / -" and clearly belongs to a known paid subscription tier).
+  4. An existing stealth/codename model is NOW live/publicly testable and gained a direct \`proposedChatUrl\` (Chat/Arena/Playground) and/or \`proposedApiUrl\` (API/OpenRouter/console) that is currently missing.
 - If an existing future model has NO concrete new change in the live signals below, OMIT it completely from "updates"! Do NOT invent cosmetic rewrites of existing storylines.
 
 TASK B — FIND ALL ADDITIONAL NEW UPCOMING LLMs NOT YET IN THE SHEET ("models"):
@@ -1524,25 +1578,28 @@ ${recentlyShippedText}
    - A concrete **leaked model name / codename / delayed release report / silent routing report** from TestingCatalog, YouTube video chapters, Reddit, or Insider Press (Reuters / Bloomberg / The Information / @btibor91 / OrcaRouter).
    - A concrete **pre-release GitHub PR / gated Hugging Face repo** adding a new model architecture or checkpoint.
    - An official teaser, confirmed delay report (e.g. Q1/early Q2), or Row 36 watchlist item with a plausible 4-month window.
-5. **NEVER INVENT FAR-FUTURE MAJOR VERSION JUMPS**:
+5. **NEVER INVENT FAR-FUTURE MAJOR VERSION JUMPS — AND USE "Next" FOR UNCERTAIN VERSION NUMBERS**:
    - Do NOT fabricate hypothetical +1/+2 major generation jumps 9–18 months out unless a concrete live signal below explicitly names that exact model!
+   - **UNCERTAIN VERSIONING RULE**: Never output a bare, unversioned family name like \`"Kimi Flash"\` or \`"Muse Spark"\` when the version number is unconfirmed, and NEVER invent/guess a version number (like \`"1.4"\` vs \`"2"\`) unless a live signal explicitly states it. Instead, append \`"Next"\` (e.g. \`"Kimi Flash Next"\`, \`"Muse Spark Next"\`, \`"DeepSeek Flash Next"\`)!
 6. **ONLY GENERAL-PURPOSE MULTIMODAL LLMs (+VISION / IMAGE INPUT)**:
    - STRICTLY FORBIDDEN: NO video generators, NO image/diffusion generators, NO audio/speech/music models, NO embedding/OCR-only models, and NO standalone agent apps / IDEs / harnesses / wrappers.
 7. **DIVERSIFY ACROSS LABS**: At most 4 new upcoming LLMs per company (so distinct leaked tiers from the same family — e.g., Flash/Air/27B or Helium/Krypton — can all be tracked without crowding out other labs).
-8. **CALIBRATED 8-BENCHMARK FORECAST**: For each NEW model in "models", extrapolate realistic 0–100 scores tightly from that lab's predecessor in the Baseline Table below (+1 to +4.5 points for flagship updates; lower/mixed for smaller, fast, or open-weight tiers — never lazily assign 95–100).
-9. **TIER-MATCHED DE & US PRICE FORECAST**: For EVERY paid-lab model (OpenAI, Anthropic, Google, SpaceXSI/xAI, Meta paid tiers, Kimi Pro, etc.), ALWAYS populate realistic tier-matched \`dePrice\` (EUR, e.g. \`0-5€\`, \`0-8€\`, \`14-22€\`, \`18-21€\`, \`23€\`, \`100-220€\`, \`107-214€\`, \`103-510€\`) and \`usPrice\` (USD, e.g. \`$0-5\`, \`$0-8\`, \`$17-20\`, \`$20\`, \`$100-200\`, \`$100-500\`) matching that lab's equivalent tier in the Baseline Table below! Leave \`dePrice\`/\`usPrice\` as \`""\` ONLY for genuinely free-chat / open-weights labs (e.g. Qwen, DeepSeek, GLM, MiniMax, Llama, free stealth endpoints).
+8. **TIME-HORIZON-SCALED CORE-ANCHOR FORECAST (DO NOT UNDER-PREDICT!)**:
+   - ${frontierPaceSummary || 'Frontier IQ and Science scores have been climbing rapidly (+2 to +4 pts/month across top labs).'}
+   - Your **3 PRIMARY CORE ANCHORS** are \`iq\`, \`nonHallucination\`, and \`scienceKnowledge\` (plus \`plotReading = 0\` ONLY if strictly text-only / no vision input). All other dependent benchmarks (\`diagnostics\`, \`excelAnalyst\`, \`gdpx\`, \`vals\`, \`integrity\`, \`plotReading\`) are **automatically imputed live** from these 3 core anchors by the Sheet's empirical regressions — so calibrate \`iq\`, \`nonHallucination\`, and \`scienceKnowledge\` with extreme care!
+   - **SCALE BY TIME HORIZON & TIER (avoid overly conservative flat +1..+4 caps!)**:
+     * Near-term point-release flagship (+0.5–1.5 months out): \`+2.5 to +6\` IQ & Science over that lab's predecessor. Note: repeated RL point-releases (.1/.2/.3) often gain IQ/Science while holding flat or slightly losing \`nonHallucination\` (-1 to -4 pts) unless fresh pre-training!
+     * Mid-to-far frontier or new major pre-training generation (+2–4 months out, e.g. Gemini 5, Claude Model 5/7, GPT-6.3+ / next-gen flagships): extrapolate with the non-linear frontier velocity — \`+6 to +14\` IQ & \`+5 to +13\` Science above that lab's current baseline (and fresh base pre-training typically rebounds \`nonHallucination\` upward!). A flagship arriving 3–4 months after current leaders should clearly surpass today's released frontier peak, NOT sit below it.
+     * Fast / Mini / Flash / Air / mid-tier / open-weight models: calibrate against that lab's matching smaller tier (e.g. Hydrogen/Flash/Sonnet/Terra/Luna), scaled forward by release horizon.
+9. **LIVE STEALTH LINKS (Col AF & AG)**:
+   - ONLY when a stealth / cloaked / codename model is **ALREADY LIVE & USABLE RIGHT NOW** (e.g. testable on OpenRouter, LMArena, OpenCode, or a provider Playground/API), set \`isLiveStealth: true\` and populate \`chatUrl\` (direct Chat/Arena/Playground URL) and/or \`apiUrl\` (direct API key / OpenRouter model / console URL) from the live signals. Leave \`chatUrl\` and \`apiUrl\` as \`""\` for unreleased/rumored-only models!
+10. **TIER-MATCHED DE & US PRICE FORECAST**: For EVERY paid-lab model (OpenAI, Anthropic, Google, SpaceXSI/xAI, Meta paid tiers, Kimi Pro, etc.), ALWAYS populate realistic tier-matched \`dePrice\` (EUR, e.g. \`0-5€\`, \`0-8€\`, \`14-22€\`, \`18-21€\`, \`23€\`, \`100-220€\`, \`107-214€\`, \`103-510€\`) and \`usPrice\` (USD, e.g. \`$0-5\`, \`$0-8\`, \`$17-20\`, \`$20\`, \`$100-200\`, \`$100-500\`) matching that lab's equivalent tier in the Baseline Table below! Leave \`dePrice\`/\`usPrice\` as \`""\` ONLY for genuinely free-chat / open-weights labs (e.g. Qwen, DeepSeek, GLM, MiniMax, Llama, free stealth endpoints).
 
 CURRENT BENCHMARK SCALE DEFINITIONS (all scores use the 0–100 scale matching the baseline table):
-- iq (AA Intelligence Index v5): 0–100 (top frontier ~50–68)
-- nonHallucination (AA Non-Hallucination Rate v1.1 %): 0–100 (top frontier ~55–95)
-- scienceKnowledge (AA Omniscience Accuracy v1.1 %): 0–100 (top frontier ~45–82)
-- integrity (Integrity-Bench rescaled 0–100 %): 0–100 (top frontier ~65–86)
-- diagnostics (Medical Diagnostics MLCR-AA %): 0–100 (top frontier ~25–50)
-- excelAnalyst (AA Analyst Agent Data Analysis %): 0–100 (top frontier ~48–68)
-- gdpx (Experimenting & Engineering SemiAnalysis GDPx %): 0–100 (top frontier ~8–25)
-- vals (Economic & Legal Work Vals Index v2.2 %): 0–100 (top frontier ~58–74)
-- trickQuestions (SimpleBench.com %): 0–100 (top frontier ~70–95)
-- plotReading (AA-MMMU-Pro %): 0–100 (top frontier ~78–92; set to 0 if strictly text-only / no vision input)
+- iq (AA Intelligence Index v5 — CORE ANCHOR): 0–100 (current released peak ~62–72; Q1/Q2 2027 frontier ~70–84)
+- nonHallucination (AA Non-Hallucination Rate v1.1 % — CORE ANCHOR): 0–100 (Google ~85–96, Meta ~75–85, Anthropic/OpenAI ~36–68; fresh pre-training higher, late RL point-releases often slightly lower)
+- scienceKnowledge (AA Omniscience Accuracy v1.1 % — CORE ANCHOR): 0–100 (current released peak ~65–80; Q1/Q2 2027 frontier ~74–90)
+- integrity, diagnostics, excelAnalyst, gdpx, vals, trickQuestions, plotReading: dependent metrics (still emit consistent estimates as fallback; client/Sheet will live-impute them from the 3 core anchors; set \`plotReading: 0\` ONLY if strictly text-only / no vision input).
 
 EXISTING FUTURE MODELS ALREADY IN USER'S SHEET (CHECK FOR CONCRETE DIFFS ONLY → "updates"; NEVER DUPLICATE IN "models"):
 ${existingFutureBlockText}
@@ -1574,6 +1631,8 @@ Return ONLY valid JSON (no markdown commentary outside the JSON):
       "proposedStoryline": "Updated crisp English sentence (max 150 chars) citing the concrete new leak/change (keep existing if unchanged)",
       "proposedDePrice": "Estimated DE monthly chat price if newly known/changed (e.g. '14-22€'), or keep existing exact value",
       "proposedUsPrice": "Estimated US monthly chat price if newly known/changed (e.g. '$17-20'), or keep existing exact value",
+      "proposedChatUrl": "Direct https:// Chat/Arena URL ONLY if this stealth model is ALREADY live now and missing a chat URL; else ''",
+      "proposedApiUrl": "Direct https:// API/OpenRouter/console URL ONLY if this stealth model is ALREADY live now and missing an API URL; else ''",
       "changeSummary": "Short German or English summary (max 110 chars) of WHAT changed (e.g. 'Release shifted from Dec 2026 to Jan 2027 per Polymarket')",
       "sourceName": "Exact primary source name from the live signals above",
       "sourceUrl": "Exact verifiable https:// URL from the live signals above",
@@ -1582,34 +1641,37 @@ Return ONLY valid JSON (no markdown commentary outside the JSON):
   ],
   "models": [
     {
-      "modelName": "Exact NEW leaked/rumored model name or stealth codename NOT already in the Sheet",
-      "aaModelName": "Model Name & expected reasoning tier (e.g. 'GPT-6.3 Astra (Max)', or same as modelName)",
+      "modelName": "Exact NEW leaked/rumored model name or stealth codename NOT already in the Sheet (use '<Family> Next' if version number is unconfirmed!)",
+      "aaModelName": "Model Name & expected reasoning tier (e.g. 'GPT-6.3 Sol (Max)', or same as modelName)",
       "companyName": "Canonical lab name (or 'Suspected: <Lab>' / 'Unknown (Stealth)' if unattributed stealth model)",
       "flag": "Country flag emoji (🇺🇸, 🇨🇳, 🇫🇷, 🌐)",
       "expectedWindow": "Concise 4-month window (e.g. 'Late Dec 2026', 'Jan 2027', 'Q1 2027', 'Mar 2027', 'Apr 2027')",
       "estimatedReleaseDate": "YYYY-MM-DD strictly after ${todayIso} and within the near-term ~4-month window",
       "confidence": "high" | "medium" | "speculative",
       "storyline": "One crisp English sentence (max 150 chars) citing the exact leak, stealth sighting, PR, chapter, or Polymarket signal",
-      "forecastBasis": "Short note (max 90 chars) explaining which predecessor baseline this score extrapolates from",
+      "forecastBasis": "Short note (max 90 chars) explaining which predecessor baseline + horizon pace this extrapolates from",
       "sourceName": "Exact primary source name from the live signals above",
       "sourceUrl": "Exact verifiable https:// URL copied from the matching live signal above",
       "signals": ["Concrete evidence point 1 from live feed", "Concrete evidence point 2"],
+      "isLiveStealth": false,
+      "chatUrl": "Direct https:// Chat/Arena/Playground URL ONLY if isLiveStealth=true; otherwise ''",
+      "apiUrl": "Direct https:// API/OpenRouter/console URL ONLY if isLiveStealth=true; otherwise ''",
       "dePrice": "REQUIRED for paid labs: expected DE monthly chat price matching that lab's tier (e.g. '0-5€', '0-8€', '14-22€', '18-21€', '23€', '100-220€', '107-214€', '103-510€'); '' ONLY if genuinely free chat / open-weights / stealth",
       "usPrice": "REQUIRED for paid labs: expected US monthly chat price matching that lab's tier (e.g. '$0-5', '$0-8', '$17-20', '$20', '$100-200', '$100-500'); '' ONLY if genuinely free chat / open-weights / stealth",
       "apiModelName": "Exact leaked/stealth API slug if known or probable kebab-case slug",
       "apiProviderSource": "Expected API provider ('Official API', 'OpenRouter', 'Hugging Face', 'Stealth Endpoint', etc.)",
       "apiEndpointUrl": "Expected API chat/messages endpoint URL (matching that lab's baseline endpoint or OpenRouter)",
       "estimatedScores": {
-        "iq": 65.0,
-        "nonHallucination": 84.0,
-        "scienceKnowledge": 70.0,
-        "integrity": 79.0,
-        "diagnostics": 43.0,
-        "excelAnalyst": 63.0,
-        "gdpx": 19.5,
-        "vals": 70.0,
-        "trickQuestions": 84.0,
-        "plotReading": 88.5
+        "iq": 74.0,
+        "nonHallucination": 86.0,
+        "scienceKnowledge": 79.0,
+        "integrity": 81.0,
+        "diagnostics": 49.0,
+        "excelAnalyst": 67.0,
+        "gdpx": 25.0,
+        "vals": 73.0,
+        "trickQuestions": 87.0,
+        "plotReading": 90.0
       }
     }
   ]
@@ -1770,6 +1832,15 @@ Return ONLY valid JSON (no markdown commentary outside the JSON):
     const proposedDePrice = cleanPropDePrice || existingDePrice;
     const proposedUsPrice = cleanPropUsPrice || existingUsPrice;
 
+    const rawPropChatUrl = String(raw?.proposedChatUrl ?? '').trim();
+    const rawPropApiUrl = String(raw?.proposedApiUrl ?? '').trim();
+    const cleanPropChatUrl = /^https?:\/\//i.test(rawPropChatUrl) ? rawPropChatUrl.slice(0, 240) : '';
+    const cleanPropApiUrl = /^https?:\/\//i.test(rawPropApiUrl) ? rawPropApiUrl.slice(0, 240) : '';
+    const existingChatUrl = (existing.chatUrl || '').trim();
+    const existingApiUrl = (existing.apiUrl || '').trim();
+    const proposedChatUrl = cleanPropChatUrl || existingChatUrl;
+    const proposedApiUrl = cleanPropApiUrl || existingApiUrl;
+
     if (
       rawPropStory &&
       rawPropStory.toLowerCase() !== existingStoryClean.toLowerCase() &&
@@ -1782,6 +1853,12 @@ Return ONLY valid JSON (no markdown commentary outside the JSON):
     }
     if (proposedUsPrice && proposedUsPrice !== existingUsPrice) {
       changedFields.push('usPrice');
+    }
+    if (proposedChatUrl && proposedChatUrl !== existingChatUrl) {
+      changedFields.push('chatUrl');
+    }
+    if (proposedApiUrl && proposedApiUrl !== existingApiUrl) {
+      changedFields.push('apiUrl');
     }
 
     if (changedFields.length === 0) continue;
@@ -1806,12 +1883,16 @@ Return ONLY valid JSON (no markdown commentary outside the JSON):
       existingStoryline: existingStoryClean || existing.storyline,
       existingDePrice: existingDePrice || undefined,
       existingUsPrice: existingUsPrice || undefined,
+      existingChatUrl: existingChatUrl || undefined,
+      existingApiUrl: existingApiUrl || undefined,
       proposedModelName,
       proposedCompanyName,
       proposedReleaseDate,
       proposedStoryline: rawPropStory || existingStoryClean || existing.storyline,
       proposedDePrice: proposedDePrice || undefined,
       proposedUsPrice: proposedUsPrice || undefined,
+      proposedChatUrl: proposedChatUrl || undefined,
+      proposedApiUrl: proposedApiUrl || undefined,
       changeSummary:
         changeSummary ||
         `Updated: ${changedFields.join(', ')}`,
@@ -2006,6 +2087,22 @@ Return ONLY valid JSON (no markdown commentary outside the JSON):
       cleanOptStr(raw?.usPrice, 32) ||
       (!isStealthCompany && !isExplicitlyFreeOrOpen ? tierPriceBaseline?.usPrice || '' : '');
 
+    const rawChatUrl = cleanOptStr(raw?.chatUrl, 240);
+    const rawApiUrl = cleanOptStr(raw?.apiUrl, 240);
+    const isLiveStealth =
+      Boolean(raw?.isLiveStealth) ||
+      (isStealthCompany && (/^https?:\/\//i.test(rawChatUrl) || /^https?:\/\//i.test(rawApiUrl)));
+    const chatUrl = isLiveStealth && /^https?:\/\//i.test(rawChatUrl) ? rawChatUrl : '';
+    const apiUrl = isLiveStealth && /^https?:\/\//i.test(rawApiUrl) ? rawApiUrl : '';
+
+    // Core anchors by default: IQ, Non-Hallu, Science (+ plotReading = 0 ONLY if text-only/blind)
+    const rawAnchorKeys: Array<keyof FutureEstimatedScores> = [
+      'iq',
+      'nonHallucination',
+      'scienceKnowledge',
+      ...(estimatedScores.plotReading === 0 ? (['plotReading'] as const) : []),
+    ];
+
     models.push({
       id: `rumor-${norm.replace(/\s+/g, '-')}-${i + 1}`,
       modelName,
@@ -2019,6 +2116,7 @@ Return ONLY valid JSON (no markdown commentary outside the JSON):
       sourceName,
       signals,
       estimatedScores,
+      rawAnchorKeys,
       estimatedNewScore,
       forecastBasis: forecastBasis || undefined,
       dePrice: dePrice || undefined,
@@ -2027,6 +2125,9 @@ Return ONLY valid JSON (no markdown commentary outside the JSON):
       apiModelName: apiModelName || undefined,
       apiProviderSource: apiProviderSource || undefined,
       apiEndpointUrl: apiEndpointUrl || undefined,
+      isLiveStealth: isLiveStealth || undefined,
+      chatUrl: chatUrl || undefined,
+      apiUrl: apiUrl || undefined,
     });
 
     if (models.length >= targetCount) break;

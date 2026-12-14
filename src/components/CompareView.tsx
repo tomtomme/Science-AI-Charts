@@ -145,11 +145,15 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
 
   const rankMap = useMemo(() => {
     const map = new Map<string, number>();
-    rankedModels.forEach((m) => {
-      map.set(m.id, m.rank);
+    let nextRank = 1;
+    pickerModels.forEach((m) => {
+      const s = getScoreForMode(m, scoreMode);
+      if (typeof s === 'number' && s > 0) {
+        map.set(m.id, nextRank++);
+      }
     });
     return map;
-  }, [rankedModels]);
+  }, [pickerModels, scoreMode]);
 
   const maxCompareCount = Math.max(
     2,

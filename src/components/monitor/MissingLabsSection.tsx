@@ -840,6 +840,27 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
       }
 
       setShowConfirmDialog(false);
+      // Immediately clear written selections so the write button grays out right away
+      const writtenLookupKeys = new Set(
+        selectedLookupEntries.map((e) => e.company.trim().toLowerCase())
+      );
+      const writtenEcoKeys = new Set(
+        selectedEcosystemDrafts.map((e) => e.companyName.trim().toLowerCase())
+      );
+      setDrafts((prev) => {
+        const next = { ...prev };
+        for (const [k, d] of Object.entries(prev)) {
+          const norm = d.companyName.trim().toLowerCase();
+          if (writtenLookupKeys.has(norm) || writtenEcoKeys.has(norm)) {
+            next[k] = {
+              ...d,
+              writeLookup: writtenLookupKeys.has(norm) ? false : d.writeLookup,
+              writeEcosystem: writtenEcoKeys.has(norm) ? false : d.writeEcosystem,
+            };
+          }
+        }
+        return next;
+      });
       onWriteSuccess(summaryParts.join(' · '));
       await onRefreshFromSheets(activeSpreadsheetId);
     } catch (err) {
@@ -887,8 +908,8 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
           <Building2 className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
           <span className="text-xs font-bold text-slate-900 dark:text-white whitespace-nowrap">
             {lang === 'de'
-              ? `Fehlende Labore (${lookupRangeLabel} & Ökosystem · Lokal beim Laden / Recherche manuell)`
-              : `Missing Labs (${lookupRangeLabel} & Ecosystem · Local on Load / Manual Research)`}
+              ? `Fehlende Labore (${lookupRangeLabel} & Ökosystem)`
+              : `Missing Labs (${lookupRangeLabel} & Ecosystem)`}
           </span>
         </button>
 
@@ -987,12 +1008,6 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
 
       {isExpanded && visibleMissingLabs.length > 0 && (
         <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
-          <div className="px-3 py-1.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 text-[11px] text-slate-600 dark:text-slate-400">
-            {lang === 'de'
-              ? `Berücksichtigt nur veröffentlichte, getestete Modelle ab 2025 (Zukunfts-/Stealth-Gerüchte und Codenamen werden automatisch ausgeschlossen). Zuordnungseinträge werden alphabetisch in ${lookupRangeLabel} einsortiert.`
-              : `Includes only released, benchmarked models from 2025 onward (future/stealth rumors and codenames are excluded automatically). Lookup entries are sorted alphabetically into ${lookupRangeLabel}.`}
-          </div>
-
           <div className="divide-y divide-slate-200/80 dark:divide-slate-800/80 max-h-[420px] overflow-y-auto">
             {visibleMissingLabs.map((lab) => {
               const d = drafts[lab.key];
@@ -1328,7 +1343,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
                     : 'Sign in with Google first'
                   : undefined
               }
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-500 dark:disabled:text-slate-400 disabled:cursor-not-allowed"
             >
               <Save className="w-3.5 h-3.5" />
               <span>
@@ -1354,11 +1369,6 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
                       ? 'Fehlende Labore in Google Sheets schreiben?'
                       : 'Write missing labs to Google Sheets?'}
                   </h3>
-                  <p className="text-xs text-slate-700 dark:text-slate-300 mt-1">
-                    {lang === 'de'
-                      ? 'Bitte prüfe die folgenden Änderungen, bevor sie direkt in deine Tabellenblätter geschrieben werden.'
-                      : 'Please review the following updates before writing them directly to your Google Sheets.'}
-                  </p>
                 </div>
               </div>
               <button

@@ -23,6 +23,12 @@ import {
   normalizeChronologicalDate,
   SheetRowDateEntry,
 } from '../utils/sheetChronology';
+import {
+  DEFAULT_FUTURE_CORE_ANCHOR_KEYS,
+  evaluateLiveImputedFutureScores,
+  fitLiveImputationsFromRows,
+  LiveImputationContext,
+} from './imputationSetupService';
 
 const KNOWN_LAB_API_DEFAULTS: Record<string, { source: string; endpoint: string }> = {
   openai: { source: 'Official API', endpoint: 'https://api.openai.com/v1/chat/completions' },
@@ -65,10 +71,10 @@ function normalizeEstimatedScoreTo0100(
 
 export function computeEstimatedNewScore(s: FutureEstimatedScores): number | null {
   const weightedTerms: Array<{ val: number; weight: number }> = [];
-  const add = (key: keyof FutureEstimatedScores, weight: number) => {
+  const add = (key: keyof FutureEstimatedScores, weight: number, transform?: (v: number) => number) => {
     const norm = normalizeEstimatedScoreTo0100(key, s[key]);
     if (norm !== null) {
-      weightedTerms.push({ val: norm, weight });
+      weightedTerms.push({ val: transform ? transform(norm) : norm, weight });
     }
   };
   add('iq', 0.5);
@@ -76,9 +82,10 @@ export function computeEstimatedNewScore(s: FutureEstimatedScores): number | nul
   add('scienceKnowledge', 1.0);
   add('integrity', 1.0);
   add('diagnostics', 1.0);
-  add('excelAnalyst', 1.0);
+  add('excelAnalyst', 0.5);
   add('gdpx', 1.0);
   add('vals', 0.5);
+  add('plotReading', 1.0, (v) => (v * v) / 100);
 
   const totalWeight = weightedTerms.reduce((acc, t) => acc + t.weight, 0);
   if (totalWeight <= 0) return null;
@@ -163,8 +170,8 @@ const MONTH_NAME_TO_IDX: Record<string, number> = {
 };
 
 /**
- * Formats Future model Column C ("Creator | Release") in concise German short form,
- * e.g. "Anthropic · Dez 26" or "Google · Mär 27" (never "Est. Late Dec 2026").
+ * Formats Future model Column C ("Creator | Release") in concise German short form
+ * WITHOUT a middle dot, e.g. "Anthropic Dez 26" or "Google Apr 27".
  */
 export function formatFutureCreatorColC(
   companyName: string,
@@ -178,7 +185,7 @@ export function formatFutureCreatorColC(
   if (isoMatch) {
     const yy = isoMatch[1].slice(2);
     const monIdx = Math.max(0, Math.min(11, parseInt(isoMatch[2], 10) - 1));
-    return company ? `${company} · ${DE_SHORT_MONTHS[monIdx]} ${yy}` : `${DE_SHORT_MONTHS[monIdx]} ${yy}`;
+    return company ? `${company} ${DE_SHORT_MONTHS[monIdx]} ${yy}` : `${DE_SHORT_MONTHS[monIdx]} ${yy}`;
   }
 
   const win = (expectedWindow || '').trim();
@@ -192,18 +199,116 @@ export function formatFutureCreatorColC(
       const mIdx = MONTH_NAME_TO_IDX[mKey];
       if (typeof mIdx === 'number') {
         const tag = `${DE_SHORT_MONTHS[mIdx]} ${monYearMatch[2]}`;
-        return company ? `${company} · ${tag}` : tag;
+        return company ? `${company} ${tag}` : tag;
       }
     }
 
     const qMatch = /\bQ([1-4])\s*['’]?(?:20)?(\d{2})\b/i.exec(win);
     if (qMatch) {
       const tag = `Q${qMatch[1]} ${qMatch[2]}`;
-      return company ? `${company} · ${tag}` : tag;
+      return company ? `${company} ${tag}` : tag;
     }
   }
 
-  return company ? `${company} · Prognose` : 'Prognose';
+  return company ? `${company} Prognose` : 'Prognose';
+}
+
+/** Strips any leading `🔮` or `[Prognose]` / `[Forecast]` prefix from Col AE storylines. */
+export function stripStorylineForecastPrefix(story: string): string {
+  return (story || '')
+    .replace(/^\s*(?:🔮\s*)?(?:\[(?:Prognose|Forecast|Rumor|Gerücht)\]\s*)?(?:🔮\s*)*/i, '')
+    .trim();
+}
+
+export function toModelApiSlug(name: string): string {
+  return (name || '')
+    .replace(/^🔮\s*/, '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9.+-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+/**
+ * Keeps Col AW (`aaModelName`) synchronized when the user renames a future model,
+ * preserving any trailing reasoning-effort suffix like `(Max)` or `(xhigh)`.
+ */
+export function syncAaModelNameOnRename(
+  prevAaName: string | undefined,
+  newModelName: string
+): string {
+  const cleanNew = newModelName.replace(/^🔮\s*/, '').trim();
+  if (!cleanNew) return '';
+  const prevTrimmed = (prevAaName || '').trim();
+  const suffixMatch = prevTrimmed.match(/\s*(\([^)]+\))\s*$/);
+  if (suffixMatch && !cleanNew.endsWith(suffixMatch[1])) {
+    return `${cleanNew} ${suffixMatch[1]}`;
+  }
+  return cleanNew;
+}
+
+/**
+ * Keeps Col AY (`apiModelName`) synchronized when the user renames a future model,
+ * preserving any provider namespace prefix (e.g. `moonshotai/kimi-3.1-flash`).
+ */
+export function syncApiModelNameOnRename(
+  prevApiName: string | undefined,
+  newModelName: string
+): string {
+  const newSlug = toModelApiSlug(newModelName);
+  if (!newSlug) return '';
+  const prevTrimmed = (prevApiName || '').trim();
+  const slashIdx = prevTrimmed.lastIndexOf('/');
+  if (slashIdx > 0) {
+    const prefix = prevTrimmed.slice(0, slashIdx + 1);
+    return `${prefix}${newSlug}`;
+  }
+  return newSlug;
+}
+
+/**
+ * Synchronizes all name-dependent fields (`modelName`, `aaModelName`, `apiModelName`)
+ * when a user manually renames a future model in the Checker UI.
+ */
+export function syncFutureModelRename(
+  prev: FutureRumorModel,
+  nextModelName: string
+): FutureRumorModel {
+  return {
+    ...prev,
+    modelName: nextModelName,
+    aaModelName: syncAaModelNameOnRename(prev.aaModelName, nextModelName),
+    apiModelName: syncApiModelNameOnRename(prev.apiModelName, nextModelName),
+  };
+}
+
+/**
+ * Applies the Sheet's live-fitted imputation regressions + Lab Empirical Bayes offsets
+ * to a FutureRumorModel's dependent scores using its core anchors (`iq`, `nonHallucination`,
+ * `scienceKnowledge`, plus any user-overridden raw anchors).
+ */
+export function applyLiveImputationToFutureRumor(
+  model: FutureRumorModel,
+  context: LiveImputationContext | null
+): FutureRumorModel {
+  if (!context) {
+    return {
+      ...model,
+      estimatedNewScore: computeEstimatedNewScore(model.estimatedScores),
+    };
+  }
+  const evaluated = evaluateLiveImputedFutureScores({
+    scores: model.estimatedScores,
+    rawAnchorKeys: model.rawAnchorKeys,
+    companyName: extractCanonicalCompanyName(model.companyName) || model.companyName,
+    context,
+  });
+  return {
+    ...model,
+    estimatedScores: evaluated.scores,
+    rawAnchorKeys: evaluated.rawAnchorKeys,
+    estimatedNewScore: computeEstimatedNewScore(evaluated.scores),
+  };
 }
 
 function a1ColumnLettersToIndex(colLetters: string): number {
@@ -370,6 +475,15 @@ export async function requestFutureRumorsResearch(
           ? (rawRow[columnLayout.colUsPrice] || '').trim()
           : '';
 
+      const rawChatCell =
+        rawRow && columnLayout && columnLayout.colChatLink >= 0
+          ? (rawRow[columnLayout.colChatLink] || '').trim()
+          : '';
+      const rawApiCell =
+        rawRow && columnLayout && columnLayout.colApiLink >= 0
+          ? (rawRow[columnLayout.colApiLink] || '').trim()
+          : '';
+
       const cleanModelName = (rawNameCell || m.displayName || m.name || '')
         .replace(/^🔮\s*/, '')
         .trim();
@@ -384,6 +498,8 @@ export async function requestFutureRumorsResearch(
         usPrice: rawUsPriceCell || m.priceUsMonthly || '',
         aaModelName: rawAaNameCell || undefined,
         apiModelName: m.apiModelName || undefined,
+        chatUrl: /^https?:\/\//i.test(rawChatCell) ? rawChatCell : undefined,
+        apiUrl: /^https?:\/\//i.test(rawApiCell) ? rawApiCell : undefined,
         scoreNew: m.scoreNew ?? m.scoreNewReported ?? null,
       };
     })
@@ -412,9 +528,17 @@ export async function requestFutureRumorsResearch(
   if (!data.report) {
     throw new Error(data.error || 'No future rumors report returned.');
   }
+
+  // Immediately hydrate dependent scores with the Sheet's live-fitted regressions + Lab EB offsets
+  const liveCtx =
+    rawRows && rawRows.length > 0 ? fitLiveImputationsFromRows(rawRows, columnLayout) : null;
+  const hydratedModels = (Array.isArray(data.report.models) ? data.report.models : []).map((m) =>
+    applyLiveImputationToFutureRumor(m, liveCtx)
+  );
+
   return {
     ...data.report,
-    models: Array.isArray(data.report.models) ? data.report.models : [],
+    models: hydratedModels,
     updates: Array.isArray(data.report.updates) ? data.report.updates : [],
   };
 }
@@ -462,16 +586,18 @@ export interface ApplyFutureRumorDiffUpdatesParams {
   layout: SheetColumnLayout;
   updates: FutureRumorDiffUpdate[];
   accessToken: string;
+  rawRows?: string[][];
 }
 
 /**
  * Applies selected diff updates to EXISTING future model rows in-place (zero rows inserted or deleted!).
- * Only updates cells whose fields actually changed (modelName/codename, companyName, estimatedReleaseDate, storyline).
+ * Keeps all name-dependent columns (Col AU Model Name, Col AW AA Model Name, Col AY API Model Name) in sync
+ * and writes Col AE cleanly without `🔮` or `[Prognose]`.
  */
 export async function applyFutureRumorDiffUpdatesToSheet(
   params: ApplyFutureRumorDiffUpdatesParams
 ): Promise<{ totalUpdatedCells: number; updatedRowCount: number }> {
-  const { spreadsheetId, sheetTitle, layout, updates, accessToken } = params;
+  const { spreadsheetId, sheetTitle, layout, updates, accessToken, rawRows } = params;
   if (updates.length === 0) {
     return { totalUpdatedCells: 0, updatedRowCount: 0 };
   }
@@ -483,6 +609,7 @@ export async function applyFutureRumorDiffUpdatesToSheet(
   for (const upd of updates) {
     const rowNum = upd.sheetRowNumber;
     if (!Number.isFinite(rowNum) || rowNum < 36) continue;
+    const rawRow = rawRows?.[rowNum - 1];
 
     const cleanExistingName = upd.existingModelName.replace(/^🔮\s*/, '').trim();
     const cleanProposedName = upd.proposedModelName.replace(/^🔮\s*/, '').trim();
@@ -491,10 +618,25 @@ export async function applyFutureRumorDiffUpdatesToSheet(
       cleanProposedName !== cleanExistingName &&
       layout.colModelName >= 0
     ) {
+      // Col AU stores the canonical model name WITHOUT `🔮` (Col B formula adds flag + 🔮)
       cellUpdates.push({
         range: `${quotedTab}!${columnIndexToA1(layout.colModelName)}${rowNum}`,
-        value: `🔮 ${cleanProposedName}`,
+        value: cleanProposedName,
       });
+      if (typeof layout.colAaModelName === 'number' && layout.colAaModelName >= 0) {
+        const existingAa = rawRow ? (rawRow[layout.colAaModelName] || '').trim() : '';
+        cellUpdates.push({
+          range: `${quotedTab}!${columnIndexToA1(layout.colAaModelName)}${rowNum}`,
+          value: syncAaModelNameOnRename(existingAa, cleanProposedName),
+        });
+      }
+      if (typeof layout.colApiModelName === 'number' && layout.colApiModelName >= 0) {
+        const existingApi = rawRow ? (rawRow[layout.colApiModelName] || '').trim() : '';
+        cellUpdates.push({
+          range: `${quotedTab}!${columnIndexToA1(layout.colApiModelName)}${rowNum}`,
+          value: syncApiModelNameOnRename(existingApi, cleanProposedName),
+        });
+      }
       touchedRows.add(rowNum);
     }
 
@@ -530,8 +672,8 @@ export async function applyFutureRumorDiffUpdatesToSheet(
       touchedRows.add(rowNum);
     }
 
-    const cleanProposedStory = upd.proposedStoryline.replace(/^🔮\s*/, '').trim();
-    const cleanExistingStory = upd.existingStoryline.replace(/^🔮\s*/, '').trim();
+    const cleanProposedStory = stripStorylineForecastPrefix(upd.proposedStoryline);
+    const cleanExistingStory = stripStorylineForecastPrefix(upd.existingStoryline);
     if (
       cleanProposedStory &&
       cleanProposedStory !== cleanExistingStory &&
@@ -540,8 +682,8 @@ export async function applyFutureRumorDiffUpdatesToSheet(
       const hasUrl = /https?:\/\//i.test(cleanProposedStory);
       const storyWithSource =
         !hasUrl && upd.sourceUrl && /^https?:\/\//i.test(upd.sourceUrl)
-          ? `🔮 ${cleanProposedStory} (${upd.sourceUrl})`
-          : `🔮 ${cleanProposedStory}`;
+          ? `${cleanProposedStory} (${upd.sourceUrl})`
+          : cleanProposedStory;
       cellUpdates.push({
         range: `${quotedTab}!${columnIndexToA1(layout.colStoryline)}${rowNum}`,
         value: storyWithSource,
@@ -575,6 +717,34 @@ export async function applyFutureRumorDiffUpdatesToSheet(
       cellUpdates.push({
         range: `${quotedTab}!${columnIndexToA1(layout.colUsPrice)}${rowNum}`,
         value: cleanProposedUsPrice,
+      });
+      touchedRows.add(rowNum);
+    }
+
+    const cleanProposedChatUrl = (upd.proposedChatUrl ?? '').trim();
+    const cleanExistingChatUrl = (upd.existingChatUrl ?? '').trim();
+    if (
+      /^https?:\/\//i.test(cleanProposedChatUrl) &&
+      cleanProposedChatUrl !== cleanExistingChatUrl &&
+      layout.colChatLink >= 0
+    ) {
+      cellUpdates.push({
+        range: `${quotedTab}!${columnIndexToA1(layout.colChatLink)}${rowNum}`,
+        value: cleanProposedChatUrl,
+      });
+      touchedRows.add(rowNum);
+    }
+
+    const cleanProposedApiUrl = (upd.proposedApiUrl ?? '').trim();
+    const cleanExistingApiUrl = (upd.existingApiUrl ?? '').trim();
+    if (
+      /^https?:\/\//i.test(cleanProposedApiUrl) &&
+      cleanProposedApiUrl !== cleanExistingApiUrl &&
+      layout.colApiLink >= 0
+    ) {
+      cellUpdates.push({
+        range: `${quotedTab}!${columnIndexToA1(layout.colApiLink)}${rowNum}`,
+        value: cleanProposedApiUrl,
       });
       touchedRows.add(rowNum);
     }
@@ -883,7 +1053,8 @@ export async function writeFutureRumorsToSheet(
       : rumor.sourceName.trim()
       ? ` [${rumor.sourceName.trim()}]`
       : '';
-    const storylineWithSource = `[Prognose] ${rumor.storyline.trim()}${sourceSuffix}`;
+    const cleanStory = stripStorylineForecastPrefix(rumor.storyline);
+    const storylineWithSource = `${cleanStory}${sourceSuffix}`;
 
     if (!spillingFormulaCols.has(layout.colNameLabel)) {
       updates.push({ range: `${quotedTab}!${colNameLetter}${rowNum}`, value: nameLabel });
@@ -905,12 +1076,23 @@ export async function writeFutureRumorsToSheet(
       });
     }
 
+    // Core-Anchor Imputation Mode: write ONLY the 3 core anchors (IQ, Non-Hallu, Science) + any explicitly
+    // overridden anchors (or plotReading=0 for text-only) into Raw columns so Sheet MAP formulas impute the rest!
+    const anchorSet = new Set<keyof FutureEstimatedScores>(
+      rumor.rawAnchorKeys && rumor.rawAnchorKeys.length > 0
+        ? rumor.rawAnchorKeys
+        : DEFAULT_FUTURE_CORE_ANCHOR_KEYS
+    );
+    for (const k of DEFAULT_FUTURE_CORE_ANCHOR_KEYS) anchorSet.add(k);
+    if (rumor.estimatedScores?.plotReading === 0) anchorSet.add('plotReading');
+
     for (const bm of benchmarkSpecs) {
       const norm0100 = normalizeEstimatedScoreTo0100(bm.key, rumor.estimatedScores?.[bm.key]);
       if (norm0100 === null) continue;
 
+      const isAnchoredRaw = anchorSet.has(bm.key);
       const hasDistinctRaw = typeof bm.rawCol === 'number' && bm.rawCol >= 0 && bm.rawCol !== bm.liveCol;
-      if (hasDistinctRaw && !spillingFormulaCols.has(bm.rawCol!)) {
+      if (isAnchoredRaw && hasDistinctRaw && !spillingFormulaCols.has(bm.rawCol!)) {
         const rawScaleValue = bm.isIntegrity
           ? Math.round((4 * norm0100 - 300) * 10) / 10
           : norm0100;
@@ -921,6 +1103,7 @@ export async function writeFutureRumorsToSheet(
         formattedCols.set(bm.rawCol!, bm.pattern);
       }
 
+      // If the Live column does NOT yet have a spilling =MAP(...) formula, write the previewed/imputed score into Live
       if (typeof bm.liveCol === 'number' && bm.liveCol >= 0 && !spillingFormulaCols.has(bm.liveCol)) {
         updates.push({
           range: `${quotedTab}!${columnIndexToA1(bm.liveCol)}${rowNum}`,
@@ -933,6 +1116,7 @@ export async function writeFutureRumorsToSheet(
     const estTrick = normalizeEstimatedScoreTo0100('trickQuestions', rumor.estimatedScores?.trickQuestions);
     if (estTrick !== null) {
       if (
+        anchorSet.has('trickQuestions') &&
         typeof layout.colTrickOldRaw === 'number' &&
         layout.colTrickOldRaw >= 0 &&
         !spillingFormulaCols.has(layout.colTrickOldRaw)
@@ -963,6 +1147,7 @@ export async function writeFutureRumorsToSheet(
     const estPlot = normalizeEstimatedScoreTo0100('plotReading', rumor.estimatedScores?.plotReading);
     if (estPlot !== null) {
       if (
+        anchorSet.has('plotReading') &&
         typeof layout.colMmmuProOldRaw === 'number' &&
         layout.colMmmuProOldRaw >= 0 &&
         !spillingFormulaCols.has(layout.colMmmuProOldRaw)
@@ -990,6 +1175,22 @@ export async function writeFutureRumorsToSheet(
       formattedCols.set(layout.colMmmuProOld, '0.0');
     }
 
+    // Live Stealth / Codename Chat & API links (Col AF & AG) when already publicly usable
+    const cleanChatUrl = (rumor.chatUrl || '').trim();
+    if (/^https?:\/\//i.test(cleanChatUrl) && layout.colChatLink >= 0) {
+      updates.push({
+        range: `${quotedTab}!${columnIndexToA1(layout.colChatLink)}${rowNum}`,
+        value: cleanChatUrl,
+      });
+    }
+    const cleanApiUrl = (rumor.apiUrl || '').trim();
+    if (/^https?:\/\//i.test(cleanApiUrl) && layout.colApiLink >= 0) {
+      updates.push({
+        range: `${quotedTab}!${columnIndexToA1(layout.colApiLink)}${rowNum}`,
+        value: cleanApiUrl,
+      });
+    }
+
     const labDefaults = resolveLabDefaultsForRumor(rumor, releasedModels);
     if (labDefaults.dePrice && typeof layout.colDePrice === 'number' && layout.colDePrice >= 0) {
       updates.push({
@@ -1012,11 +1213,7 @@ export async function writeFutureRumorsToSheet(
       });
     }
 
-    const defaultSlug = rumor.modelName
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9.+-]+/g, '-')
-      .replace(/^-+|-+$/g, '');
+    const defaultSlug = toModelApiSlug(rumor.modelName);
     const apiModelVal = (rumor.apiModelName || defaultSlug).trim();
     if (apiModelVal && typeof layout.colApiModelName === 'number' && layout.colApiModelName >= 0) {
       updates.push({

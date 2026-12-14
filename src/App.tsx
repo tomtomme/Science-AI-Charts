@@ -767,7 +767,7 @@ export default function App() {
   );
 
   const barAverageMetrics = useMemo(() => {
-    const models = filters.displayedModels.filter((m) => !m.isFuture);
+    const releasedModels = filters.displayedModels.filter((m) => !m.isFuture);
     const retiredStart = BENCHMARK_COMPONENTS.length + 1;
     const activeComp =
       filters.selectedCategoryIndex >= 1 &&
@@ -777,13 +777,21 @@ export default function App() {
           filters.selectedCategoryIndex < retiredStart + RETIRED_TIMELINE_BENCHMARKS.length
         ? RETIRED_TIMELINE_BENCHMARKS[filters.selectedCategoryIndex - retiredStart]
         : null;
+    const models =
+      releasedModels.length > 0
+        ? releasedModels
+        : filters.displayedModels.filter((m) =>
+            activeComp
+              ? typeof m.rawScores[activeComp.key] === 'number' && (m.rawScores[activeComp.key] as number) !== 0
+              : (m.scoreNew ?? m.scoreNewReported ?? m.score) > 0
+          );
     const isAllWeightsZero =
       filters.weightedDataset.isWeighted &&
       Object.values(filters.deferredBenchmarkWeights).every((v) => v <= 0);
     if (models.length === 0 || (isAllWeightsZero && !activeComp)) return null;
     const values = models.map((model) => {
       if (activeComp) {
-        return model.rawScores[activeComp.key] ?? 0;
+        return activeComp.transform(model.rawScores[activeComp.key] ?? 0);
       }
       return model.scoreNew ?? model.scoreNewReported ?? model.score;
     });
@@ -894,7 +902,7 @@ export default function App() {
         onRankingImputationStepChange={filters.setRankingImputationStep}
         showAdvanced={filters.showAdvanced}
         onToggleAdvanced={handleToggleAdvancedFromTabBar}
-        activeAdvancedFiltersCount={filters.activeAdvancedFiltersCount + (showAverageLine ? 1 : 0)}
+        activeAdvancedFiltersCount={filters.activeAdvancedFiltersCount}
         timelineScoreMode={timelineScoreMode}
         onTimelineScoreModeChange={handleTimelineScoreModeChange}
         timelineCategoryIndex={timelineCategoryIndex}
@@ -1168,11 +1176,6 @@ export default function App() {
                   onClearFamilies={filters.handleClearFamilies}
                   lang={lang}
                   showAdvanced={filters.showAdvanced}
-                  explosionMode={filters.explosionMode}
-                  onExplosionModeChange={filters.handleExplosionModeChange}
-                  showAverageLine={showAverageLine}
-                  onToggleAverageLine={handleToggleAverageLine}
-                  barAverageMetrics={barAverageMetrics}
                   selectedCompany={filters.selectedCompany}
                   onSelectCompany={filters.setSelectedCompany}
                 />
@@ -1195,6 +1198,8 @@ export default function App() {
                     onSelectCompany={filters.handleSelectCompany}
                     lang={lang}
                     showAverageLine={showAverageLine}
+                    onToggleAverageLine={handleToggleAverageLine}
+                    barAverageMetrics={barAverageMetrics}
                     showAdvanced={filters.showAdvanced}
                     onToggleAdvanced={handleToggleAdvancedSimple}
                     priceFilter={filters.priceFilter}

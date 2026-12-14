@@ -201,6 +201,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
 
       checkLiveImputationFormulaUpdates({
         spreadsheetId: activeSpreadsheetId,
+        sheetId: activeSheetId,
         sheetTitle: activeSheetTitle,
         accessToken,
         rawRows,
@@ -258,6 +259,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
       isSheetsConnected,
       accessToken,
       activeSpreadsheetId,
+      activeSheetId,
       activeSheetTitle,
       rawRows,
       columnLayout,
@@ -348,6 +350,18 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
         });
 
         setShowPromoteConfirmDialog(false);
+        // Immediately mark promoted columns as synced so Test → Live grays out / clears without waiting for sheet refetch
+        const promotedSet = new Set(selectedPromoKeys);
+        setLivePromoStatus((prev) => {
+          const next = { ...prev };
+          for (const k of promotedSet) next[k] = 'synced';
+          return next;
+        });
+        setLivePromoSelection((prev) => {
+          const next = { ...prev };
+          for (const k of promotedSet) next[k] = false;
+          return next;
+        });
         const backfillDe =
           res.backfilledRawCount > 0
             ? ` (${res.backfilledRawCount} Messwert(e) vorab nach Raw gesichert)`
@@ -530,8 +544,8 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
             )}
             <h3 className="text-xs font-bold text-slate-900 dark:text-white whitespace-nowrap">
               {lang === 'de'
-                ? 'Imputations- & Final-Punktzahl-Formeln (MAP-Array · Live beim Öffnen)'
-                : 'Imputation & Final Score Formulas (MAP Array · Live on Open)'}
+                ? 'Imputations- & Final-Formeln'
+                : 'Imputation & Final Formulas'}
             </h3>
             <span className="text-[11px] font-mono text-slate-600 dark:text-slate-400 truncate">
               · {existingReadyCount}/{IMPUTATION_VARIABLE_SPECS.length}{' '}
@@ -600,7 +614,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                     ? 'Geprüfte Imp-Test-Formeln sicher in die Live-Spalten übernehmen'
                     : 'Safely promote verified Imp test formulas into Live columns'
                 }
-                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md font-sans font-bold text-[11px] shadow-2xs transition-colors bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md font-sans font-bold text-[11px] shadow-2xs transition-colors bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed"
               >
                 {isPromotingLive ? (
                   <Loader2 className="w-3 h-3 animate-spin" />
@@ -652,12 +666,6 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
         {/* Expanded Variable Table */}
         {isExpanded && (
           <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-slate-900/70">
-            <div className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950/70 border-b border-slate-200 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-400 leading-snug">
-              {lang === 'de'
-                ? `Schreibt je eine automatische MAP-Array-Formel in Z.${plan.anchorRow} (läuft über Z.${plan.anchorRow}–${plan.lastHistoryRow}, wächst beim Einfügen neuer Modellzeilen automatisch mit — kein Runterziehen nötig). Bestehende Raw-Messwerte und Einzelspalten-Werte bleiben unverändert.`
-                : `Writes a single spilling MAP array formula at R${plan.anchorRow} per column (covering R${plan.anchorRow}–${plan.lastHistoryRow}, auto-expanding when new model rows are inserted — no dragging needed). Existing Raw measurements stay untouched.`}
-            </div>
-
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
@@ -868,18 +876,14 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60">
-              <span className="text-[11px] text-slate-600 dark:text-slate-400">
+              <span className="text-[11px] font-mono text-slate-600 dark:text-slate-400">
                 {totalSelectedFormulaCols > 0
-                  ? lang === 'de'
-                    ? `${totalSelectedFormulaCols} Spalte(n) zum Schreiben in Imp (Test) ausgewählt`
-                    : `${totalSelectedFormulaCols} column(s) selected to update in Imp (Test)`
+                  ? `${totalSelectedFormulaCols} ${lang === 'de' ? 'gewählt' : 'selected'}`
                   : promotableKeys.length > 0
-                  ? lang === 'de'
-                    ? `${promotableKeys.length} Imp-Test-Spalte(n) weichen von Live ab — nach Prüfung mit 1 Klick live schaltbar.`
-                    : `${promotableKeys.length} Imp test column(s) differ from Live — ready to promote in 1 click after inspection.`
+                  ? `${promotableKeys.length} → Live`
                   : lang === 'de'
-                  ? 'Alle Imp- und Live-MAP-Formeln im Sheet sind aktuell und synchron.'
-                  : 'All Imp and Live MAP formulas in the sheet are up to date and synced.'}
+                  ? 'Synchron'
+                  : 'Synced'}
               </span>
 
               <div className="flex items-center gap-2 shrink-0 flex-wrap">
@@ -888,7 +892,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                     type="button"
                     disabled={isPromotingLive || isExecuting || !canPromoteLive}
                     onClick={handleOpenPromoteDialog}
-                    className="inline-flex items-center gap-1 px-3 py-1 rounded-md font-sans font-bold text-[11px] shadow-2xs transition-colors bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer disabled:opacity-50"
+                    className="inline-flex items-center gap-1 px-3 py-1 rounded-md font-sans font-bold text-[11px] shadow-2xs transition-colors bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed"
                   >
                     {isPromotingLive ? (
                       <Loader2 className="w-3 h-3 animate-spin" />
@@ -965,17 +969,12 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                   >
                     {plan.totalNewColumns > 0
                       ? lang === 'de'
-                        ? `Imputation- & Raw-Spalten für ${totalSelectedFormulaCols} Spalte(n) in Google Sheets anlegen?`
-                        : `Create Imputation & Raw columns for ${totalSelectedFormulaCols} column(s) in Google Sheets?`
+                        ? `Imputation- & Raw-Spalten für ${totalSelectedFormulaCols} Spalte(n) anlegen?`
+                        : `Create Imputation & Raw columns for ${totalSelectedFormulaCols} column(s)?`
                       : lang === 'de'
-                      ? `${totalSelectedFormulaCols} MAP-Array-Formel(n) in Google Sheets aktualisieren?`
-                      : `Update ${totalSelectedFormulaCols} MAP array formula(s) in Google Sheets?`}
+                      ? `${totalSelectedFormulaCols} MAP-Formel(n) aktualisieren?`
+                      : `Update ${totalSelectedFormulaCols} MAP formula(s)?`}
                   </h3>
-                  <p className="text-xs text-slate-700 dark:text-slate-300 mt-1">
-                    {lang === 'de'
-                      ? 'Jede gewählte Spalte erhält genau eine automatische MAP-Array-Formel in der Kopfzeile der Historie (alte Einzelzeilen-Formeln darunter werden geleert, damit MAP fehlerfrei ausläuft). Bestätigte Raw-Messwerte bleiben komplett unverändert.'
-                      : 'Each selected column receives a single spilling MAP array formula in the history header row (legacy per-row cells below are cleared so MAP spills cleanly). Confirmed Raw values stay untouched.'}
-                  </p>
                 </div>
               </div>
 
@@ -1057,12 +1056,6 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                     </div>
                   )}
                 </div>
-
-                <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                  {lang === 'de'
-                    ? `Ankerzeile: Z.${plan.anchorRow}, automatischer Auslaufbereich: Z.${plan.anchorRow}–${plan.lastHistoryRow} (Statistikzeilen ab Z.${plan.lastHistoryRow + 1} bleiben unberührt). Alle MAP-Formeln werden locale-sicher (de_DE & en_US) geschrieben.`
-                    : `Anchor row: R${plan.anchorRow}, auto-spilling range: R${plan.anchorRow}–${plan.lastHistoryRow} (summary rows from R${plan.lastHistoryRow + 1} remain untouched). All MAP formulas are written locale-safely (de_DE & en_US).`}
-                </p>
               </div>
 
               <div className="px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 flex items-center justify-end gap-2.5 shrink-0">
@@ -1126,43 +1119,13 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                     className="text-sm font-bold text-slate-900 dark:text-white"
                   >
                     {lang === 'de'
-                      ? `${selectedPromoKeys.length} geprüfte Imp-Formel(n) live schalten?`
-                      : `Promote ${selectedPromoKeys.length} verified Imp formula(s) to Live?`}
+                      ? `${selectedPromoKeys.length} Imp-Formel(n) live schalten?`
+                      : `Promote ${selectedPromoKeys.length} Imp formula(s) to Live?`}
                   </h3>
-                  <p className="text-xs text-slate-700 dark:text-slate-300 mt-1">
-                    {lang === 'de'
-                      ? 'Übernimmt die exakte, bereits im Sheet geprüfte MAP-Formel aus jeder gewählten Imp-Test-Spalte in die zugehörige Live-Spalte.'
-                      : 'Copies the exact already-verified MAP formula from each selected Imp test column into its corresponding Live column.'}
-                  </p>
                 </div>
               </div>
 
-              <div className="flex-1 min-h-0 p-4 overflow-y-auto space-y-3 text-xs">
-                <div className="p-3 rounded-lg border border-emerald-200 dark:border-emerald-900/80 bg-emerald-50/60 dark:bg-emerald-950/25 space-y-1 text-[11px] text-slate-700 dark:text-slate-300">
-                  <div className="font-bold text-emerald-800 dark:text-emerald-300">
-                    {lang === 'de'
-                      ? 'Automatische Schutzschritte vor der Umstellung:'
-                      : 'Automatic safety steps before switching:'}
-                  </div>
-                  <ul className="list-disc pl-4 space-y-0.5">
-                    <li>
-                      {lang === 'de'
-                        ? 'Fette Messwerte (und 🔮 Prognosen), die bisher nur in der Live-Spalte stehen, werden zuerst automatisch in die Raw-Spalte gesichert.'
-                        : 'Any bold measured values (and 🔮 forecasts) missing from Raw are backed up into Raw first.'}
-                    </li>
-                    <li>
-                      {lang === 'de'
-                        ? `Nur die Kopfzeilen-Bezeichnung in Z.${plan.anchorRow} wird auf den Live-Spaltentitel angepasst; alle Koeffizienten bleiben identisch.`
-                        : `Only the header label in R${plan.anchorRow} is adapted to the Live column title; all coefficients remain identical.`}
-                    </li>
-                    <li>
-                      {lang === 'de'
-                        ? `Zellen in Z.${plan.anchorRow + 1}–${plan.lastHistoryRow} der Live-Spalte werden atomar geleert (#REF!-frei) und mit Zahlenformat sowie bedingter Fett-Formatierung (=ISNUMBER(Raw)) versehen.`
-                        : `Cells in R${plan.anchorRow + 1}–${plan.lastHistoryRow} of the Live column are atomically cleared (zero #REF!) and formatted with number format + conditional bolding (=ISNUMBER(Raw)).`}
-                    </li>
-                  </ul>
-                </div>
-
+              <div className="flex-1 min-h-0 p-4 overflow-y-auto space-y-2.5 text-xs">
                 <div className="space-y-1.5">
                   {promotablePreviews.map((item) => {
                     const checked = Boolean(livePromoSelection[item.spec.key]);
