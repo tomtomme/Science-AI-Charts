@@ -16,6 +16,7 @@ import {
 import { type CorrelationRegressionOption } from '../../data/regressionOptions';
 import { SampleSizeDeltaBadge } from '../UnifiedImputationSlider';
 import { AxisDimensionDropdown } from './AxisDimensionDropdown';
+import { ChartExportMenu } from '../ChartExportMenu';
 import {
   Row2LabelContext,
   getResolvedDimensionName,
@@ -768,6 +769,17 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
               onScrollToParagraph={onScrollToParagraph}
             />
           )}
+        </div>
+
+        {/* Top-Right PNG / SVG Export Control */}
+        <div className="absolute top-2.5 right-2.5 z-20">
+          <ChartExportMenu
+            svgRef={svgRef}
+            filenameBase={`science-ai-analysis-${xDim.id}-vs-${yDim.id}`}
+            title={`${xDimLabel} vs. ${yDimLabel}`}
+            lang={lang}
+            compact
+          />
         </div>
 
         {/* SVG Scatterplot (Quadratic 1:1) — memoized base + single-dot hover overlay */}

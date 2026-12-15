@@ -16,17 +16,37 @@ import type { CorrelationDataSource } from './utils/correlationUtils';
 import { Language } from './utils/i18n';
 import { ExplodedBarChart } from './components/ExplodedBarChart';
 import { SearchBar } from './components/SearchBar';
-import { WeightingPanel } from './components/WeightingPanel';
 import { CsvNotesSection } from './components/CsvNotesSection';
 import { AppHeader } from './components/AppHeader';
 import { TabControlBar } from './components/TabControlBar';
 import { AppFooter } from './components/AppFooter';
-import { LabMatrixView, type LabGroup } from './components/LabMatrixView';
-import { TimelineScatterplot } from './components/TimelineScatterplot';
-import { CorrelationsScatterplot } from './components/CorrelationsScatterplot';
-import { CompareView } from './components/CompareView';
-import { PricingMonitorModal } from './components/PricingMonitorModal';
-import { ImputationMethodologyModal } from './components/ImputationMethodologyModal';
+import type { LabGroup } from './components/LabMatrixView';
+
+const WeightingPanel = React.lazy(() =>
+  import('./components/WeightingPanel').then((m) => ({ default: m.WeightingPanel }))
+);
+const LabMatrixView = React.lazy(() =>
+  import('./components/LabMatrixView').then((m) => ({ default: m.LabMatrixView }))
+);
+const TimelineScatterplot = React.lazy(() =>
+  import('./components/TimelineScatterplot').then((m) => ({ default: m.TimelineScatterplot }))
+);
+const CorrelationsScatterplot = React.lazy(() =>
+  import('./components/CorrelationsScatterplot').then((m) => ({
+    default: m.CorrelationsScatterplot,
+  }))
+);
+const CompareView = React.lazy(() =>
+  import('./components/CompareView').then((m) => ({ default: m.CompareView }))
+);
+const PricingMonitorModal = React.lazy(() =>
+  import('./components/PricingMonitorModal').then((m) => ({ default: m.PricingMonitorModal }))
+);
+const ImputationMethodologyModal = React.lazy(() =>
+  import('./components/ImputationMethodologyModal').then((m) => ({
+    default: m.ImputationMethodologyModal,
+  }))
+);
 import { useAutoTheme } from './hooks/useAutoTheme';
 import { useSheetSyncAndAuth } from './hooks/useSheetSyncAndAuth';
 import { useBenchmarkFilters } from './hooks/useBenchmarkFilters';
@@ -34,6 +54,12 @@ import { useAllMonitors } from './hooks/useAllMonitors';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { getPreferredScrollBehavior } from './utils/dateUtils';
 import { runClientCacheMaintenance } from './utils/clientCacheMaintenance';
+import {
+  type BenchmarkViewId,
+  buildCanonicalSearchParams,
+  buildShareableViewUrl,
+  readAppUrlState,
+} from './utils/urlSync';
 
 runClientCacheMaintenance();
 
@@ -41,62 +67,9 @@ export type { ThemePreference, GeoCoords, AutoThemeResult } from './hooks/useAut
 export { getSolarDayNight, computeAutoTheme } from './hooks/useAutoTheme';
 
 const LANGUAGE_STORAGE_KEY = 'science_iq_language';
+const ALL_MODEL_ERAS: ModelScope = ['past', 'present', 'future'];
 
-type BenchmarkViewId = 'barchart' | 'timeline' | 'correlations' | 'compare';
-
-interface InitialUrlParams {
-  lang: Language | null;
-  activeTab: 'benchmark' | 'labs';
-  benchmarkView: BenchmarkViewId;
-  scoreMode: ScoreMode | null;
-  query: string | null;
-}
-
-function readInitialUrlParams(): InitialUrlParams {
-  const defaults: InitialUrlParams = {
-    lang: null,
-    activeTab: 'benchmark',
-    benchmarkView: 'barchart',
-    scoreMode: null,
-    query: null,
-  };
-  if (typeof window === 'undefined') return defaults;
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const rawLang = (params.get('lang') || '').trim().toLowerCase();
-    if (rawLang === 'de' || rawLang === 'en') {
-      defaults.lang = rawLang;
-    }
-
-    const rawTab = (params.get('tab') || '').trim().toLowerCase();
-    if (rawTab === 'ecosystem' || rawTab === 'labs') {
-      defaults.activeTab = 'labs';
-    } else if (rawTab === 'compare') {
-      defaults.benchmarkView = 'compare';
-    } else if (rawTab === 'history' || rawTab === 'timeline' || rawTab === 'zeitreihe') {
-      defaults.benchmarkView = 'timeline';
-    } else if (rawTab === 'analysis' || rawTab === 'correlations') {
-      defaults.benchmarkView = 'correlations';
-    } else if (rawTab === 'ranking' || rawTab === 'barchart') {
-      defaults.benchmarkView = 'barchart';
-    }
-
-    const rawScore = (params.get('score') || '').trim();
-    if (rawScore === 'new') {
-      defaults.scoreMode = rawScore;
-    }
-
-    const rawQuery = (params.get('q') || '').trim().slice(0, 80);
-    if (rawQuery) {
-      defaults.query = rawQuery;
-    }
-  } catch {
-    // Ignore malformed query strings
-  }
-  return defaults;
-}
-
-const INITIAL_URL_PARAMS = readInitialUrlParams();
+const INITIAL_URL_PARAMS = readAppUrlState();
 
 function getInitialLanguage(): Language {
   if (INITIAL_URL_PARAMS.lang) {
@@ -156,10 +129,19 @@ export default function App() {
   const [benchmarkView, setBenchmarkView] = useState<BenchmarkViewId>(
     INITIAL_URL_PARAMS.benchmarkView
   );
-  const [compareChartMode, setCompareChartMode] = useState<'bars' | 'radar'>('radar');
+  const [compareChartMode, setCompareChartMode] = useState<'bars' | 'radar'>(
+    INITIAL_URL_PARAMS.compareChartMode ?? 'radar'
+  );
+  const [compareSelectedIds, setCompareSelectedIds] = useState<string[] | null>(
+    INITIAL_URL_PARAMS.compareIds
+  );
+  const [shareCopied, setShareCopied] = useState<boolean>(false);
+  const shareCopiedTimerRef = useRef<number | null>(null);
   // Tracks whether the user manually changed the Past/Present/Future era selection.
   // Until manually changed, Zeitreihe defaults to Past+Present+Future, Analysis to Past+Present, and Ranking/Compare to Present.
-  const [hasUserCustomizedScope, setHasUserCustomizedScope] = useState<boolean>(false);
+  const [hasUserCustomizedScope, setHasUserCustomizedScope] = useState<boolean>(
+    Boolean(INITIAL_URL_PARAMS.era && INITIAL_URL_PARAMS.era.length > 0)
+  );
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -233,7 +215,11 @@ export default function App() {
 
   // Timeline view state
   const [timelineScoreMode, setTimelineScoreMode] = useState<ScoreMode>('new');
-  const [timelineCategoryIndex, setTimelineCategoryIndex] = useState<number>(0);
+  const [timelineCategoryIndex, setTimelineCategoryIndex] = useState<number>(
+    INITIAL_URL_PARAMS.benchmarkView === 'timeline' && INITIAL_URL_PARAMS.categoryIndex !== null
+      ? INITIAL_URL_PARAMS.categoryIndex
+      : 0
+  );
   const [timelineScope, setTimelineScope] = useState<'all' | 'frontier'>('all');
   const [timelineRegressionIndex, setTimelineRegressionIndex] = useState<number>(
     DEFAULT_TIMELINE_REGRESSION_INDEX
@@ -244,9 +230,14 @@ export default function App() {
   const [timelineSelectedLabLevels, setTimelineSelectedLabLevels] = useState<string[]>(
     DEFAULT_TIMELINE_LAB_LEVELS
   );
-  const [timelineDataSource, setTimelineDataSource] =
-    useState<CorrelationDataSource>('imputed');
-  const [timelineImputationStep, setTimelineImputationStep] = useState<number>(9);
+  const initialTimelineImp =
+    INITIAL_URL_PARAMS.benchmarkView === 'timeline' && INITIAL_URL_PARAMS.imputationStep !== null
+      ? INITIAL_URL_PARAMS.imputationStep
+      : 9;
+  const [timelineDataSource, setTimelineDataSource] = useState<CorrelationDataSource>(
+    initialTimelineImp === 0 ? 'raw' : 'imputed'
+  );
+  const [timelineImputationStep, setTimelineImputationStep] = useState<number>(initialTimelineImp);
   const handleTimelineImputationStepChange = useCallback((step: number) => {
     const clamped = Math.max(0, Math.min(9, Math.round(step)));
     setTimelineImputationStep(clamped);
@@ -259,9 +250,16 @@ export default function App() {
   );
   const [correlationsPolyDegree, setCorrelationsPolyDegree] = useState<number>(2);
   const [correlationsLoessSpan, setCorrelationsLoessSpan] = useState<number>(50);
-  const [correlationsDataSource, setCorrelationsDataSource] =
-    useState<CorrelationDataSource>('imputed');
-  const [correlationsImputationStep, setCorrelationsImputationStep] = useState<number>(9);
+  const initialCorrImp =
+    INITIAL_URL_PARAMS.benchmarkView === 'correlations' &&
+    INITIAL_URL_PARAMS.imputationStep !== null
+      ? INITIAL_URL_PARAMS.imputationStep
+      : 9;
+  const [correlationsDataSource, setCorrelationsDataSource] = useState<CorrelationDataSource>(
+    initialCorrImp === 0 ? 'raw' : 'imputed'
+  );
+  const [correlationsImputationStep, setCorrelationsImputationStep] =
+    useState<number>(initialCorrImp);
   const handleCorrelationsImputationStepChange = useCallback((step: number) => {
     const clamped = Math.max(0, Math.min(9, Math.round(step)));
     setCorrelationsImputationStep(clamped);
@@ -269,7 +267,11 @@ export default function App() {
   }, []);
 
   // Compare view imputation state (0..9, default 9)
-  const [compareImputationStep, setCompareImputationStep] = useState<number>(9);
+  const [compareImputationStep, setCompareImputationStep] = useState<number>(
+    INITIAL_URL_PARAMS.benchmarkView === 'compare' && INITIAL_URL_PARAMS.imputationStep !== null
+      ? INITIAL_URL_PARAMS.imputationStep
+      : 9
+  );
   const handleCompareImputationStepChange = useCallback((step: number) => {
     setCompareImputationStep(Math.max(0, Math.min(9, Math.round(step))));
   }, []);
@@ -313,65 +315,11 @@ export default function App() {
     setTimelineCategoryIndex(0);
   }, []);
 
-  const filters = useBenchmarkFilters(syncAuth.loadedData, handleWeightsActivated);
-
-  // Apply optional URL deep-link query params (score, q) once on mount
-  const appliedInitialUrlFiltersRef = useRef(false);
-  useEffect(() => {
-    if (appliedInitialUrlFiltersRef.current) return;
-    appliedInitialUrlFiltersRef.current = true;
-    if (INITIAL_URL_PARAMS.scoreMode) {
-      filters.setScoreMode(INITIAL_URL_PARAMS.scoreMode);
-    }
-    if (INITIAL_URL_PARAMS.query) {
-      filters.setSearchFilter(INITIAL_URL_PARAMS.query);
-    }
-  }, [filters.setScoreMode, filters.setSearchFilter]);
-
-  // Keep shareable URL query parameters in sync without polluting history stack
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.history?.replaceState) return;
-    try {
-      const url = new URL(window.location.href);
-      const tabSlug =
-        activeTab === 'labs'
-          ? 'ecosystem'
-          : benchmarkView === 'barchart'
-          ? 'ranking'
-          : benchmarkView === 'timeline'
-          ? 'timeline'
-          : benchmarkView === 'correlations'
-          ? 'analysis'
-          : 'compare';
-
-      if (tabSlug !== 'ranking') {
-        url.searchParams.set('tab', tabSlug);
-      } else {
-        url.searchParams.delete('tab');
-      }
-
-      url.searchParams.delete('score');
-
-      const trimmedQuery = filters.searchFilter.trim();
-      if (trimmedQuery) {
-        url.searchParams.set('q', trimmedQuery.slice(0, 80));
-      } else {
-        url.searchParams.delete('q');
-      }
-
-      if (INITIAL_URL_PARAMS.lang || url.searchParams.has('lang')) {
-        url.searchParams.set('lang', lang);
-      }
-
-      const nextRelative = `${url.pathname}${url.search}${url.hash}`;
-      const currentRelative = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-      if (nextRelative !== currentRelative) {
-        window.history.replaceState(null, '', nextRelative);
-      }
-    } catch {
-      // Ignore History API errors in restricted sandboxed frames
-    }
-  }, [activeTab, benchmarkView, filters.scoreMode, filters.searchFilter, lang]);
+  const filters = useBenchmarkFilters(
+    syncAuth.loadedData,
+    handleWeightsActivated,
+    INITIAL_URL_PARAMS
+  );
 
   const monitors = useAllMonitors({
     loadedData: syncAuth.loadedData,
@@ -412,6 +360,143 @@ export default function App() {
   const activeScope: ModelScope = hasUserCustomizedScope
     ? filters.modelScope
     : activeTabDefaultScope;
+
+  const urlSyncInput = useMemo(
+    () => ({
+      lang,
+      activeTab,
+      benchmarkView,
+      hasUserCustomizedScope,
+      activeScope,
+      selectedCategoryIndex: filters.selectedCategoryIndex,
+      timelineCategoryIndex,
+      priceFilter: filters.priceFilter,
+      sortBy: filters.sortBy,
+      rankingImputationStep: filters.rankingImputationStep,
+      timelineImputationStep,
+      correlationsImputationStep,
+      compareImputationStep,
+      searchFilter: filters.searchFilter,
+      selectedCompany: filters.selectedCompany,
+      selectedFamilies: filters.selectedFamilies,
+      compareSelectedIds,
+      compareChartMode,
+      benchmarkWeights: filters.benchmarkWeights,
+    }),
+    [
+      lang,
+      activeTab,
+      benchmarkView,
+      hasUserCustomizedScope,
+      activeScope,
+      filters.selectedCategoryIndex,
+      timelineCategoryIndex,
+      filters.priceFilter,
+      filters.sortBy,
+      filters.rankingImputationStep,
+      timelineImputationStep,
+      correlationsImputationStep,
+      compareImputationStep,
+      filters.searchFilter,
+      filters.selectedCompany,
+      filters.selectedFamilies,
+      compareSelectedIds,
+      compareChartMode,
+      filters.benchmarkWeights,
+    ]
+  );
+
+  // Keep shareable URL query parameters in sync without polluting browser history stack
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.history?.replaceState) return;
+    try {
+      const nextParams = buildCanonicalSearchParams(urlSyncInput);
+      const qs = nextParams.toString();
+      const nextRelative = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
+      const currentRelative = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+      if (nextRelative !== currentRelative) {
+        window.history.replaceState(null, '', nextRelative);
+      }
+    } catch {
+      // Ignore History API errors in restricted sandboxed frames
+    }
+  }, [urlSyncInput]);
+
+  useEffect(() => {
+    return () => {
+      if (shareCopiedTimerRef.current !== null) {
+        window.clearTimeout(shareCopiedTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopyShareLink = useCallback(() => {
+    const shareUrl = buildShareableViewUrl(urlSyncInput);
+    if (!shareUrl) return;
+
+    const markCopied = () => {
+      setShareCopied(true);
+      if (shareCopiedTimerRef.current !== null) {
+        window.clearTimeout(shareCopiedTimerRef.current);
+      }
+      shareCopiedTimerRef.current = window.setTimeout(() => {
+        shareCopiedTimerRef.current = null;
+        setShareCopied(false);
+      }, 2200);
+    };
+
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      navigator.clipboard
+        .writeText(shareUrl)
+        .then(markCopied)
+        .catch(() => {
+          try {
+            const ta = document.createElement('textarea');
+            ta.value = shareUrl;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+            markCopied();
+          } catch {
+            // ignore clipboard fallback errors
+          }
+        });
+    } else {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = shareUrl;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        markCopied();
+      } catch {
+        // ignore clipboard errors
+      }
+    }
+  }, [urlSyncInput]);
+
+  const handleToggleCompareModel = useCallback((modelId: string) => {
+    setCompareSelectedIds((prev) => {
+      const current = prev ? [...prev] : [];
+      if (current.includes(modelId)) {
+        const next = current.filter((id) => id !== modelId);
+        return next.length > 0 ? next : null;
+      }
+      return [modelId, ...current].slice(0, 4);
+    });
+  }, []);
+
+  const handleOpenCompareFromRanking = useCallback(() => {
+    setActiveTab('benchmark');
+    setBenchmarkView('compare');
+    scrollToTabBarAnchor();
+  }, [scrollToTabBarAnchor]);
 
   const isSearchOverridingHeaderScope =
     activeTab === 'benchmark' &&
@@ -601,6 +686,7 @@ export default function App() {
   }, []);
 
   const navigateToGlossaryTerm = useCallback((termId: string = 'term-api') => {
+    setHasVisitedLabsTab(true);
     setActiveTab('labs');
     const behavior = getPreferredScrollBehavior();
     const tryHighlight = (attemptsLeft: number) => {
@@ -629,7 +715,7 @@ export default function App() {
         if (sec) sec.scrollIntoView({ behavior, block: 'start' });
       }
     };
-    setTimeout(() => tryHighlight(6), 100);
+    setTimeout(() => tryHighlight(25), 100);
   }, []);
 
   const scrollToParagraph = useCallback((targetId: string) => {
@@ -729,6 +815,8 @@ export default function App() {
       setCorrelationsDataSource('imputed');
       setCorrelationsImputationStep(9);
       setCompareImputationStep(9);
+      setCompareSelectedIds(null);
+      setCompareChartMode('radar');
       setLabActiveGroup('top10');
       setShowLabAdvanced(false);
       setLabActiveAdvancedFiltersCount(0);
@@ -819,7 +907,7 @@ export default function App() {
         lang={lang}
         headerMeta={syncAuth.loadedData.headerMeta}
         onResetToDefaults={handleResetToDefaults}
-        modelScope={isSearchOverridingHeaderScope ? ['past', 'present', 'future'] : activeScope}
+        modelScope={isSearchOverridingHeaderScope ? ALL_MODEL_ERAS : activeScope}
         onToggleModelEra={handleToggleGlobalModelEra}
         eraCounts={filters.eraCounts}
         isSearchOverridingScope={isSearchOverridingHeaderScope}
@@ -861,16 +949,18 @@ export default function App() {
       {filters.showWeighting && (
         <div className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/95 dark:bg-slate-950/90 px-3 sm:px-6 py-2.5">
           <div className="w-full max-w-[1720px] mx-auto">
-            <WeightingPanel
-              weights={filters.benchmarkWeights}
-              onWeightChange={filters.handleBenchmarkWeightChange}
-              onApplyWeights={filters.handleApplyBenchmarkWeights}
-              categoryNames={resolvedCategoryNames}
-              isPreTranslatedCategoryNames={isPreTranslatedCategoryNames}
-              lang={lang}
-              onClose={handleCloseWeighting}
-              onScrollToParagraph={scrollToParagraph}
-            />
+            <Suspense fallback={null}>
+              <WeightingPanel
+                weights={filters.benchmarkWeights}
+                onWeightChange={filters.handleBenchmarkWeightChange}
+                onApplyWeights={filters.handleApplyBenchmarkWeights}
+                categoryNames={resolvedCategoryNames}
+                isPreTranslatedCategoryNames={isPreTranslatedCategoryNames}
+                lang={lang}
+                onClose={handleCloseWeighting}
+                onScrollToParagraph={scrollToParagraph}
+              />
+            </Suspense>
           </div>
         </div>
       )}
@@ -935,6 +1025,9 @@ export default function App() {
         showLabAdvanced={showLabAdvanced}
         onToggleLabAdvanced={handleToggleLabAdvancedFromTabBar}
         labActiveAdvancedFiltersCount={labActiveAdvancedFiltersCount}
+        onCopyShareLink={handleCopyShareLink}
+        shareCopied={shareCopied}
+        compareQueuedCount={compareSelectedIds?.length ?? 0}
       />
 
       {/* Single Main Content Landmark */}
@@ -1153,6 +1246,8 @@ export default function App() {
                     onOpenImputationMethodology={handleOpenImputationMethodology}
                     onScrollToParagraph={scrollToParagraph}
                     onSelectCompany={handleCompareSelectCompany}
+                    externalCompareIds={compareSelectedIds}
+                    onCompareIdsChange={setCompareSelectedIds}
                   />
                 </Suspense>
               </AppErrorBoundary>
@@ -1211,6 +1306,9 @@ export default function App() {
                     isPreTranslatedRetiredCategoryNames={isPreTranslatedRetiredCategoryNames}
                     row33Meta={syncAuth.loadedData.headerMeta?.row33}
                     onScrollToParagraph={scrollToParagraph}
+                    compareSelectedIds={compareSelectedIds}
+                    onToggleCompareModel={handleToggleCompareModel}
+                    onOpenCompareView={handleOpenCompareFromRanking}
                   />
                 </div>
               </AppErrorBoundary>

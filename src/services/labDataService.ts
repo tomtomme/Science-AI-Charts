@@ -3,6 +3,7 @@ import { parseCsvRows } from '../utils/csvParser';
 import { DIRECT_EXPORT_LAB_CSV_URL, FALLBACK_LAB_ENTRIES, RAW_LAB_CSV_URL } from '../data/rawLabCsvFallback';
 export { FALLBACK_LAB_ENTRIES };
 import { DEFAULT_SPREADSHEET_ID, LABS_SHEET_GID } from '../data/sheetConstants';
+import { isGitHubPagesHost } from './pricingMonitorService';
 
 const flagMap: Record<string, string> = {
   'america (us)': '🇺🇸',
@@ -604,26 +605,28 @@ export async function fetchLiveLabEntries(options?: {
   }
 
   // 2. Full-stack backend endpoint parsing published HTML grid (values + #d9ead3 mint green cells)
-  try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 7000);
-    const gridRes = await fetch(`/api/labs-grid${forceRefresh ? '?refresh=1' : ''}`, {
-      signal: controller.signal,
-      cache: 'no-store',
-    });
-    clearTimeout(timeoutId);
+  if (!isGitHubPagesHost()) {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 7000);
+      const gridRes = await fetch(`/api/labs-grid${forceRefresh ? '?refresh=1' : ''}`, {
+        signal: controller.signal,
+        cache: 'no-store',
+      });
+      clearTimeout(timeoutId);
 
-    if (gridRes.ok && (gridRes.headers.get('content-type') || '').includes('application/json')) {
-      const gridData = (await gridRes.json()) as { rows?: string[][]; greenMask?: boolean[][] };
-      if (Array.isArray(gridData.rows) && gridData.rows.length >= 17) {
-        const parsed = parseLabRows(gridData.rows, gridData.greenMask);
-        if (parsed.length > 0) {
-          return { entries: parsed, isLive: true, dataSource: 'csv' };
+      if (gridRes.ok && (gridRes.headers.get('content-type') || '').includes('application/json')) {
+        const gridData = (await gridRes.json()) as { rows?: string[][]; greenMask?: boolean[][] };
+        if (Array.isArray(gridData.rows) && gridData.rows.length >= 17) {
+          const parsed = parseLabRows(gridData.rows, gridData.greenMask);
+          if (parsed.length > 0) {
+            return { entries: parsed, isLive: true, dataSource: 'csv' };
+          }
         }
       }
+    } catch {
+      // Static preview mode or offline: fall through to public CSV export
     }
-  } catch {
-    // Static preview mode or offline: fall through to public CSV export
   }
 
   // 3. Direct CSV export fallback (no cell colors in CSV, uses static openWeights fallback)
@@ -662,25 +665,27 @@ export async function fetchLiveLabEntries(options?: {
   }
 
   // 4. Weekly server-cached backup snapshot before static bundle fallback
-  try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 5000);
-    const snapRes = await fetch('/api/snapshots/weekly', {
-      signal: controller.signal,
-      cache: 'no-store',
-    });
-    clearTimeout(timeoutId);
-    if (snapRes.ok && (snapRes.headers.get('content-type') || '').includes('application/json')) {
-      const snap = (await snapRes.json()) as { labRows?: string[][] | null; labGreenMask?: boolean[][] | null };
-      if (Array.isArray(snap?.labRows) && snap.labRows.length >= 17) {
-        const parsed = parseLabRows(snap.labRows, snap.labGreenMask ?? undefined);
-        if (parsed.length > 0) {
-          return { entries: parsed, isLive: false, dataSource: 'fallback' };
+  if (!isGitHubPagesHost()) {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 5000);
+      const snapRes = await fetch('/api/snapshots/weekly', {
+        signal: controller.signal,
+        cache: 'no-store',
+      });
+      clearTimeout(timeoutId);
+      if (snapRes.ok && (snapRes.headers.get('content-type') || '').includes('application/json')) {
+        const snap = (await snapRes.json()) as { labRows?: string[][] | null; labGreenMask?: boolean[][] | null };
+        if (Array.isArray(snap?.labRows) && snap.labRows.length >= 17) {
+          const parsed = parseLabRows(snap.labRows, snap.labGreenMask ?? undefined);
+          if (parsed.length > 0) {
+            return { entries: parsed, isLive: false, dataSource: 'fallback' };
+          }
         }
       }
+    } catch {
+      // Fall through to embedded bundle fallback
     }
-  } catch {
-    // Fall through to embedded bundle fallback
   }
 
   return { entries: FALLBACK_LAB_ENTRIES, isLive: false, dataSource: 'fallback' };

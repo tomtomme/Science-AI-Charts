@@ -37,7 +37,7 @@ interface SheetNotesDiffSectionProps {
   onWriteError: (message: string) => void;
 }
 
-export const SheetNotesDiffSection: React.FC<SheetNotesDiffSectionProps> = ({
+export const SheetNotesDiffSection: React.FC<SheetNotesDiffSectionProps> = React.memo(({
   lang,
   rawRows,
   columnLayout,
@@ -88,7 +88,7 @@ export const SheetNotesDiffSection: React.FC<SheetNotesDiffSectionProps> = ({
         range: formatSheetCellRange(activeSheetTitle, item.cellA1),
         value: item.proposedText,
       }));
-      // CRITICAL: Use 'RAW' so leading `- ` bullets are never parsed as formulas
+      // CRITICAL: Use 'RAW' so leading`-` bullets are never parsed as formulas
       // and all existing Sheet cell formatting (`userEnteredFormat`) stays 100% intact.
       await batchUpdateSheetCells(activeSpreadsheetId, updates, accessToken, 'RAW');
 
@@ -128,7 +128,7 @@ export const SheetNotesDiffSection: React.FC<SheetNotesDiffSectionProps> = ({
       <button
         type="button"
         onClick={() => setIsOpen((v) => !v)}
-        className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer"
+        className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer"
       >
         <div className="flex items-center gap-2 min-w-0">
           {isOpen ? (
@@ -177,7 +177,7 @@ export const SheetNotesDiffSection: React.FC<SheetNotesDiffSectionProps> = ({
                           type="checkbox"
                           checked={checked}
                           onChange={() => toggleItem(item.id)}
-                          className="mt-0.5 rounded border-slate-300 dark:border-slate-600 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                          className="mt-0.5 rounded border-slate-300 dark:border-slate-600 text-blue-600 cursor-pointer"
                         />
                       ) : (
                         <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 mt-0.5 shrink-0" />
@@ -252,10 +252,10 @@ export const SheetNotesDiffSection: React.FC<SheetNotesDiffSectionProps> = ({
                 selectedActionable.length === 0
               }
               onClick={handleWriteSelected}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors cursor-pointer disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-500 dark:disabled:text-slate-400 disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-500 dark:disabled:text-slate-400 disabled:cursor-not-allowed"
             >
               {isWriting ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <Loader2 className="w-3.5 h-3.5" />
               ) : (
                 <Save className="w-3.5 h-3.5" />
               )}
@@ -274,4 +274,4 @@ export const SheetNotesDiffSection: React.FC<SheetNotesDiffSectionProps> = ({
       )}
     </section>
   );
-};
+});

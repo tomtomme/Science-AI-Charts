@@ -18,6 +18,7 @@ import {
   CsvHeaderMetadata,
 } from '../utils/csvParser';
 import { DEFAULT_SPREADSHEET_ID, MAIN_SHEET_GID } from '../data/sheetConstants';
+import { isGitHubPagesHost } from './pricingMonitorService';
 
 export type LoadedDataSource = 'sheets_api' | 'csv' | 'fallback';
 
@@ -108,22 +109,24 @@ export async function fetchLiveCsv(): Promise<{
   }
 
   // Weekly server-cached backup snapshot (kept max 7 days old) before static bundle fallback
-  try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 5000);
-    const snapRes = await fetch('/api/snapshots/weekly', {
-      signal: controller.signal,
-      cache: 'no-store',
-    });
-    clearTimeout(timeoutId);
-    if (snapRes.ok && (snapRes.headers.get('content-type') || '').includes('application/json')) {
-      const snap = (await snapRes.json()) as { mainCsv?: string | null; updatedAt?: string | null };
-      if (snap?.mainCsv && snap.mainCsv.length >= 200) {
-        return { csvText: snap.mainCsv, isLive: false, headerDate: snap.updatedAt ?? null };
+  if (!isGitHubPagesHost()) {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 5000);
+      const snapRes = await fetch('/api/snapshots/weekly', {
+        signal: controller.signal,
+        cache: 'no-store',
+      });
+      clearTimeout(timeoutId);
+      if (snapRes.ok && (snapRes.headers.get('content-type') || '').includes('application/json')) {
+        const snap = (await snapRes.json()) as { mainCsv?: string | null; updatedAt?: string | null };
+        if (snap?.mainCsv && snap.mainCsv.length >= 200) {
+          return { csvText: snap.mainCsv, isLive: false, headerDate: snap.updatedAt ?? null };
+        }
       }
+    } catch {
+      // Fall through to embedded bundle snapshot
     }
-  } catch {
-    // Fall through to embedded bundle snapshot
   }
 
   return { csvText: FALLBACK_CSV_CONTENT, isLive: false, headerDate: null };
@@ -210,6 +213,7 @@ export async function loadModelsData(options: LoadModelsOptions = {}): Promise<L
   }
 
   const fetchLiveO1Links = async (): Promise<AuthorSocialLink[] | undefined> => {
+    if (isGitHubPagesHost()) return undefined;
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 4500);

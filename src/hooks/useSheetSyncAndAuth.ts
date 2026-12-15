@@ -102,8 +102,13 @@ export function useSheetSyncAndAuth(onSignedOut?: () => void, shouldLoadLabs = f
   const labsFallbackSeededRef = useRef<boolean>(false);
   const labsLiveLoadedRef = useRef<boolean>(false);
   const labsFetchSeqRef = useRef<number>(0);
+  const labsInFlightRef = useRef<{
+    key: string;
+    promise: Promise<Awaited<ReturnType<typeof import('../services/labDataService').fetchLiveLabEntries>>>;
+  } | null>(null);
   const shouldLoadLabsRef = useRef<boolean>(shouldLoadLabs);
   shouldLoadLabsRef.current = shouldLoadLabs;
+  const lastAuthedTranslationSeqRef = useRef<number>(-1);
 
   const isSheetsConnected =
     Boolean(oauthAccessToken) && loadedData.dataSource === 'sheets_api';
@@ -114,16 +119,32 @@ export function useSheetSyncAndAuth(onSignedOut?: () => void, shouldLoadLabs = f
       effectiveSpreadsheetId: string,
       forceRefresh: boolean
     ) => {
-      const labMod = await import('../services/labDataService');
-      if (!labsFallbackSeededRef.current) {
-        labsFallbackSeededRef.current = true;
-        setLabs((prev) => (prev.length > 0 ? prev : labMod.FALLBACK_LAB_ENTRIES));
+      const key = `${effectiveToken ? 'auth' : 'pub'}::${effectiveSpreadsheetId}::${forceRefresh ? '1' : '0'}`;
+      if (!forceRefresh && labsInFlightRef.current?.key === key) {
+        return labsInFlightRef.current.promise;
       }
-      return labMod.fetchLiveLabEntries({
-        accessToken: effectiveToken,
-        spreadsheetId: effectiveSpreadsheetId,
-        forceRefresh,
-      });
+
+      const promise = (async () => {
+        const labMod = await import('../services/labDataService');
+        if (!labsFallbackSeededRef.current) {
+          labsFallbackSeededRef.current = true;
+          setLabs((prev) => (prev.length > 0 ? prev : labMod.FALLBACK_LAB_ENTRIES));
+        }
+        return labMod.fetchLiveLabEntries({
+          accessToken: effectiveToken,
+          spreadsheetId: effectiveSpreadsheetId,
+          forceRefresh,
+        });
+      })();
+
+      labsInFlightRef.current = { key, promise };
+      try {
+        return await promise;
+      } finally {
+        if (labsInFlightRef.current?.promise === promise) {
+          labsInFlightRef.current = null;
+        }
+      }
     },
     []
   );
@@ -317,8 +338,12 @@ export function useSheetSyncAndAuth(onSignedOut?: () => void, shouldLoadLabs = f
   // Once Firebase Auth finishes restoring from IndexedDB on initial load,
   // re-run translation checks with the authenticated Bearer token so any newly
   // added Sheet storylines (e.g. Future Rumors in Col AE) or C34 edits are translated immediately.
+  // Deduplicated via localStorage + in-flight cache in translationService.ts and syncSeqRef guard.
   useEffect(() => {
     if (!authUser?.uid || !loadedData.isLive) return;
+    if (lastAuthedTranslationSeqRef.current === syncSeqRef.current) return;
+    lastAuthedTranslationSeqRef.current = syncSeqRef.current;
+
     let cancelled = false;
     fetchWeeklySheetTranslations(loadedData.headerMeta, loadedData.notesMeta)
       .then((tr) => {
@@ -345,7 +370,7 @@ export function useSheetSyncAndAuth(onSignedOut?: () => void, shouldLoadLabs = f
     return () => {
       cancelled = true;
     };
-  }, [authUser?.uid, loadedData.isLive]);
+  }, [authUser?.uid, loadedData.isLive, loadedData.headerMeta, loadedData.notesMeta, loadedData.allModels]);
 
   useEffect(() => {
     const timer = setInterval(() => {

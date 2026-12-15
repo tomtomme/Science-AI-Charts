@@ -120,23 +120,15 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
     const promoteDialogRef = useRef<HTMLDivElement>(null);
     const hasManualSelectionRef = useRef(false);
 
-    const reportsBundle = useMemo(
-      () => ({ aaReport, integrityReport, gdpxReport, valsReport }),
-      [aaReport, integrityReport, gdpxReport, valsReport]
-    );
-
-    const plan = useMemo(
-      () =>
-        planImputationColumnsSetup(
-          rawRows,
-          boldMask,
-          columnLayout,
-          selection,
-          reportsBundle,
-          compositeSelection
-        ),
-      [rawRows, boldMask, columnLayout, selection, reportsBundle, compositeSelection]
-    );
+    const existingReadyCount = useMemo(() => {
+      if (!columnLayout) return 0;
+      return IMPUTATION_VARIABLE_SPECS.filter(
+        (spec) =>
+          spec.getImpCol(columnLayout) !== undefined &&
+          spec.getRawCol(columnLayout) !== undefined
+      ).length;
+    }, [columnLayout]);
+    const allReady = existingReadyCount === IMPUTATION_VARIABLE_SPECS.length;
 
     const formulaErrorCount = useMemo(() => {
       if (!rawRows || rawRows.length === 0 || !columnLayout) return 0;
@@ -151,9 +143,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
       if (columnLayout.colNewScore >= 0) checkCols.add(columnLayout.colNewScore);
 
       let errs = 0;
-      const startIdx = Math.max(2, (plan.minHistoryRow || 36) - 1);
-      const endIdx = Math.min(rawRows.length, plan.lastHistoryRow || rawRows.length);
-      for (let r = startIdx; r < endIdx; r++) {
+      for (let r = 2; r < rawRows.length; r++) {
         const row = rawRows[r];
         if (!row) continue;
         for (const c of checkCols) {
@@ -164,13 +154,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
         }
       }
       return errs;
-    }, [rawRows, columnLayout, plan.minHistoryRow, plan.lastHistoryRow]);
-
-    const existingReadyCount = useMemo(
-      () => plan.previews.filter((p) => p.hasImpCol && p.hasRawCol).length,
-      [plan.previews]
-    );
-    const allReady = existingReadyCount === IMPUTATION_VARIABLE_SPECS.length;
+    }, [rawRows, columnLayout]);
 
     const formulaChangedCount = useMemo(
       () =>
@@ -182,6 +166,43 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
     const [isExpanded, setIsExpanded] = useState<boolean>(
       () => !allReady || formulaErrorCount > 0
     );
+
+    const reportsBundle = useMemo(
+      () => ({ aaReport, integrityReport, gdpxReport, valsReport }),
+      [aaReport, integrityReport, gdpxReport, valsReport]
+    );
+
+    const shouldComputePlan = isExpanded || showConfirmDialog || showPromoteConfirmDialog;
+    const plan = useMemo(() => {
+      if (!shouldComputePlan) {
+        return {
+          previews: [],
+          totalNewColumns: 0,
+          totalRawCellsToWrite: 0,
+          totalFormulaCellsToWrite: 0,
+          anchorRow: 36,
+          minHistoryRow: 36,
+          lastHistoryRow: 36,
+          finalScoreColLetter: undefined,
+        } as ReturnType<typeof planImputationColumnsSetup>;
+      }
+      return planImputationColumnsSetup(
+        rawRows,
+        boldMask,
+        columnLayout,
+        selection,
+        reportsBundle,
+        compositeSelection
+      );
+    }, [
+      shouldComputePlan,
+      rawRows,
+      boldMask,
+      columnLayout,
+      selection,
+      reportsBundle,
+      compositeSelection,
+    ]);
 
     // Compare live Google Sheet formulas against current checker MAP formulas and auto-check ONLY changed rows
     useEffect(() => {
@@ -552,7 +573,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
               {lang === 'de' ? 'aktiv' : 'active'}
             </span>
             {isCheckingLiveFormulas && (
-              <Loader2 className="w-3 h-3 animate-spin text-indigo-500 shrink-0" />
+              <Loader2 className="w-3 h-3 text-indigo-500 shrink-0" />
             )}
             {formulaChangedCount > 0 && (
               <span className="px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 font-mono text-[10px] font-bold whitespace-nowrap">
@@ -584,7 +605,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
               <button
                 type="button"
                 onClick={onOpenMethodology}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-sans font-semibold text-[11px] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-sans font-semibold text-[11px] cursor-pointer"
                 title={
                   lang === 'de'
                     ? 'Imputationslogik, Koeffizienten & Formeln im Detail erklären'
@@ -614,10 +635,10 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                     ? 'Geprüfte Imp-Test-Formeln sicher in die Live-Spalten übernehmen'
                     : 'Safely promote verified Imp test formulas into Live columns'
                 }
-                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md font-sans font-bold text-[11px] shadow-2xs transition-colors bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed"
+                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md font-sans font-bold text-[11px] bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed"
               >
                 {isPromotingLive ? (
-                  <Loader2 className="w-3 h-3 animate-spin" />
+                  <Loader2 className="w-3 h-3" />
                 ) : (
                   <ArrowRightLeft className="w-3 h-3" />
                 )}
@@ -643,7 +664,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                     : 'No pending formula updates selected'
                   : undefined
               }
-              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md font-sans font-bold text-[11px] shadow-2xs transition-colors ${
+              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md font-sans font-bold text-[11px] ${
                 !canExecute
                   ? 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 cursor-not-allowed'
                   : formulaErrorCount > 0
@@ -652,7 +673,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
               }`}
             >
               {isExecuting ? (
-                <Loader2 className="w-3 h-3 animate-spin" />
+                <Loader2 className="w-3 h-3" />
               ) : !canExecute && totalSelectedFormulaCols === 0 ? (
                 <CheckCircle2 className="w-3 h-3" />
               ) : (
@@ -696,7 +717,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                             type="checkbox"
                             checked={enabled}
                             onChange={() => toggleVar(item.spec.key)}
-                            className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                            className="rounded border-slate-300 text-indigo-600 cursor-pointer"
                           />
                         </td>
                         <td className="py-1.5 px-2 align-middle">
@@ -774,7 +795,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                             type="button"
                             disabled={!enabled}
                             onClick={() => toggleFormulaMode(item.spec.key)}
-                            className={`px-2 py-0.5 rounded text-[11px] font-semibold border transition-colors cursor-pointer disabled:cursor-not-allowed ${
+                            className={`px-2 py-0.5 rounded text-[11px] font-semibold border cursor-pointer disabled:cursor-not-allowed ${
                               writeFormula
                                 ? 'border-indigo-300 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-200'
                                 : 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
@@ -824,7 +845,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                           type="checkbox"
                           checked={compositeSelection.finalScore}
                           onChange={() => toggleComposite('finalScore')}
-                          className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                          className="rounded border-slate-300 text-indigo-600 cursor-pointer"
                         />
                       </td>
                       <td className="py-1.5 px-2 align-middle">
@@ -892,10 +913,10 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                     type="button"
                     disabled={isPromotingLive || isExecuting || !canPromoteLive}
                     onClick={handleOpenPromoteDialog}
-                    className="inline-flex items-center gap-1 px-3 py-1 rounded-md font-sans font-bold text-[11px] shadow-2xs transition-colors bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed"
+                    className="inline-flex items-center gap-1 px-3 py-1 rounded-md font-sans font-bold text-[11px] bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed"
                   >
                     {isPromotingLive ? (
-                      <Loader2 className="w-3 h-3 animate-spin" />
+                      <Loader2 className="w-3 h-3" />
                     ) : (
                       <ArrowRightLeft className="w-3 h-3" />
                     )}
@@ -922,7 +943,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                         : 'No pending formula updates selected'
                       : undefined
                   }
-                  className={`inline-flex items-center gap-1 px-3 py-1 rounded-md font-sans font-bold text-[11px] shadow-2xs transition-colors shrink-0 ${
+                  className={`inline-flex items-center gap-1 px-3 py-1 rounded-md font-sans font-bold text-[11px] shrink-0 ${
                     !canExecute
                       ? 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 cursor-not-allowed'
                       : formulaErrorCount > 0
@@ -931,7 +952,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                   }`}
                 >
                   {isExecuting ? (
-                    <Loader2 className="w-3 h-3 animate-spin" />
+                    <Loader2 className="w-3 h-3" />
                   ) : !canExecute && totalSelectedFormulaCols === 0 ? (
                     <CheckCircle2 className="w-3 h-3" />
                   ) : (
@@ -947,7 +968,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
         {/* Mandatory Explicit Confirmation Modal before mutating Google Sheets */}
         {showConfirmDialog && (
           <div
-            className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-2 sm:p-4"
+            className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/80 p-2 sm:p-4"
             onClick={(e) => {
               if (e.target === e.currentTarget && !isExecuting) setShowConfirmDialog(false);
             }}
@@ -958,7 +979,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
               role="dialog"
               aria-modal="true"
               aria-labelledby="imp-setup-confirm-title"
-              className="w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] outline-none"
+              className="w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl overflow-hidden flex flex-col max-h-[90vh] outline-none"
             >
               <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-amber-50/80 dark:bg-amber-950/30 flex items-start gap-3 shrink-0">
                 <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
@@ -969,11 +990,11 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                   >
                     {plan.totalNewColumns > 0
                       ? lang === 'de'
-                        ? `Imputation- & Raw-Spalten für ${totalSelectedFormulaCols} Spalte(n) anlegen?`
-                        : `Create Imputation & Raw columns for ${totalSelectedFormulaCols} column(s)?`
+                        ? `Imputation- & Raw-Spalten für ${totalSelectedFormulaCols} Spalte(n) anlegen? `
+                        : `Create Imputation & Raw columns for ${totalSelectedFormulaCols} column(s)? `
                       : lang === 'de'
-                      ? `${totalSelectedFormulaCols} MAP-Formel(n) aktualisieren?`
-                      : `Update ${totalSelectedFormulaCols} MAP formula(s)?`}
+                      ? `${totalSelectedFormulaCols} MAP-Formel(n) aktualisieren? `
+                      : `Update ${totalSelectedFormulaCols} MAP formula(s)? `}
                   </h3>
                 </div>
               </div>
@@ -1063,7 +1084,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                   type="button"
                   disabled={isExecuting}
                   onClick={() => setShowConfirmDialog(false)}
-                  className="px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer disabled:opacity-50"
+                  className="px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer disabled:opacity-50"
                 >
                   {lang === 'de' ? 'Abbrechen' : 'Cancel'}
                 </button>
@@ -1071,10 +1092,10 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                   type="button"
                   disabled={isExecuting}
                   onClick={() => void handleConfirmExecute()}
-                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                 >
                   {isExecuting ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <Loader2 className="w-3.5 h-3.5" />
                   ) : (
                     <CheckCircle2 className="w-3.5 h-3.5" />
                   )}
@@ -1096,7 +1117,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
         {/* Dedicated Confirmation Modal for 1-Click Test (Imp) → Live Promotion */}
         {showPromoteConfirmDialog && (
           <div
-            className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-2 sm:p-4"
+            className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/80 p-2 sm:p-4"
             onClick={(e) => {
               if (e.target === e.currentTarget && !isPromotingLive) {
                 setShowPromoteConfirmDialog(false);
@@ -1109,7 +1130,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
               role="dialog"
               aria-modal="true"
               aria-labelledby="imp-promote-live-title"
-              className="w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] outline-none"
+              className="w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl overflow-hidden flex flex-col max-h-[90vh] outline-none"
             >
               <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-emerald-50/80 dark:bg-emerald-950/35 flex items-start gap-3 shrink-0">
                 <ArrowRightLeft className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
@@ -1119,8 +1140,8 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                     className="text-sm font-bold text-slate-900 dark:text-white"
                   >
                     {lang === 'de'
-                      ? `${selectedPromoKeys.length} Imp-Formel(n) live schalten?`
-                      : `Promote ${selectedPromoKeys.length} Imp formula(s) to Live?`}
+                      ? `${selectedPromoKeys.length} Imp-Formel(n) live schalten? `
+                      : `Promote ${selectedPromoKeys.length} Imp formula(s) to Live? `}
                   </h3>
                 </div>
               </div>
@@ -1133,7 +1154,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                     return (
                       <label
                         key={item.spec.key}
-                        className={`px-3 py-2 rounded-lg border flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                        className={`px-3 py-2 rounded-lg border flex items-center justify-between gap-2 cursor-pointer ${
                           checked
                             ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/40 dark:bg-emerald-950/20'
                             : 'border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 opacity-60'
@@ -1144,7 +1165,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                             type="checkbox"
                             checked={checked}
                             onChange={() => togglePromoteKey(item.spec.key)}
-                            className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer shrink-0"
+                            className="rounded border-slate-300 text-emerald-600 cursor-pointer shrink-0"
                           />
                           <span className="font-mono font-bold text-emerald-700 dark:text-emerald-300 shrink-0">
                             {item.existingImpColLetter} → {item.primaryColLetter}
@@ -1179,7 +1200,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                   type="button"
                   disabled={isPromotingLive}
                   onClick={() => setShowPromoteConfirmDialog(false)}
-                  className="px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer disabled:opacity-50"
+                  className="px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer disabled:opacity-50"
                 >
                   {lang === 'de' ? 'Abbrechen' : 'Cancel'}
                 </button>
@@ -1187,10 +1208,10 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                   type="button"
                   disabled={isPromotingLive || selectedPromoKeys.length === 0}
                   onClick={() => void handleConfirmPromoteLive()}
-                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                 >
                   {isPromotingLive ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <Loader2 className="w-3.5 h-3.5" />
                   ) : (
                     <CheckCircle2 className="w-3.5 h-3.5" />
                   )}

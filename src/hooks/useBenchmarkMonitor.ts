@@ -378,14 +378,33 @@ export function useBenchmarkMonitor<
     }
   }, [api, syncReportWithAuthoritativePrefs]);
 
+  const checkStatusRef = useRef(checkStatus);
+  checkStatusRef.current = checkStatus;
+  const handleRunCheckRef = useRef(handleRunCheck);
+  handleRunCheckRef.current = handleRunCheck;
+  const doesReportMatchLiveSheetRef = useRef(doesReportMatchLiveSheet);
+  doesReportMatchLiveSheetRef.current = doesReportMatchLiveSheet;
+  const lastStatusFetchRef = useRef<{ authUid: string | null; at: number } | null>(null);
+
   useEffect(() => {
     if (!prefsReady) return;
     // Skip 6 background monitor status requests on initial load for anonymous visitors
     if (!authUid && !isModalOpen) return;
 
+    const now = Date.now();
+    const prevFetch = lastStatusFetchRef.current;
+    const isFreshForSession =
+      prevFetch !== null &&
+      prevFetch.authUid === (authUid ?? null) &&
+      now - prevFetch.at < 60_000;
+    if (isFreshForSession && (!dailyAutoCheckEnabled || hasAutoCheckedSessionRef.current)) {
+      return;
+    }
+
     let cancelled = false;
     (async () => {
-      const status = await checkStatus();
+      lastStatusFetchRef.current = { authUid: authUid ?? null, at: Date.now() };
+      const status = await checkStatusRef.current();
       if (cancelled || !status) return;
 
       // Only run live checks automatically when authenticated, connected to live Sheets,
@@ -401,12 +420,12 @@ export function useBenchmarkMonitor<
         !checkErrorRef.current
       ) {
         const cachedMatchesLive =
-          Boolean(status.report) && doesReportMatchLiveSheet(status.report as TReport);
+          Boolean(status.report) && doesReportMatchLiveSheetRef.current(status.report as TReport);
         const needsRun = !status.report || !cachedMatchesLive || status.isDue;
 
         if (needsRun) {
           hasAutoCheckedSessionRef.current = true;
-          await handleRunCheck('daily_auto');
+          await handleRunCheckRef.current('daily_auto');
         }
       }
     })();
@@ -421,9 +440,6 @@ export function useBenchmarkMonitor<
     hasLoadedModels,
     dailyAutoCheckEnabled,
     isModalOpen,
-    handleRunCheck,
-    checkStatus,
-    doesReportMatchLiveSheet,
   ]);
 
   // Fast server-side re-diff whenever the live Sheet changes (e.g. after inserting a new model row

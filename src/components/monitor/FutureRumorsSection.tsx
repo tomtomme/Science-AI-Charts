@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronRight,
@@ -55,6 +55,458 @@ const FORECAST_BENCH_FIELDS: Array<{
   { key: 'gdpx', shortDe: 'GDPx', shortEn: 'GDPx' },
   { key: 'vals', shortDe: 'Vals', shortEn: 'Vals' },
 ];
+
+type FutureEditableField = keyof Pick<
+  FutureRumorModel,
+  | 'modelName'
+  | 'companyName'
+  | 'expectedWindow'
+  | 'estimatedReleaseDate'
+  | 'storyline'
+  | 'sourceUrl'
+  | 'dePrice'
+  | 'usPrice'
+  | 'chatUrl'
+  | 'apiUrl'
+>;
+
+type FutureUpdateEditableField = keyof Pick<
+  FutureRumorDiffUpdate,
+  | 'proposedModelName'
+  | 'proposedCompanyName'
+  | 'proposedReleaseDate'
+  | 'proposedStoryline'
+  | 'proposedDePrice'
+  | 'proposedUsPrice'
+  | 'proposedChatUrl'
+  | 'proposedApiUrl'
+>;
+
+function renderConfidenceBadge(conf: FutureRumorConfidence, isDe: boolean) {
+  if (conf === 'high') {
+    return (
+      <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70">
+        {isDe ? 'Starkes Indiz' : 'High Signal'}
+      </span>
+    );
+  }
+  if (conf === 'medium') {
+    return (
+      <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70">
+        {isDe ? 'Plausibel' : 'Medium'}
+      </span>
+    );
+  }
+  return (
+    <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide bg-violet-100 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800/70">
+      {isDe ? 'Spekulativ' : 'Speculative'}
+    </span>
+  );
+}
+
+interface FutureDiffRowCardProps {
+  upd: FutureRumorDiffUpdate;
+  checked: boolean;
+  isDe: boolean;
+  onToggleSelect: (id: string, checked: boolean) => void;
+  onFieldChange: (id: string, field: FutureUpdateEditableField, value: string) => void;
+}
+
+const FutureDiffRowCard: React.FC<FutureDiffRowCardProps> = React.memo(
+  ({ upd, checked, isDe, onToggleSelect, onFieldChange }) => {
+    const safeUrl = toSafeHttpUrl(upd.sourceUrl);
+    return (
+      <div
+        className={`rounded-md border p-2 ${
+          checked
+            ? 'bg-amber-50/50 dark:bg-amber-950/20 border-amber-300/90 dark:border-amber-800/70'
+            : 'bg-slate-50/70 dark:bg-slate-950/40 border-slate-200 dark:border-slate-800 opacity-60'
+        }`}
+      >
+        <div className="flex items-start gap-2">
+          <input
+            type="checkbox"
+            checked={checked}
+            onChange={(e) => onToggleSelect(upd.id, e.target.checked)}
+            className="mt-1 rounded border-slate-300 accent-amber-600 cursor-pointer shrink-0"
+            aria-label={upd.existingModelName}
+          />
+          <div className="flex-1 min-w-0 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 font-bold">
+                #{upd.sheetRowNumber}
+              </span>
+              <span className="font-bold text-slate-900 dark:text-white">
+                {upd.existingModelName}
+              </span>
+              {renderConfidenceBadge(upd.confidence, isDe)}
+              <span className="text-[11px] text-amber-800 dark:text-amber-300">
+                {upd.changeSummary}
+              </span>
+              {safeUrl && (
+                <a
+                  href={safeUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="ml-auto inline-flex items-center gap-1 text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline shrink-0"
+                >
+                  <span>{upd.sourceName}</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 text-[11px]">
+              <label className="flex flex-col gap-0.5">
+                <span className="text-[10px] text-slate-500 dark:text-slate-400 inline-flex items-center gap-1">
+                  <span>{isDe ? 'Name / Codename:' : 'Name / Codename:'}</span>
+                  {upd.changedFields.includes('modelName') && (
+                    <span className="text-amber-700 dark:text-amber-300 font-mono truncate">
+                      {upd.existingModelName} <ArrowRight className="inline w-2.5 h-2.5" />
+                    </span>
+                  )}
+                </span>
+                <input
+                  type="text"
+                  value={upd.proposedModelName}
+                  onChange={(e) => onFieldChange(upd.id, 'proposedModelName', e.target.value)}
+                  className="px-1.5 py-0.5 text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-900 dark:text-white"
+                />
+              </label>
+
+              <label className="flex flex-col gap-0.5">
+                <span className="text-[10px] text-slate-500 dark:text-slate-400 inline-flex items-center gap-1">
+                  <span>{isDe ? 'Hersteller:' : 'Company:'}</span>
+                  {upd.changedFields.includes('companyName') && (
+                    <span className="text-amber-700 dark:text-amber-300 font-mono truncate">
+                      {upd.existingCompanyName || '—'} <ArrowRight className="inline w-2.5 h-2.5" />
+                    </span>
+                  )}
+                </span>
+                <input
+                  type="text"
+                  value={upd.proposedCompanyName}
+                  onChange={(e) => onFieldChange(upd.id, 'proposedCompanyName', e.target.value)}
+                  className="px-1.5 py-0.5 text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100"
+                />
+              </label>
+
+              <label className="flex flex-col gap-0.5">
+                <span className="text-[10px] text-slate-500 dark:text-slate-400 inline-flex items-center gap-1">
+                  <span>{isDe ? 'Datum:' : 'Date:'}</span>
+                  {upd.changedFields.includes('estimatedReleaseDate') && (
+                    <span className="text-amber-700 dark:text-amber-300 font-mono">
+                      {upd.existingReleaseDate || '—'} <ArrowRight className="inline w-2.5 h-2.5" />
+                    </span>
+                  )}
+                </span>
+                <input
+                  type="date"
+                  value={upd.proposedReleaseDate}
+                  onChange={(e) => onFieldChange(upd.id, 'proposedReleaseDate', e.target.value)}
+                  className="px-1.5 py-0.5 text-[11px] font-mono bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100"
+                />
+              </label>
+            </div>
+
+            <input
+              type="text"
+              value={upd.proposedStoryline}
+              onChange={(e) => onFieldChange(upd.id, 'proposedStoryline', e.target.value)}
+              className="w-full px-1.5 py-0.5 text-[11px] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-700 dark:text-slate-200"
+              aria-label="Updated storyline"
+            />
+
+            {(upd.changedFields.includes('dePrice') ||
+              upd.changedFields.includes('usPrice') ||
+              upd.proposedDePrice ||
+              upd.proposedUsPrice) && (
+              <div className="grid grid-cols-2 gap-1.5">
+                <label className="flex flex-col gap-0.5">
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400 inline-flex items-center gap-1">
+                    <span>{isDe ? 'Preis DE:' : 'DE Price:'}</span>
+                    {upd.changedFields.includes('dePrice') && (
+                      <span className="text-amber-700 dark:text-amber-300 font-mono">
+                        {upd.existingDePrice || '—'} <ArrowRight className="inline w-2.5 h-2.5" />
+                      </span>
+                    )}
+                  </span>
+                  <input
+                    type="text"
+                    value={upd.proposedDePrice ?? ''}
+                    placeholder={isDe ? 'z. B. 14-22€ (leer = frei)' : 'e.g. 14-22€ (blank = free)'}
+                    onChange={(e) => onFieldChange(upd.id, 'proposedDePrice', e.target.value)}
+                    className="px-1.5 py-0.5 text-[11px] font-mono bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100"
+                  />
+                </label>
+                <label className="flex flex-col gap-0.5">
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400 inline-flex items-center gap-1">
+                    <span>{isDe ? 'Preis US:' : 'US Price:'}</span>
+                    {upd.changedFields.includes('usPrice') && (
+                      <span className="text-amber-700 dark:text-amber-300 font-mono">
+                        {upd.existingUsPrice || '—'} <ArrowRight className="inline w-2.5 h-2.5" />
+                      </span>
+                    )}
+                  </span>
+                  <input
+                    type="text"
+                    value={upd.proposedUsPrice ?? ''}
+                    placeholder={isDe ? 'z. B. $17-20 (leer = frei)' : 'e.g. $17-20 (blank = free)'}
+                    onChange={(e) => onFieldChange(upd.id, 'proposedUsPrice', e.target.value)}
+                    className="px-1.5 py-0.5 text-[11px] font-mono bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100"
+                  />
+                </label>
+              </div>
+            )}
+
+            {(upd.changedFields.includes('chatUrl') ||
+              upd.changedFields.includes('apiUrl') ||
+              upd.proposedChatUrl ||
+              upd.proposedApiUrl) && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                <input
+                  type="url"
+                  value={upd.proposedChatUrl ?? ''}
+                  placeholder="Chat URL (AF)"
+                  onChange={(e) => onFieldChange(upd.id, 'proposedChatUrl', e.target.value)}
+                  className="px-1.5 py-0.5 text-[11px] font-mono bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100"
+                />
+                <input
+                  type="url"
+                  value={upd.proposedApiUrl ?? ''}
+                  placeholder="API URL (AG)"
+                  onChange={(e) => onFieldChange(upd.id, 'proposedApiUrl', e.target.value)}
+                  className="px-1.5 py-0.5 text-[11px] font-mono bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100"
+                />
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+);
+FutureDiffRowCard.displayName = 'FutureDiffRowCard';
+
+interface FutureNewModelCardProps {
+  item: FutureRumorModel;
+  idx: number;
+  checked: boolean;
+  isDe: boolean;
+  onToggleSelect: (id: string, checked: boolean) => void;
+  onFieldChange: (id: string, field: FutureEditableField, value: string) => void;
+  onScoreChange: (id: string, key: keyof FutureEstimatedScores, rawVal: string) => void;
+}
+
+const FutureNewModelCard: React.FC<FutureNewModelCardProps> = React.memo(
+  ({ item, idx, checked, isDe, onToggleSelect, onFieldChange, onScoreChange }) => {
+    const safeSourceUrl = toSafeHttpUrl(item.sourceUrl);
+    return (
+      <div
+        className={`rounded-md border p-2 ${
+          checked
+            ? 'bg-white dark:bg-slate-900 border-violet-300/80 dark:border-violet-800/70'
+            : 'bg-slate-50/70 dark:bg-slate-950/40 border-slate-200 dark:border-slate-800 opacity-60'
+        }`}
+      >
+        <div className="flex items-start gap-2">
+          <input
+            type="checkbox"
+            checked={checked}
+            onChange={(e) => onToggleSelect(item.id, e.target.checked)}
+            className="mt-1 rounded border-slate-300 accent-violet-600 cursor-pointer shrink-0"
+            aria-label={item.modelName}
+          />
+
+          <div className="flex-1 min-w-0 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="font-mono text-[10px] text-slate-400">+{idx + 1}</span>
+              <span className="text-sm">{item.flag}</span>
+              <input
+                type="text"
+                value={item.modelName}
+                onChange={(e) => onFieldChange(item.id, 'modelName', e.target.value)}
+                className="px-1.5 py-0.5 text-xs font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-900 dark:text-white w-36 sm:w-44"
+                aria-label={isDe ? 'Modellname' : 'Model name'}
+              />
+              <input
+                type="text"
+                value={item.companyName}
+                onChange={(e) => onFieldChange(item.id, 'companyName', e.target.value)}
+                className="px-1.5 py-0.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-700 dark:text-slate-200 w-24 sm:w-28"
+                aria-label={isDe ? 'Hersteller' : 'Company'}
+              />
+              <input
+                type="date"
+                value={item.estimatedReleaseDate}
+                onChange={(e) => onFieldChange(item.id, 'estimatedReleaseDate', e.target.value)}
+                title={isDe ? 'Geschätztes Erscheinungsdatum' : 'Estimated release date'}
+                className="px-1.5 py-0.5 text-[11px] font-mono bg-violet-50 dark:bg-violet-950/40 border border-violet-200 dark:border-violet-800 rounded text-violet-800 dark:text-violet-200"
+                aria-label={isDe ? 'Geschätztes Erscheinungsdatum' : 'Estimated release date'}
+              />
+              <input
+                type="text"
+                value={item.expectedWindow}
+                onChange={(e) => onFieldChange(item.id, 'expectedWindow', e.target.value)}
+                className="px-1.5 py-0.5 text-[11px] font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-600 dark:text-slate-300 w-20"
+                aria-label={isDe ? 'Zeitfenster' : 'Window'}
+              />
+              <input
+                type="text"
+                value={item.dePrice ?? ''}
+                onChange={(e) => onFieldChange(item.id, 'dePrice', e.target.value)}
+                placeholder={isDe ? 'DE € (frei)' : 'DE € (free)'}
+                title={
+                  isDe
+                    ? 'Geschätzter DE-Monatspreis (Spalte AJ, leer = kostenlos)'
+                    : 'Estimated DE monthly price (Col AJ, blank = free)'
+                }
+                className="px-1.5 py-0.5 text-[11px] font-mono bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/70 rounded text-emerald-800 dark:text-emerald-200 w-24"
+                aria-label={isDe ? 'Geschätzter DE-Preis' : 'Estimated DE price'}
+              />
+              <input
+                type="text"
+                value={item.usPrice ?? ''}
+                onChange={(e) => onFieldChange(item.id, 'usPrice', e.target.value)}
+                placeholder={isDe ? 'US $ (frei)' : 'US $ (free)'}
+                title={
+                  isDe
+                    ? 'Geschätzter US-Monatspreis (Spalte AK, leer = kostenlos)'
+                    : 'Estimated US monthly price (Col AK, blank = free)'
+                }
+                className="px-1.5 py-0.5 text-[11px] font-mono bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/70 rounded text-emerald-800 dark:text-emerald-200 w-24"
+                aria-label={isDe ? 'Geschätzter US-Preis' : 'Estimated US price'}
+              />
+              {item.estimatedNewScore !== null && (
+                <span
+                  className="px-1.5 py-0.5 rounded font-mono text-[11px] font-bold bg-slate-900 dark:bg-slate-200 text-slate-100 dark:text-slate-900 border border-slate-400/60 tabular-nums"
+                  title={
+                    item.forecastBasis
+                      ? `${isDe ? 'Prognose-Basis' : 'Forecast basis'}: ${item.forecastBasis}`
+                      : isDe
+                      ? 'Prognostizierte Finale Punktzahl'
+                      : 'Projected Final Score'
+                  }
+                >
+                  ~{item.estimatedNewScore.toFixed(1)} Final
+                </span>
+              )}
+              {renderConfidenceBadge(item.confidence, isDe)}
+              {safeSourceUrl && (
+                <a
+                  href={safeSourceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="ml-auto inline-flex items-center gap-1 text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline shrink-0"
+                >
+                  <span>{item.sourceName}</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              )}
+            </div>
+
+            {/* Core anchors (bold Raw) + live-imputed dependent scores (italic Imp, manually overridable) */}
+            <div className="grid grid-cols-4 sm:grid-cols-8 gap-1 pt-0.5">
+              {FORECAST_BENCH_FIELDS.map((bf) => {
+                const val = item.estimatedScores?.[bf.key];
+                const isCoreAnchor = CORE_ANCHOR_SET.has(bf.key);
+                const isAnchoredRaw =
+                  isCoreAnchor || Boolean(item.rawAnchorKeys?.includes(bf.key));
+                return (
+                  <label
+                    key={bf.key}
+                    className={`flex flex-col gap-0.5 rounded px-1 py-0.5 border ${
+                      isCoreAnchor
+                        ? 'bg-violet-100/70 dark:bg-violet-950/45 border-violet-300 dark:border-violet-700'
+                        : isAnchoredRaw
+                        ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-300/80 dark:border-amber-700/70'
+                        : 'bg-slate-50/70 dark:bg-slate-900/40 border-slate-200/80 dark:border-slate-800'
+                    }`}
+                  >
+                    <span className="flex items-center justify-between gap-0.5 text-[9px] font-mono leading-none truncate">
+                      <span
+                        className={
+                          isCoreAnchor
+                            ? 'font-bold text-violet-800 dark:text-violet-200'
+                            : 'font-semibold text-slate-600 dark:text-slate-400'
+                        }
+                      >
+                        {isDe ? bf.shortDe : bf.shortEn}
+                      </span>
+                      {!isAnchoredRaw && (
+                        <span className="text-[8px] text-slate-400 dark:text-slate-500">Imp</span>
+                      )}
+                    </span>
+                    <input
+                      type="number"
+                      step="0.5"
+                      value={val ?? ''}
+                      onChange={(e) => onScoreChange(item.id, bf.key, e.target.value)}
+                      className={`w-full text-[11px] font-mono bg-transparent focus:outline-hidden tabular-nums ${
+                        isAnchoredRaw
+                          ? 'font-semibold text-slate-900 dark:text-white'
+                          : 'italic text-slate-600 dark:text-slate-300'
+                      }`}
+                      aria-label={`${item.modelName} ${bf.shortEn}`}
+                    />
+                  </label>
+                );
+              })}
+            </div>
+
+            {(item.isLiveStealth ||
+              item.chatUrl ||
+              item.apiUrl ||
+              /stealth|unknown/i.test(item.companyName)) && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                <input
+                  type="url"
+                  value={item.chatUrl ?? ''}
+                  placeholder="Chat URL (AF)"
+                  onChange={(e) => onFieldChange(item.id, 'chatUrl', e.target.value)}
+                  className="px-1.5 py-0.5 text-[11px] font-mono bg-cyan-50/50 dark:bg-cyan-950/25 border border-cyan-200/80 dark:border-cyan-800/60 rounded text-slate-800 dark:text-slate-100"
+                  aria-label="Live Stealth Chat URL"
+                />
+                <input
+                  type="url"
+                  value={item.apiUrl ?? ''}
+                  placeholder="API URL (AG)"
+                  onChange={(e) => onFieldChange(item.id, 'apiUrl', e.target.value)}
+                  className="px-1.5 py-0.5 text-[11px] font-mono bg-cyan-50/50 dark:bg-cyan-950/25 border border-cyan-200/80 dark:border-cyan-800/60 rounded text-slate-800 dark:text-slate-100"
+                  aria-label="Live Stealth API URL"
+                />
+              </div>
+            )}
+
+            <input
+              type="text"
+              value={item.storyline}
+              onChange={(e) => onFieldChange(item.id, 'storyline', e.target.value)}
+              className="w-full px-1.5 py-0.5 text-[11px] bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded text-slate-700 dark:text-slate-200"
+              aria-label="Storyline"
+            />
+
+            {(item.forecastBasis || item.signals.length > 0) && (
+              <div className="flex flex-wrap gap-1.5 text-[10px] text-slate-500 dark:text-slate-400">
+                {item.forecastBasis && (
+                  <span className="px-1.5 py-0.5 rounded bg-violet-100/70 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300 font-medium">
+                    📈 {item.forecastBasis}
+                  </span>
+                )}
+                {item.signals.map((sig, sIdx) => (
+                  <span key={sIdx} className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800/90">
+                    · {sig}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+);
+FutureNewModelCard.displayName = 'FutureNewModelCard';
 
 interface FutureRumorsSectionProps {
   lang: Language;
@@ -137,9 +589,14 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
     const totalActionCount = selectedModels.length + selectedUpdates.length;
 
     const liveImputationCtx = useMemo(
-      () => (rawRows && rawRows.length > 0 ? fitLiveImputationsFromRows(rawRows, columnLayout) : null),
-      [rawRows, columnLayout]
+      () =>
+        isExpanded && rawRows && rawRows.length > 0
+          ? fitLiveImputationsFromRows(rawRows, columnLayout)
+          : null,
+      [isExpanded, rawRows, columnLayout]
     );
+    const liveImputationCtxRef = useRef(liveImputationCtx);
+    liveImputationCtxRef.current = liveImputationCtx;
 
     const handleRunResearch = async () => {
       setIsExpanded(true);
@@ -150,6 +607,9 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
       try {
         const nextReport = await requestFutureRumorsResearch(models, rawRows, columnLayout, 10);
         const releasedOnly = models.filter((m) => !m.isFuture);
+        const ctxForHydrate =
+          liveImputationCtxRef.current ??
+          (rawRows && rawRows.length > 0 ? fitLiveImputationsFromRows(rawRows, columnLayout) : null);
         const hydratedModels = nextReport.models.map((m) => {
           const defaults = resolveLabDefaultsForRumor(m, releasedOnly);
           return applyLiveImputationToFutureRumor(
@@ -158,7 +618,7 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
               dePrice: m.dePrice ?? defaults.dePrice,
               usPrice: m.usPrice ?? defaults.usPrice,
             },
-            liveImputationCtx
+            ctxForHydrate
           );
         });
         setReport(nextReport);
@@ -189,96 +649,81 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
       }
     };
 
-    const handleFieldChange = (
-      id: string,
-      field: keyof Pick<
-        FutureRumorModel,
-        | 'modelName'
-        | 'companyName'
-        | 'expectedWindow'
-        | 'estimatedReleaseDate'
-        | 'storyline'
-        | 'sourceUrl'
-        | 'dePrice'
-        | 'usPrice'
-        | 'chatUrl'
-        | 'apiUrl'
-      >,
-      value: string
-    ) => {
+    const handleToggleModelSelect = useCallback((id: string, checked: boolean) => {
       setHasWrittenCurrentReport(false);
-      setEditableModels((prev) =>
-        prev.map((item) => {
-          if (item.id !== id) return item;
-          if (field === 'modelName') {
-            return syncFutureModelRename(item, value);
-          }
-          const updated: FutureRumorModel = { ...item, [field]: value };
-          if (field === 'companyName') {
-            return applyLiveImputationToFutureRumor(updated, liveImputationCtx);
-          }
-          return updated;
-        })
-      );
-    };
+      setSelectedModelIds((prev) => ({ ...prev, [id]: checked }));
+    }, []);
 
-    const handleUpdateFieldChange = (
-      id: string,
-      field: keyof Pick<
-        FutureRumorDiffUpdate,
-        | 'proposedModelName'
-        | 'proposedCompanyName'
-        | 'proposedReleaseDate'
-        | 'proposedStoryline'
-        | 'proposedDePrice'
-        | 'proposedUsPrice'
-        | 'proposedChatUrl'
-        | 'proposedApiUrl'
-      >,
-      value: string
-    ) => {
+    const handleToggleUpdateSelect = useCallback((id: string, checked: boolean) => {
       setHasWrittenCurrentReport(false);
-      setEditableUpdates((prev) =>
-        prev.map((item) => (item.id === id ? { ...item, [field]: value } : item))
-      );
-    };
+      setSelectedUpdateIds((prev) => ({ ...prev, [id]: checked }));
+    }, []);
 
-    const handleEstimatedScoreChange = (
-      id: string,
-      key: keyof FutureEstimatedScores,
-      rawVal: string
-    ) => {
-      setHasWrittenCurrentReport(false);
-      const cleaned = rawVal.trim().replace(',', '.');
-      const parsed = cleaned === '' ? null : Number(cleaned);
-      const validVal = parsed !== null && Number.isFinite(parsed) ? parsed : null;
-      setEditableModels((prev) =>
-        prev.map((item) => {
-          if (item.id !== id) return item;
-          const anchorSet = new Set<keyof FutureEstimatedScores>(
-            item.rawAnchorKeys && item.rawAnchorKeys.length > 0
-              ? item.rawAnchorKeys
-              : DEFAULT_FUTURE_CORE_ANCHOR_KEYS
-          );
-          if (CORE_ANCHOR_SET.has(key)) {
-            anchorSet.add(key);
-          } else if (validVal !== null) {
-            anchorSet.add(key);
-          } else {
-            anchorSet.delete(key);
-          }
-          const nextItem: FutureRumorModel = {
-            ...item,
-            rawAnchorKeys: Array.from(anchorSet),
-            estimatedScores: {
-              ...item.estimatedScores,
-              [key]: validVal,
-            },
-          };
-          return applyLiveImputationToFutureRumor(nextItem, liveImputationCtx);
-        })
-      );
-    };
+    const handleFieldChange = useCallback(
+      (id: string, field: FutureEditableField, value: string) => {
+        setHasWrittenCurrentReport(false);
+        setEditableModels((prev) =>
+          prev.map((item) => {
+            if (item.id !== id) return item;
+            if (field === 'modelName') {
+              return syncFutureModelRename(item, value);
+            }
+            const updated: FutureRumorModel = { ...item, [field]: value };
+            if (field === 'companyName') {
+              return applyLiveImputationToFutureRumor(updated, liveImputationCtxRef.current);
+            }
+            return updated;
+          })
+        );
+      },
+      []
+    );
+
+    const handleUpdateFieldChange = useCallback(
+      (id: string, field: FutureUpdateEditableField, value: string) => {
+        setHasWrittenCurrentReport(false);
+        setEditableUpdates((prev) =>
+          prev.map((item) => (item.id === id ? { ...item, [field]: value } : item))
+        );
+      },
+      []
+    );
+
+    const handleEstimatedScoreChange = useCallback(
+      (id: string, key: keyof FutureEstimatedScores, rawVal: string) => {
+        setHasWrittenCurrentReport(false);
+        const cleaned = rawVal.trim().replace(',', '.');
+        const parsed = cleaned === '' ? null : Number(cleaned);
+        const validVal = parsed !== null && Number.isFinite(parsed) ? parsed : null;
+        setEditableModels((prev) =>
+          prev.map((item) => {
+            if (item.id !== id) return item;
+            const anchorSet = new Set<keyof FutureEstimatedScores>(
+              item.rawAnchorKeys && item.rawAnchorKeys.length > 0
+                ? item.rawAnchorKeys
+                : DEFAULT_FUTURE_CORE_ANCHOR_KEYS
+            );
+            if (CORE_ANCHOR_SET.has(key)) {
+              anchorSet.add(key);
+            } else if (validVal !== null) {
+              anchorSet.add(key);
+            } else {
+              anchorSet.delete(key);
+            }
+            const nextItem: FutureRumorModel = {
+              ...item,
+              rawAnchorKeys: Array.from(anchorSet),
+              estimatedScores: {
+                ...item.estimatedScores,
+                [key]: validVal,
+              },
+            };
+            return applyLiveImputationToFutureRumor(nextItem, liveImputationCtxRef.current);
+          })
+        );
+      },
+      []
+    );
 
     const handleConfirmApply = async () => {
       if (!accessToken || !isSheetsConnected || activeSheetId === undefined || !columnLayout) {
@@ -386,28 +831,6 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
       }
     };
 
-    const renderConfidenceBadge = (conf: FutureRumorConfidence) => {
-      if (conf === 'high') {
-        return (
-          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70">
-            {isDe ? 'Starkes Indiz' : 'High Signal'}
-          </span>
-        );
-      }
-      if (conf === 'medium') {
-        return (
-          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70">
-            {isDe ? 'Plausibel' : 'Medium'}
-          </span>
-        );
-      }
-      return (
-        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide bg-violet-100 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800/70">
-          {isDe ? 'Spekulativ' : 'Speculative'}
-        </span>
-      );
-    };
-
 
     return (
       <div className="rounded-lg border border-violet-200/80 dark:border-violet-900/60 bg-violet-50/40 dark:bg-violet-950/15 overflow-hidden">
@@ -426,7 +849,7 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
             <Sparkles className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0" />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-violet-700 dark:group-hover:text-violet-300 transition-colors">
+                <span className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-violet-700 dark:group-hover:text-violet-300">
                   {isDe ? 'Zukunfts-Modelle & Prognosen' : 'Future Models & Forecasts'}
                 </span>
                 <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-violet-100 dark:bg-violet-900/50 text-violet-700 dark:text-violet-300">
@@ -440,9 +863,9 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
             type="button"
             onClick={() => void handleRunResearch()}
             disabled={isResearching || isWriting}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer disabled:opacity-55 shrink-0"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold cursor-pointer disabled:opacity-55 shrink-0"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${isResearching ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5`} />
             <span>
               {isResearching
                 ? isDe
@@ -505,7 +928,7 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
                       target="_blank"
                       rel="noopener noreferrer"
                       title={isDe ? src.descriptionDe : src.descriptionEn}
-                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 hover:border-violet-400 hover:text-violet-700 dark:hover:text-violet-300 transition-colors"
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 hover:border-violet-400 hover:text-violet-700 dark:hover:text-violet-300"
                     >
                       <span>{src.name}</span>
                       {hasLive && (
@@ -574,202 +997,16 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
                   </div>
                 ) : (
                   <div className="space-y-1.5">
-                    {editableUpdates.map((upd) => {
-                      const checked = Boolean(selectedUpdateIds[upd.id]);
-                      const safeUrl = toSafeHttpUrl(upd.sourceUrl);
-                      return (
-                        <div
-                          key={upd.id}
-                          className={`rounded-md border p-2 transition-colors ${
-                            checked
-                              ? 'bg-amber-50/50 dark:bg-amber-950/20 border-amber-300/90 dark:border-amber-800/70'
-                              : 'bg-slate-50/70 dark:bg-slate-950/40 border-slate-200 dark:border-slate-800 opacity-60'
-                          }`}
-                        >
-                          <div className="flex items-start gap-2">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={(e) => {
-                                setHasWrittenCurrentReport(false);
-                                setSelectedUpdateIds((prev) => ({
-                                  ...prev,
-                                  [upd.id]: e.target.checked,
-                                }));
-                              }}
-                              className="mt-1 rounded border-slate-300 accent-amber-600 cursor-pointer shrink-0"
-                              aria-label={upd.existingModelName}
-                            />
-                            <div className="flex-1 min-w-0 space-y-1.5">
-                              <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                                <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 font-bold">
-                                  #{upd.sheetRowNumber}
-                                </span>
-                                <span className="font-bold text-slate-900 dark:text-white">
-                                  {upd.existingModelName}
-                                </span>
-                                {renderConfidenceBadge(upd.confidence)}
-                                <span className="text-[11px] text-amber-800 dark:text-amber-300">
-                                  {upd.changeSummary}
-                                </span>
-                                {safeUrl && (
-                                  <a
-                                    href={safeUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="ml-auto inline-flex items-center gap-1 text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline shrink-0"
-                                  >
-                                    <span>{upd.sourceName}</span>
-                                    <ExternalLink className="w-3 h-3" />
-                                  </a>
-                                )}
-                              </div>
-
-                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 text-[11px]">
-                                <label className="flex flex-col gap-0.5">
-                                  <span className="text-[10px] text-slate-500 dark:text-slate-400 inline-flex items-center gap-1">
-                                    <span>{isDe ? 'Name / Codename:' : 'Name / Codename:'}</span>
-                                    {upd.changedFields.includes('modelName') && (
-                                      <span className="text-amber-700 dark:text-amber-300 font-mono truncate">
-                                        {upd.existingModelName} <ArrowRight className="inline w-2.5 h-2.5" />
-                                      </span>
-                                    )}
-                                  </span>
-                                  <input
-                                    type="text"
-                                    value={upd.proposedModelName}
-                                    onChange={(e) =>
-                                      handleUpdateFieldChange(upd.id, 'proposedModelName', e.target.value)
-                                    }
-                                    className="px-1.5 py-0.5 text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-900 dark:text-white"
-                                  />
-                                </label>
-
-                                <label className="flex flex-col gap-0.5">
-                                  <span className="text-[10px] text-slate-500 dark:text-slate-400 inline-flex items-center gap-1">
-                                    <span>{isDe ? 'Hersteller:' : 'Company:'}</span>
-                                    {upd.changedFields.includes('companyName') && (
-                                      <span className="text-amber-700 dark:text-amber-300 font-mono truncate">
-                                        {upd.existingCompanyName || '—'} <ArrowRight className="inline w-2.5 h-2.5" />
-                                      </span>
-                                    )}
-                                  </span>
-                                  <input
-                                    type="text"
-                                    value={upd.proposedCompanyName}
-                                    onChange={(e) =>
-                                      handleUpdateFieldChange(upd.id, 'proposedCompanyName', e.target.value)
-                                    }
-                                    className="px-1.5 py-0.5 text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100"
-                                  />
-                                </label>
-
-                                <label className="flex flex-col gap-0.5">
-                                  <span className="text-[10px] text-slate-500 dark:text-slate-400 inline-flex items-center gap-1">
-                                    <span>{isDe ? 'Datum:' : 'Date:'}</span>
-                                    {upd.changedFields.includes('estimatedReleaseDate') && (
-                                      <span className="text-amber-700 dark:text-amber-300 font-mono">
-                                        {upd.existingReleaseDate || '—'} <ArrowRight className="inline w-2.5 h-2.5" />
-                                      </span>
-                                    )}
-                                  </span>
-                                  <input
-                                    type="date"
-                                    value={upd.proposedReleaseDate}
-                                    onChange={(e) =>
-                                      handleUpdateFieldChange(upd.id, 'proposedReleaseDate', e.target.value)
-                                    }
-                                    className="px-1.5 py-0.5 text-[11px] font-mono bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100"
-                                  />
-                                </label>
-                              </div>
-
-                              <input
-                                type="text"
-                                value={upd.proposedStoryline}
-                                onChange={(e) =>
-                                  handleUpdateFieldChange(upd.id, 'proposedStoryline', e.target.value)
-                                }
-                                className="w-full px-1.5 py-0.5 text-[11px] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-700 dark:text-slate-200"
-                                aria-label="Updated storyline"
-                              />
-
-                              {(upd.changedFields.includes('dePrice') ||
-                                upd.changedFields.includes('usPrice') ||
-                                upd.proposedDePrice ||
-                                upd.proposedUsPrice) && (
-                                <div className="grid grid-cols-2 gap-1.5">
-                                  <label className="flex flex-col gap-0.5">
-                                    <span className="text-[10px] text-slate-500 dark:text-slate-400 inline-flex items-center gap-1">
-                                      <span>{isDe ? 'Preis DE:' : 'DE Price:'}</span>
-                                      {upd.changedFields.includes('dePrice') && (
-                                        <span className="text-amber-700 dark:text-amber-300 font-mono">
-                                          {upd.existingDePrice || '—'} <ArrowRight className="inline w-2.5 h-2.5" />
-                                        </span>
-                                      )}
-                                    </span>
-                                    <input
-                                      type="text"
-                                      value={upd.proposedDePrice ?? ''}
-                                      placeholder={isDe ? 'z. B. 14-22€ (leer = frei)' : 'e.g. 14-22€ (blank = free)'}
-                                      onChange={(e) =>
-                                        handleUpdateFieldChange(upd.id, 'proposedDePrice', e.target.value)
-                                      }
-                                      className="px-1.5 py-0.5 text-[11px] font-mono bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100"
-                                    />
-                                  </label>
-                                  <label className="flex flex-col gap-0.5">
-                                    <span className="text-[10px] text-slate-500 dark:text-slate-400 inline-flex items-center gap-1">
-                                      <span>{isDe ? 'Preis US:' : 'US Price:'}</span>
-                                      {upd.changedFields.includes('usPrice') && (
-                                        <span className="text-amber-700 dark:text-amber-300 font-mono">
-                                          {upd.existingUsPrice || '—'} <ArrowRight className="inline w-2.5 h-2.5" />
-                                        </span>
-                                      )}
-                                    </span>
-                                    <input
-                                      type="text"
-                                      value={upd.proposedUsPrice ?? ''}
-                                      placeholder={isDe ? 'z. B. $17-20 (leer = frei)' : 'e.g. $17-20 (blank = free)'}
-                                      onChange={(e) =>
-                                        handleUpdateFieldChange(upd.id, 'proposedUsPrice', e.target.value)
-                                      }
-                                      className="px-1.5 py-0.5 text-[11px] font-mono bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100"
-                                    />
-                                  </label>
-                                </div>
-                              )}
-
-                              {(upd.changedFields.includes('chatUrl') ||
-                                upd.changedFields.includes('apiUrl') ||
-                                upd.proposedChatUrl ||
-                                upd.proposedApiUrl) && (
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                                  <input
-                                    type="url"
-                                    value={upd.proposedChatUrl ?? ''}
-                                    placeholder="Chat URL (AF)"
-                                    onChange={(e) =>
-                                      handleUpdateFieldChange(upd.id, 'proposedChatUrl', e.target.value)
-                                    }
-                                    className="px-1.5 py-0.5 text-[11px] font-mono bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100"
-                                  />
-                                  <input
-                                    type="url"
-                                    value={upd.proposedApiUrl ?? ''}
-                                    placeholder="API URL (AG)"
-                                    onChange={(e) =>
-                                      handleUpdateFieldChange(upd.id, 'proposedApiUrl', e.target.value)
-                                    }
-                                    className="px-1.5 py-0.5 text-[11px] font-mono bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100"
-                                  />
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
+                    {editableUpdates.map((upd) => (
+                      <FutureDiffRowCard
+                        key={upd.id}
+                        upd={upd}
+                        checked={Boolean(selectedUpdateIds[upd.id])}
+                        isDe={isDe}
+                        onToggleSelect={handleToggleUpdateSelect}
+                        onFieldChange={handleUpdateFieldChange}
+                      />
+                    ))}
                   </div>
                 )}
               </div>
@@ -818,239 +1055,18 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
                   </div>
                 ) : (
                   <div className="space-y-2 max-h-[420px] overflow-y-auto pr-0.5">
-                    {editableModels.map((item, idx) => {
-                      const checked = Boolean(selectedModelIds[item.id]);
-                      const safeSourceUrl = toSafeHttpUrl(item.sourceUrl);
-                      return (
-                        <div
-                          key={item.id}
-                          className={`rounded-md border p-2 transition-colors ${
-                            checked
-                              ? 'bg-white dark:bg-slate-900 border-violet-300/80 dark:border-violet-800/70'
-                              : 'bg-slate-50/70 dark:bg-slate-950/40 border-slate-200 dark:border-slate-800 opacity-60'
-                          }`}
-                        >
-                          <div className="flex items-start gap-2">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={(e) => {
-                                setHasWrittenCurrentReport(false);
-                                setSelectedModelIds((prev) => ({
-                                  ...prev,
-                                  [item.id]: e.target.checked,
-                                }));
-                              }}
-                              className="mt-1 rounded border-slate-300 accent-violet-600 cursor-pointer shrink-0"
-                              aria-label={item.modelName}
-                            />
-
-                            <div className="flex-1 min-w-0 space-y-1.5">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="font-mono text-[10px] text-slate-400">
-                                  +{idx + 1}
-                                </span>
-                                <span className="text-sm">{item.flag}</span>
-                                <input
-                                  type="text"
-                                  value={item.modelName}
-                                  onChange={(e) =>
-                                    handleFieldChange(item.id, 'modelName', e.target.value)
-                                  }
-                                  className="px-1.5 py-0.5 text-xs font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-900 dark:text-white w-36 sm:w-44"
-                                  aria-label={isDe ? 'Modellname' : 'Model name'}
-                                />
-                                <input
-                                  type="text"
-                                  value={item.companyName}
-                                  onChange={(e) =>
-                                    handleFieldChange(item.id, 'companyName', e.target.value)
-                                  }
-                                  className="px-1.5 py-0.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-700 dark:text-slate-200 w-24 sm:w-28"
-                                  aria-label={isDe ? 'Hersteller' : 'Company'}
-                                />
-                                <input
-                                  type="date"
-                                  value={item.estimatedReleaseDate}
-                                  onChange={(e) =>
-                                    handleFieldChange(item.id, 'estimatedReleaseDate', e.target.value)
-                                  }
-                                  title={isDe ? 'Geschätztes Erscheinungsdatum' : 'Estimated release date'}
-                                  className="px-1.5 py-0.5 text-[11px] font-mono bg-violet-50 dark:bg-violet-950/40 border border-violet-200 dark:border-violet-800 rounded text-violet-800 dark:text-violet-200"
-                                  aria-label={isDe ? 'Geschätztes Erscheinungsdatum' : 'Estimated release date'}
-                                />
-                                <input
-                                  type="text"
-                                  value={item.expectedWindow}
-                                  onChange={(e) =>
-                                    handleFieldChange(item.id, 'expectedWindow', e.target.value)
-                                  }
-                                  className="px-1.5 py-0.5 text-[11px] font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-600 dark:text-slate-300 w-20"
-                                  aria-label={isDe ? 'Zeitfenster' : 'Window'}
-                                />
-                                <input
-                                  type="text"
-                                  value={item.dePrice ?? ''}
-                                  onChange={(e) =>
-                                    handleFieldChange(item.id, 'dePrice', e.target.value)
-                                  }
-                                  placeholder={isDe ? 'DE € (frei)' : 'DE € (free)'}
-                                  title={isDe ? 'Geschätzter DE-Monatspreis (Spalte AJ, leer = kostenlos)' : 'Estimated DE monthly price (Col AJ, blank = free)'}
-                                  className="px-1.5 py-0.5 text-[11px] font-mono bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/70 rounded text-emerald-800 dark:text-emerald-200 w-24"
-                                  aria-label={isDe ? 'Geschätzter DE-Preis' : 'Estimated DE price'}
-                                />
-                                <input
-                                  type="text"
-                                  value={item.usPrice ?? ''}
-                                  onChange={(e) =>
-                                    handleFieldChange(item.id, 'usPrice', e.target.value)
-                                  }
-                                  placeholder={isDe ? 'US $ (frei)' : 'US $ (free)'}
-                                  title={isDe ? 'Geschätzter US-Monatspreis (Spalte AK, leer = kostenlos)' : 'Estimated US monthly price (Col AK, blank = free)'}
-                                  className="px-1.5 py-0.5 text-[11px] font-mono bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/70 rounded text-emerald-800 dark:text-emerald-200 w-24"
-                                  aria-label={isDe ? 'Geschätzter US-Preis' : 'Estimated US price'}
-                                />
-                                {item.estimatedNewScore !== null && (
-                                  <span
-                                    className="px-1.5 py-0.5 rounded font-mono text-[11px] font-bold bg-slate-900 dark:bg-slate-200 text-slate-100 dark:text-slate-900 border border-slate-400/60 shadow-2xs tabular-nums"
-                                    title={
-                                      item.forecastBasis
-                                        ? `${isDe ? 'Prognose-Basis' : 'Forecast basis'}: ${item.forecastBasis}`
-                                        : isDe
-                                        ? 'Prognostizierte Finale Punktzahl'
-                                        : 'Projected Final Score'
-                                    }
-                                  >
-                                    ~{item.estimatedNewScore.toFixed(1)} Final
-                                  </span>
-                                )}
-                                {renderConfidenceBadge(item.confidence)}
-                                {safeSourceUrl && (
-                                  <a
-                                    href={safeSourceUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="ml-auto inline-flex items-center gap-1 text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline shrink-0"
-                                  >
-                                    <span>{item.sourceName}</span>
-                                    <ExternalLink className="w-3 h-3" />
-                                  </a>
-                                )}
-                              </div>
-
-                              {/* Core anchors (bold Raw) + live-imputed dependent scores (italic Imp, manually overridable) */}
-                              <div className="grid grid-cols-4 sm:grid-cols-8 gap-1 pt-0.5">
-                                {FORECAST_BENCH_FIELDS.map((bf) => {
-                                  const val = item.estimatedScores?.[bf.key];
-                                  const isCoreAnchor = CORE_ANCHOR_SET.has(bf.key);
-                                  const isAnchoredRaw =
-                                    isCoreAnchor || Boolean(item.rawAnchorKeys?.includes(bf.key));
-                                  return (
-                                    <label
-                                      key={bf.key}
-                                      className={`flex flex-col gap-0.5 rounded px-1 py-0.5 border ${
-                                        isCoreAnchor
-                                          ? 'bg-violet-100/70 dark:bg-violet-950/45 border-violet-300 dark:border-violet-700'
-                                          : isAnchoredRaw
-                                          ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-300/80 dark:border-amber-700/70'
-                                          : 'bg-slate-50/70 dark:bg-slate-900/40 border-slate-200/80 dark:border-slate-800'
-                                      }`}
-                                    >
-                                      <span className="flex items-center justify-between gap-0.5 text-[9px] font-mono leading-none truncate">
-                                        <span
-                                          className={
-                                            isCoreAnchor
-                                              ? 'font-bold text-violet-800 dark:text-violet-200'
-                                              : 'font-semibold text-slate-600 dark:text-slate-400'
-                                          }
-                                        >
-                                          {isDe ? bf.shortDe : bf.shortEn}
-                                        </span>
-                                        {!isAnchoredRaw && (
-                                          <span className="text-[8px] text-slate-400 dark:text-slate-500">
-                                            Imp
-                                          </span>
-                                        )}
-                                      </span>
-                                      <input
-                                        type="number"
-                                        step="0.5"
-                                        value={val ?? ''}
-                                        onChange={(e) =>
-                                          handleEstimatedScoreChange(item.id, bf.key, e.target.value)
-                                        }
-                                        className={`w-full text-[11px] font-mono bg-transparent focus:outline-hidden tabular-nums ${
-                                          isAnchoredRaw
-                                            ? 'font-semibold text-slate-900 dark:text-white'
-                                            : 'italic text-slate-600 dark:text-slate-300'
-                                        }`}
-                                        aria-label={`${item.modelName} ${bf.shortEn}`}
-                                      />
-                                    </label>
-                                  );
-                                })}
-                              </div>
-
-                              {(item.isLiveStealth ||
-                                item.chatUrl ||
-                                item.apiUrl ||
-                                /stealth|unknown/i.test(item.companyName)) && (
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                                  <input
-                                    type="url"
-                                    value={item.chatUrl ?? ''}
-                                    placeholder="Chat URL (AF)"
-                                    onChange={(e) =>
-                                      handleFieldChange(item.id, 'chatUrl', e.target.value)
-                                    }
-                                    className="px-1.5 py-0.5 text-[11px] font-mono bg-cyan-50/50 dark:bg-cyan-950/25 border border-cyan-200/80 dark:border-cyan-800/60 rounded text-slate-800 dark:text-slate-100"
-                                    aria-label="Live Stealth Chat URL"
-                                  />
-                                  <input
-                                    type="url"
-                                    value={item.apiUrl ?? ''}
-                                    placeholder="API URL (AG)"
-                                    onChange={(e) =>
-                                      handleFieldChange(item.id, 'apiUrl', e.target.value)
-                                    }
-                                    className="px-1.5 py-0.5 text-[11px] font-mono bg-cyan-50/50 dark:bg-cyan-950/25 border border-cyan-200/80 dark:border-cyan-800/60 rounded text-slate-800 dark:text-slate-100"
-                                    aria-label="Live Stealth API URL"
-                                  />
-                                </div>
-                              )}
-
-                              <input
-                                type="text"
-                                value={item.storyline}
-                                onChange={(e) =>
-                                  handleFieldChange(item.id, 'storyline', e.target.value)
-                                }
-                                className="w-full px-1.5 py-0.5 text-[11px] bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded text-slate-700 dark:text-slate-200"
-                                aria-label="Storyline"
-                              />
-
-                              {(item.forecastBasis || item.signals.length > 0) && (
-                                <div className="flex flex-wrap gap-1.5 text-[10px] text-slate-500 dark:text-slate-400">
-                                  {item.forecastBasis && (
-                                    <span className="px-1.5 py-0.5 rounded bg-violet-100/70 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300 font-medium">
-                                      📈 {item.forecastBasis}
-                                    </span>
-                                  )}
-                                  {item.signals.map((sig, sIdx) => (
-                                    <span
-                                      key={sIdx}
-                                      className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800/90"
-                                    >
-                                      · {sig}
-                                    </span>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
+                    {editableModels.map((item, idx) => (
+                      <FutureNewModelCard
+                        key={item.id}
+                        item={item}
+                        idx={idx}
+                        checked={Boolean(selectedModelIds[item.id])}
+                        isDe={isDe}
+                        onToggleSelect={handleToggleModelSelect}
+                        onFieldChange={handleFieldChange}
+                        onScoreChange={handleEstimatedScoreChange}
+                      />
+                    ))}
                   </div>
                 )}
 
@@ -1095,10 +1111,10 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
                             type="button"
                             disabled={isWriting || hasWrittenCurrentReport}
                             onClick={() => void handleConfirmApply()}
-                            className="inline-flex items-center gap-1.5 px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed"
+                            className="inline-flex items-center gap-1.5 px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed"
                           >
                             {isWriting ? (
-                              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                              <RefreshCw className="w-3.5 h-3.5" />
                             ) : (
                               <CheckCircle2 className="w-3.5 h-3.5" />
                             )}
@@ -1122,8 +1138,8 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
                           onClick={() => setConfirmingWrite(true)}
                           className={
                             hasWrittenCurrentReport
-                              ? 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-slate-300 dark:bg-slate-700 text-slate-600 dark:text-slate-300 text-xs font-bold shadow-2xs cursor-not-allowed opacity-75'
-                              : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed'
+                              ? 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-slate-300 dark:bg-slate-700 text-slate-600 dark:text-slate-300 text-xs font-bold cursor-not-allowed opacity-75'
+                              : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed'
                           }
                         >
                           {hasWrittenCurrentReport ? (

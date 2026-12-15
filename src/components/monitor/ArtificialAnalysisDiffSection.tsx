@@ -150,7 +150,7 @@ export const ArtificialAnalysisDiffSection: React.FC<ArtificialAnalysisDiffSecti
       >
         <div className="flex items-center gap-1.5 min-w-0">
           {isChecking && !effectiveReport ? (
-            <RefreshCw className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400 animate-spin shrink-0" />
+            <RefreshCw className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400 shrink-0" />
           ) : effectiveReport ? (
             effectiveReport.actionableCount > 0 ? (
               <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
@@ -379,7 +379,7 @@ export const ArtificialAnalysisDiffSection: React.FC<ArtificialAnalysisDiffSecti
                               onChange={() =>
                                 onToggleRowAllMetrics(item.aaId, actionableKeys, !allRowChecked)
                               }
-                              className="mt-0.5 rounded border-slate-300 text-violet-600 focus:ring-violet-500 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                              className="mt-0.5 rounded border-slate-300 text-violet-600 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                             />
                           </td>
 
@@ -455,7 +455,7 @@ export const ArtificialAnalysisDiffSection: React.FC<ArtificialAnalysisDiffSecti
                                     type="button"
                                     disabled={Boolean(researchingRowId)}
                                     onClick={() => onResearchNewModel(item)}
-                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-violet-600 hover:bg-violet-700 disabled:bg-violet-400 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer disabled:cursor-wait shrink-0"
+                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-violet-600 hover:bg-violet-700 disabled:bg-violet-400 text-white text-xs font-semibold cursor-pointer disabled:cursor-wait shrink-0"
                                     title={
                                       lang === 'de'
                                         ? 'Komplette Zeile (alle Benchmarks, Storyline, Links, Preise) automatisch recherchieren & anlegen'
@@ -463,7 +463,7 @@ export const ArtificialAnalysisDiffSection: React.FC<ArtificialAnalysisDiffSecti
                                     }
                                   >
                                     {isResearching ? (
-                                      <Loader2 className="w-3 h-3 animate-spin" />
+                                      <Loader2 className="w-3 h-3" />
                                     ) : (
                                       <Sparkles className="w-3 h-3" />
                                     )}
@@ -556,7 +556,7 @@ export const ArtificialAnalysisDiffSection: React.FC<ArtificialAnalysisDiffSecti
                             {hasValidRow ? (
                               <div className="flex flex-wrap gap-1.5">
                                 {actionableMetrics.map((md) => {
-                                  const cellKey = `${item.aaId}:${md.metric}`;
+                                  const cellKey =`${item.aaId}:${md.metric}`;
                                   const checked = Boolean(selectedCells[cellKey]);
                                   const label = AA_METRIC_LABELS[md.metric];
                                   const diffInfo =
@@ -566,9 +566,9 @@ export const ArtificialAnalysisDiffSection: React.FC<ArtificialAnalysisDiffSecti
                                   return (
                                     <label
                                       key={md.metric}
-                                      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg border text-[11px] font-mono tabular-nums cursor-pointer select-none transition-colors ${
+                                      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg border text-[11px] font-mono tabular-nums cursor-pointer select-none ${
                                         checked
-                                          ? 'border-violet-400 dark:border-violet-600 bg-white dark:bg-slate-900 shadow-2xs'
+                                          ? 'border-violet-400 dark:border-violet-600 bg-white dark:bg-slate-900'
                                           : 'border-slate-200 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-900/40 opacity-65'
                                       }`}
                                       title={
@@ -587,7 +587,7 @@ export const ArtificialAnalysisDiffSection: React.FC<ArtificialAnalysisDiffSecti
                                         type="checkbox"
                                         checked={checked}
                                         onChange={() => onToggleMetricCell(item.aaId, md.metric)}
-                                        className="rounded border-slate-300 text-violet-600 focus:ring-violet-500 cursor-pointer w-3 h-3"
+                                        className="rounded border-slate-300 text-violet-600 cursor-pointer w-3 h-3"
                                       />
                                       <span className="font-bold text-slate-700 dark:text-slate-300">
                                         {label.short}

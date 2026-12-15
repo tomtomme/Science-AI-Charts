@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   ExternalLink,
@@ -44,7 +44,7 @@ const BENCHMARK_FIELDS: Array<{
   { key: 'mmmuPro', labelDe: 'MMMU-Pro (alt)', labelEn: 'MMMU-Pro (old)' },
 ];
 
-export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
+export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = React.memo(({
   lang,
   draft,
   insertRowNumber,
@@ -54,7 +54,10 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
   onConfirmWrite,
 }) => {
   const [form, setForm] = useState<NewModelRowDraft>(draft);
-  const effectiveInsertRow = resolveInsertRow ? resolveInsertRow(form.releaseDate) : insertRowNumber;
+  const effectiveInsertRow = useMemo(
+    () => (resolveInsertRow ? resolveInsertRow(form.releaseDate) : insertRowNumber),
+    [resolveInsertRow, form.releaseDate, insertRowNumber]
+  );
   const [benchText, setBenchText] = useState<Record<string, string>>({});
   const dialogRef = useRef<HTMLDivElement>(null);
   useModalDialog(true, onCancel, { disableEscape: isWriting, containerRef: dialogRef });
@@ -69,7 +72,10 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
     setBenchText(initialText);
   }, [draft]);
 
-  const previewColC = formatCreatorColC(form.companyName, form.releaseDate);
+  const previewColC = useMemo(
+    () => formatCreatorColC(form.companyName, form.releaseDate),
+    [form.companyName, form.releaseDate]
+  );
 
   const handleBenchmarkValueChange = (
     key: keyof NewModelRowDraft['benchmarks'],
@@ -122,7 +128,7 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-2 sm:p-4"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/80 p-2 sm:p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget && !isWriting) onCancel();
       }}
@@ -133,7 +139,7 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby="new-model-row-draft-title"
-        className="w-full max-w-4xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh] outline-none"
+        className="w-full max-w-4xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl overflow-hidden flex flex-col max-h-[92vh] outline-none [contain:layout_paint]"
       >
         {/* Header */}
         <div className="px-4 sm:px-5 py-3 border-b border-slate-200 dark:border-slate-800 bg-violet-50/80 dark:bg-violet-950/30 flex items-start justify-between gap-3 shrink-0">
@@ -330,7 +336,7 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
                     storyline: syncStorylineFreeJaspTag(p.storyline, checked),
                   }));
                 }}
-                className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                className="rounded border-slate-300 text-emerald-600"
               />
               <span className="text-slate-800 dark:text-slate-200">
                 🆓{' '}
@@ -345,7 +351,7 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
                 type="checkbox"
                 checked={form.isOpenWeights}
                 onChange={(e) => setForm((p) => ({ ...p, isOpenWeights: e.target.checked }))}
-                className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                className="rounded border-slate-300 text-emerald-600"
               />
               <span className="text-slate-800 dark:text-slate-200">Open Weights</span>
             </label>
@@ -533,7 +539,7 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
             type="button"
             disabled={isWriting}
             onClick={onCancel}
-            className="px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer disabled:opacity-50"
+            className="px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer disabled:opacity-50"
           >
             {lang === 'de' ? 'Abbrechen' : 'Cancel'}
           </button>
@@ -541,10 +547,10 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
             type="button"
             disabled={isWriting || !form.canonicalName.trim()}
             onClick={() => void onConfirmWrite(form)}
-            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
           >
             {isWriting ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <Loader2 className="w-3.5 h-3.5" />
             ) : (
               <CheckCircle2 className="w-3.5 h-3.5" />
             )}
@@ -562,4 +568,6 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = ({
       </div>
     </div>
   );
-};
+});
+
+NewModelRowDraftDialog.displayName = 'NewModelRowDraftDialog';

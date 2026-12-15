@@ -255,7 +255,7 @@ function inferEngineFamilyFromModels(companyName: string, sampleModels: string[]
   const first = (sampleModels[0] || '').trim();
   if (!first) return companyName;
 
-  // Strip redundant leading companyName if present (e.g. "China Mobile JT-4.1" -> "JT-4.1")
+  // Strip redundant leading companyName if present (e.g."China Mobile JT-4.1" ->"JT-4.1")
   let cleaned = first;
   if (companyName.trim()) {
     const companyRe = new RegExp(`^${escapeRegExp(companyName.trim())}[\\s:\\-_/]+`, 'i');
@@ -263,7 +263,7 @@ function inferEngineFamilyFromModels(companyName: string, sampleModels: string[]
   }
 
   // Extract brand/family prefix before version number or hyphenated modifier
-  // e.g. "JoyAI-VL-Preview" -> "JoyAI", "JT-4.1 Flash" -> "JT", "Nanbeige4.3-33B" -> "Nanbeige", "K2 Think" -> "K2"
+  // e.g."JoyAI-VL-Preview" ->"JoyAI", "JT-4.1 Flash" ->"JT", "Nanbeige4.3-33B" ->"Nanbeige", "K2 Think" ->"K2"
   const hyphenOrSpacePrefix = cleaned.match(/^([A-Za-z][A-Za-z0-9]{1,18}?)(?=(?:[\s\-_]+(?:\d|v\d|vl\b|pro\b|flash\b|mini\b|max\b|lite\b|turbo\b|think\b|chat\b|instruct\b|preview\b|reason|coder|math|base\b)|\d+(?:\.\d+)?(?:[\s\-_]|$)))/i);
   if (hyphenOrSpacePrefix && hyphenOrSpacePrefix[1].length >= 2) {
     return hyphenOrSpacePrefix[1];
@@ -305,7 +305,7 @@ function inferShortModelLabel(flagship: string, engineName: string, companyName:
   return label || flagship;
 }
 
-export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
+export const MissingLabsSection: React.FC<MissingLabsSectionProps> = React.memo(({
   lang,
   models,
   labs,
@@ -351,7 +351,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
     return map;
   }, [rawRows, colCompany, colDomain, colFlag]);
 
-  // 2. Build normalized index of all labs present in Ecosystem Sheet (including footnote aliases like "*Institute of Foundation Models")
+  // 2. Build normalized index of all labs present in Ecosystem Sheet (including footnote aliases like"*Institute of Foundation Models")
   const ecosystemLabIndex = useMemo(() => {
     const map = new Map<string, LabEntry>();
     const addTokens = (raw: string | undefined, lab: LabEntry) => {
@@ -381,7 +381,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
       addTokens(lab.creator, lab);
       addTokens(lab.engineName, lab);
       addTokens(lab.id, lab);
-      // Footnote aliases like "*Institute of Foundation Models" on MBZUAI*
+      // Footnote aliases like"*Institute of Foundation Models" on MBZUAI*
       if (lab.famousFor && lab.famousFor.trim().startsWith('*')) {
         addTokens(lab.famousFor, lab);
       }
@@ -608,8 +608,9 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
   const [showConfirmDialog, setShowConfirmDialog] = useState(false);
   const [isWriting, setIsWriting] = useState(false);
 
-  // Initialize editable drafts for newly detected missing labs while preserving user edits
+  // Initialize editable drafts only when expanded (or researching) while preserving user edits
   useEffect(() => {
+    if (!isExpanded && !isResearching) return;
     setDrafts((prev) => {
       const next: Record<string, MissingLabDraftRow> = {};
       for (const lab of visibleMissingLabs) {
@@ -646,7 +647,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
       }
       return next;
     });
-  }, [visibleMissingLabs]);
+  }, [isExpanded, isResearching, visibleMissingLabs]);
 
   const missingLookupCount = visibleMissingLabs.filter((l) => l.missingInLookup).length;
   const missingEcosystemCount = visibleMissingLabs.filter((l) => l.missingInEcosystem).length;
@@ -830,7 +831,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
           accessToken
         );
         const colSummary = ecoRes.writtenColumns
-          .map((c) => `${c.companyName} (${c.colLetter})`)
+          .map((c) =>`${c.companyName} (${c.colLetter})`)
           .join(', ');
         summaryParts.push(
           lang === 'de'
@@ -880,7 +881,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
   const colCompanyLetter = columnIndexToA1(colCompany);
   const colDomainLetter = columnIndexToA1(colDomain);
   const colFlagLetter = columnIndexToA1(colFlag);
-  const lookupRangeLabel = `${colCompanyLetter}:${colFlagLetter}`;
+  const lookupRangeLabel =`${colCompanyLetter}:${colFlagLetter}`;
 
   return (
     <div className="space-y-1.5">
@@ -928,7 +929,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
             <button
               type="button"
               onClick={() => setShowIgnoredLabs((prev) => !prev)}
-              className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-700 font-bold cursor-pointer transition-colors"
+              className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-700 font-bold cursor-pointer"
               title={
                 lang === 'de'
                   ? 'Ignorierte Labore anzeigen / wiederherstellen'
@@ -948,7 +949,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
                 type="button"
                 disabled={isResearching}
                 onClick={() => void handleResearchAll()}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-violet-600 hover:bg-violet-700 disabled:bg-violet-400 text-white font-sans text-[11px] font-semibold shadow-2xs transition-colors cursor-pointer disabled:cursor-wait"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-violet-600 hover:bg-violet-700 disabled:bg-violet-400 text-white font-sans text-[11px] font-semibold cursor-pointer disabled:cursor-wait"
                 title={
                   lang === 'de'
                     ? 'Domain, Länderflagge, Land, Gruppe & Parameterklasse für fehlende Labore automatisch per Web-Suche & KI vorschlagen'
@@ -956,7 +957,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
                 }
               >
                 {isResearching ? (
-                  <Loader2 className="w-3 h-3 animate-spin" />
+                  <Loader2 className="w-3 h-3" />
                 ) : (
                   <Sparkles className="w-3 h-3" />
                 )}
@@ -988,7 +989,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
                 key={entry.key}
                 type="button"
                 onClick={() => handleUnignoreLab(entry.key)}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-[11px] font-mono text-slate-700 dark:text-slate-300 hover:border-blue-400 hover:text-blue-700 dark:hover:text-blue-300 cursor-pointer transition-colors"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-[11px] font-mono text-slate-700 dark:text-slate-300 hover:border-blue-400 hover:text-blue-700 dark:hover:text-blue-300 cursor-pointer"
                 title={lang === 'de' ? 'Wieder anzeigen' : 'Restore'}
               >
                 <RotateCcw className="w-2.5 h-2.5 shrink-0" />
@@ -1021,7 +1022,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                       <span className="font-bold text-slate-900 dark:text-white">
-                        {currentFlag ? `${currentFlag} ` : ''}
+                        {currentFlag ? `${currentFlag}` : ''}
                         {lab.companyName}
                       </span>
                       {lab.matchedEcosystemCreator && (
@@ -1060,7 +1061,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
                             type="checkbox"
                             checked={d.writeLookup}
                             onChange={(e) => updateDraft(lab.key, { writeLookup: e.target.checked })}
-                            className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                            className="rounded border-slate-300 text-blue-600 cursor-pointer"
                           />
                           <span>{lang === 'de' ? `In ${lookupRangeLabel}` : `To ${lookupRangeLabel}`}</span>
                         </label>
@@ -1073,7 +1074,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
                             onChange={(e) =>
                               updateDraft(lab.key, { writeEcosystem: e.target.checked })
                             }
-                            className="rounded border-slate-300 text-purple-600 focus:ring-purple-500 cursor-pointer"
+                            className="rounded border-slate-300 text-purple-600 cursor-pointer"
                           />
                           <span>{lang === 'de' ? 'In Ökosystem' : 'To Ecosystem'}</span>
                         </label>
@@ -1081,7 +1082,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
                       <button
                         type="button"
                         onClick={() => handleIgnoreLab(lab)}
-                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-[11px] text-slate-600 dark:text-slate-300 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 dark:hover:border-rose-800 dark:hover:bg-rose-950/40 dark:hover:text-rose-300 cursor-pointer transition-colors"
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-[11px] text-slate-600 dark:text-slate-300 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 dark:hover:border-rose-800 dark:hover:bg-rose-950/40 dark:hover:text-rose-300 cursor-pointer"
                         title={
                           lang === 'de'
                             ? 'Labor dauerhaft ignorieren (kann oben über „ign.“ wiederhergestellt werden)'
@@ -1307,7 +1308,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
                               onChange={(e) =>
                                 updateDraft(lab.key, { isOpenWeights: e.target.checked })
                               }
-                              className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                              className="rounded border-slate-300 text-emerald-600 cursor-pointer"
                             />
                             <span>Open Weights</span>
                           </label>
@@ -1343,7 +1344,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
                     : 'Sign in with Google first'
                   : undefined
               }
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-500 dark:disabled:text-slate-400 disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-500 dark:disabled:text-slate-400 disabled:cursor-not-allowed"
             >
               <Save className="w-3.5 h-3.5" />
               <span>
@@ -1358,8 +1359,8 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
 
       {/* Explicit Confirmation Dialog before writing to Main Sheet Lookup Table or Ecosystem Sheet */}
       {showConfirmDialog && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-2 sm:p-4">
-          <div className="w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/80 p-2 sm:p-4">
+          <div className="w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl overflow-hidden flex flex-col max-h-[90vh]">
             <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-amber-50/80 dark:bg-amber-950/30 flex items-start justify-between gap-3 shrink-0">
               <div className="flex items-start gap-2.5">
                 <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
@@ -1398,8 +1399,8 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
                 <div className="space-y-1.5">
                   <div className="font-bold text-blue-800 dark:text-blue-300">
                     {lang === 'de'
-                      ? `Favicon- & Link-Zuordnungstabelle (${lookupRangeLabel}, alphabetisch einsortiert):`
-                      : `Favicon & Link Lookup Table (${lookupRangeLabel}, sorted alphabetically):`}
+                      ? `Favicon- & Link-Zuordnungstabelle (${lookupRangeLabel}, alphabetisch einsortiert): `
+                      : `Favicon & Link Lookup Table (${lookupRangeLabel}, sorted alphabetically): `}
                   </div>
                   <div className="rounded-lg border border-slate-200 dark:border-slate-800 divide-y divide-slate-200/70 dark:divide-slate-800/70 bg-slate-50 dark:bg-slate-950/60">
                     {selectedLookupEntries.map((entry) => (
@@ -1409,7 +1410,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
                       >
                         <span className="font-bold text-slate-900 dark:text-white">
                           {entry.flag ? (
-                            `${entry.flag} `
+`${entry.flag}`
                           ) : (
                             <span className="text-amber-600 dark:text-amber-400 mr-1">
                               [{lang === 'de' ? 'Flagge fehlt' : 'no flag'}]
@@ -1485,10 +1486,10 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
                 type="button"
                 disabled={isWriting}
                 onClick={() => void handleConfirmWrite()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
               >
                 {isWriting ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <Loader2 className="w-3.5 h-3.5" />
                 ) : (
                   <Save className="w-3.5 h-3.5" />
                 )}
@@ -1508,4 +1509,4 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = ({
       )}
     </div>
   );
-};
+});

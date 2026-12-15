@@ -36,28 +36,28 @@ const ACCENT_STYLES: Record<
     linkText: 'text-indigo-600 dark:text-indigo-400',
     spinnerBox: 'border-indigo-200 dark:border-indigo-900 bg-indigo-50/70 dark:bg-indigo-950/30',
     spinnerIcon: 'text-indigo-600 dark:text-indigo-400',
-    checkbox: 'text-indigo-600 focus:ring-indigo-500',
+    checkbox: 'text-indigo-600',
     restoreHover: 'hover:border-indigo-400 hover:text-indigo-600 dark:hover:text-indigo-400',
   },
   cyan: {
     linkText: 'text-cyan-700 dark:text-cyan-400',
     spinnerBox: 'border-cyan-200 dark:border-cyan-900 bg-cyan-50/70 dark:bg-cyan-950/30',
     spinnerIcon: 'text-cyan-700 dark:text-cyan-400',
-    checkbox: 'text-cyan-600 focus:ring-cyan-500',
+    checkbox: 'text-cyan-600',
     restoreHover: 'hover:border-cyan-500 hover:text-cyan-700 dark:hover:text-cyan-300',
   },
   amber: {
     linkText: 'text-amber-700 dark:text-amber-400',
     spinnerBox: 'border-amber-200 dark:border-amber-900 bg-amber-50/70 dark:bg-amber-950/30',
     spinnerIcon: 'text-amber-700 dark:text-amber-400',
-    checkbox: 'text-amber-600 focus:ring-amber-500',
+    checkbox: 'text-amber-600',
     restoreHover: 'hover:border-amber-500 hover:text-amber-700 dark:hover:text-amber-300',
   },
   teal: {
     linkText: 'text-teal-600 dark:text-teal-400',
     spinnerBox: 'border-teal-200 dark:border-teal-900 bg-teal-50/70 dark:bg-teal-950/30',
     spinnerIcon: 'text-teal-600 dark:text-teal-400',
-    checkbox: 'text-teal-600 focus:ring-teal-500',
+    checkbox: 'text-teal-600',
     restoreHover: 'hover:border-teal-400 hover:text-teal-600 dark:hover:text-teal-400',
   },
 };
@@ -388,7 +388,7 @@ function BenchmarkDiffSectionInner<TRaw>({
       >
         <div className="flex items-center gap-1.5 min-w-0">
           {isChecking && !effectiveReport ? (
-            <RefreshCw className={`w-3.5 h-3.5 ${styles.spinnerIcon} animate-spin shrink-0`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${styles.spinnerIcon} shrink-0`} />
           ) : effectiveReport ? (
             effectiveReport.actionableCount > 0 ? (
               <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
@@ -663,7 +663,7 @@ function BenchmarkDiffSectionInner<TRaw>({
                                       type="button"
                                       disabled={Boolean(researchingRowId)}
                                       onClick={() => onResearchNewModel(item)}
-                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-violet-600 hover:bg-violet-700 disabled:bg-violet-400 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer disabled:cursor-wait shrink-0"
+                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-violet-600 hover:bg-violet-700 disabled:bg-violet-400 text-white text-xs font-semibold cursor-pointer disabled:cursor-wait shrink-0"
                                       title={
                                         lang === 'de'
                                           ? 'Komplette Zeile (alle Benchmarks, Storyline, Links, Preise) automatisch recherchieren & anlegen'
@@ -671,7 +671,7 @@ function BenchmarkDiffSectionInner<TRaw>({
                                       }
                                     >
                                       {isResearching ? (
-                                        <Loader2 className="w-3 h-3 animate-spin" />
+                                        <Loader2 className="w-3 h-3" />
                                       ) : (
                                         <Sparkles className="w-3 h-3" />
                                       )}

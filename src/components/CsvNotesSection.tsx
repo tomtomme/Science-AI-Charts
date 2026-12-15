@@ -170,7 +170,23 @@ export function getParagraphAnchorId(heading?: string): string | undefined {
   if (h === 'past' || h.startsWith('past') || h === 'vergangenheit' || h.startsWith('vergangenheit')) return 'note-past';
   if (h === 'present' || h.startsWith('present') || h === 'gegenwart' || h.startsWith('gegenwart') || h === 'current' || h.startsWith('current') || h === 'aktuell' || h.startsWith('aktuell')) return 'note-current';
   if (h === 'future' || h.startsWith('future') || h === 'zukunft' || h.startsWith('zukunft')) return 'note-future';
-  if (h === 'history' || h.startsWith('history') || h === 'timeline' || h.startsWith('timeline') || h === 'zeitreihe' || h.startsWith('zeitreihe') || h === 'verlauf' || h.startsWith('verlauf') || h === 'historie' || h.includes('full timeline') || h.includes('gesamthistorie')) return 'note-history';
+  if (
+    h === 'history' ||
+    h.startsWith('history') ||
+    h === 'timeline' ||
+    h.startsWith('timeline') ||
+    h === 'zeitreihe' ||
+    h.startsWith('zeitreihe') ||
+    h.includes('vollständige zeitreihe') ||
+    h.includes('vollstaendige zeitreihe') ||
+    h.includes('komplette zeitreihe') ||
+    h.includes('gesamte zeitreihe') ||
+    h === 'verlauf' ||
+    h.startsWith('verlauf') ||
+    h === 'historie' ||
+    h.includes('full timeline') ||
+    h.includes('gesamthistorie')
+  ) return 'note-history';
 
   // Major section: Benchmarks explainer ("The different benchmarks which result in the Final Scores")
   if (
@@ -838,40 +854,42 @@ export const CsvNotesSection: React.FC<CsvNotesSectionProps> = React.memo(({ app
       ? [
           {
             heading: 'Vergangenheit',
-            text: 'umfasst alle bereits veröffentlichten Modelle außerhalb der aktuellen Top 30 – inklusive älterer Generationen, abgelöster Zwischenversionen und reiner Text-Modelle (ab Zeile 36 im Google Sheet). Über den globalen Schalter oben in der Kopfzeile lässt sich „Vergangenheit“ einzeln oder kombiniert zuschalten, um historische Entwicklungen, Vergleiche und Korrelationen über den gesamten Zeitraum zu analysieren.',
+            text: 'umfasst ältere Chatbots außerhalb der aktuellen Top 30.',
             isMajor: false,
           },
           {
             heading: 'Gegenwart',
-            text: 'zeigt als Standardansicht die aktuellen Top-30-Modelle (Zeilen 3–32 im Google Sheet). Automatisch ausgewählt nach der höchsten Finalen Punktzahl, beschränkt auf die jeweils jüngste Version pro Modelltyp (z. B. Opus, Sonnet, Haiku) sowie maximal 4 aktuelle Modelle pro KI-Labor.',
+            text: 'aktuell verfügbare Top-30-Modelle, mit maximal 4 Chatbots pro Hersteller, beschränkt auf die jeweils jüngste Version pro Modelltyp (z. B. Claude Fable, Opus, Sonnet, Haiku).',
             isMajor: false,
           },
           {
             heading: 'Zukunft',
-            text: 'listet bis zu 10 potenzielle kommende Spitzenmodelle aus der KI-Gerüchteküche (im Google Sheet farblich abgesetzt direkt oberhalb der jüngsten Veröffentlichung gepflegt) inklusive geschätztem Erscheinungsdatum und aus der Labor-Entwicklung prognostizierten Benchmark-Punktzahlen. In Rangliste, Vergleich, Zeitreihe und Analyse sind Prognose-Modelle an ihrer pulsierenden silber-leuchtenden Darstellung (~Punktzahl) erkennbar – sobald echte Messwerte vorliegen, ersetzt der Prüfer die Schätzungen und zeigt die Prognose-Abweichung an.',
+            text: 'listet kommende KIs aus der Gerüchteküche, inklusive geschätztem Erscheinungsdatum etc. Erkennbar an silbern-leuchtender Umrandung.',
             isMajor: false,
           },
         ]
       : [
           {
             heading: 'Past',
-            text: 'covers all previously released models outside the current Top 30 — including older generations, superseded point releases, and text-only models (rows 36+ in the underlying Google Sheet). Toggle "Past" in the top header individually or combined to explore full historical trends, comparisons, and correlations.',
+            text: 'covers older chatbots outside the current Top 30.',
             isMajor: false,
           },
           {
             heading: 'Present',
-            text: 'shows the current Top 30 frontier models by default (rows 3–32 in the Google Sheet). Automatically ranked by Final Score, keeping only the newest release per model tier/family (e.g., Opus, Sonnet, Haiku) and capped at a maximum of 4 models per AI lab.',
+            text: 'currently available Top 30 models, with a maximum of 4 chatbots per manufacturer, limited to the newest version per model type (e.g., Claude Fable, Opus, Sonnet, Haiku).',
             isMajor: false,
           },
           {
             heading: 'Future',
-            text: 'tracks up to 10 rumored upcoming frontier models from the AI rumor mill (color-tinted directly above the newest real release in the sheet), complete with estimated release dates and trajectory-calibrated benchmark score forecasts. Across Ranking, Compare, Timeline, and Analysis they appear with a pulsing glittering silver-glowing highlight (~score) — once real scores arrive, the Checker replaces the estimates and highlights the Forecast-to-Actual delta.',
+            text: 'lists upcoming AIs from the rumor mill, including estimated release dates, etc. Recognizable by their glowing silver border.',
             isMajor: false,
           },
         ];
 
     const p1: CsvParagraph[] = (() => {
-      if (hasNativeFuture) return rawP1;
+      if (hasNativeFuture) {
+        return rawP1.filter((item) => item.isMajor || getParagraphAnchorId(item.heading) !== 'note-history');
+      }
       let inserted = false;
       const result: CsvParagraph[] = [];
       for (const item of rawP1) {

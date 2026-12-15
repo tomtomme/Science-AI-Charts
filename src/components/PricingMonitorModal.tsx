@@ -954,7 +954,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
   }, [effectiveAaDiffReport, aaRows, minHistoryRow]);
 
   const handleToggleAaMetricCell = useCallback((aaId: string, metric: AaMetricKey) => {
-    const key = `${aaId}:${metric}`;
+    const key =`${aaId}:${metric}`;
     setSelectedAaCells((prev) => ({ ...prev, [key]: !prev[key] }));
   }, []);
 
@@ -1605,7 +1605,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
     );
     return buildPickerOptions(sorted, (m) => {
       const iq = m.rawScores.actCodeReason;
-      const rowTag = typeof m.sheetRowNumber === 'number' ? `Z.${m.sheetRowNumber} · ` : '';
+      const rowTag = typeof m.sheetRowNumber === 'number' ? `Z.${m.sheetRowNumber} ·` : '';
       return iq !== null
         ? `${rowTag}IQ ${formatExactScore(iq, lang)}`
         : lang === 'de'
@@ -2503,7 +2503,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         const measuredCols = new Set<number>();
         for (const ch of rowChanges) {
           if (typeof ch.col0Based !== 'number' || ch.col0Based < 0) continue;
-          const cellRange = `${quotedTitle}!${columnIndexToA1(ch.col0Based)}${insertRowNum}`;
+          const cellRange =`${quotedTitle}!${columnIndexToA1(ch.col0Based)}${insertRowNum}`;
           const existingIdx = sparseUpdates.findIndex((u) => u.range === cellRange);
           if (existingIdx >= 0) {
             sparseUpdates[existingIdx].value = ch.value;
@@ -2820,7 +2820,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
 
   // --- Full-Row New Model Research & Insert (all used Sheet columns) ---
   const handleResearchNewModel = async (req: Omit<ModelResearchRequest, 'existingCompanies'>) => {
-    const key = `${req.sourceMonitor}:${req.sourceId}`;
+    const key =`${req.sourceMonitor}:${req.sourceId}`;
     setResearchingRowId(key);
     setWriteError(null);
     setWriteSuccess(null);
@@ -3186,9 +3186,364 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
     writeError,
   ].filter((msg): msg is string => Boolean(msg));
 
+  const releasedRowsForInsert = useMemo(
+    () =>
+      (loadedData?.allModels ?? [])
+        .filter(
+          (m) =>
+            !m.isFuture &&
+            typeof m.sheetRowNumber === 'number' &&
+            m.sheetRowNumber >= firstReleasedHistoryRow
+        )
+        .map((m) => ({
+          sheetRowNumber: m.sheetRowNumber!,
+          releaseDate: m.releaseDate,
+        })),
+    [loadedData?.allModels, firstReleasedHistoryRow]
+  );
+
+  const resolveInsertRowForDraft = useCallback(
+    (releaseDate: string) =>
+      findChronologicalReleasedInsertRow({
+        targetReleaseDate: releaseDate,
+        releasedRows: releasedRowsForInsert,
+        firstReleasedHistoryRow,
+      }).insertAtRow1Based,
+    [releasedRowsForInsert, firstReleasedHistoryRow]
+  );
+
+  const handleCancelRowDraft = useCallback(() => {
+    if (!isWritingFullRow) setActiveRowDraft(null);
+  }, [isWritingFullRow]);
+
+  const handleCancelPendingWrite = useCallback(() => {
+    setPendingWrite(null);
+  }, []);
+
+  const handleTogglePriceItem = useCallback((modelId: string) => {
+    setSelectedPriceIds((prev) => ({ ...prev, [modelId]: !prev[modelId] }));
+  }, []);
+
+  const handleToggleFreeApiShowIgnored = useCallback(() => {
+    setFreeApiShowIgnored((prev) => !prev);
+  }, []);
+
+  // Stable ref proxy for render-defined helper closures so memoized child sections
+  // don't re-render when unrelated Checker state changes
+  const helperFnsRef = useRef({
+    handleResearchNewModel,
+    resolveFreeApiTarget,
+    resolveAaTarget,
+    resolveIntegrityTarget,
+    resolveGdpxTarget,
+    resolveValsTarget,
+    resolveSimpleBenchTarget,
+    getFreeApiPickerOptions,
+    getAaPickerOptions,
+    getIntegrityPickerOptions,
+    getGdpxPickerOptions,
+    getValsPickerOptions,
+    getSimpleBenchPickerOptions,
+  });
+  helperFnsRef.current = {
+    handleResearchNewModel,
+    resolveFreeApiTarget,
+    resolveAaTarget,
+    resolveIntegrityTarget,
+    resolveGdpxTarget,
+    resolveValsTarget,
+    resolveSimpleBenchTarget,
+    getFreeApiPickerOptions,
+    getAaPickerOptions,
+    getIntegrityPickerOptions,
+    getGdpxPickerOptions,
+    getValsPickerOptions,
+    getSimpleBenchPickerOptions,
+  };
+
+  const stableResolveFreeApiTarget = useCallback(
+    (item: Parameters<typeof resolveFreeApiTarget>[0]) =>
+      helperFnsRef.current.resolveFreeApiTarget(item),
+    []
+  );
+  const stableGetFreeApiPickerOptions = useCallback(
+    (item: Parameters<typeof getFreeApiPickerOptions>[0]) =>
+      helperFnsRef.current.getFreeApiPickerOptions(item),
+    []
+  );
+  const stableResearchFreeApiNewModel = useCallback(
+    (item: Parameters<typeof resolveFreeApiTarget>[0]) =>
+      void helperFnsRef.current.handleResearchNewModel({
+        sourceMonitor: 'freeApi',
+        sourceId: item.entryId,
+        modelName: item.displayName,
+        creatorHint: item.publisher || undefined,
+        releaseDateHint: item.createdAt || undefined,
+      }),
+    []
+  );
+
+  const stableResolveAaTarget = useCallback(
+    (item: Parameters<typeof resolveAaTarget>[0]) =>
+      helperFnsRef.current.resolveAaTarget(item),
+    []
+  );
+  const stableGetAaPickerOptions = useCallback(
+    (item: Parameters<typeof getAaPickerOptions>[0]) =>
+      helperFnsRef.current.getAaPickerOptions(item),
+    []
+  );
+  const stableResearchAaNewModel = useCallback(
+    (item: Parameters<typeof resolveAaTarget>[0]) =>
+      void helperFnsRef.current.handleResearchNewModel({
+        sourceMonitor: 'aa',
+        sourceId: item.aaId,
+        modelName: item.aaName,
+        creatorHint: item.creator || undefined,
+        isOpenWeightsHint: item.isOpenWeights,
+        knownScores: {
+          iq: item.liveScores.iq,
+          nonHallucination: item.liveScores.nonHallucination,
+          accuracy: item.liveScores.accuracy,
+          mmmuPro: item.liveScores.mmmuPro,
+          mlcr: item.liveScores.mlcr,
+          excelAgent: item.liveScores.excelAgent,
+        },
+      }),
+    []
+  );
+
+  const integritySource = useMemo(
+    () => ({
+      key: 'integrity' as const,
+      shortLabel: 'Integrity',
+      colHintDe: `Spalte ${integrityColLetter}`,
+      colHintEn: `Col ${integrityColLetter}`,
+      sourceUrl: 'https://integrity-bench.com/',
+      sourceDomain: 'integrity-bench.com',
+      badgeClass: '',
+      checkboxClass: 'text-teal-600',
+      isChecking: isCheckingIntegrity,
+      rawReport: integrityReport,
+      effectiveReport: effectiveIntegrityDiffReport,
+      actionableRows: integrityRows,
+      ignoredRows: integrityIgnored,
+      mappedRows: integrityMapped,
+      selectedIds: intSel.selectedIds,
+      manualRowOverrides: intSel.manualRowOverrides,
+      supportsInsertNewRow: false,
+      showRankInRow: true,
+      defaultLiveDecimals: 1,
+      onToggleItem: intSel.toggleItem,
+      onToggleAll: intSel.toggleAll,
+      onAssignManualRow: (id: string, val: string) => intSel.assignManualRow(id, val, false),
+      onRestoreModel: onRestoreIntegrityModel,
+      onRemoveManualMapping: onRemoveIntegrityMapping,
+      resolveTarget: (row: (typeof integrityRows)[number]) =>
+        helperFnsRef.current.resolveIntegrityTarget(row.raw, intSel.manualRowOverrides),
+      getPickerOptionsForRow: (row: (typeof integrityRows)[number]) =>
+        helperFnsRef.current.getIntegrityPickerOptions(row),
+      onResearchNewModel: (row: (typeof integrityRows)[number]) =>
+        void helperFnsRef.current.handleResearchNewModel({
+          sourceMonitor: 'integrity',
+          sourceId: row.id,
+          modelName: row.name,
+          knownScores: { integrity: row.liveScore },
+        }),
+    }),
+    [
+      integrityColLetter,
+      isCheckingIntegrity,
+      integrityReport,
+      effectiveIntegrityDiffReport,
+      integrityRows,
+      integrityIgnored,
+      integrityMapped,
+      intSel.selectedIds,
+      intSel.manualRowOverrides,
+      intSel.toggleItem,
+      intSel.toggleAll,
+      intSel.assignManualRow,
+      onRestoreIntegrityModel,
+      onRemoveIntegrityMapping,
+    ]
+  );
+
+  const gdpxSource = useMemo(
+    () => ({
+      key: 'gdpx' as const,
+      shortLabel: 'GDPx',
+      colHintDe: `Spalte ${gdpxColLetter}`,
+      colHintEn: `Col ${gdpxColLetter}`,
+      sourceUrl: 'https://gdpx.semianalysis.com/',
+      sourceDomain: 'gdpx.semianalysis.com',
+      badgeClass: '',
+      checkboxClass: 'text-indigo-600',
+      isChecking: isCheckingGdpx,
+      rawReport: gdpxReport,
+      effectiveReport: effectiveGdpxDiffReport,
+      actionableRows: gdpxRows,
+      ignoredRows: gdpxIgnored,
+      mappedRows: gdpxMapped,
+      selectedIds: gdpxSel.selectedIds,
+      manualRowOverrides: gdpxSel.manualRowOverrides,
+      supportsInsertNewRow: false,
+      showRankInRow: false,
+      defaultLiveDecimals: 1,
+      onToggleItem: gdpxSel.toggleItem,
+      onToggleAll: gdpxSel.toggleAll,
+      onAssignManualRow: (id: string, val: string) => gdpxSel.assignManualRow(id, val, false),
+      onRestoreModel: onRestoreGdpxModel,
+      onRemoveManualMapping: onRemoveGdpxMapping,
+      resolveTarget: (row: (typeof gdpxRows)[number]) =>
+        helperFnsRef.current.resolveGdpxTarget(row.raw, gdpxSel.manualRowOverrides),
+      getPickerOptionsForRow: (row: (typeof gdpxRows)[number]) =>
+        helperFnsRef.current.getGdpxPickerOptions(row),
+      onResearchNewModel: (row: (typeof gdpxRows)[number]) =>
+        void helperFnsRef.current.handleResearchNewModel({
+          sourceMonitor: 'gdpx',
+          sourceId: row.id,
+          modelName: row.name,
+          creatorHint: row.raw.lab || undefined,
+          knownScores: { gdpx: row.liveScore },
+        }),
+    }),
+    [
+      gdpxColLetter,
+      isCheckingGdpx,
+      gdpxReport,
+      effectiveGdpxDiffReport,
+      gdpxRows,
+      gdpxIgnored,
+      gdpxMapped,
+      gdpxSel.selectedIds,
+      gdpxSel.manualRowOverrides,
+      gdpxSel.toggleItem,
+      gdpxSel.toggleAll,
+      gdpxSel.assignManualRow,
+      onRestoreGdpxModel,
+      onRemoveGdpxMapping,
+    ]
+  );
+
+  const valsSource = useMemo(
+    () => ({
+      key: 'vals' as const,
+      shortLabel: `Vals ${valsReport?.versionLabel || 'v2.2'}`,
+      colHintDe: `Spalte ${valsColLetter}`,
+      colHintEn: `Col ${valsColLetter}`,
+      sourceUrl: 'https://www.vals.ai/benchmarks/vals_index',
+      sourceDomain: 'vals.ai/benchmarks/vals_index',
+      badgeClass: '',
+      checkboxClass: 'text-cyan-600',
+      isChecking: isCheckingVals,
+      rawReport: valsReport,
+      effectiveReport: effectiveValsDiffReport,
+      actionableRows: valsRows,
+      ignoredRows: valsIgnored,
+      mappedRows: valsMapped,
+      selectedIds: valsSel.selectedIds,
+      manualRowOverrides: valsSel.manualRowOverrides,
+      supportsInsertNewRow: true,
+      showRankInRow: true,
+      defaultLiveDecimals: 2,
+      onToggleItem: valsSel.toggleItem,
+      onToggleAll: valsSel.toggleAll,
+      onAssignManualRow: (id: string, val: string) => valsSel.assignManualRow(id, val, true),
+      onRestoreModel: onRestoreValsModel,
+      onRemoveManualMapping: onRemoveValsMapping,
+      resolveTarget: (row: (typeof valsRows)[number]) =>
+        helperFnsRef.current.resolveValsTarget(row.raw, valsSel.manualRowOverrides),
+      getPickerOptionsForRow: (row: (typeof valsRows)[number]) =>
+        helperFnsRef.current.getValsPickerOptions(row),
+      onResearchNewModel: (row: (typeof valsRows)[number]) =>
+        void helperFnsRef.current.handleResearchNewModel({
+          sourceMonitor: 'vals',
+          sourceId: row.id,
+          modelName: row.name,
+          creatorHint: row.raw.company || undefined,
+          knownScores: { vals: row.liveScore },
+        }),
+    }),
+    [
+      valsColLetter,
+      isCheckingVals,
+      valsReport,
+      effectiveValsDiffReport,
+      valsRows,
+      valsIgnored,
+      valsMapped,
+      valsSel.selectedIds,
+      valsSel.manualRowOverrides,
+      valsSel.toggleItem,
+      valsSel.toggleAll,
+      valsSel.assignManualRow,
+      onRestoreValsModel,
+      onRemoveValsMapping,
+    ]
+  );
+
+  const simpleBenchSource = useMemo(
+    () => ({
+      key: 'simpleBench' as const,
+      shortLabel: 'SimpleBench',
+      colHintDe: `Spalte ${simpleBenchColLetter}`,
+      colHintEn: `Col ${simpleBenchColLetter}`,
+      sourceUrl: 'https://simple-bench.com/',
+      sourceDomain: 'simple-bench.com',
+      badgeClass: '',
+      checkboxClass: 'text-amber-600',
+      isChecking: isCheckingSimpleBench,
+      rawReport: simpleBenchReport,
+      effectiveReport: effectiveSimpleBenchDiffReport,
+      actionableRows: simpleBenchRows,
+      ignoredRows: simpleBenchIgnored,
+      mappedRows: simpleBenchMapped,
+      selectedIds: sbSel.selectedIds,
+      manualRowOverrides: sbSel.manualRowOverrides,
+      supportsInsertNewRow: true,
+      showRankInRow: true,
+      defaultLiveDecimals: 1,
+      onToggleItem: sbSel.toggleItem,
+      onToggleAll: sbSel.toggleAll,
+      onAssignManualRow: (id: string, val: string) => sbSel.assignManualRow(id, val, true),
+      onRestoreModel: onRestoreSimpleBenchModel,
+      onRemoveManualMapping: onRemoveSimpleBenchMapping,
+      resolveTarget: (row: (typeof simpleBenchRows)[number]) =>
+        helperFnsRef.current.resolveSimpleBenchTarget(row.raw, sbSel.manualRowOverrides),
+      getPickerOptionsForRow: (row: (typeof simpleBenchRows)[number]) =>
+        helperFnsRef.current.getSimpleBenchPickerOptions(row),
+      onResearchNewModel: (row: (typeof simpleBenchRows)[number]) =>
+        void helperFnsRef.current.handleResearchNewModel({
+          sourceMonitor: 'simpleBench',
+          sourceId: row.id,
+          modelName: row.name,
+          creatorHint: row.raw.organization || undefined,
+          releaseDateHint: row.raw.dateAdded || undefined,
+          knownScores: { simpleBench: row.liveScore },
+        }),
+    }),
+    [
+      simpleBenchColLetter,
+      isCheckingSimpleBench,
+      simpleBenchReport,
+      effectiveSimpleBenchDiffReport,
+      simpleBenchRows,
+      simpleBenchIgnored,
+      simpleBenchMapped,
+      sbSel.selectedIds,
+      sbSel.manualRowOverrides,
+      sbSel.toggleItem,
+      sbSel.toggleAll,
+      sbSel.assignManualRow,
+      onRestoreSimpleBenchModel,
+      onRemoveSimpleBenchMapping,
+    ]
+  );
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-2 sm:p-3"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-2 sm:p-3"
       onClick={(e) => {
         if (e.target === e.currentTarget && !isWriting && !isWritingFullRow) {
           onClose();
@@ -3201,7 +3556,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby="pricing-monitor-modal-title"
-        className="relative w-full max-w-[1440px] max-h-[94vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden outline-none"
+        className="relative w-full max-w-[1440px] max-h-[94vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl flex flex-col overflow-hidden outline-none [contain:layout_paint]"
       >
         {/* Compact Single-Line Header */}
         <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/95 shrink-0">
@@ -3240,7 +3595,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                     type="checkbox"
                     checked={dailyAutoEnabled}
                     onChange={(e) => onToggleDailyAuto(e.target.checked)}
-                    className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                    className="rounded border-slate-300 text-blue-600 cursor-pointer"
                   />
                   <span>{lang === 'de' ? 'Auto (24 Std.)' : 'Auto (24h)'}</span>
                 </label>
@@ -3256,9 +3611,9 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                         : 'Sign in with Google first'
                       : undefined
                   }
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:bg-slate-400 dark:disabled:bg-slate-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:bg-slate-400 dark:disabled:bg-slate-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isAnyChecking ? 'animate-spin' : ''}`} />
+                  <RefreshCw className={`w-3.5 h-3.5`} />
                   <span>
                     {isAnyChecking
                       ? lang === 'de'
@@ -3275,7 +3630,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                     type="button"
                     onClick={() => void onSignIn()}
                     disabled={isSigningIn}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-800 dark:text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer disabled:opacity-55 shrink-0"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-800 dark:text-white text-xs font-semibold cursor-pointer disabled:opacity-55 shrink-0"
                   >
                     <svg className="w-3.5 h-3.5 block shrink-0" viewBox="0 0 48 48" aria-hidden="true">
                       <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
@@ -3302,7 +3657,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                 type="button"
                 onClick={() => void onSignOut()}
                 title={lang === 'de' ? 'Von Google abmelden' : 'Sign out of Google'}
-                className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer"
                 aria-label={lang === 'de' ? 'Von Google abmelden' : 'Sign out of Google'}
               >
                 <LogOut className="w-3.5 h-3.5" />
@@ -3312,7 +3667,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer"
               aria-label={lang === 'de' ? 'Schließen' : 'Close'}
             >
               <X className="w-4 h-4" />
@@ -3358,7 +3713,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
 
           {showBackendControls && isSheetsConnected && isChecking && !effectiveDiffReport && (
             <div className="px-3.5 py-2 rounded-xl border border-blue-200 dark:border-blue-900 bg-blue-50/70 dark:bg-blue-950/30 flex items-center gap-2.5 text-xs">
-              <RefreshCw className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 animate-spin shrink-0" />
+              <RefreshCw className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
               <span className="font-medium text-slate-800 dark:text-slate-200">
                 {lang === 'de' ? 'Prüfe aktuelle Preise…' : 'Checking live pricing…'}
               </span>
@@ -3372,9 +3727,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
               actionableDiffs={actionablePriceDiffs}
               ignoredRows={ignoredPriceRows}
               selectedPriceIds={selectedPriceIds}
-              onTogglePriceItem={(modelId) =>
-                setSelectedPriceIds((prev) => ({ ...prev, [modelId]: !prev[modelId] }))
-              }
+              onTogglePriceItem={handleTogglePriceItem}
               onIgnorePriceItem={handleIgnorePriceItem}
               onUnignorePriceItem={handleUnignorePriceItem}
             />
@@ -3397,23 +3750,15 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                 showIgnored={freeApiShowIgnored}
                 minHistoryRow={minHistoryRow}
                 researchingRowId={researchingRowId}
-                onToggleShowIgnored={() => setFreeApiShowIgnored((prev) => !prev)}
+                onToggleShowIgnored={handleToggleFreeApiShowIgnored}
                 onToggleItem={handleToggleFreeApiItem}
                 onToggleAll={handleToggleFreeApiAll}
                 onAssignManualRow={handleAssignFreeApiManualRow}
                 onRestoreModel={onRestoreFreeApiModel}
                 onRemoveManualMapping={onRemoveFreeApiMapping}
-                onResearchNewModel={(item) =>
-                  void handleResearchNewModel({
-                    sourceMonitor: 'freeApi',
-                    sourceId: item.entryId,
-                    modelName: item.displayName,
-                    creatorHint: item.publisher || undefined,
-                    releaseDateHint: item.createdAt || undefined,
-                  })
-                }
-                resolveTarget={(item) => resolveFreeApiTarget(item)}
-                getPickerOptionsForRow={getFreeApiPickerOptions}
+                onResearchNewModel={stableResearchFreeApiNewModel}
+                resolveTarget={stableResolveFreeApiTarget}
+                getPickerOptionsForRow={stableGetFreeApiPickerOptions}
               />
 
               {/* Unified Score Checker — combines all 5 score sources (AA 6-col, Integrity, GDPx, Vals, SimpleBench)
@@ -3437,169 +3782,13 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                 onAssignAaManualRow={handleAssignAaManualRow}
                 onRestoreAaModel={onRestoreAaModel}
                 onRemoveAaManualMapping={onRemoveAaMapping}
-                onResearchAaNewModel={(item) =>
-                  void handleResearchNewModel({
-                    sourceMonitor: 'aa',
-                    sourceId: item.aaId,
-                    modelName: item.aaName,
-                    creatorHint: item.creator || undefined,
-                    isOpenWeightsHint: item.isOpenWeights,
-                    knownScores: {
-                      iq: item.liveScores.iq,
-                      nonHallucination: item.liveScores.nonHallucination,
-                      accuracy: item.liveScores.accuracy,
-                      mmmuPro: item.liveScores.mmmuPro,
-                      mlcr: item.liveScores.mlcr,
-                      excelAgent: item.liveScores.excelAgent,
-                    },
-                  })
-                }
-                resolveAaTarget={(item) => resolveAaTarget(item)}
-                getAaPickerOptionsForRow={getAaPickerOptions}
-                integritySource={{
-                  key: 'integrity',
-                  shortLabel: 'Integrity',
-                  colHintDe: `Spalte ${integrityColLetter}`,
-                  colHintEn: `Col ${integrityColLetter}`,
-                  sourceUrl: 'https://integrity-bench.com/',
-                  sourceDomain: 'integrity-bench.com',
-                  badgeClass: '',
-                  checkboxClass: 'text-teal-600 focus:ring-teal-500',
-                  isChecking: isCheckingIntegrity,
-                  rawReport: integrityReport,
-                  effectiveReport: effectiveIntegrityDiffReport,
-                  actionableRows: integrityRows,
-                  ignoredRows: integrityIgnored,
-                  mappedRows: integrityMapped,
-                  selectedIds: intSel.selectedIds,
-                  manualRowOverrides: intSel.manualRowOverrides,
-                  supportsInsertNewRow: false,
-                  showRankInRow: true,
-                  defaultLiveDecimals: 1,
-                  onToggleItem: intSel.toggleItem,
-                  onToggleAll: intSel.toggleAll,
-                  onAssignManualRow: (id, val) => intSel.assignManualRow(id, val, false),
-                  onRestoreModel: onRestoreIntegrityModel,
-                  onRemoveManualMapping: onRemoveIntegrityMapping,
-                  resolveTarget: (row) => resolveIntegrityTarget(row.raw, intSel.manualRowOverrides),
-                  getPickerOptionsForRow: getIntegrityPickerOptions,
-                  onResearchNewModel: (row) =>
-                    void handleResearchNewModel({
-                      sourceMonitor: 'integrity',
-                      sourceId: row.id,
-                      modelName: row.name,
-                      knownScores: { integrity: row.liveScore },
-                    }),
-                }}
-                gdpxSource={{
-                  key: 'gdpx',
-                  shortLabel: 'GDPx',
-                  colHintDe: `Spalte ${gdpxColLetter}`,
-                  colHintEn: `Col ${gdpxColLetter}`,
-                  sourceUrl: 'https://gdpx.semianalysis.com/',
-                  sourceDomain: 'gdpx.semianalysis.com',
-                  badgeClass: '',
-                  checkboxClass: 'text-indigo-600 focus:ring-indigo-500',
-                  isChecking: isCheckingGdpx,
-                  rawReport: gdpxReport,
-                  effectiveReport: effectiveGdpxDiffReport,
-                  actionableRows: gdpxRows,
-                  ignoredRows: gdpxIgnored,
-                  mappedRows: gdpxMapped,
-                  selectedIds: gdpxSel.selectedIds,
-                  manualRowOverrides: gdpxSel.manualRowOverrides,
-                  supportsInsertNewRow: false,
-                  showRankInRow: false,
-                  defaultLiveDecimals: 1,
-                  onToggleItem: gdpxSel.toggleItem,
-                  onToggleAll: gdpxSel.toggleAll,
-                  onAssignManualRow: (id, val) => gdpxSel.assignManualRow(id, val, false),
-                  onRestoreModel: onRestoreGdpxModel,
-                  onRemoveManualMapping: onRemoveGdpxMapping,
-                  resolveTarget: (row) => resolveGdpxTarget(row.raw, gdpxSel.manualRowOverrides),
-                  getPickerOptionsForRow: getGdpxPickerOptions,
-                  onResearchNewModel: (row) =>
-                    void handleResearchNewModel({
-                      sourceMonitor: 'gdpx',
-                      sourceId: row.id,
-                      modelName: row.name,
-                      creatorHint: row.raw.lab || undefined,
-                      knownScores: { gdpx: row.liveScore },
-                    }),
-                }}
-                valsSource={{
-                  key: 'vals',
-                  shortLabel: `Vals ${valsReport?.versionLabel || 'v2.2'}`,
-                  colHintDe: `Spalte ${valsColLetter}`,
-                  colHintEn: `Col ${valsColLetter}`,
-                  sourceUrl: 'https://www.vals.ai/benchmarks/vals_index',
-                  sourceDomain: 'vals.ai/benchmarks/vals_index',
-                  badgeClass: '',
-                  checkboxClass: 'text-cyan-600 focus:ring-cyan-500',
-                  isChecking: isCheckingVals,
-                  rawReport: valsReport,
-                  effectiveReport: effectiveValsDiffReport,
-                  actionableRows: valsRows,
-                  ignoredRows: valsIgnored,
-                  mappedRows: valsMapped,
-                  selectedIds: valsSel.selectedIds,
-                  manualRowOverrides: valsSel.manualRowOverrides,
-                  supportsInsertNewRow: true,
-                  showRankInRow: true,
-                  defaultLiveDecimals: 2,
-                  onToggleItem: valsSel.toggleItem,
-                  onToggleAll: valsSel.toggleAll,
-                  onAssignManualRow: (id, val) => valsSel.assignManualRow(id, val, true),
-                  onRestoreModel: onRestoreValsModel,
-                  onRemoveManualMapping: onRemoveValsMapping,
-                  resolveTarget: (row) => resolveValsTarget(row.raw, valsSel.manualRowOverrides),
-                  getPickerOptionsForRow: getValsPickerOptions,
-                  onResearchNewModel: (row) =>
-                    void handleResearchNewModel({
-                      sourceMonitor: 'vals',
-                      sourceId: row.id,
-                      modelName: row.name,
-                      creatorHint: row.raw.company || undefined,
-                      knownScores: { vals: row.liveScore },
-                    }),
-                }}
-                simpleBenchSource={{
-                  key: 'simpleBench',
-                  shortLabel: 'SimpleBench',
-                  colHintDe: `Spalte ${simpleBenchColLetter}`,
-                  colHintEn: `Col ${simpleBenchColLetter}`,
-                  sourceUrl: 'https://simple-bench.com/',
-                  sourceDomain: 'simple-bench.com',
-                  badgeClass: '',
-                  checkboxClass: 'text-amber-600 focus:ring-amber-500',
-                  isChecking: isCheckingSimpleBench,
-                  rawReport: simpleBenchReport,
-                  effectiveReport: effectiveSimpleBenchDiffReport,
-                  actionableRows: simpleBenchRows,
-                  ignoredRows: simpleBenchIgnored,
-                  mappedRows: simpleBenchMapped,
-                  selectedIds: sbSel.selectedIds,
-                  manualRowOverrides: sbSel.manualRowOverrides,
-                  supportsInsertNewRow: true,
-                  showRankInRow: true,
-                  defaultLiveDecimals: 1,
-                  onToggleItem: sbSel.toggleItem,
-                  onToggleAll: sbSel.toggleAll,
-                  onAssignManualRow: (id, val) => sbSel.assignManualRow(id, val, true),
-                  onRestoreModel: onRestoreSimpleBenchModel,
-                  onRemoveManualMapping: onRemoveSimpleBenchMapping,
-                  resolveTarget: (row) => resolveSimpleBenchTarget(row.raw, sbSel.manualRowOverrides),
-                  getPickerOptionsForRow: getSimpleBenchPickerOptions,
-                  onResearchNewModel: (row) =>
-                    void handleResearchNewModel({
-                      sourceMonitor: 'simpleBench',
-                      sourceId: row.id,
-                      modelName: row.name,
-                      creatorHint: row.raw.organization || undefined,
-                      releaseDateHint: row.raw.dateAdded || undefined,
-                      knownScores: { simpleBench: row.liveScore },
-                    }),
-                }}
+                onResearchAaNewModel={stableResearchAaNewModel}
+                resolveAaTarget={stableResolveAaTarget}
+                getAaPickerOptionsForRow={stableGetAaPickerOptions}
+                integritySource={integritySource}
+                gdpxSource={gdpxSource}
+                valsSource={valsSource}
+                simpleBenchSource={simpleBenchSource}
               />
             </>
           )}
@@ -3692,7 +3881,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
               type="button"
               disabled={totalSelectedCount === 0 || isWriting}
               onClick={handlePrepareSheetUpdates}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:bg-slate-300 dark:disabled:bg-slate-700 disabled:text-slate-500 dark:disabled:text-slate-400 disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:bg-slate-300 dark:disabled:bg-slate-700 disabled:text-slate-500 dark:disabled:text-slate-400 disabled:cursor-not-allowed"
             >
               <Save className="w-3.5 h-3.5" />
               <span>
@@ -3711,7 +3900,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
           lang={lang}
           pendingWrite={pendingWrite}
           isWriting={isWriting}
-          onCancel={() => setPendingWrite(null)}
+          onCancel={handleCancelPendingWrite}
           onConfirm={handleConfirmSheetWrite}
         />
       )}
@@ -3721,27 +3910,9 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
           lang={lang}
           draft={activeRowDraft}
           insertRowNumber={firstReleasedHistoryRow}
-          resolveInsertRow={(releaseDate) =>
-            findChronologicalReleasedInsertRow({
-              targetReleaseDate: releaseDate,
-              releasedRows: (loadedData?.allModels ?? [])
-                .filter(
-                  (m) =>
-                    !m.isFuture &&
-                    typeof m.sheetRowNumber === 'number' &&
-                    m.sheetRowNumber >= firstReleasedHistoryRow
-                )
-                .map((m) => ({
-                  sheetRowNumber: m.sheetRowNumber!,
-                  releaseDate: m.releaseDate,
-                })),
-              firstReleasedHistoryRow,
-            }).insertAtRow1Based
-          }
+          resolveInsertRow={resolveInsertRowForDraft}
           isWriting={isWritingFullRow}
-          onCancel={() => {
-            if (!isWritingFullRow) setActiveRowDraft(null);
-          }}
+          onCancel={handleCancelRowDraft}
           onConfirmWrite={handleConfirmWriteFullRow}
         />
       )}

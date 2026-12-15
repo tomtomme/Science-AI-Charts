@@ -17,6 +17,8 @@ import { matchesSearchQuery } from '../utils/searchUtils';
 import { DEFAULT_BENCHMARK_WEIGHTS, applyBenchmarkWeightsToModels, isCustomWeighted } from '../utils/weighting';
 import { countActiveRawSubBenchmarks } from '../utils/correlationUtils';
 
+import type { AppUrlState } from '../utils/urlSync';
+
 const ERA_ORDER: ModelEra[] = ['past', 'present', 'future'];
 
 function getCategoryComponentByIndex(index: number): BenchmarkComponent | null {
@@ -32,28 +34,50 @@ function getCategoryComponentByIndex(index: number): BenchmarkComponent | null {
 
 export function useBenchmarkFilters(
   loadedData: LoadedDatasets,
-  onWeightsActivated?: () => void
+  onWeightsActivated?: () => void,
+  initialUrlState?: Partial<AppUrlState>
 ) {
-  const [scoreMode, setScoreMode] = useState<ScoreMode>('new');
-  const [modelScope, setModelScope] = useState<ModelScope>(['present']);
-  const [priceFilter, setPriceFilter] = useState<PriceFilter>('paid');
+  const [scoreMode, setScoreMode] = useState<ScoreMode>(initialUrlState?.scoreMode ?? 'new');
+  const [modelScope, setModelScope] = useState<ModelScope>(
+    initialUrlState?.era && initialUrlState.era.length > 0 ? initialUrlState.era : ['present']
+  );
+  const [priceFilter, setPriceFilter] = useState<PriceFilter>(
+    initialUrlState?.priceFilter ?? 'paid'
+  );
   const [categoryInfoComp, setCategoryInfoComp] = useState<BenchmarkComponent | null>(null);
-  const [rankingImputationStep, setRankingImputationStepState] = useState<number>(9);
+  const [rankingImputationStep, setRankingImputationStepState] = useState<number>(
+    initialUrlState?.imputationStep !== null && initialUrlState?.imputationStep !== undefined
+      ? initialUrlState.imputationStep
+      : 9
+  );
 
   const [explosionMode, setExplosionMode] = useState<ExplosionMode>('hover');
-  const [sortBy, setSortBy] = useState<SortField>('score');
-  const [selectedCategoryIndex, setSelectedCategoryIndex] = useState<number>(0);
-  const [showAdvanced, setShowAdvanced] = useState<boolean>(false);
+  const [sortBy, setSortBy] = useState<SortField>(initialUrlState?.sortBy ?? 'score');
+  const [selectedCategoryIndex, setSelectedCategoryIndex] = useState<number>(
+    initialUrlState?.categoryIndex !== null && initialUrlState?.categoryIndex !== undefined
+      ? initialUrlState.categoryIndex
+      : 0
+  );
+  const [showAdvanced, setShowAdvanced] = useState<boolean>(
+    Boolean(
+      (initialUrlState?.families && initialUrlState.families.length > 0) ||
+        initialUrlState?.company
+    )
+  );
 
   // Global custom benchmark weighting (shared across Ranking, Compare, Timeline, Analysis & Ecosystem)
   const [showWeighting, setShowWeighting] = useState<boolean>(false);
-  const [benchmarkWeights, setBenchmarkWeights] = useState<BenchmarkWeights>(() => ({
-    ...DEFAULT_BENCHMARK_WEIGHTS,
-  }));
+  const [benchmarkWeights, setBenchmarkWeights] = useState<BenchmarkWeights>(() =>
+    initialUrlState?.weights ? { ...initialUrlState.weights } : { ...DEFAULT_BENCHMARK_WEIGHTS }
+  );
 
-  const [searchFilter, setSearchFilter] = useState<string>('');
-  const [selectedFamilies, setSelectedFamilies] = useState<string[]>([]);
-  const [selectedCompany, setSelectedCompany] = useState<string | null>(null);
+  const [searchFilter, setSearchFilter] = useState<string>(initialUrlState?.query ?? '');
+  const [selectedFamilies, setSelectedFamilies] = useState<string[]>(
+    initialUrlState?.families ? [...initialUrlState.families] : []
+  );
+  const [selectedCompany, setSelectedCompany] = useState<string | null>(
+    initialUrlState?.company ?? null
+  );
 
   const setRankingImputationStep = useCallback((next: number) => {
     setRankingImputationStepState(Math.max(0, Math.min(9, Math.round(next))));
@@ -229,10 +253,18 @@ export function useBenchmarkFilters(
     // Assign dynamic sequential ranks (1..N) across the active era, price, category & imputation scope
     // so toggling Future models off/on immediately realigns #1 (e.g. Gemini 4 Neon = #1 when Future is off).
     const activeComp = getCategoryComponentByIndex(selectedCategoryIndex);
+    const useUnimputedOnly = rankingImputationStep === 0 && hasAnyUnimputedScores;
+    const getCategoryRaw = (m: ModelRecord) =>
+      activeComp
+        ? useUnimputedOnly
+          ? m.unimputedScores?.[activeComp.key]
+          : m.rawScores[activeComp.key]
+        : null;
+
     const rankedOrder = [...combined].sort((a, b) => {
       if (activeComp) {
-        const rawA = a.rawScores[activeComp.key];
-        const rawB = b.rawScores[activeComp.key];
+        const rawA = getCategoryRaw(a);
+        const rawB = getCategoryRaw(b);
         const hasA = typeof rawA === 'number' && !isNaN(rawA);
         const hasB = typeof rawB === 'number' && !isNaN(rawB);
         if (!hasA && !hasB) return (a.sheetRowNumber ?? 9999) - (b.sheetRowNumber ?? 9999);
@@ -257,8 +289,9 @@ export function useBenchmarkFilters(
     const rankById = new Map<string, number>();
     let nextRank = 1;
     for (const m of rankedOrder) {
+      const rawVal = getCategoryRaw(m);
       const hasScore = activeComp
-        ? typeof m.rawScores[activeComp.key] === 'number' && !isNaN(m.rawScores[activeComp.key] as number)
+        ? typeof rawVal === 'number' && !isNaN(rawVal)
         : !m.isFuture || (m.score ?? 0) > 0;
       rankById.set(m.id, hasScore ? nextRank++ : 0);
     }
@@ -267,7 +300,15 @@ export function useBenchmarkFilters(
       ...m,
       rank: rankById.get(m.id) ?? m.rank,
     }));
-  }, [activeScoreBase, effectiveModelScope, futureModelsPool, matchesPriceFilter, selectedCategoryIndex]);
+  }, [
+    activeScoreBase,
+    effectiveModelScope,
+    futureModelsPool,
+    matchesPriceFilter,
+    selectedCategoryIndex,
+    rankingImputationStep,
+    hasAnyUnimputedScores,
+  ]);
 
   const fullTimelineModels = useMemo(() => {
     return weightedDataset.allModels.filter((m) => !m.isFuture);
@@ -337,11 +378,16 @@ export function useBenchmarkFilters(
       });
     } else {
       if (activeComp) {
+        const useUnimputedOnly = rankingImputationStep === 0 && hasAnyUnimputedScores;
         sorted.sort((a, b) => {
-          const rawA = a.rawScores[activeComp.key];
-          const rawB = b.rawScores[activeComp.key];
-          const hasA = typeof rawA === 'number' && rawA !== null;
-          const hasB = typeof rawB === 'number' && rawB !== null;
+          const rawA = useUnimputedOnly
+            ? a.unimputedScores?.[activeComp.key]
+            : a.rawScores[activeComp.key];
+          const rawB = useUnimputedOnly
+            ? b.unimputedScores?.[activeComp.key]
+            : b.rawScores[activeComp.key];
+          const hasA = typeof rawA === 'number' && !isNaN(rawA);
+          const hasB = typeof rawB === 'number' && !isNaN(rawB);
           if (a.isFuture && !hasA && b.isFuture && !hasB) {
             return (a.sheetRowNumber ?? 9999) - (b.sheetRowNumber ?? 9999);
           }
@@ -370,7 +416,15 @@ export function useBenchmarkFilters(
     }
 
     return sorted;
-  }, [currentModels, hasFilterActive, matchesFilter, selectedCategoryIndex, sortBy]);
+  }, [
+    currentModels,
+    hasFilterActive,
+    matchesFilter,
+    selectedCategoryIndex,
+    sortBy,
+    rankingImputationStep,
+    hasAnyUnimputedScores,
+  ]);
 
   const handleToggleFamily = useCallback((family: string) => {
     setSelectedFamilies((prev) =>

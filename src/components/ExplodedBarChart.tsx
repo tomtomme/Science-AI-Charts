@@ -18,8 +18,10 @@ import { Language, TRANSLATIONS } from '../utils/i18n';
 import { matchesSearchQuery } from '../utils/searchUtils';
 import { createModelBreakdown } from '../utils/csvParser';
 import { translateStoryline, useStorylineTranslations } from '../utils/storylineHelper';
-import { Calendar, ExternalLink, EyeOff, Globe, Plug } from 'lucide-react';
+import { Calendar, Check, Columns2, ExternalLink, EyeOff, Globe, Plug, Plus } from 'lucide-react';
 import { Tooltip } from './Tooltip';
+import { ChartExportMenu } from './ChartExportMenu';
+import { ChartSvgDefs } from './chart/ChartSvgDefs';
 import { isExplicitApiOrLegacyPriceMarker, roundCurrencyString, roundCurrencyTokensInText } from '../utils/priceFormat';
 import { getSubscriptionBookingUrl } from '../data/subscriptionLinks';
 import { LabPlanInfo } from '../types/pricingMonitor';
@@ -68,6 +70,9 @@ interface ExplodedBarChartProps {
   row33Meta?: Row33Metadata;
   onScrollToParagraph?: (targetId: string) => void;
   onSelectCompany?: (company: string) => void;
+  compareSelectedIds?: string[] | null;
+  onToggleCompareModel?: (modelId: string) => void;
+  onOpenCompareView?: () => void;
 }
 
 /**
@@ -153,6 +158,9 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
   isPreTranslatedRetiredCategoryNames = false,
   onScrollToParagraph,
   onSelectCompany,
+  compareSelectedIds = null,
+  onToggleCompareModel,
+  onOpenCompareView,
 }) => {
   const t = TRANSLATIONS[lang];
   const dynamicStorylines = useStorylineTranslations();
@@ -285,25 +293,41 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
     };
   }, []);
 
-  // Horizontal scroll container reference, SVG ref for interactive reference line dragging, and scroll offset
+  // Horizontal scroll container reference, SVG ref for interactive reference line dragging, and direct badge DOM ref
   const chartScrollRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
-  const [scrollLeftPx, setScrollLeftPx] = useState<number>(0);
+  const refLineBadgeGroupRef = useRef<SVGGElement>(null);
+  const refLineBadgeBoundsRef = useRef<{ minX: number; maxX: number } | null>(null);
   const [customRefLineVal, setCustomRefLineVal] = useState<number | null>(null);
   const [isDraggingRefLine, setIsDraggingRefLine] = useState<boolean>(false);
 
-  const handleChartWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && chartScrollRef.current) {
-      const el = chartScrollRef.current;
-      const maxScroll = el.scrollWidth - el.clientWidth;
-      if (maxScroll > 0) {
-        if ((e.deltaY > 0 && el.scrollLeft < maxScroll - 1) || (e.deltaY < 0 && el.scrollLeft > 1)) {
-          el.scrollLeft += e.deltaY;
-          e.preventDefault();
+  const syncRefLineBadgePosition = useCallback((scrollLeft: number) => {
+    const group = refLineBadgeGroupRef.current;
+    const bounds = refLineBadgeBoundsRef.current;
+    if (!group || !bounds) return;
+    const clampedX = Math.max(bounds.minX, Math.min(bounds.maxX, Math.max(bounds.minX, scrollLeft + 12)));
+    group.setAttribute('transform', `translate(${clampedX}, 0)`);
+  }, []);
+
+  useEffect(() => {
+    const el = chartScrollRef.current;
+    if (!el) return;
+    const onNativeWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        const maxScroll = el.scrollWidth - el.clientWidth;
+        if (maxScroll > 0) {
+          if ((e.deltaY > 0 && el.scrollLeft < maxScroll - 1) || (e.deltaY < 0 && el.scrollLeft > 1)) {
+            el.scrollLeft += e.deltaY;
+            e.preventDefault();
+          }
         }
       }
-    }
-  };
+    };
+    el.addEventListener('wheel', onNativeWheel, { passive: false });
+    return () => {
+      el.removeEventListener('wheel', onNativeWheel);
+    };
+  }, []);
 
   // Floating top-right chart controls (Explosion + Ø Schnitt): appear on chart/bar hover or tap and stay reachable
   const [showExplosionOverlay, setShowExplosionOverlay] = useState<boolean>(false);
@@ -313,8 +337,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
     activeCategoryIndex === 0 && onExplosionModeChange && !isAllWeightsZero
   );
   const hasAverageControl = Boolean(barAverageMetrics !== null && onToggleAverageLine);
-  const hasChartOverlayControls =
-    models.length > 0 && (hasExplosionControl || hasAverageControl);
+  const hasChartOverlayControls = models.length > 0 && !isAllWeightsZero;
 
   const revealExplosionOverlay = useCallback(() => {
     if (!hasChartOverlayControls) return;
@@ -502,6 +525,10 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
   const hasActiveHighlight =
     searchFilter.trim().length > 0 || selectedFamilies.length > 0 || selectedCompany !== null;
 
+  // Only depend on hoveredIndex for layout/collision calculations when hover-explosion actually moves bars
+  const layoutHoveredIndex =
+    currentExplosionMode === 'hover' && explodedViewEnabled && !activeComp ? hoveredIndex : null;
+
   // Is a bar exploded?
   // an: wie bisher, alle balken werden forciert explodiert dargestellt
   // teils: wie das bisherige aus, nur Balken unter dem Mauszeiger und die benachbarten explodieren
@@ -510,8 +537,12 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
     if (currentExplosionMode === 'on') return true;
     if (currentExplosionMode === 'off') return false;
     // 'hover' mode
-    if (!explodedViewEnabled || hoveredIndex === null) return false;
-    return index === hoveredIndex || index === hoveredIndex - 1 || index === hoveredIndex + 1;
+    if (layoutHoveredIndex === null) return false;
+    return (
+      index === layoutHoveredIndex ||
+      index === layoutHoveredIndex - 1 ||
+      index === layoutHoveredIndex + 1
+    );
   };
 
   const handleMouseEnter = (index: number) => {
@@ -910,7 +941,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
       const barX = marginLeft + index * totalBarSlot;
       const barCenterX = barX + barWidth / 2;
       const exploded = isExploded(index);
-      const isHovered = hoveredIndex === index;
+      const isLayoutHovered = layoutHoveredIndex === index;
       const highlighted = isModelHighlighted(model);
 
       const catRaw = activeComp ? (model.rawScores[activeComp.key] ?? 0) : 0;
@@ -958,7 +989,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
 
       const explosionGap = !effectiveExploded
         ? 0
-        : isHovered
+        : isLayoutHovered
         ? 2.5
         : currentExplosionMode === 'on'
         ? 2.2
@@ -1007,10 +1038,10 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
         basePriceY = logoY - 18;
       } else if (isBelowBar) {
         basePriceY = sortBy === 'date' ? barBottomY + 28 : barBottomY + 16;
-      } else if (exploded && isHovered) {
+      } else if (exploded && isLayoutHovered) {
         const logoY = Math.max(26, barTopY - 26);
         basePriceY = logoY - 24;
-      } else if (exploded && !isHovered) {
+      } else if (exploded && !isLayoutHovered) {
         const logoY = Math.max(20, barTopY - 22);
         basePriceY = logoY - 18;
       } else if (sortBy === 'date') {
@@ -1078,7 +1109,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
         ? Math.max(
             futureBadgeMinY,
             activeCategoryIndex === 0 && effectiveExploded
-              ? (isHovered ? Math.max(26, barTopY - 26) : Math.max(18, barTopY - 22)) - 17
+              ? (isLayoutHovered ? Math.max(26, barTopY - 26) : Math.max(18, barTopY - 22)) - 17
               : barTopY - 8
           )
         : basePriceY;
@@ -1128,7 +1159,6 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
         barX,
         barCenterX,
         exploded: effectiveExploded,
-        isHovered,
         highlighted,
         catRaw,
         catVal,
@@ -1155,7 +1185,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
     });
   }, [
     models,
-    hoveredIndex,
+    layoutHoveredIndex,
     currentExplosionMode,
     explodedViewEnabled,
     activeComp,
@@ -1407,14 +1437,36 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
               </button>
             </Tooltip>
           )}
+
+          <ChartExportMenu
+            svgRef={svgRef}
+            filenameBase={activeComp ? `science-ai-ranking-${activeComp.id}` : 'science-ai-ranking'}
+            title={
+              activeComp
+                ? `${lang === 'de' ? 'KI für die Wissenschaft' : 'AI For Science'} – ${
+                    lang === 'de' ? activeComp.nameDe : activeComp.nameEn
+                  }`
+                : lang === 'de'
+                ? 'KI für die Wissenschaft – Rangliste'
+                : 'AI For Science – Ranking'
+            }
+            lang={lang}
+            onActivity={() => {
+              revealExplosionOverlay();
+              scheduleHideExplosionOverlay(2200);
+            }}
+          />
         </div>
       )}
 
       {/* SVG Chart Container: Retains full readable bar scale and supports smooth mousewheel scrolling */}
       <div
         ref={chartScrollRef}
-        onWheel={handleChartWheel}
-        onScroll={(e) => setScrollLeftPx(e.currentTarget.scrollLeft)}
+        onScroll={(e) => {
+          if (showAverageLine) {
+            syncRefLineBadgePosition(e.currentTarget.scrollLeft);
+          }
+        }}
         onMouseEnter={() => revealExplosionOverlay()}
         onMouseLeave={() => scheduleHideExplosionOverlay(2200)}
         onPointerDown={(e) => {
@@ -1475,199 +1527,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                   }
                 }}
               >
-            <defs>
-              {/* Future / Rumored Model Diagonal Hatch Blueprint Pattern */}
-              <pattern
-                id="pattern-future-rumor"
-                width="10"
-                height="10"
-                patternUnits="userSpaceOnUse"
-                patternTransform="rotate(45)"
-              >
-                <rect width="10" height="10" fill="rgba(124, 58, 237, 0.14)" />
-                <line x1="0" y1="0" x2="0" y2="10" stroke="rgba(124, 58, 237, 0.34)" strokeWidth="3" />
-              </pattern>
-
-              {/* Pulsing Glitter-Silver-Glowing Border Gradient for Future Forecast Models */}
-              <linearGradient id="future-silver-border-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#F8FAFC" />
-                <stop offset="22%" stopColor="#CBD5E1" />
-                <stop offset="50%" stopColor="#FFFFFF" />
-                <stop offset="76%" stopColor="#DDD6FE" />
-                <stop offset="100%" stopColor="#E2E8F0" />
-              </linearGradient>
-
-              {/* USA: Blau mit weißen Sternen - Stärker gezoomt & dezent verteilt */}
-              <pattern
-                id="pattern-usa"
-                x={0}
-                width="38"
-                height="42"
-                patternUnits="userSpaceOnUse"
-              >
-                <rect width="38" height="42" fill="#1E3A8A" />
-                <polygon
-                  points="13,13.5 14.9,18.4 20.1,18.7 16.0,22.0 17.4,27.1 13,24.2 8.6,27.1 10.0,22.0 5.9,18.7 11.1,18.4"
-                  fill="#FFFFFF"
-                />
-                <circle cx="13" cy="0" r="1.6" fill="#FFFFFF" />
-                <circle cx="13" cy="42" r="1.6" fill="#FFFFFF" />
-              </pattern>
-
-              {/* China: Rot mit gelber Sichel und Stern */}
-              <pattern
-                id="pattern-china"
-                x={0}
-                width="38"
-                height="44"
-                patternUnits="userSpaceOnUse"
-              >
-                <rect width="38" height="44" fill="#DC2626" />
-                <path
-                  d="M 8.5,14 A 7.5,7.5 0 1 0 17.5,23 A 5.5,5.5 0 1 1 8.5,14 Z"
-                  fill="#FACC15"
-                />
-                <line x1="17.5" y1="23" x2="21.5" y2="28" stroke="#FACC15" strokeWidth="2" strokeLinecap="round" />
-                <polygon
-                  points="18,8.2 19,10.6 21.6,10.6 19.5,12.2 20.2,14.6 18,13.1 15.8,14.6 16.5,12.2 14.4,10.6 17,10.6"
-                  fill="#FACC15"
-                />
-              </pattern>
-
-              {/* Singapur: Oben Rot mit weißer Mondsichel und 5 Sternen, unten Weiß (Flag of Singapore - z. B. Agnes) */}
-              <pattern
-                id="pattern-singapore"
-                x={0}
-                width="38"
-                height="42"
-                patternUnits="userSpaceOnUse"
-              >
-                {/* Obere Hälfte: Rot */}
-                <rect x="0" y="0" width="38" height="21" fill="#EF3340" />
-                {/* Untere Hälfte: Weiß */}
-                <rect x="0" y="21" width="38" height="21" fill="#FFFFFF" />
-                {/* Weiße Mondsichel auf rotem Feld */}
-                <path
-                  d="M 8,6 A 5,5 0 1 0 8,16 A 4.1,4.1 0 1 1 8,6 Z"
-                  fill="#FFFFFF"
-                />
-                {/* 5 weiße fünfzackige Sterne im Kreis angeordnet */}
-                <circle cx="14.5" cy="8" r="0.85" fill="#FFFFFF" />
-                <circle cx="17.2" cy="9.8" r="0.85" fill="#FFFFFF" />
-                <circle cx="16.2" cy="13.2" r="0.85" fill="#FFFFFF" />
-                <circle cx="13" cy="13.2" r="0.85" fill="#FFFFFF" />
-                <circle cx="12" cy="9.8" r="0.85" fill="#FFFFFF" />
-              </pattern>
-
-              {/* Frankreich / Europa: Klassische vertikale Tricolore (Blau-Weiß-Rot) */}
-              <pattern
-                id="pattern-france"
-                width="1"
-                height="1"
-                viewBox="0 0 3 1"
-                preserveAspectRatio="none"
-              >
-                <rect x="0" y="0" width="1" height="1" fill="#002654" />
-                <rect x="1" y="0" width="1" height="1" fill="#FFFFFF" />
-                <rect x="2" y="0" width="1" height="1" fill="#ED2939" />
-              </pattern>
-              <pattern
-                id="pattern-europe"
-                width="1"
-                height="1"
-                viewBox="0 0 3 1"
-                preserveAspectRatio="none"
-              >
-                <rect x="0" y="0" width="1" height="1" fill="#002654" />
-                <rect x="1" y="0" width="1" height="1" fill="#FFFFFF" />
-                <rect x="2" y="0" width="1" height="1" fill="#ED2939" />
-              </pattern>
-
-              {/* Südkorea: Weißer Hintergrund, zentrales rot-blaues Taegeuk & schwarze Trigramme */}
-              <pattern
-                id="pattern-korea"
-                x={0}
-                width="38"
-                height="42"
-                patternUnits="userSpaceOnUse"
-              >
-                <rect width="38" height="42" fill="#FFFFFF" />
-                {/* Zentrales rot-blaues Taegeuk */}
-                <circle cx="13" cy="21" r="6.5" fill="#CD2E3A" />
-                <path d="M 6.5,21 A 3.25,3.25 0 0,0 13,21 A 3.25,3.25 0 0,1 19.5,21 A 6.5,6.5 0 0,1 6.5,21 Z" fill="#0047A0" />
-                {/* Trigramme links und rechts */}
-                <line x1="2" y1="14" x2="5" y2="14" stroke="#000000" strokeWidth="1.1" />
-                <line x1="2" y1="16.5" x2="5" y2="16.5" stroke="#000000" strokeWidth="1.1" />
-                <line x1="21" y1="14" x2="24" y2="14" stroke="#000000" strokeWidth="1.1" />
-                <line x1="21" y1="16.5" x2="24" y2="16.5" stroke="#000000" strokeWidth="1.1" />
-                <line x1="2" y1="26" x2="5" y2="26" stroke="#000000" strokeWidth="1.1" />
-                <line x1="2" y1="28.5" x2="5" y2="28.5" stroke="#000000" strokeWidth="1.1" />
-                <line x1="21" y1="26" x2="24" y2="26" stroke="#000000" strokeWidth="1.1" />
-                <line x1="21" y1="28.5" x2="24" y2="28.5" stroke="#000000" strokeWidth="1.1" />
-              </pattern>
-
-              {/* Spanien: Rot - Gelb (doppelt so breit) - Rot horizontal mit Wappen-Emblem */}
-              <pattern
-                id="pattern-spain"
-                x={0}
-                width="38"
-                height="40"
-                patternUnits="userSpaceOnUse"
-              >
-                <rect x="0" y="0" width="38" height="10" fill="#AA151B" />
-                <rect x="0" y="10" width="38" height="20" fill="#F1BF00" />
-                <rect x="0" y="30" width="38" height="10" fill="#AA151B" />
-                {/* Spanisches Wappen auf dem gelben Streifen */}
-                <rect x="9" y="15" width="8" height="10" rx="1.5" fill="#AA151B" />
-                <circle cx="13" cy="13.5" r="1.5" fill="#AA151B" />
-                <rect x="11" y="17" width="4" height="6" fill="#F1BF00" />
-              </pattern>
-
-              {/* Kanada: Rot - Weiß (doppelt so breit) - Rot vertikal mit rotem Ahornblatt */}
-              <pattern
-                id="pattern-canada"
-                x={0}
-                width="38"
-                height="38"
-                patternUnits="userSpaceOnUse"
-              >
-                <rect x="0" y="0" width="6.5" height="38" fill="#FF0000" />
-                <rect x="6.5" y="0" width="13" height="38" fill="#FFFFFF" />
-                <rect x="19.5" y="0" width="6.5" height="38" fill="#FF0000" />
-                {/* Rotes Ahornblatt im weißen Zentrum */}
-                <path
-                  d="M 13,10 L 14.5,14 L 18,13.5 L 16.5,16.5 L 19,18.5 L 16,19.5 L 16.5,22 L 13.5,20.5 L 13.5,26 L 12.5,26 L 12.5,20.5 L 9.5,22 L 10,19.5 L 7,18.5 L 9.5,16.5 L 8,13.5 L 11.5,14 Z"
-                  fill="#FF0000"
-                />
-              </pattern>
-
-              {/* Deutschland: Schwarz - Rot - Gold (drei gleiche horizontale Streifen) */}
-              <pattern
-                id="pattern-germany"
-                x={0}
-                width="38"
-                height="42"
-                patternUnits="userSpaceOnUse"
-              >
-                <rect x="0" y="0" width="38" height="14" fill="#000000" />
-                <rect x="0" y="14" width="38" height="14" fill="#DD0000" />
-                <rect x="0" y="28" width="38" height="14" fill="#FFCE00" />
-              </pattern>
-
-              {/* Vereinigte Arabische Emirate (VAE): Roter linker Vertikalstreifen, rechts Grün-Weiß-Schwarz horizontal */}
-              <pattern
-                id="pattern-uae"
-                x={0}
-                width="38"
-                height="42"
-                patternUnits="userSpaceOnUse"
-              >
-                <rect x="0" y="0" width="7" height="42" fill="#EF3340" />
-                <rect x="7" y="0" width="31" height="14" fill="#00732F" />
-                <rect x="7" y="14" width="31" height="14" fill="#FFFFFF" />
-                <rect x="7" y="28" width="31" height="14" fill="#000000" />
-              </pattern>
-            </defs>
+            <ChartSvgDefs />
 
           {/* Horizontal Gridlines */}
           {yTicks.map((tick) => {
@@ -1710,7 +1570,6 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
             futureBadgeY,
             barX,
             exploded,
-            isHovered,
             highlighted,
             catRaw,
             catPoints,
@@ -1733,6 +1592,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
             globeX,
             blindX,
           }) => {
+            const isHovered = hoveredIndex === index;
             const localBarX = 0;
             const localBarCenterX = barWidth / 2;
             const localPriceX = priceX - barX;
@@ -2915,9 +2775,13 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
             const badgeW = badgeText.length * 7.8 + 16 + resetBtnW;
             const badgeH = 23;
             const badgeY = refY < topPadding + 14 ? Math.min(baselineY - badgeH - 4, refY + 6) : Math.max(8, refY - badgeH - 4);
+            const badgeMinX = marginLeft + 4;
+            const badgeMaxX = Math.max(badgeMinX, lineEndX - badgeW - 4);
+            refLineBadgeBoundsRef.current = { minX: badgeMinX, maxX: badgeMaxX };
+            const currentScrollLeft = chartScrollRef.current?.scrollLeft ?? 0;
             const badgeX = Math.max(
-              marginLeft + 4,
-              Math.min(lineEndX - badgeW - 4, Math.max(marginLeft + 4, scrollLeftPx + 12))
+              badgeMinX,
+              Math.min(badgeMaxX, Math.max(badgeMinX, currentScrollLeft + 12))
             );
             const lineStroke = isCustom ? '#0284C7' : '#D97706';
             const badgeFill = isCustom ? '#0369A1' : '#B45309';
@@ -3015,75 +2879,77 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                     strokeLinecap="round"
                   />
 
-                  {/* Draggable badge handle (tracks horizontal scroll so it stays reachable) */}
-                  <rect
-                    x={badgeX}
-                    y={badgeY}
-                    width={badgeW}
-                    height={badgeH}
-                    rx={6}
-                    fill={badgeFill}
-                    stroke="#FFFFFF"
-                    strokeWidth={isDraggingRefLine ? '1.75' : '1.25'}
-                  />
-                  <text
-                    x={badgeX + (badgeW - resetBtnW) / 2}
-                    y={badgeY + 15.5}
-                    textAnchor="middle"
-                    fill="#FFFFFF"
-                    fontSize="12.5"
-                    fontFamily="var(--font-mono)"
-                    fontWeight="700"
-                    className="font-mono tabular-nums pointer-events-none"
-                  >
-                    {badgeText}
-                  </text>
-
-                  {/* Integrated 1-click Reset-to-Ø button inside badge when moved off average */}
-                  {isCustom && (
-                    <g
-                      className="cursor-pointer"
-                      onPointerDown={(e) => {
-                        e.stopPropagation();
-                      }}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setCustomRefLineVal(null);
-                      }}
+                  {/* Draggable badge handle (tracks horizontal scroll directly via DOM transform with zero React re-renders) */}
+                  <g ref={refLineBadgeGroupRef} transform={`translate(${badgeX}, 0)`}>
+                    <rect
+                      x={0}
+                      y={badgeY}
+                      width={badgeW}
+                      height={badgeH}
+                      rx={6}
+                      fill={badgeFill}
+                      stroke="#FFFFFF"
+                      strokeWidth={isDraggingRefLine ? '1.75' : '1.25'}
+                    />
+                    <text
+                      x={(badgeW - resetBtnW) / 2}
+                      y={badgeY + 15.5}
+                      textAnchor="middle"
+                      fill="#FFFFFF"
+                      fontSize="12.5"
+                      fontFamily="var(--font-mono)"
+                      fontWeight="700"
+                      className="font-mono tabular-nums pointer-events-none"
                     >
-                      <title>
-                        {lang === 'de' ? 'Zurück auf Durchschnitt (Ø)' : 'Reset to average (Ø)'}
-                      </title>
-                      <line
-                        x1={badgeX + badgeW - resetBtnW}
-                        y1={badgeY + 4}
-                        x2={badgeX + badgeW - resetBtnW}
-                        y2={badgeY + badgeH - 4}
-                        stroke="rgba(255,255,255,0.4)"
-                        strokeWidth="1"
-                      />
-                      <rect
-                        x={badgeX + badgeW - resetBtnW}
-                        y={badgeY}
-                        width={resetBtnW}
-                        height={badgeH}
-                        rx={5}
-                        fill="transparent"
-                        pointerEvents="all"
-                      />
-                      <text
-                        x={badgeX + badgeW - resetBtnW / 2}
-                        y={badgeY + 15.5}
-                        textAnchor="middle"
-                        fill="#FFFFFF"
-                        fontSize="12"
-                        fontWeight="700"
-                        className="pointer-events-none"
+                      {badgeText}
+                    </text>
+
+                    {/* Integrated 1-click Reset-to-Ø button inside badge when moved off average */}
+                    {isCustom && (
+                      <g
+                        className="cursor-pointer"
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                        }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setCustomRefLineVal(null);
+                        }}
                       >
-                        ↺
-                      </text>
-                    </g>
-                  )}
+                        <title>
+                          {lang === 'de' ? 'Zurück auf Durchschnitt (Ø)' : 'Reset to average (Ø)'}
+                        </title>
+                        <line
+                          x1={badgeW - resetBtnW}
+                          y1={badgeY + 4}
+                          x2={badgeW - resetBtnW}
+                          y2={badgeY + badgeH - 4}
+                          stroke="rgba(255,255,255,0.4)"
+                          strokeWidth="1"
+                        />
+                        <rect
+                          x={badgeW - resetBtnW}
+                          y={badgeY}
+                          width={resetBtnW}
+                          height={badgeH}
+                          rx={5}
+                          fill="transparent"
+                          pointerEvents="all"
+                        />
+                        <text
+                          x={badgeW - resetBtnW / 2}
+                          y={badgeY + 15.5}
+                          textAnchor="middle"
+                          fill="#FFFFFF"
+                          fontSize="12"
+                          fontWeight="700"
+                          className="pointer-events-none"
+                        >
+                          ↺
+                        </text>
+                      </g>
+                    )}
+                  </g>
                 </g>
               </g>
             );
@@ -3715,6 +3581,68 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
             </>
           )}
         </div>
+
+        {/* Right-aligned Compare action controls, vertically centered in the bottom info bar */}
+        {onToggleCompareModel && (displayedModel || (compareSelectedIds?.length ?? 0) > 0) && (() => {
+          const isInCompare = Boolean(
+            displayedModel && compareSelectedIds && compareSelectedIds.includes(displayedModel.id)
+          );
+          const queuedCount = compareSelectedIds?.length ?? 0;
+          return (
+            <div className="flex items-center gap-1.5 shrink-0 self-start sm:self-center">
+              {displayedModel && (
+                <button
+                  type="button"
+                  onClick={() => onToggleCompareModel(displayedModel.id)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border font-mono text-xs font-semibold leading-none transition-colors cursor-pointer whitespace-nowrap ${
+                    isInCompare
+                      ? 'bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700'
+                      : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300'
+                  }`}
+                  title={
+                    isInCompare
+                      ? lang === 'de'
+                        ? 'Aus Vergleichsauswahl entfernen'
+                        : 'Remove from comparison'
+                      : lang === 'de'
+                      ? 'Modell zum Vergleichen vormerken (max. 4)'
+                      : 'Add model to Compare (max 4)'
+                  }
+                >
+                  {isInCompare ? (
+                    <Check className="w-3.5 h-3.5 shrink-0" />
+                  ) : (
+                    <Plus className="w-3.5 h-3.5 shrink-0" />
+                  )}
+                  <span>
+                    {isInCompare
+                      ? lang === 'de'
+                        ? 'Im Vergleich'
+                        : 'Comparing'
+                      : lang === 'de'
+                      ? 'Vergleichen'
+                      : 'Compare'}
+                  </span>
+                </button>
+              )}
+              {queuedCount > 0 && onOpenCompareView && (
+                <button
+                  type="button"
+                  onClick={onOpenCompareView}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-emerald-300 dark:border-emerald-700/80 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 font-mono text-xs font-semibold leading-none transition-colors cursor-pointer whitespace-nowrap tabular-nums"
+                  title={
+                    lang === 'de'
+                      ? 'Direkt zum Vergleichs-Tab wechseln'
+                      : 'Open Compare tab'
+                  }
+                >
+                  <Columns2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>({queuedCount}) →</span>
+                </button>
+              )}
+            </div>
+          );
+        })()}
       </div>
 
       {/* Floating compact price / availability note & action tooltip (rAF ref-positioned, 0 re-renders on mousemove, no backdrop-blur) */}

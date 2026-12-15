@@ -57,6 +57,21 @@ export function getBundledSheetTranslation(): WeeklyTranslationApiResponse | nul
 }
 
 const TRANSLATION_FETCH_TIMEOUT_MS = 15000;
+const SHEET_TRANSLATION_CACHE_KEY = 'science_iq_sheet_translation_cache_v1';
+const SHEET_TRANSLATION_WEEKLY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+interface SheetTranslationLocalCache {
+  fingerprint: string;
+  translatedAt: string;
+  response: WeeklyTranslationApiResponse;
+}
+
+const inFlightSheetTranslations = new Map<string, Promise<WeeklyTranslationApiResponse | null>>();
+const inFlightLabTiersTranslations = new Map<string, Promise<Record<string, string> | null>>();
+const inFlightStorylineTranslations = new Map<
+  string,
+  Promise<{ translatedAt: string | null; translations: StorylineTranslationMap } | null>
+>();
 
 const fetchWithTimeout = (
   url: string,
@@ -77,34 +92,79 @@ export async function fetchWeeklySheetTranslations(
     return getBundledSheetTranslation();
   }
 
-  try {
-    const headers = await buildAuthJsonHeaders();
-    const res = await fetchWithTimeout('/api/translations/sheet', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        a1: headerMeta.cellA1 || '',
-        c1: headerMeta.cellC1 || '',
-        categoryNames,
-        compositeScoreNames: headerMeta.compositeScoreNames || [],
-        retiredCategoryNames: headerMeta.retiredCategoryNames || [],
-        b34: notesMeta.section1Title || '',
-        c34: notesMeta.section1Content || '',
-        n34: notesMeta.section2Title || '',
-        o34: notesMeta.section2Content || '',
-      } satisfies WeeklyTranslationRequest),
-    });
+  const payload: WeeklyTranslationRequest = {
+    a1: headerMeta.cellA1 || '',
+    c1: headerMeta.cellC1 || '',
+    categoryNames,
+    compositeScoreNames: headerMeta.compositeScoreNames || [],
+    retiredCategoryNames: headerMeta.retiredCategoryNames || [],
+    b34: notesMeta.section1Title || '',
+    c34: notesMeta.section1Content || '',
+    n34: notesMeta.section2Title || '',
+    o34: notesMeta.section2Content || '',
+  };
+  const fingerprint = JSON.stringify(payload);
 
-    if (!res.ok) return getBundledSheetTranslation();
-    const ct = res.headers.get('content-type') || '';
-    if (!ct.includes('application/json')) return getBundledSheetTranslation();
-
-    const data = (await res.json()) as WeeklyTranslationApiResponse;
-    if (data?.translation) return data;
-    return getBundledSheetTranslation();
-  } catch {
-    return getBundledSheetTranslation();
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = window.localStorage.getItem(SHEET_TRANSLATION_CACHE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as SheetTranslationLocalCache;
+        const ts = parsed?.translatedAt ? new Date(parsed.translatedAt).getTime() : NaN;
+        const isFresh = Number.isFinite(ts) && Date.now() - ts < SHEET_TRANSLATION_WEEKLY_TTL_MS;
+        if (isFresh && parsed?.fingerprint === fingerprint && parsed.response?.translation) {
+          return parsed.response;
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
   }
+
+  const existing = inFlightSheetTranslations.get(fingerprint);
+  if (existing) return existing;
+
+  const promise = (async (): Promise<WeeklyTranslationApiResponse | null> => {
+    try {
+      const headers = await buildAuthJsonHeaders();
+      const res = await fetchWithTimeout('/api/translations/sheet', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload),
+      });
+
+      if (!res.ok) return getBundledSheetTranslation();
+      const ct = res.headers.get('content-type') || '';
+      if (!ct.includes('application/json')) return getBundledSheetTranslation();
+
+      const data = (await res.json()) as WeeklyTranslationApiResponse;
+      if (data?.translation) {
+        if (typeof window !== 'undefined') {
+          try {
+            window.localStorage.setItem(
+              SHEET_TRANSLATION_CACHE_KEY,
+              JSON.stringify({
+                fingerprint,
+                translatedAt: data.translatedAt || new Date().toISOString(),
+                response: data,
+              } satisfies SheetTranslationLocalCache)
+            );
+          } catch {
+            // ignore storage quota errors
+          }
+        }
+        return data;
+      }
+      return getBundledSheetTranslation();
+    } catch {
+      return getBundledSheetTranslation();
+    } finally {
+      inFlightSheetTranslations.delete(fingerprint);
+    }
+  })();
+
+  inFlightSheetTranslations.set(fingerprint, promise);
+  return promise;
 }
 
 const LAB_TIERS_EN_CACHE_KEY = 'science_iq_lab_tiers_en_cache_v1';
@@ -191,44 +251,54 @@ export async function fetchLabTiersEnTranslations(
     }
   }
 
-  try {
-    const headers = await buildAuthJsonHeaders();
-    const res = await fetchWithTimeout('/api/translations/lab-tiers', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ entries }),
-    });
-    if (!res.ok) return getBundledLabTiersEnTranslations(entries);
-    const ct = res.headers.get('content-type') || '';
-    if (!ct.includes('application/json')) return getBundledLabTiersEnTranslations(entries);
+  const existing = inFlightLabTiersTranslations.get(fingerprint);
+  if (existing) return existing;
 
-    const data = (await res.json()) as {
-      available?: boolean;
-      translations?: Record<string, string>;
-    };
-    if (!data?.translations || Object.keys(data.translations).length === 0) {
-      return getBundledLabTiersEnTranslations(entries);
-    }
+  const promise = (async (): Promise<Record<string, string> | null> => {
+    try {
+      const headers = await buildAuthJsonHeaders();
+      const res = await fetchWithTimeout('/api/translations/lab-tiers', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ entries }),
+      });
+      if (!res.ok) return getBundledLabTiersEnTranslations(entries);
+      const ct = res.headers.get('content-type') || '';
+      if (!ct.includes('application/json')) return getBundledLabTiersEnTranslations(entries);
 
-    if (typeof window !== 'undefined') {
-      try {
-        window.localStorage.setItem(
-          LAB_TIERS_EN_CACHE_KEY,
-          JSON.stringify({
-            fingerprint,
-            cachedAt: new Date().toISOString(),
-            translations: data.translations,
-          } satisfies LabTiersEnLocalCache)
-        );
-      } catch {
-        // ignore storage quota errors
+      const data = (await res.json()) as {
+        available?: boolean;
+        translations?: Record<string, string>;
+      };
+      if (!data?.translations || Object.keys(data.translations).length === 0) {
+        return getBundledLabTiersEnTranslations(entries);
       }
-    }
 
-    return data.translations;
-  } catch {
-    return getBundledLabTiersEnTranslations(entries);
-  }
+      if (typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem(
+            LAB_TIERS_EN_CACHE_KEY,
+            JSON.stringify({
+              fingerprint,
+              cachedAt: new Date().toISOString(),
+              translations: data.translations,
+            } satisfies LabTiersEnLocalCache)
+          );
+        } catch {
+          // ignore storage quota errors
+        }
+      }
+
+      return data.translations;
+    } catch {
+      return getBundledLabTiersEnTranslations(entries);
+    } finally {
+      inFlightLabTiersTranslations.delete(fingerprint);
+    }
+  })();
+
+  inFlightLabTiersTranslations.set(fingerprint, promise);
+  return promise;
 }
 
 export interface StorylineTranslationEntry {
@@ -318,74 +388,85 @@ export async function fetchWeeklyStorylineTranslations(
     }
   }
 
-  try {
-    const headers = await buildAuthJsonHeaders();
-    const res = await fetchWithTimeout(
-      '/api/translations/storylines',
-      {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ storylines: orderedUnique, force }),
-      },
-      STORYLINES_FETCH_TIMEOUT_MS
-    );
+  const inFlightKey = `${force ? 'force' : 'normal'}::${fingerprint}`;
+  const existing = inFlightStorylineTranslations.get(inFlightKey);
+  if (existing) return existing;
 
-    if (!res.ok) {
-      return Object.keys(bundled).length > 0
-        ? { translatedAt: null, translations: bundled }
-        : null;
-    }
-    const ct = res.headers.get('content-type') || '';
-    if (!ct.includes('application/json')) {
-      return Object.keys(bundled).length > 0
-        ? { translatedAt: null, translations: bundled }
-        : null;
-    }
+  const promise = (async () => {
+    try {
+      const headers = await buildAuthJsonHeaders();
+      const res = await fetchWithTimeout(
+        '/api/translations/storylines',
+        {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ storylines: orderedUnique, force }),
+        },
+        STORYLINES_FETCH_TIMEOUT_MS
+      );
 
-    const data = (await res.json()) as {
-      available?: boolean;
-      complete?: boolean;
-      translatedAt?: string | null;
-      translations?: StorylineTranslationMap;
-    };
-
-    const merged: StorylineTranslationMap = {
-      ...bundled,
-      ...(data?.translations || {}),
-    };
-
-    if (
-      typeof window !== 'undefined' &&
-      data?.complete &&
-      data.translatedAt &&
-      data.translations &&
-      Object.keys(data.translations).length > 0
-    ) {
-      try {
-        window.localStorage.setItem(
-          STORYLINES_CACHE_KEY,
-          JSON.stringify({
-            fingerprint,
-            translatedAt: data.translatedAt,
-            translations: data.translations,
-          } satisfies StorylinesLocalCache)
-        );
-      } catch {
-        // ignore storage quota errors
+      if (!res.ok) {
+        return Object.keys(bundled).length > 0
+          ? { translatedAt: null, translations: bundled }
+          : null;
       }
-    }
+      const ct = res.headers.get('content-type') || '';
+      if (!ct.includes('application/json')) {
+        return Object.keys(bundled).length > 0
+          ? { translatedAt: null, translations: bundled }
+          : null;
+      }
 
-    return Object.keys(merged).length > 0
-      ? {
-          translatedAt: data?.translatedAt ?? null,
-          translations: merged,
+      const data = (await res.json()) as {
+        available?: boolean;
+        complete?: boolean;
+        translatedAt?: string | null;
+        translations?: StorylineTranslationMap;
+      };
+
+      const merged: StorylineTranslationMap = {
+        ...bundled,
+        ...(data?.translations || {}),
+      };
+
+      if (
+        typeof window !== 'undefined' &&
+        data?.complete &&
+        data.translatedAt &&
+        data.translations &&
+        Object.keys(data.translations).length > 0
+      ) {
+        try {
+          window.localStorage.setItem(
+            STORYLINES_CACHE_KEY,
+            JSON.stringify({
+              fingerprint,
+              translatedAt: data.translatedAt,
+              translations: data.translations,
+            } satisfies StorylinesLocalCache)
+          );
+        } catch {
+          // ignore storage quota errors
         }
-      : null;
-  } catch {
-    return Object.keys(bundled).length > 0
-      ? { translatedAt: null, translations: bundled }
-      : null;
-  }
+      }
+
+      return Object.keys(merged).length > 0
+        ? {
+            translatedAt: data?.translatedAt ?? null,
+            translations: merged,
+          }
+        : null;
+    } catch {
+      return Object.keys(bundled).length > 0
+        ? { translatedAt: null, translations: bundled }
+        : null;
+    } finally {
+      inFlightStorylineTranslations.delete(inFlightKey);
+    }
+  })();
+
+  inFlightStorylineTranslations.set(inFlightKey, promise);
+  return promise;
 }
 
 

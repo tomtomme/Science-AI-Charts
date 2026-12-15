@@ -4,10 +4,12 @@ import {
   BarChart3,
   BookOpen,
   Building2,
+  Check,
   Columns2,
   ExternalLink,
   GitCompare,
   Radar,
+  Share2,
   SlidersHorizontal,
   TrendingUp,
 } from 'lucide-react';
@@ -40,6 +42,9 @@ interface TabControlBarProps {
   onScrollToParagraph: (targetId: string) => void;
   onNavigateToGlossaryTerm: (termId?: string) => void;
   onOpenImputationMethodology?: () => void;
+  onCopyShareLink?: () => void;
+  shareCopied?: boolean;
+  compareQueuedCount?: number;
 
   // BarChart controls
   searchFilter: string;
@@ -115,6 +120,9 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
   onScrollToParagraph,
   onNavigateToGlossaryTerm,
   onOpenImputationMethodology,
+  onCopyShareLink,
+  shareCopied = false,
+  compareQueuedCount = 0,
   searchFilter,
   onClearSearchFilter,
   scoreMode,
@@ -231,6 +239,11 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
             >
               <Columns2 className="w-3.5 h-3.5 min-[560px]:w-3 min-[560px]:h-3 md:w-3.5 md:h-3.5 text-emerald-500 shrink-0" />
               <span>{lang === 'de' ? 'Vergleich' : 'Compare'}</span>
+              {compareQueuedCount > 0 && !(activeTab === 'benchmark' && benchmarkView === 'compare') && (
+                <span className="ml-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-emerald-600 text-white text-[10px] leading-[16px] text-center font-mono font-bold tabular-nums">
+                  {compareQueuedCount}
+                </span>
+              )}
             </button>
 
             <button
@@ -278,6 +291,39 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
             <Building2 className="w-3.5 h-3.5 min-[560px]:w-3 min-[560px]:h-3 md:w-3.5 md:h-3.5 shrink-0" />
             <span>{lang === 'de' ? 'Ökosystem' : 'Ecosystem'}</span>
           </button>
+
+          {onCopyShareLink && (
+            <Tooltip
+              title={lang === 'de' ? 'Ansicht teilen' : 'Share current view'}
+              content={
+                lang === 'de'
+                  ? 'Kopiert einen direkten Link mit allen aktuell aktiven Filtern, Kategorien, Vergleichsmodellen und Gewichtungen.'
+                  : 'Copies a direct link preserving all active filters, categories, compared models, and custom weights.'
+              }
+              align="center"
+              width="w-64"
+            >
+              <button
+                type="button"
+                onClick={onCopyShareLink}
+                className={`flex items-center justify-center gap-1 px-2 py-2 min-[560px]:py-1.5 text-xs min-[560px]:text-[11px] font-mono font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  shareCopied
+                    ? 'bg-emerald-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white/80 dark:hover:bg-slate-700/70'
+                }`}
+                aria-label={lang === 'de' ? 'Link zur aktuellen Ansicht kopieren' : 'Copy link to current view'}
+              >
+                {shareCopied ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 shrink-0" />
+                    <span>{lang === 'de' ? 'Kopiert' : 'Copied'}</span>
+                  </>
+                ) : (
+                  <Share2 className="w-3.5 h-3.5 shrink-0" />
+                )}
+              </button>
+            </Tooltip>
+          )}
         </div>
 
         {/* Right section: Active filter reset notice + View-specific header controls */}

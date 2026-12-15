@@ -105,7 +105,7 @@ interface PlansOverviewGridProps {
   defaultExpanded?: boolean;
 }
 
-export const PlansOverviewGrid: React.FC<PlansOverviewGridProps> = ({
+export const PlansOverviewGrid: React.FC<PlansOverviewGridProps> = React.memo(({
   lang,
   displayedLabs,
   displayedSources,
@@ -124,7 +124,7 @@ export const PlansOverviewGrid: React.FC<PlansOverviewGridProps> = ({
       <button
         type="button"
         onClick={() => setIsExpanded((prev) => !prev)}
-        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/70 hover:bg-slate-100/80 dark:hover:bg-slate-800/80 flex items-center justify-between gap-2 text-xs transition-colors cursor-pointer"
+        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/70 hover:bg-slate-100/80 dark:hover:bg-slate-800/80 flex items-center justify-between gap-2 text-xs cursor-pointer"
       >
         <span className="inline-flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-100">
           {isExpanded ? (
@@ -154,7 +154,7 @@ export const PlansOverviewGrid: React.FC<PlansOverviewGridProps> = ({
                 labPlans.find((p) => p.sourceUrl)?.sourceUrl ||
                 displayedSources.find(
                   (s) =>
-                    s.title.startsWith(`${lab}:`) ||
+                    s.title.startsWith(`${lab}: `) ||
                     (lab === 'SpaceXSI' && s.title.startsWith('xAI:'))
                 )?.uri;
               return (
@@ -262,4 +262,4 @@ export const PlansOverviewGrid: React.FC<PlansOverviewGridProps> = ({
       )}
     </div>
   );
-};
+});

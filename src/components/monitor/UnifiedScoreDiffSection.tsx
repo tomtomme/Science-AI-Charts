@@ -37,11 +37,10 @@ import {
 } from './BenchmarkDiffSection';
 import {
   BenchmarkDiffStatus,
-  IGNORE_OPTION_VALUE,
-  INSERT_NEW_ROW_OPTION_VALUE,
   formatExactScore,
   formatScoreDiff,
 } from './monitorTypes';
+import { LazyRowAssignSelect } from './LazyRowAssignSelect';
 
 export type ScoreSourceKey = 'aa' | 'integrity' | 'gdpx' | 'vals' | 'simpleBench';
 export type ScoreSourceFilter = 'all' | ScoreSourceKey;
@@ -118,7 +117,7 @@ const SOURCE_BADGE_STYLES: Record<
     pillBg:
       'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/90 text-slate-700 dark:text-slate-200 hover:border-violet-400',
     pillActiveBg:
-      'border-violet-500 dark:border-violet-500 bg-violet-600 text-white shadow-2xs',
+      'border-violet-500 dark:border-violet-500 bg-violet-600 text-white',
     badge:
       'bg-violet-100 dark:bg-violet-950/70 text-violet-800 dark:text-violet-300 border border-violet-300/70 dark:border-violet-800',
   },
@@ -126,7 +125,7 @@ const SOURCE_BADGE_STYLES: Record<
     pillBg:
       'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/90 text-slate-700 dark:text-slate-200 hover:border-teal-400',
     pillActiveBg:
-      'border-teal-600 dark:border-teal-500 bg-teal-600 text-white shadow-2xs',
+      'border-teal-600 dark:border-teal-500 bg-teal-600 text-white',
     badge:
       'bg-teal-100 dark:bg-teal-950/70 text-teal-800 dark:text-teal-300 border border-teal-300/70 dark:border-teal-800',
   },
@@ -134,7 +133,7 @@ const SOURCE_BADGE_STYLES: Record<
     pillBg:
       'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/90 text-slate-700 dark:text-slate-200 hover:border-indigo-400',
     pillActiveBg:
-      'border-indigo-600 dark:border-indigo-500 bg-indigo-600 text-white shadow-2xs',
+      'border-indigo-600 dark:border-indigo-500 bg-indigo-600 text-white',
     badge:
       'bg-indigo-100 dark:bg-indigo-950/70 text-indigo-800 dark:text-indigo-300 border border-indigo-300/70 dark:border-indigo-800',
   },
@@ -142,7 +141,7 @@ const SOURCE_BADGE_STYLES: Record<
     pillBg:
       'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/90 text-slate-700 dark:text-slate-200 hover:border-cyan-500',
     pillActiveBg:
-      'border-cyan-600 dark:border-cyan-500 bg-cyan-600 text-white shadow-2xs',
+      'border-cyan-600 dark:border-cyan-500 bg-cyan-600 text-white',
     badge:
       'bg-cyan-100 dark:bg-cyan-950/70 text-cyan-800 dark:text-cyan-300 border border-cyan-300/70 dark:border-cyan-800',
   },
@@ -150,7 +149,7 @@ const SOURCE_BADGE_STYLES: Record<
     pillBg:
       'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/90 text-slate-700 dark:text-slate-200 hover:border-amber-500',
     pillActiveBg:
-      'border-amber-600 dark:border-amber-500 bg-amber-600 text-white shadow-2xs',
+      'border-amber-600 dark:border-amber-500 bg-amber-600 text-white',
     badge:
       'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-300/70 dark:border-amber-800',
   },
@@ -425,7 +424,7 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 min-w-0">
               {isAnyScoreChecking && !hasAnyEffectiveReport ? (
-                <RefreshCw className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 animate-spin shrink-0" />
+                <RefreshCw className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
               ) : hasAnyEffectiveReport ? (
                 totalActionableRows > 0 ? (
                   <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
@@ -538,9 +537,9 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
             <button
               type="button"
               onClick={() => setSourceFilter('all')}
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-mono font-semibold transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-mono font-semibold cursor-pointer ${
                 sourceFilter === 'all'
-                  ? 'border-slate-900 dark:border-slate-200 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-2xs'
+                  ? 'border-slate-900 dark:border-slate-200 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'
                   : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/90 text-slate-700 dark:text-slate-200 hover:border-slate-400'
               }`}
             >
@@ -564,7 +563,7 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
               return (
                 <div
                   key={s.key}
-                  className={`inline-flex items-center rounded-md border text-[11px] font-mono transition-colors ${
+                  className={`inline-flex items-center rounded-md border text-[11px] font-mono ${
                     isActive ? style.pillActiveBg : style.pillBg
                   }`}
                 >
@@ -577,7 +576,7 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                     title={`${s.label} · ${s.colHint}`}
                   >
                     {s.isChecking && (
-                      <RefreshCw className="w-2.5 h-2.5 animate-spin shrink-0" />
+                      <RefreshCw className="w-2.5 h-2.5 shrink-0" />
                     )}
                     <span>{s.label}</span>
                     {s.hasReport && (
@@ -691,7 +690,7 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                   {/* 1. Artificial Analysis (6 columns) rows */}
                   {showAaRows &&
                     aaActionableRows.map((item) => {
-                      const rowKey = `aa:${item.aaId}`;
+                      const rowKey =`aa:${item.aaId}`;
                       const target = resolveAaTarget(item);
                       const hasValidRow =
                         typeof target.sheetRowNumber === 'number' &&
@@ -743,7 +742,7 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                                   !allRowChecked
                                 )
                               }
-                              className="mt-0.5 rounded border-slate-300 text-violet-600 focus:ring-violet-500 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                              className="mt-0.5 rounded border-slate-300 text-violet-600 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                             />
                           </td>
 
@@ -794,42 +793,32 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                           <td className="py-1.5 px-2 align-top whitespace-nowrap">
                             {item.status === 'new_unmatched' || editingRowKey === rowKey ? (
                               <div className="flex items-center gap-1">
-                                <select
+                                <LazyRowAssignSelect
                                   value={
                                     aaManualOverrides[item.aaId] ??
                                     (editingRowKey === rowKey && target.sheetRowNumber
                                       ? target.sheetRowNumber
                                       : '')
                                   }
-                                  onChange={(e) => {
-                                    onAssignAaManualRow(item.aaId, e.target.value);
+                                  selectedRowLabel={target.matchedDisplayName}
+                                  lang={lang}
+                                  ignoreLabelDe="🚫 Ignorieren (nicht mehr fragen)"
+                                  getOptions={() => getAaPickerOptionsForRow(item)}
+                                  onChange={(val) => {
+                                    onAssignAaManualRow(item.aaId, val);
                                     if (editingRowKey === rowKey) {
                                       setEditingRowKey(null);
                                     }
                                   }}
                                   className="w-[215px] px-1.5 py-0.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100"
-                                >
-                                  <option value="">
-                                    {lang === 'de' ? '— Zuordnen —' : '— Assign —'}
-                                  </option>
-                                  <option value={IGNORE_OPTION_VALUE}>
-                                    {lang === 'de'
-                                      ? '🚫 Ignorieren (nicht mehr fragen)'
-                                      : "🚫 Ignore (don't ask again)"}
-                                  </option>
-                                  {getAaPickerOptionsForRow(item).map((opt) => (
-                                    <option key={opt.id} value={opt.sheetRowNumber}>
-                                      {opt.displayName} ({opt.labelSuffix})
-                                    </option>
-                                  ))}
-                                </select>
+                                />
 
                                 {onResearchAaNewModel && (
                                   <button
                                     type="button"
                                     disabled={Boolean(researchingRowId)}
                                     onClick={() => onResearchAaNewModel(item)}
-                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-violet-600 hover:bg-violet-700 disabled:bg-violet-400 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer disabled:cursor-wait shrink-0"
+                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-violet-600 hover:bg-violet-700 disabled:bg-violet-400 text-white text-xs font-semibold cursor-pointer disabled:cursor-wait shrink-0"
                                     title={
                                       lang === 'de'
                                         ? 'Komplette Zeile (alle Benchmarks, Storyline, Links, Preise) automatisch recherchieren & anlegen'
@@ -837,7 +826,7 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                                     }
                                   >
                                     {isResearching ? (
-                                      <Loader2 className="w-3 h-3 animate-spin" />
+                                      <Loader2 className="w-3 h-3" />
                                     ) : (
                                       <Sparkles className="w-3 h-3" />
                                     )}
@@ -925,7 +914,7 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                             {hasValidRow ? (
                               <div className="flex flex-wrap gap-1.5">
                                 {actionableMetrics.map((md) => {
-                                  const cellKey = `${item.aaId}:${md.metric}`;
+                                  const cellKey =`${item.aaId}:${md.metric}`;
                                   const checked = Boolean(selectedAaCells[cellKey]);
                                   const label = AA_METRIC_LABELS[md.metric];
                                   const diffInfo =
@@ -935,9 +924,9 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                                   return (
                                     <label
                                       key={md.metric}
-                                      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg border text-[11px] font-mono tabular-nums cursor-pointer select-none transition-colors ${
+                                      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg border text-[11px] font-mono tabular-nums cursor-pointer select-none ${
                                         checked
-                                          ? 'border-violet-400 dark:border-violet-600 bg-white dark:bg-slate-900 shadow-2xs'
+                                          ? 'border-violet-400 dark:border-violet-600 bg-white dark:bg-slate-900'
                                           : 'border-slate-200 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-900/40 opacity-65'
                                       }`}
                                       title={
@@ -960,7 +949,7 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                                         onChange={() =>
                                           onToggleAaMetricCell(item.aaId, md.metric)
                                         }
-                                        className="rounded border-slate-300 text-violet-600 focus:ring-violet-500 cursor-pointer w-3 h-3"
+                                        className="rounded border-slate-300 text-violet-600 cursor-pointer w-3 h-3"
                                       />
                                       <span className="font-bold text-slate-700 dark:text-slate-300">
                                         {label.short}
@@ -1053,7 +1042,7 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                   {visibleSingleSources.map((src) => {
                     const mappedSet = new Set(src.mappedRows.map((m) => m.id));
                     return src.actionableRows.map((item) => {
-                      const rowKey = `${src.key}:${item.id}`;
+                      const rowKey =`${src.key}:${item.id}`;
                       const target = src.resolveTarget(item);
                       const canSelect = Boolean(
                         target.isNewRowInsert ||
@@ -1122,55 +1111,32 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                           <td className="py-1.5 px-2 align-middle whitespace-nowrap">
                             {item.status === 'new_unmatched' || editingRowKey === rowKey ? (
                               <div className="flex items-center gap-1">
-                                <select
+                                <LazyRowAssignSelect
                                   value={
                                     src.manualRowOverrides[item.id] ??
                                     (editingRowKey === rowKey && target.sheetRowNumber
                                       ? target.sheetRowNumber
                                       : '')
                                   }
-                                  onChange={(e) => {
-                                    src.onAssignManualRow(item.id, e.target.value);
+                                  selectedRowLabel={target.matchedDisplayName}
+                                  lang={lang}
+                                  supportsInsertNewRow={src.supportsInsertNewRow}
+                                  getOptions={() => src.getPickerOptionsForRow(item)}
+                                  onChange={(val) => {
+                                    src.onAssignManualRow(item.id, val);
                                     if (editingRowKey === rowKey) {
                                       setEditingRowKey(null);
                                     }
                                   }}
                                   className="w-[215px] px-1.5 py-0.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100"
-                                >
-                                  <option value="">
-                                    {src.supportsInsertNewRow
-                                      ? lang === 'de'
-                                        ? '— Zuordnen / ergänzen —'
-                                        : '— Assign / Add —'
-                                      : lang === 'de'
-                                      ? '— Zuordnen —'
-                                      : '— Assign —'}
-                                  </option>
-                                  {src.supportsInsertNewRow && (
-                                    <option value={INSERT_NEW_ROW_OPTION_VALUE}>
-                                      {lang === 'de'
-                                        ? '➕ Als neues Modell ergänzen'
-                                        : '➕ Add as new model'}
-                                    </option>
-                                  )}
-                                  <option value={IGNORE_OPTION_VALUE}>
-                                    {lang === 'de'
-                                      ? '🚫 Ignorieren (nicht mehr nachfragen)'
-                                      : "🚫 Ignore (don't ask again)"}
-                                  </option>
-                                  {src.getPickerOptionsForRow(item).map((opt) => (
-                                    <option key={opt.id} value={opt.sheetRowNumber}>
-                                      {opt.displayName} ({opt.labelSuffix})
-                                    </option>
-                                  ))}
-                                </select>
+                                />
 
                                 {src.onResearchNewModel && (
                                   <button
                                     type="button"
                                     disabled={Boolean(researchingRowId)}
                                     onClick={() => src.onResearchNewModel?.(item)}
-                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-violet-600 hover:bg-violet-700 disabled:bg-violet-400 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer disabled:cursor-wait shrink-0"
+                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-violet-600 hover:bg-violet-700 disabled:bg-violet-400 text-white text-xs font-semibold cursor-pointer disabled:cursor-wait shrink-0"
                                     title={
                                       lang === 'de'
                                         ? 'Komplette Zeile (alle Benchmarks, Storyline, Links, Preise) automatisch recherchieren & anlegen'
@@ -1178,7 +1144,7 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                                     }
                                   >
                                     {isResearching ? (
-                                      <Loader2 className="w-3 h-3 animate-spin" />
+                                      <Loader2 className="w-3 h-3" />
                                     ) : (
                                       <Sparkles className="w-3 h-3" />
                                     )}

@@ -26,7 +26,8 @@ import {
   BenchmarkMappedRowSummary,
   BenchmarkPickerOption,
 } from './BenchmarkDiffSection';
-import { IGNORE_OPTION_VALUE, formatMonitorTimestamp } from './monitorTypes';
+import { formatMonitorTimestamp } from './monitorTypes';
+import { LazyRowAssignSelect } from './LazyRowAssignSelect';
 
 export interface ResolvedFreeApiTarget {
   sheetRowNumber: number | null;
@@ -167,7 +168,7 @@ export const FreeApiDiffSection: React.FC<FreeApiDiffSectionProps> = React.memo(
         >
           <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
             {isChecking && !effectiveReport ? (
-              <RefreshCw className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 animate-spin shrink-0" />
+              <RefreshCw className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
             ) : effectiveReport ? (
               effectiveReport.deprecatedInSheetCount > 0 ? (
                 <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
@@ -443,7 +444,7 @@ export const FreeApiDiffSection: React.FC<FreeApiDiffSectionProps> = React.memo(
                                 checked={Boolean(selectedIds[item.entryId])}
                                 disabled={!canSelect}
                                 onChange={() => onToggleItem(item.entryId)}
-                                className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                className="rounded border-slate-300 text-emerald-600 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                               />
                             </td>
                             <td className="py-1.5 px-2 align-middle whitespace-nowrap">
@@ -481,41 +482,30 @@ export const FreeApiDiffSection: React.FC<FreeApiDiffSectionProps> = React.memo(
                             <td className="py-1.5 px-2 align-middle whitespace-nowrap">
                               {item.status === 'new_unmatched' || editingRowId === item.entryId ? (
                                 <div className="flex items-center gap-1">
-                                  <select
+                                  <LazyRowAssignSelect
                                     value={
                                       manualRowOverrides[item.entryId] ??
                                       (editingRowId === item.entryId && target.sheetRowNumber
                                         ? target.sheetRowNumber
                                         : '')
                                     }
-                                    onChange={(e) => {
-                                      onAssignManualRow(item.entryId, e.target.value);
+                                    selectedRowLabel={target.matchedDisplayName}
+                                    lang={lang}
+                                    getOptions={() => getPickerOptionsForRow(item)}
+                                    onChange={(val) => {
+                                      onAssignManualRow(item.entryId, val);
                                       if (editingRowId === item.entryId) {
                                         setEditingRowId(null);
                                       }
                                     }}
                                     className="w-full max-w-[220px] px-1.5 py-0.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100"
-                                  >
-                                    <option value="">
-                                      {lang === 'de' ? '— Zuordnen —' : '— Assign —'}
-                                    </option>
-                                    <option value={IGNORE_OPTION_VALUE}>
-                                      {lang === 'de'
-                                        ? '🚫 Ignorieren (nicht mehr nachfragen)'
-                                        : "🚫 Ignore (don't ask again)"}
-                                    </option>
-                                    {getPickerOptionsForRow(item).map((opt) => (
-                                      <option key={opt.id} value={opt.sheetRowNumber}>
-                                        {opt.displayName} ({opt.labelSuffix})
-                                      </option>
-                                    ))}
-                                  </select>
+                                  />
                                   {onResearchNewModel && item.status === 'new_unmatched' && (
                                     <button
                                       type="button"
                                       disabled={Boolean(researchingRowId)}
                                       onClick={() => onResearchNewModel(item)}
-                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-violet-600 hover:bg-violet-700 disabled:bg-violet-400 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer disabled:cursor-wait shrink-0"
+                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-violet-600 hover:bg-violet-700 disabled:bg-violet-400 text-white text-xs font-semibold cursor-pointer disabled:cursor-wait shrink-0"
                                       title={
                                         lang === 'de'
                                           ? 'Komplette Zeile (inkl. Free-API-Endpoint) automatisch recherchieren & anlegen'
@@ -523,7 +513,7 @@ export const FreeApiDiffSection: React.FC<FreeApiDiffSectionProps> = React.memo(
                                       }
                                     >
                                       {isResearching ? (
-                                        <Loader2 className="w-3 h-3 animate-spin" />
+                                        <Loader2 className="w-3 h-3" />
                                       ) : (
                                         <Sparkles className="w-3 h-3" />
                                       )}
@@ -618,7 +608,7 @@ export const FreeApiDiffSection: React.FC<FreeApiDiffSectionProps> = React.memo(
                                   target.proposedStoryline !== target.currentStoryline && (
                                     <div
                                       className="text-[10px] flex items-center gap-1"
-                                      title={`Col O: "${target.currentStoryline || '(empty)'}" → "${
+                                      title={`Col O: "${target.currentStoryline || '(empty)'}" →"${
                                         target.proposedStoryline || '(empty)'
                                       }"`}
                                     >

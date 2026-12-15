@@ -1402,7 +1402,7 @@ export async function researchFutureRumoredModels(
       ? existingFutureList
           .map(
             (ef) =>
-              `- Row ${ef.sheetRowNumber} | Name="${ef.modelName}" | Company="${ef.companyName || '?'}" | Date="${ef.estimatedReleaseDate || '?'}" | Price(DE/US)="${ef.dePrice || '-'} / ${ef.usPrice || '-'}" | Chat="${ef.chatUrl || '-'}" | API="${ef.apiUrl || '-'}" | Storyline="${ef.storyline || ''}"`
+              `- Row ${ef.sheetRowNumber} | Name="${ef.modelName}" | Company="${ef.companyName || '?'}" | Date="${ef.estimatedReleaseDate || '?'}" | dePrice="${ef.dePrice || ''}" | usPrice="${ef.usPrice || ''}" | Chat="${ef.chatUrl || ''}" | API="${ef.apiUrl || ''}" | Storyline="${ef.storyline || ''}"`
           )
           .join('\n')
       : '(none currently in Sheet)';
@@ -1559,7 +1559,7 @@ Below is the list of future/rumored models ALREADY tracked in the user's Google 
 - Instead, compare each existing future model against the LIVE SIGNALS below ONLY to detect genuine, concrete updates:
   1. A stealth codename was newly attributed to a lab, renamed, or confirmed under an official model name (e.g. codename → confirmed name / company).
   2. The expected release date or window shifted meaningfully (e.g. delayed or narrowed down to a concrete date by >= 10 days).
-  3. Materially new leak, architecture, pricing, or benchmark evidence emerged (or a paid-lab future row currently has empty Price(DE/US)="- / -" and clearly belongs to a known paid subscription tier).
+  3. Materially new leak, architecture, pricing, or benchmark evidence emerged (or a paid-lab future row currently has empty dePrice="" / usPrice="" and clearly belongs to a known paid subscription tier; NEVER fill placeholders like "-" or "- / -" for free/open-weights labs like DeepSeek, Qwen, GLM, MiniMax).
   4. An existing stealth/codename model is NOW live/publicly testable and gained a direct \`proposedChatUrl\` (Chat/Arena/Playground) and/or \`proposedApiUrl\` (API/OpenRouter/console) that is currently missing.
 - If an existing future model has NO concrete new change in the live signals below, OMIT it completely from "updates"! Do NOT invent cosmetic rewrites of existing storylines.
 
@@ -1823,10 +1823,12 @@ Return ONLY valid JSON (no markdown commentary outside the JSON):
     if (proposedReleaseDate && proposedReleaseDate !== existing.estimatedReleaseDate) {
       changedFields.push('estimatedReleaseDate');
     }
+    const isPlaceholderPrice = (s: string): boolean =>
+      !s || /^([-–—\s/|]+|n\/a|none|null|unknown|tbd|free|gratis|kostenlos|open[- ]?weights?)$/i.test(s);
     const rawPropDePrice = String(raw?.proposedDePrice ?? '').trim().slice(0, 32);
     const rawPropUsPrice = String(raw?.proposedUsPrice ?? '').trim().slice(0, 32);
-    const cleanPropDePrice = /^(-|n\/a|none|null|unknown)$/i.test(rawPropDePrice) ? '' : rawPropDePrice;
-    const cleanPropUsPrice = /^(-|n\/a|none|null|unknown)$/i.test(rawPropUsPrice) ? '' : rawPropUsPrice;
+    const cleanPropDePrice = isPlaceholderPrice(rawPropDePrice) ? '' : rawPropDePrice;
+    const cleanPropUsPrice = isPlaceholderPrice(rawPropUsPrice) ? '' : rawPropUsPrice;
     const existingDePrice = (existing.dePrice || '').trim();
     const existingUsPrice = (existing.usPrice || '').trim();
     const proposedDePrice = cleanPropDePrice || existingDePrice;
@@ -2080,11 +2082,17 @@ Return ONLY valid JSON (no markdown commentary outside the JSON):
     const isExplicitlyFreeOrOpen =
       /\b(open|free|oss|weights|\d+b\b)/i.test(modelName) &&
       !/\b(openai|anthropic|google|gemini|claude|gpt|grok)\b/i.test(`${companyName} ${modelName}`);
+    const cleanModelPrice = (val: unknown): string => {
+      const s = cleanOptStr(val, 32);
+      return /^([-–—\s/|]+|n\/a|none|null|unknown|tbd|free|gratis|kostenlos|open[- ]?weights?)$/i.test(s)
+        ? ''
+        : s;
+    };
     const dePrice =
-      cleanOptStr(raw?.dePrice, 32) ||
+      cleanModelPrice(raw?.dePrice) ||
       (!isStealthCompany && !isExplicitlyFreeOrOpen ? tierPriceBaseline?.dePrice || '' : '');
     const usPrice =
-      cleanOptStr(raw?.usPrice, 32) ||
+      cleanModelPrice(raw?.usPrice) ||
       (!isStealthCompany && !isExplicitlyFreeOrOpen ? tierPriceBaseline?.usPrice || '' : '');
 
     const rawChatUrl = cleanOptStr(raw?.chatUrl, 240);

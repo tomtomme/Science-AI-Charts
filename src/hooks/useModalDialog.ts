@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 
 let openModalCount = 0;
 let savedBodyOverflow: string | null = null;
@@ -37,6 +37,8 @@ export function useModalDialog(
 ) {
   const disableEscape = Boolean(options?.disableEscape);
   const containerRef = options?.containerRef;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -88,7 +90,7 @@ export function useModalDialog(
 
       if (e.key === 'Escape' && !disableEscape) {
         e.stopPropagation();
-        onClose();
+        onCloseRef.current();
         return;
       }
 
@@ -142,5 +144,5 @@ export function useModalDialog(
         }
       }
     };
-  }, [isOpen, onClose, disableEscape, containerRef]);
+  }, [isOpen, disableEscape, containerRef]);
 }

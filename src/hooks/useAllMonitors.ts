@@ -220,27 +220,53 @@ export function useAllMonitors({
     }
   }, [isSheetsConnected]);
 
+  const hasLoadedModels = loadedData.allModels.length > 0;
+  const loadedModelsRef = useRef(loadedData.allModels);
+  loadedModelsRef.current = loadedData.allModels;
+  const checkPricingMonitorStatusRef = useRef(checkPricingMonitorStatus);
+  checkPricingMonitorStatusRef.current = checkPricingMonitorStatus;
+  const handleRunPricingCheckRef = useRef(handleRunPricingCheck);
+  handleRunPricingCheckRef.current = handleRunPricingCheck;
+  const doesPricingReportMatchRef = useRef(doesReportMatchLiveSheet);
+  doesPricingReportMatchRef.current = doesReportMatchLiveSheet;
+  const lastPricingStatusFetchRef = useRef<{ authUid: string | null; at: number } | null>(null);
+
   useEffect(() => {
     // Skip background status polling on initial load for anonymous visitors until they open the modal
     if (!authUser?.uid && !isModalOpen) {
       return;
     }
+
+    const now = Date.now();
+    const prevFetch = lastPricingStatusFetchRef.current;
+    const isFreshForSession =
+      prevFetch !== null &&
+      prevFetch.authUid === (authUser?.uid ?? null) &&
+      now - prevFetch.at < 60_000;
+    if (isFreshForSession && !isModalOpen && (!dailyAutoCheckEnabled || hasAutoCheckedSessionRef.current)) {
+      return;
+    }
+    if (isFreshForSession && isModalOpen && hasAutoCheckedSessionRef.current) {
+      return;
+    }
+
     let cancelled = false;
     (async () => {
-      const status = await checkPricingMonitorStatus();
+      lastPricingStatusFetchRef.current = { authUid: authUser?.uid ?? null, at: Date.now() };
+      const status = await checkPricingMonitorStatusRef.current();
       if (
         cancelled ||
         !status ||
         !authUser?.uid ||
         !isSheetsConnected ||
-        loadedData.allModels.length === 0
+        loadedModelsRef.current.length === 0
       ) {
         return;
       }
 
       const cachedMatchesLive =
         Boolean(status.report) &&
-        doesReportMatchLiveSheet(status.report as PricingCheckReport, loadedData.allModels);
+        doesPricingReportMatchRef.current(status.report as PricingCheckReport, loadedModelsRef.current);
       const needsRun = !cachedMatchesLive || status.isDue;
       const inCooldown =
         Boolean(status.cooldownUntil) &&
@@ -254,7 +280,7 @@ export function useAllMonitors({
         !inCooldown
       ) {
         hasAutoCheckedSessionRef.current = true;
-        await handleRunPricingCheck('manual');
+        await handleRunPricingCheckRef.current('manual');
         return;
       }
 
@@ -268,7 +294,7 @@ export function useAllMonitors({
         !inCooldown
       ) {
         hasAutoCheckedSessionRef.current = true;
-        await handleRunPricingCheck('daily_auto');
+        await handleRunPricingCheckRef.current('daily_auto');
       }
     })();
 
@@ -278,15 +304,10 @@ export function useAllMonitors({
   }, [
     authUser?.uid,
     isSheetsConnected,
-    loadedData.allModels,
+    hasLoadedModels,
     dailyAutoCheckEnabled,
     isModalOpen,
-    handleRunPricingCheck,
-    checkPricingMonitorStatus,
-    doesReportMatchLiveSheet,
   ]);
-
-  const hasLoadedModels = loadedData.allModels.length > 0;
   const gdpxColIdx =
     loadedData.columnLayout?.colTrickQuestionsRaw ??
     loadedData.columnLayout?.colTrickQuestions ??

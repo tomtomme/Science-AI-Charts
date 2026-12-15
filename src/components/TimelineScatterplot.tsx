@@ -9,6 +9,7 @@ import { parseIsoDateToUtcMs, getPreferredScrollBehavior } from '../utils/dateUt
 import { Tooltip } from './Tooltip';
 import { RegressionModelControls } from './RegressionModelControls';
 import { SampleSizeDeltaBadge, UnifiedImputationSlider } from './UnifiedImputationSlider';
+import { ChartExportMenu } from './ChartExportMenu';
 import { TRANSLATIONS } from '../utils/i18n';
 import {
   TIMELINE_REGRESSION_OPTIONS,
@@ -508,6 +509,7 @@ const TimelineChartCanvas = memo<TimelineChartCanvasProps>(function TimelineChar
     };
   }, [clearCloseTimeout]);
 
+  const svgRef = useRef<SVGSVGElement | null>(null);
   const activeDot = hoveredDot?.dot;
 
   if (emptyNotice) {
@@ -537,13 +539,23 @@ const TimelineChartCanvas = memo<TimelineChartCanvasProps>(function TimelineChar
         }
       }}
     >
-      <div className="sm:hidden flex items-center justify-end pb-1 text-xs font-mono text-slate-500 dark:text-slate-400">
-        {svgProps.lang === 'de' ? '← Diagramm wischen →' : '← Swipe chart →'}
+      <div className="flex items-center justify-between sm:justify-end gap-2 pb-1">
+        <span className="sm:hidden text-xs font-mono text-slate-500 dark:text-slate-400">
+          {svgProps.lang === 'de' ? '← Diagramm wischen →' : '← Swipe chart →'}
+        </span>
+        <ChartExportMenu
+          svgRef={svgRef}
+          filenameBase="science-ai-timeline"
+          title={svgProps.lang === 'de' ? 'KI für die Wissenschaft – Zeitreihe' : 'AI For Science – Timeline'}
+          lang={svgProps.lang}
+          compact
+        />
       </div>
 
       <div className="w-full overflow-x-auto overflow-y-hidden custom-scrollbar pb-1.5 sm:pb-0 overscroll-x-contain">
         <div className="w-[780px] sm:w-full">
           <svg
+            ref={svgRef}
             role="img"
             aria-label={
               svgProps.lang === 'de'

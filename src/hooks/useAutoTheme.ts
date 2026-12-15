@@ -158,15 +158,15 @@ export function computeAutoTheme(coords: GeoCoords | null, lang: 'de' | 'en' = '
   const dayEnd = isWinterHalf ? 17.5 : 20.5;
   const currentHour = now.getHours() + now.getMinutes() / 60;
   const isDay = currentHour >= dayStart && currentHour < dayEnd;
-  const hourStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const dayEndStr = `${Math.floor(dayEnd)}:${dayEnd % 1 ? '30' : '00'}`;
 
   return {
     theme: isDay ? 'light' : 'dark',
     source: 'clock',
     detail:
       lang === 'de'
-        ? `Ortszeit: ${hourStr} (${isDay ? 'Tag = Hell' : 'Nacht = Dunkel'}, Richtwert ${dayStart}:00–${Math.floor(dayEnd)}:${dayEnd % 1 ? '30' : '00'})`
-        : `Local Time: ${hourStr} (${isDay ? 'Day = Light' : 'Night = Dark'}, approx ${dayStart}:00–${Math.floor(dayEnd)}:${dayEnd % 1 ? '30' : '00'})`,
+        ? `Ortszeit (${isDay ? 'Tag = Hell' : 'Nacht = Dunkel'}, Richtwert ${dayStart}:00–${dayEndStr})`
+        : `Local Time (${isDay ? 'Day = Light' : 'Night = Dark'}, approx ${dayStart}:00–${dayEndStr})`,
   };
 }
 
@@ -213,9 +213,20 @@ export function useAutoTheme(lang: Language) {
 
   useEffect(() => {
     const update = () => {
-      setAutoThemeInfo(computeAutoTheme(geoCoords, lang));
+      const next = computeAutoTheme(geoCoords, lang);
+      setAutoThemeInfo((prev) =>
+        prev.theme === next.theme &&
+        prev.source === next.source &&
+        prev.detail === next.detail &&
+        prev.sunriseStr === next.sunriseStr &&
+        prev.sunsetStr === next.sunsetStr
+          ? prev
+          : next
+      );
     };
     update();
+    if (themePref !== 'auto') return;
+
     const timer = setInterval(update, 60000);
 
     let mql: MediaQueryList | null = null;
@@ -238,7 +249,7 @@ export function useAutoTheme(lang: Language) {
         }
       }
     };
-  }, [geoCoords, lang]);
+  }, [geoCoords, lang, themePref]);
 
   const requestGeoLocation = useCallback(
     (e?: React.MouseEvent) => {

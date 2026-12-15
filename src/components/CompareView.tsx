@@ -77,6 +77,8 @@ export interface CompareViewProps {
   onOpenImputationMethodology?: () => void;
   onScrollToParagraph?: (targetId: string) => void;
   onSelectCompany?: (company: string) => void;
+  externalCompareIds?: string[] | null;
+  onCompareIdsChange?: (ids: string[] | null) => void;
 }
 
 export const CompareView: React.FC<CompareViewProps> = React.memo(({
@@ -101,6 +103,8 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
   onOpenImputationMethodology,
   onScrollToParagraph,
   onSelectCompany,
+  externalCompareIds = null,
+  onCompareIdsChange,
 }) => {
   const t = TRANSLATIONS[lang];
   const clampedImputationStep = Math.max(0, Math.min(9, Math.round(imputationStep)));
@@ -159,7 +163,11 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
     2,
     Math.min(MAX_COMPARE_MODELS, pickerModels.length || allModels.length)
   );
-  const [modelCount, setModelCount] = useState<number>(2);
+  const [modelCount, setModelCount] = useState<number>(() =>
+    externalCompareIds && externalCompareIds.length > 0
+      ? Math.max(2, Math.min(MAX_COMPARE_MODELS, externalCompareIds.length))
+      : 2
+  );
   const effectiveCount = Math.max(2, Math.min(modelCount, maxCompareCount));
 
   const [slotIds, setSlotIds] = useState<string[]>(() => {
@@ -169,14 +177,13 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
         : rankedModels.length >= 2
         ? rankedModels
         : allModels;
+    const byId = new Set(allModels.map((m) => m.id));
+    const seedExternal = (externalCompareIds || []).filter((id) => byId.has(id));
     const newestIds = pickNewestCompareModels(pool, MAX_COMPARE_MODELS, scoreMode).map((m) => m.id);
-    if (newestIds.length >= Math.min(MAX_COMPARE_MODELS, pool.length)) {
-      return newestIds;
-    }
     const fallback = pickDefaultCompareIds(pool, MAX_COMPARE_MODELS, scoreMode);
-    const merged = [...newestIds];
-    const seen = new Set(newestIds);
-    for (const id of fallback) {
+    const merged: string[] = [];
+    const seen = new Set<string>();
+    for (const id of [...seedExternal, ...newestIds, ...fallback]) {
       if (merged.length >= MAX_COMPARE_MODELS) break;
       if (!seen.has(id)) {
         seen.add(id);
@@ -186,7 +193,57 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
     return merged;
   });
 
-  const [activePreset, setActivePreset] = useState<PresetKind | null>('newest');
+  const [activePreset, setActivePreset] = useState<PresetKind | null>(() =>
+    externalCompareIds && externalCompareIds.length > 0 ? null : 'newest'
+  );
+  const lastExternalSigRef = React.useRef<string>(
+    externalCompareIds && externalCompareIds.length > 0 ? externalCompareIds.join(',') : ''
+  );
+
+  // Apply external compare IDs whenever user queues models from Ranking or URL updates
+  useEffect(() => {
+    const sig =
+      externalCompareIds && externalCompareIds.length > 0 ? externalCompareIds.join(',') : '';
+    if (!sig || sig === lastExternalSigRef.current) return;
+    lastExternalSigRef.current = sig;
+
+    const byId = new Set(allModels.map((m) => m.id));
+    const valid = (externalCompareIds || []).filter((id) => byId.has(id)).slice(0, MAX_COMPARE_MODELS);
+    if (valid.length === 0) return;
+
+    setActivePreset(null);
+    setModelCount(Math.max(2, Math.min(MAX_COMPARE_MODELS, valid.length)));
+    setSlotIds((prev) => {
+      const merged = [...valid];
+      const seen = new Set(valid);
+      for (const id of prev) {
+        if (merged.length >= MAX_COMPARE_MODELS) break;
+        if (byId.has(id) && !seen.has(id)) {
+          seen.add(id);
+          merged.push(id);
+        }
+      }
+      return merged;
+    });
+  }, [externalCompareIds, allModels]);
+
+  // Sync user-selected models back up to App so URL ?cmp=... stays shareable
+  useEffect(() => {
+    if (!onCompareIdsChange) return;
+    if (activePreset === 'newest') {
+      if (lastExternalSigRef.current !== '') {
+        lastExternalSigRef.current = '';
+        onCompareIdsChange(null);
+      }
+      return;
+    }
+    const visibleIds = slotIds.slice(0, effectiveCount).filter(Boolean);
+    const nextSig = visibleIds.join(',');
+    if (nextSig && nextSig !== lastExternalSigRef.current) {
+      lastExternalSigRef.current = nextSig;
+      onCompareIdsChange(visibleIds);
+    }
+  }, [activePreset, slotIds, effectiveCount, onCompareIdsChange]);
   const [priceBucketIndex, setPriceBucketIndex] = useState<number>(0);
   const [familyGroupIndex, setFamilyGroupIndex] = useState<number>(0);
   const [sizeClassIndex, setSizeClassIndex] = useState<number>(0);

@@ -1,5 +1,4 @@
 import type { Firestore } from 'firebase/firestore';
-import firebaseConfig from '../../firebase-applet-config.json';
 import { getCurrentFirebaseUser, getFirebaseApp } from './googleAuthService';
 import type { ManualRowMapping } from '../types/integrityMonitor';
 import { sanitizeIgnoredIds, sanitizeManualMappings } from '../utils/monitorPrefSanitizer';
@@ -90,8 +89,10 @@ async function getFirestoreRuntime(): Promise<FirestoreRuntime> {
     firestoreRuntimePromise = Promise.all([
       import('firebase/firestore'),
       getFirebaseApp(),
+      import('../../firebase-applet-config.json'),
     ])
-      .then(([sdk, firebaseApp]) => {
+      .then(([sdk, firebaseApp, configMod]) => {
+        const firebaseConfig = configMod.default;
         // Force HTTP long-polling so WebChannel chunked streams cannot stall for 10s
         // behind buffering proxies, VPNs, antivirus HTTPS scanners, or preview iframes.
         let db: Firestore;

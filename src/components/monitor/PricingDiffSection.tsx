@@ -39,7 +39,7 @@ function localizePriceReason(reason: string | undefined, lang: Language): string
   return text;
 }
 
-export const PricingDiffSection: React.FC<PricingDiffSectionProps> = ({
+export const PricingDiffSection: React.FC<PricingDiffSectionProps> = React.memo(({
   lang,
   report,
   actionableDiffs,
@@ -136,7 +136,7 @@ export const PricingDiffSection: React.FC<PricingDiffSectionProps> = ({
             <button
               type="button"
               onClick={() => setShowIgnored((prev) => !prev)}
-              className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-700 font-bold cursor-pointer transition-colors"
+              className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-700 font-bold cursor-pointer"
               title={
                 lang === 'de'
                   ? 'Ignorierte Preis-Hinweise anzeigen / wiederherstellen'
@@ -165,7 +165,7 @@ export const PricingDiffSection: React.FC<PricingDiffSectionProps> = ({
                 key={entry.id}
                 type="button"
                 onClick={() => onUnignorePriceItem?.(entry.id)}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-[11px] font-mono text-slate-700 dark:text-slate-300 hover:border-blue-400 hover:text-blue-700 dark:hover:text-blue-300 cursor-pointer transition-colors"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-[11px] font-mono text-slate-700 dark:text-slate-300 hover:border-blue-400 hover:text-blue-700 dark:hover:text-blue-300 cursor-pointer"
                 title={lang === 'de' ? 'Wieder anzeigen' : 'Restore'}
               >
                 <RotateCcw className="w-2.5 h-2.5 shrink-0" />
@@ -216,7 +216,7 @@ export const PricingDiffSection: React.FC<PricingDiffSectionProps> = ({
                           type="checkbox"
                           checked={Boolean(selectedPriceIds[item.modelId])}
                           onChange={() => onTogglePriceItem(item.modelId)}
-                          className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                          className="rounded border-slate-300 text-blue-600 cursor-pointer"
                         />
                       </td>
                       <td className="py-1 px-2 align-middle whitespace-nowrap">
@@ -285,7 +285,7 @@ export const PricingDiffSection: React.FC<PricingDiffSectionProps> = ({
                           <button
                             type="button"
                             onClick={() => onIgnorePriceItem(item.modelId, item.displayName)}
-                            className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:text-rose-300 dark:hover:bg-rose-950/40 cursor-pointer transition-colors"
+                            className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:text-rose-300 dark:hover:bg-rose-950/40 cursor-pointer"
                             title={
                               lang === 'de'
                                 ? 'Preis-Hinweis dauerhaft ignorieren (kann oben über „ign.“ wiederhergestellt werden)'
@@ -307,4 +307,4 @@ export const PricingDiffSection: React.FC<PricingDiffSectionProps> = ({
       )}
     </div>
   );
-};
+});

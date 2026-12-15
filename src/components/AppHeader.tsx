@@ -221,8 +221,74 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
           </Tooltip>
         </div>
 
-        {/* Prices / Costs, Era Scope, Weighting, Glossary, Language & Theme Controls */}
+        {/* Glossary, Language, Prices / Costs, Era Scope, Weighting & Theme Controls */}
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-1 md:gap-1.5 lg:gap-2 text-xs sm:text-[11px] lg:text-xs font-mono shrink-0 self-start sm:self-center sm:justify-end">
+          {/* Interactive Glossary button */}
+          <Tooltip
+            title={lang === 'de' ? 'Interaktives Glossar' : 'Interactive Glossary'}
+            badge={lang === 'de' ? 'Fachbegriffe' : 'Key Concepts'}
+            content={
+              lang === 'de'
+                ? 'Öffnet das Glossar mit anschaulichen Erklärungen für Einsteiger zu wissenschaftlichen Modellen, Regressionen, Konfidenzbändern und KI-Grundlagen.'
+                : 'Opens the interactive glossary with intuitive explanations of scientific models, regressions, confidence ribbons, and AI concepts.'
+            }
+            align="center"
+            width="w-72"
+          >
+            <button
+              type="button"
+              onClick={onOpenGlossary}
+              className="p-1.5 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-colors cursor-pointer border border-slate-200/80 dark:border-slate-700/80 flex items-center justify-center"
+              aria-label={lang === 'de' ? 'Glossar öffnen' : 'Open glossary'}
+            >
+              <BookOpen className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+            </button>
+          </Tooltip>
+
+          {/* Language Switcher DE / EN */}
+          <div
+            className="flex items-center bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg p-0.5"
+            role="group"
+            aria-label={lang === 'de' ? 'Sprache wählen' : 'Select language'}
+          >
+            <Tooltip
+              content={lang === 'de' ? 'Auf Deutsch umschalten' : 'Switch to German'}
+              align="center"
+              width="w-40"
+            >
+              <button
+                type="button"
+                onClick={() => onSelectLanguage('de')}
+                aria-pressed={lang === 'de'}
+                className={`px-2 sm:px-1.5 lg:px-2 py-1 sm:py-0.5 rounded text-xs sm:text-[11px] lg:text-xs font-bold transition-colors cursor-pointer ${
+                  lang === 'de'
+                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                DE
+              </button>
+            </Tooltip>
+            <Tooltip
+              content={lang === 'de' ? 'Auf Englisch umschalten' : 'Switch to English'}
+              align="center"
+              width="w-40"
+            >
+              <button
+                type="button"
+                onClick={() => onSelectLanguage('en')}
+                aria-pressed={lang === 'en'}
+                className={`px-2 sm:px-1.5 lg:px-2 py-1 sm:py-0.5 rounded text-xs sm:text-[11px] lg:text-xs font-bold transition-colors cursor-pointer ${
+                  lang === 'en'
+                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                EN
+              </button>
+            </Tooltip>
+          </div>
+
           {/* Prices / Costs & Live Monitor Modal Trigger (placed directly left of Past/Present/Future) */}
           <Tooltip
             title={lang === 'de' ? 'Preise / Kosten' : 'Prices / Costs'}
@@ -413,72 +479,6 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
               {showWeighting ? '▲' : '▼'}
             </span>
           </button>
-
-          {/* Interactive Glossary button */}
-          <Tooltip
-            title={lang === 'de' ? 'Interaktives Glossar' : 'Interactive Glossary'}
-            badge={lang === 'de' ? 'Fachbegriffe' : 'Key Concepts'}
-            content={
-              lang === 'de'
-                ? 'Öffnet das Glossar mit anschaulichen Erklärungen für Einsteiger zu wissenschaftlichen Modellen, Regressionen, Konfidenzbändern und KI-Grundlagen.'
-                : 'Opens the interactive glossary with intuitive explanations of scientific models, regressions, confidence ribbons, and AI concepts.'
-            }
-            align="center"
-            width="w-72"
-          >
-            <button
-              type="button"
-              onClick={onOpenGlossary}
-              className="p-1.5 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-colors cursor-pointer border border-slate-200/80 dark:border-slate-700/80 flex items-center justify-center"
-              aria-label={lang === 'de' ? 'Glossar öffnen' : 'Open glossary'}
-            >
-              <BookOpen className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-            </button>
-          </Tooltip>
-
-          {/* Language Switcher DE / EN */}
-          <div
-            className="flex items-center bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg p-0.5"
-            role="group"
-            aria-label={lang === 'de' ? 'Sprache wählen' : 'Select language'}
-          >
-            <Tooltip
-              content={lang === 'de' ? 'Auf Deutsch umschalten' : 'Switch to German'}
-              align="center"
-              width="w-40"
-            >
-              <button
-                type="button"
-                onClick={() => onSelectLanguage('de')}
-                aria-pressed={lang === 'de'}
-                className={`px-2 sm:px-1.5 lg:px-2 py-1 sm:py-0.5 rounded text-xs sm:text-[11px] lg:text-xs font-bold transition-colors cursor-pointer ${
-                  lang === 'de'
-                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                DE
-              </button>
-            </Tooltip>
-            <Tooltip
-              content={lang === 'de' ? 'Auf Englisch umschalten' : 'Switch to English'}
-              align="center"
-              width="w-40"
-            >
-              <button
-                type="button"
-                onClick={() => onSelectLanguage('en')}
-                aria-pressed={lang === 'en'}
-                className={`px-2 sm:px-1.5 lg:px-2 py-1 sm:py-0.5 rounded text-xs sm:text-[11px] lg:text-xs font-bold transition-colors cursor-pointer ${
-                  lang === 'en'
-                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                EN
-              </button>
-            </Tooltip>
-          </div>
 
           {/* Theme Mode Switcher (Light / Dark / Auto by timezone/GPS) */}
           <div
