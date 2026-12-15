@@ -22,27 +22,29 @@ import { TabControlBar } from './components/TabControlBar';
 import { AppFooter } from './components/AppFooter';
 import type { LabGroup } from './components/LabMatrixView';
 
-const WeightingPanel = React.lazy(() =>
+import { lazyWithRecovery } from './utils/lazyWithRecovery';
+
+const WeightingPanel = lazyWithRecovery(() =>
   import('./components/WeightingPanel').then((m) => ({ default: m.WeightingPanel }))
 );
-const LabMatrixView = React.lazy(() =>
+const LabMatrixView = lazyWithRecovery(() =>
   import('./components/LabMatrixView').then((m) => ({ default: m.LabMatrixView }))
 );
-const TimelineScatterplot = React.lazy(() =>
+const TimelineScatterplot = lazyWithRecovery(() =>
   import('./components/TimelineScatterplot').then((m) => ({ default: m.TimelineScatterplot }))
 );
-const CorrelationsScatterplot = React.lazy(() =>
+const CorrelationsScatterplot = lazyWithRecovery(() =>
   import('./components/CorrelationsScatterplot').then((m) => ({
     default: m.CorrelationsScatterplot,
   }))
 );
-const CompareView = React.lazy(() =>
+const CompareView = lazyWithRecovery(() =>
   import('./components/CompareView').then((m) => ({ default: m.CompareView }))
 );
-const PricingMonitorModal = React.lazy(() =>
+const PricingMonitorModal = lazyWithRecovery(() =>
   import('./components/PricingMonitorModal').then((m) => ({ default: m.PricingMonitorModal }))
 );
-const ImputationMethodologyModal = React.lazy(() =>
+const ImputationMethodologyModal = lazyWithRecovery(() =>
   import('./components/ImputationMethodologyModal').then((m) => ({
     default: m.ImputationMethodologyModal,
   }))
