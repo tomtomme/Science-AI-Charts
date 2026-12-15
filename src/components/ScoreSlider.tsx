@@ -11,6 +11,12 @@ import {
 import { Language, TRANSLATIONS } from '../utils/i18n';
 import { getPreferredScrollBehavior } from '../utils/dateUtils';
 import { Tooltip } from './Tooltip';
+import {
+  CONTROL_SHELL_CLASS,
+  STEPPER_BTN_CLASS,
+  STEPPER_ICON_CLASS,
+  STEPPER_VALUE_CLASS,
+} from './controlBarStyles';
 
 interface ScoreSliderProps {
   scoreMode: ScoreMode;
@@ -251,7 +257,9 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
   }, [unifiedSliderValue, activeCategoryComp, activeCategoryName, lang, newScoreLabel, row33Meta]);
 
   const sliderControl = (
-    <div className="relative flex items-center gap-1 min-[560px]:gap-0.5 md:gap-1 lg:gap-0.5 xl:gap-1 bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg p-0.5 w-full min-[560px]:w-auto min-w-0 max-w-full font-mono text-xs min-[560px]:text-[11px] md:text-xs lg:text-[11px] xl:text-xs cursor-pointer">
+    <div
+      className={`relative flex items-center gap-1.5 min-[560px]:gap-1 ${CONTROL_SHELL_CLASS} w-full min-[560px]:w-auto min-w-0 max-w-full cursor-pointer`}
+    >
       <button
         type="button"
         onClick={(e) => {
@@ -260,9 +268,9 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
         }}
         disabled={unifiedSliderValue <= 0}
         aria-label={lang === 'de' ? 'Vorheriges Punktzahl-Kriterium' : 'Previous score criterion'}
-        className="w-7 h-7 min-[560px]:w-6 min-[560px]:h-6 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 disabled:opacity-30 cursor-pointer shrink-0 transition-colors"
+        className={STEPPER_BTN_CLASS}
       >
-        <Minus className="w-3.5 h-3.5 min-[560px]:w-3 min-[560px]:h-3" />
+        <Minus className={STEPPER_ICON_CLASS} />
       </button>
 
       {/* Badge button showing active criterion/score mode flanked directly by - and + */}
@@ -274,7 +282,7 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
               e.stopPropagation();
               handleScroll('note-col-m');
             }}
-            className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-emerald-600 text-white shadow-2xs flex items-center justify-center truncate w-full cursor-pointer hover:bg-emerald-500 transition-colors"
+            className={`${STEPPER_VALUE_CLASS} bg-emerald-600 text-white shadow-2xs truncate w-full cursor-pointer hover:bg-emerald-500 transition-colors`}
           >
             <span className="truncate">{newScoreLabel}</span>
           </button>
@@ -286,7 +294,7 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
               e.stopPropagation();
               handleScroll(scoreScrollTargets.targetId);
             }}
-            className="text-xs font-mono font-bold px-2 py-0.5 rounded text-white shadow-2xs flex items-center justify-center truncate w-full cursor-pointer hover:opacity-90 transition-opacity"
+            className={`${STEPPER_VALUE_CLASS} text-white shadow-2xs truncate w-full cursor-pointer hover:opacity-90 transition-opacity`}
             style={{ backgroundColor: activeCategoryComp.color }}
           >
             <span className="truncate">
@@ -304,9 +312,9 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
         }}
         disabled={unifiedSliderValue >= maxVal}
         aria-label={lang === 'de' ? 'Nächstes Punktzahl-Kriterium' : 'Next score criterion'}
-        className="w-7 h-7 min-[560px]:w-6 min-[560px]:h-6 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 disabled:opacity-30 cursor-pointer shrink-0 transition-colors"
+        className={STEPPER_BTN_CLASS}
       >
-        <Plus className="w-3.5 h-3.5 min-[560px]:w-3 min-[560px]:h-3" />
+        <Plus className={STEPPER_ICON_CLASS} />
       </button>
     </div>
   );

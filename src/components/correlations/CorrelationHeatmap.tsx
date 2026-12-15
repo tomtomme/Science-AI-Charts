@@ -21,6 +21,7 @@ import {
   getHeatmapCellColors,
   roundHeatmapTenths,
 } from './correlationHelpers';
+import { PLOT_ACTION_BTN_BASE, PLOT_ACTION_BTN_IDLE } from '../controlBarStyles';
 
 export interface CorrelationHeatmapProps {
   allModels: ModelRecord[];
@@ -238,7 +239,7 @@ export const CorrelationHeatmap: React.FC<CorrelationHeatmapProps> = memo(({
             <button
               type="button"
               onClick={onToggleMetric}
-              className="flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 hover:border-blue-400 transition-all cursor-pointer text-[11px] sm:text-xs font-mono shadow-2xs whitespace-nowrap shrink-0"
+              className={`${PLOT_ACTION_BTN_BASE} ${PLOT_ACTION_BTN_IDLE}`}
             >
               <ArrowLeftRight className="hidden sm:inline w-3 h-3 text-blue-600 dark:text-blue-400 shrink-0" />
               <span className={metric === 'pearson' ? 'font-bold text-blue-700 dark:text-blue-400' : 'text-slate-600 dark:text-slate-400'}>

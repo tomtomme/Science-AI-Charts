@@ -22,6 +22,7 @@ import {
   FREE_JASP_API_TAG,
   syncStorylineFreeJaspTag,
 } from '../src/utils/storylineUtils.ts';
+import { computeSheetSnapshotsFingerprint } from '../src/utils/sheetFingerprint.ts';
 import {
   CHECK_INTERVAL_MS,
   isTimestampDue,
@@ -917,6 +918,9 @@ export async function runFreeApiCheck(options?: {
         recentlyRemoved,
         ignoredIds: effectiveIgnoredIds,
         manualMappings: healedMappings,
+        ...(sheetModels.length > 0
+          ? { sheetSnapshotsFingerprint: computeSheetSnapshotsFingerprint(sheetModels) }
+          : {}),
       };
 
       // Update baseline catalog entries only for providers that returned data
@@ -1028,6 +1032,7 @@ export async function updateFreeApiPreferences(options: {
         diffs: rebuilt.diffs,
         ignoredIds,
         manualMappings: effectiveMappings,
+        sheetSnapshotsFingerprint: computeSheetSnapshotsFingerprint(sheetModels),
       };
     } else {
       const nextDiffs = updatedReport.diffs.map((d) => {

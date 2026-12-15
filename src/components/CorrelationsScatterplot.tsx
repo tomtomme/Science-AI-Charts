@@ -15,6 +15,7 @@ import { SingleCorrelationPlot } from './correlations/SingleCorrelationPlot';
 import { CorrelationHeatmap } from './correlations/CorrelationHeatmap';
 import { UnifiedImputationSlider } from './UnifiedImputationSlider';
 import type { CorrelationDataSource } from '../utils/correlationUtils';
+import { PLOT_ACTION_BTN_BASE, PLOT_ACTION_BTN_IDLE } from './controlBarStyles';
 
 export { CORRELATION_REGRESSION_OPTIONS, DEFAULT_CORRELATION_REGRESSION_INDEX };
 export type { CorrelationRegressionOption };
@@ -299,13 +300,13 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
         <button
           type="button"
           onClick={onToggleMode}
-          className={`flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-2 py-0.5 rounded-md border transition-all cursor-pointer text-[11px] sm:text-xs font-mono shadow-2xs whitespace-nowrap shrink-0 ${
+          className={`${PLOT_ACTION_BTN_BASE} ${
             mode === 'heatmap'
-              ? 'bg-blue-600 dark:bg-blue-500 border-blue-600 dark:border-blue-500 text-white font-bold hover:bg-blue-700'
-              : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 hover:border-blue-400'
+              ? 'bg-blue-600 dark:bg-blue-500 border-blue-600 dark:border-blue-500 text-white hover:bg-blue-700'
+              : PLOT_ACTION_BTN_IDLE
           }`}
         >
-          <Grid3X3 className={`w-3 h-3 shrink-0 ${mode === 'heatmap' ? 'text-white' : 'text-blue-600 dark:text-blue-400'}`} />
+          <Grid3X3 className={`w-3.5 h-3.5 sm:w-3 sm:h-3 shrink-0 ${mode === 'heatmap' ? 'text-white' : 'text-blue-600 dark:text-blue-400'}`} />
           <span>Heatmap</span>
         </button>
       </Tooltip>

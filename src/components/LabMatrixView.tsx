@@ -28,6 +28,12 @@ import {
 } from '../services/translationService';
 import { LabMatrixCard } from './labs/LabMatrixCard';
 import { LabWeightsAndGlossary } from './labs/LabWeightsAndGlossary';
+import {
+  CONTROL_SHELL_CLASS,
+  STEPPER_BTN_CLASS,
+  STEPPER_ICON_CLASS,
+  STEPPER_VALUE_CLASS,
+} from './controlBarStyles';
 import { CountryFlag } from './labs/CountryFlag';
 import { translateCountryName } from '../utils/countryNames';
 
@@ -594,10 +600,10 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
       {/* Advanced Drawer: Revealed when showAdvanced is true */}
       {showAdvanced && (
         <div className="flex flex-col gap-2 sm:gap-2.5 bg-slate-50 dark:bg-slate-800/60 p-2.5 sm:p-3 rounded-xl border border-slate-200 dark:border-slate-800 animate-fadeIn">
-          <div className="flex flex-wrap items-center justify-between gap-x-2.5 gap-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-x-2.5 gap-y-2.5 sm:gap-y-2">
             {/* Country Filter Buttons (multi-select): wrap cleanly instead of being squeezed into horizontal scroll */}
-            <div className="flex flex-wrap items-center gap-1 sm:gap-1.5 text-xs min-w-0">
-              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 shrink-0 mr-0.5 flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1.5 text-xs min-w-0">
+              <span className="text-xs font-semibold text-slate-600 dark:text-slate-400 shrink-0 mr-0.5 flex items-center gap-1">
                 <span>🌐</span>
                 <span>{lang === 'de' ? 'Länder:' : 'Countries:'}</span>
               </span>
@@ -605,10 +611,10 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
                 type="button"
                 aria-pressed={selectedCountries.length === 0}
                 onClick={() => setSelectedCountries([])}
-                className={`px-2 xl:px-2.5 py-0.5 sm:py-1 rounded-md text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                className={`inline-flex items-center justify-center min-h-[36px] sm:min-h-[28px] px-2.5 sm:px-2 xl:px-2.5 py-1.5 sm:py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
                   selectedCountries.length === 0
-                    ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 shadow-2xs'
-                    : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 border border-slate-900 dark:border-slate-100 shadow-2xs'
+                    : 'bg-slate-100 dark:bg-slate-800/90 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-200/80 dark:hover:bg-slate-700 hover:text-slate-950 dark:hover:text-white'
                 }`}
               >
                 {lang === 'de' ? 'Alle Länder (A-Z)' : 'All Countries (A-Z)'}
@@ -621,15 +627,15 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
                     type="button"
                     aria-pressed={isSelected}
                     onClick={() => toggleCountrySelection(c.country)}
-                    className={`flex items-center gap-1 sm:gap-1.5 px-2 xl:px-2.5 py-0.5 sm:py-1 rounded-md text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 min-h-[36px] sm:min-h-[28px] px-2.5 sm:px-2 xl:px-2.5 py-1.5 sm:py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
                       isSelected
-                        ? 'bg-blue-600 text-white shadow-2xs'
-                        : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 hover:text-slate-900 dark:hover:text-white'
+                        ? 'bg-blue-600 text-white border border-blue-500 shadow-2xs'
+                        : 'bg-slate-100 dark:bg-slate-800/90 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-200/80 dark:hover:bg-slate-700 hover:text-slate-950 dark:hover:text-white'
                     }`}
                   >
                     <CountryFlag country={c.country} fallbackEmoji={c.flag} size="sm" />
                     <span>{translateCountryName(c.country, lang)}</span>
-                    <span className={`text-xs ${isSelected ? 'text-blue-100' : 'text-slate-400'}`}>
+                    <span className={`text-xs ${isSelected ? 'text-blue-100' : 'text-slate-600 dark:text-slate-400'}`}>
                       ({c.count})
                     </span>
                   </button>
@@ -639,7 +645,7 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
                 <button
                   type="button"
                   onClick={() => setSelectedCountries([])}
-                  className="px-2 py-0.5 sm:py-1 text-xs text-rose-600 dark:text-rose-400 hover:underline font-semibold cursor-pointer shrink-0"
+                  className="inline-flex items-center min-h-[36px] sm:min-h-[28px] px-2.5 sm:px-2 py-1.5 sm:py-1 rounded-lg text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 font-semibold cursor-pointer shrink-0 transition-colors"
                 >
                   ✕ {lang === 'de' ? 'Zurücksetzen' : 'Reset'}
                 </button>
@@ -648,9 +654,9 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
 
             <div className="flex flex-wrap items-center gap-2 max-w-full w-full lg:w-auto">
               {/* Open / Hybrid / Closed Weights Segmented Toggle Button */}
-              <div className="flex flex-wrap items-center gap-0.5 sm:gap-1 bg-white dark:bg-slate-900 p-0.5 sm:p-1 rounded-lg border border-slate-200 dark:border-slate-800 shadow-xs max-w-full">
-                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 px-1 sm:px-1.5 xl:px-2 flex items-center gap-1">
-                  <Layers className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <div className="flex flex-wrap items-center gap-1 bg-slate-100 dark:bg-slate-800/90 p-1 sm:p-0.5 rounded-lg border border-slate-200 dark:border-slate-700/80 shadow-2xs max-w-full">
+                <span className="text-xs font-semibold text-slate-600 dark:text-slate-400 px-1.5 xl:px-2 flex items-center gap-1">
+                  <Layers className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
                   <span>{lang === 'de' ? 'Gewichte:' : 'Weights:'}</span>
                   <Tooltip
                     title={lang === 'de' ? 'Modellgewichte' : 'Model Weights'}
@@ -665,7 +671,7 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
                     <button
                       type="button"
                       onClick={() => scrollToWeightsExplainer()}
-                      className="text-slate-400 hover:text-blue-500 transition-colors cursor-pointer"
+                      className="p-1 -m-0.5 rounded text-slate-500 dark:text-slate-400 hover:text-blue-500 transition-colors cursor-pointer"
                       aria-label={lang === 'de' ? 'Erklärung zu Modellgewichten' : 'Weights explanation'}
                     >
                       <HelpCircle className="w-3.5 h-3.5" />
@@ -675,10 +681,10 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
                 <button
                   type="button"
                   onClick={() => setWeightsFilter('all')}
-                  className={`px-1.5 sm:px-2 xl:px-2.5 py-0.5 sm:py-1 text-xs font-semibold rounded-md transition-all cursor-pointer ${
+                  className={`inline-flex items-center justify-center min-h-[34px] sm:min-h-[26px] px-2.5 sm:px-2 xl:px-2.5 py-1.5 sm:py-1 text-xs font-semibold rounded-md transition-all cursor-pointer ${
                     weightsFilter === 'all'
                       ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      : 'text-slate-700 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-700/70 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
                   {lang === 'de' ? 'Alle' : 'All'}
@@ -716,10 +722,10 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
                   <button
                     type="button"
                     onClick={() => setWeightsFilter('open')}
-                    className={`px-1.5 sm:px-2 xl:px-2.5 py-0.5 sm:py-1 text-xs font-semibold rounded-md transition-all cursor-pointer ${
+                    className={`inline-flex items-center justify-center min-h-[34px] sm:min-h-[26px] px-2.5 sm:px-2 xl:px-2.5 py-1.5 sm:py-1 text-xs font-semibold rounded-md transition-all cursor-pointer ${
                       weightsFilter === 'open'
                         ? 'bg-cyan-600 text-white shadow-2xs'
-                        : 'text-cyan-700 dark:text-cyan-400 hover:bg-cyan-50 dark:hover:bg-cyan-950/40'
+                        : 'text-cyan-700 dark:text-cyan-300 hover:bg-cyan-50 dark:hover:bg-cyan-950/50'
                     }`}
                   >
                     {lang === 'de' ? 'Offen' : 'Open'}
@@ -758,10 +764,10 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
                   <button
                     type="button"
                     onClick={() => setWeightsFilter('hybrid')}
-                    className={`px-1.5 sm:px-2 xl:px-2.5 py-0.5 sm:py-1 text-xs font-semibold rounded-md transition-all cursor-pointer ${
+                    className={`inline-flex items-center justify-center min-h-[34px] sm:min-h-[26px] px-2.5 sm:px-2 xl:px-2.5 py-1.5 sm:py-1 text-xs font-semibold rounded-md transition-all cursor-pointer ${
                       weightsFilter === 'hybrid'
                         ? 'bg-purple-600 text-white shadow-2xs'
-                        : 'text-purple-700 dark:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-950/40'
+                        : 'text-purple-700 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-purple-950/50'
                     }`}
                   >
                     Hybrid
@@ -800,10 +806,10 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
                   <button
                     type="button"
                     onClick={() => setWeightsFilter('closed')}
-                    className={`px-1.5 sm:px-2 xl:px-2.5 py-0.5 sm:py-1 text-xs font-semibold rounded-md transition-all cursor-pointer ${
+                    className={`inline-flex items-center justify-center min-h-[34px] sm:min-h-[26px] px-2.5 sm:px-2 xl:px-2.5 py-1.5 sm:py-1 text-xs font-semibold rounded-md transition-all cursor-pointer ${
                       weightsFilter === 'closed'
                         ? 'bg-slate-700 text-white dark:bg-slate-300 dark:text-slate-900 shadow-2xs'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                        : 'text-slate-700 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-700/70 hover:text-slate-950 dark:hover:text-white'
                     }`}
                   >
                     {lang === 'de' ? 'Geschlossen' : 'Closed'}
@@ -823,13 +829,13 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
                       ? 'Lab, Modellfamilie, Werkzeuge oder Land filtern...'
                       : 'Filter by lab, model family, tooling or country...'
                   }
-                  className="w-full pl-9 pr-8 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-slate-800 dark:text-slate-200 placeholder-slate-500 dark:placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full min-h-[42px] sm:min-h-[32px] pl-9 pr-9 py-2 sm:py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg text-slate-800 dark:text-slate-200 placeholder-slate-500 dark:placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
                 {searchQuery && (
                   <button
                     type="button"
                     onClick={() => setSearchQuery('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200 text-xs px-1 cursor-pointer"
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 sm:w-6 sm:h-6 flex items-center justify-center rounded-md text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs cursor-pointer"
                   >
                     ✕
                   </button>
@@ -887,10 +893,8 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
 
               {/* Compact size stepper with - and + directly flanking the active label */}
               <div
-                className={`flex items-center gap-1 px-1.5 py-1 rounded-lg border shadow-2xs ${
-                  isSizeFilterDisabled
-                    ? 'bg-slate-100 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800 cursor-not-allowed'
-                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+                className={`${CONTROL_SHELL_CLASS} flex items-center gap-1.5 min-[560px]:gap-1 w-full sm:w-auto justify-between sm:justify-start ${
+                  isSizeFilterDisabled ? 'opacity-50 cursor-not-allowed' : ''
                 }`}
               >
                 <button
@@ -898,17 +902,17 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
                   onClick={() => handleSliderStep(-1)}
                   disabled={isSizeFilterDisabled || currentSliderIndex === 0}
                   aria-label={lang === 'de' ? 'Modellgrößen-Filter verkleinern' : 'Decrease model size filter'}
-                  className="w-6 h-6 flex items-center justify-center rounded text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white disabled:opacity-30 disabled:cursor-not-allowed hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer text-xs shrink-0"
+                  className={STEPPER_BTN_CLASS}
                 >
-                  <Minus className="w-3 h-3" />
+                  <Minus className={STEPPER_ICON_CLASS} />
                 </button>
 
                 {/* Active size indicator badge */}
                 <span
-                  className={`text-xs font-semibold px-2 py-0.5 rounded min-w-[84px] text-center whitespace-nowrap ${
+                  className={`${STEPPER_VALUE_CLASS} flex-1 sm:flex-none min-w-[96px] text-center ${
                     isSizeFilterDisabled
                       ? 'bg-slate-200/80 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200'
+                      : 'bg-white/85 dark:bg-slate-900/75 text-slate-800 dark:text-slate-100 border border-slate-200/80 dark:border-slate-700/70'
                   }`}
                 >
                   {selectedSizeFilters.length === 0
@@ -937,9 +941,9 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
                   onClick={() => handleSliderStep(1)}
                   disabled={isSizeFilterDisabled || currentSliderIndex === GRANULAR_SLIDER_KEYS.length - 1}
                   aria-label={lang === 'de' ? 'Modellgrößen-Filter vergrößern' : 'Increase model size filter'}
-                  className="w-6 h-6 flex items-center justify-center rounded text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white disabled:opacity-30 disabled:cursor-not-allowed hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer text-xs shrink-0"
+                  className={STEPPER_BTN_CLASS}
                 >
-                  <Plus className="w-3 h-3" />
+                  <Plus className={STEPPER_ICON_CLASS} />
                 </button>
               </div>
             </div>
@@ -963,14 +967,14 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
                     disabled={isSizeFilterDisabled}
                     aria-pressed={!isSizeFilterDisabled && (isExact || isSubSelected)}
                     onClick={() => toggleSizeCategorySelection(cat.key)}
-                    className={`flex items-center gap-1 sm:gap-1.5 px-2 xl:px-2.5 py-0.5 sm:py-1 rounded-md text-xs font-semibold whitespace-nowrap transition-all ${
+                    className={`flex items-center gap-1.5 min-h-[36px] sm:min-h-[28px] px-2.5 sm:px-2 xl:px-2.5 py-1.5 sm:py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
                       isSizeFilterDisabled
                         ? 'bg-slate-100 dark:bg-slate-800/70 text-slate-400 dark:text-slate-500 border border-slate-200 dark:border-slate-700/70 cursor-not-allowed'
                         : isExact
-                        ? 'bg-blue-600 text-white shadow-2xs cursor-pointer'
+                        ? 'bg-blue-600 text-white border border-blue-500 shadow-2xs cursor-pointer'
                         : isSubSelected
                         ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border-2 border-blue-500 shadow-2xs cursor-pointer'
-                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:text-slate-950 dark:hover:text-white hover:border-slate-300 dark:hover:border-slate-700 cursor-pointer'
+                        : 'bg-slate-100 dark:bg-slate-800/90 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-200/80 dark:hover:bg-slate-700 hover:text-slate-950 dark:hover:text-white cursor-pointer'
                     }`}
                   >
                     {cat.key !== 'all' && (
@@ -1003,7 +1007,7 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
                 <button
                   type="button"
                   onClick={() => setSelectedSizeFilters([])}
-                  className="px-2 py-1 text-xs text-rose-600 dark:text-rose-400 hover:underline font-semibold cursor-pointer shrink-0"
+                  className="inline-flex items-center min-h-[36px] sm:min-h-[28px] px-2.5 sm:px-2 py-1.5 sm:py-1 rounded-lg text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 font-semibold cursor-pointer shrink-0 transition-colors"
                 >
                   ✕ {lang === 'de' ? 'Zurücksetzen' : 'Reset'}
                 </button>
@@ -1058,7 +1062,7 @@ export const LabMatrixView: React.FC<LabMatrixViewProps> = React.memo(({
                     <button
                       type="button"
                       onClick={() => setSimplifiedSizeView((prev) => !prev)}
-                      className="px-2 py-0.5 text-xs font-semibold rounded bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors cursor-pointer"
+                      className="inline-flex items-center min-h-[36px] sm:min-h-[28px] px-2.5 sm:px-2 py-1.5 sm:py-1 text-xs font-semibold rounded-lg bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors cursor-pointer"
                     >
                       {simplifiedSizeView
                         ? (lang === 'de' ? 'Kompakte Ansicht: An' : 'Compact View: On')

@@ -43,6 +43,7 @@ import {
   freeApiMonitorApi,
 } from '../services/freeApiMonitorService';
 import { useBenchmarkMonitor } from './useBenchmarkMonitor';
+import { computeSheetSnapshotsFingerprint } from '../utils/sheetFingerprint';
 
 interface SingleColSnapshotBase {
   id: string;
@@ -58,7 +59,7 @@ interface SingleColDiffBase {
 
 function doesSingleColReportMatchLive<
   TSnap extends SingleColSnapshotBase,
-  TReport extends { diffs: SingleColDiffBase[] }
+  TReport extends { diffs: SingleColDiffBase[]; sheetSnapshotsFingerprint?: string }
 >(
   report: TReport,
   liveSnapshots: TSnap[],
@@ -70,6 +71,9 @@ function doesSingleColReportMatchLive<
 ): boolean {
   if (liveSnapshots.length === 0 || report.diffs.length === 0) return false;
   if (extraCheck && !extraCheck(report)) return false;
+  if (report.sheetSnapshotsFingerprint !== computeSheetSnapshotsFingerprint(liveSnapshots)) {
+    return false;
+  }
   const liveById = new Map(liveSnapshots.map((m) => [m.id, m]));
   for (const diff of report.diffs) {
     if (!diff.matchedModelId) continue;
@@ -347,6 +351,12 @@ export function useAllMonitors({
       if (liveSnapshots.length === 0 || report.diffs.length === 0) {
         return false;
       }
+      if (
+        (report as { sheetSnapshotsFingerprint?: string }).sheetSnapshotsFingerprint !==
+        computeSheetSnapshotsFingerprint(liveSnapshots)
+      ) {
+        return false;
+      }
       const liveById = new Map(liveSnapshots.map((m) => [m.id, m]));
       for (const diff of report.diffs) {
         if (!diff.matchedModelId) continue;
@@ -573,6 +583,9 @@ export function useAllMonitors({
     (report: FreeApiCheckReport) => {
       const liveSnapshots = extractFreeApi();
       if (liveSnapshots.length === 0 || report.diffs.length === 0) return false;
+      if (report.sheetSnapshotsFingerprint !== computeSheetSnapshotsFingerprint(liveSnapshots)) {
+        return false;
+      }
       const liveById = new Map(liveSnapshots.map((m) => [m.id, m]));
       for (const diff of report.diffs) {
         if (!diff.matchedModelId) continue;

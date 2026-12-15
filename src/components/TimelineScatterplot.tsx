@@ -16,6 +16,17 @@ import {
   DEFAULT_TIMELINE_REGRESSION_INDEX,
   type RegressionOption,
 } from '../data/regressionOptions';
+import {
+  CONTROL_SHELL_CLASS,
+  PLOT_ACTION_BTN_BASE,
+  PLOT_ACTION_BTN_IDLE,
+  SEGMENT_BTN_BASE,
+  STANDALONE_BTN_BASE,
+  STANDALONE_BTN_IDLE,
+  STEPPER_BTN_CLASS,
+  STEPPER_ICON_CLASS,
+  STEPPER_VALUE_CLASS,
+} from './controlBarStyles';
 
 export { TIMELINE_REGRESSION_OPTIONS, DEFAULT_TIMELINE_REGRESSION_INDEX };
 export type { RegressionOption };
@@ -1534,7 +1545,9 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                 </div>
               }
             >
-              <div className="relative flex items-center gap-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-1.5 py-1 shrink-0 cursor-pointer">
+              <div
+                className={`relative flex items-center gap-1.5 min-[560px]:gap-1 ${CONTROL_SHELL_CLASS} shrink-0 cursor-pointer`}
+              >
                 <button
                   type="button"
                   onClick={(e) => {
@@ -1542,10 +1555,10 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                     handleUnifiedStep(-1);
                   }}
                   disabled={unifiedSliderValue <= 0}
-                  className="w-6 h-6 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 disabled:opacity-30 cursor-pointer shrink-0 transition-colors"
+                  className={STEPPER_BTN_CLASS}
                   title="-1"
                 >
-                  <Minus className="w-3 h-3" />
+                  <Minus className={STEPPER_ICON_CLASS} />
                 </button>
 
                 {/* Feste Box für das Badge: Final Score oder Kategorie 1..9 / 10 (klickbar als Sprungmarke) */}
@@ -1557,7 +1570,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                         e.stopPropagation();
                         handleScroll('note-col-m');
                       }}
-                      className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-emerald-600 text-white shadow-2xs flex items-center justify-center truncate w-full cursor-pointer hover:bg-emerald-500 transition-colors"
+                      className={`${STEPPER_VALUE_CLASS} bg-emerald-600 text-white shadow-2xs truncate w-full cursor-pointer hover:bg-emerald-500 transition-colors`}
                     >
                       <span className="truncate">{newScoreLabel}</span>
                     </button>
@@ -1569,7 +1582,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                         e.stopPropagation();
                         handleScroll(scoreScrollTargets.targetId);
                       }}
-                      className="text-xs font-mono font-bold px-2 py-0.5 rounded text-white shadow-2xs flex items-center justify-center truncate w-full cursor-pointer hover:opacity-90 transition-opacity"
+                      className={`${STEPPER_VALUE_CLASS} text-white shadow-2xs truncate w-full cursor-pointer hover:opacity-90 transition-opacity`}
                       style={{ backgroundColor: activeComponent.color }}
                     >
                       <span className="truncate">
@@ -1586,35 +1599,37 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                     handleUnifiedStep(1);
                   }}
                   disabled={unifiedSliderValue >= maxUnifiedSliderVal}
-                  className="w-6 h-6 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 disabled:opacity-30 cursor-pointer shrink-0 transition-colors"
+                  className={STEPPER_BTN_CLASS}
                   title="+1"
                 >
-                  <Plus className="w-3 h-3" />
+                  <Plus className={STEPPER_ICON_CLASS} />
                 </button>
               </div>
             </Tooltip>
           ) : (
-            <div className="relative flex items-center gap-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-1.5 py-1 shrink-0">
+            <div
+              className={`relative flex items-center gap-1.5 min-[560px]:gap-1 ${CONTROL_SHELL_CLASS} shrink-0`}
+            >
               <button
                 type="button"
                 onClick={() => handleUnifiedStep(-1)}
                 disabled={unifiedSliderValue <= 0}
-                className="w-6 h-6 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 disabled:opacity-30 cursor-pointer shrink-0 transition-colors"
+                className={STEPPER_BTN_CLASS}
                 title="-1"
               >
-                <Minus className="w-3 h-3" />
+                <Minus className={STEPPER_ICON_CLASS} />
               </button>
-              <span className="text-xs font-mono font-bold px-2 py-0.5 text-slate-700 dark:text-slate-200 truncate max-w-[140px]">
+              <span className={`${STEPPER_VALUE_CLASS} text-slate-700 dark:text-slate-200 truncate max-w-[140px]`}>
                 {yAxisLabel}
               </span>
               <button
                 type="button"
                 onClick={() => handleUnifiedStep(1)}
                 disabled={unifiedSliderValue >= maxUnifiedSliderVal}
-                className="w-6 h-6 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 disabled:opacity-30 cursor-pointer shrink-0 transition-colors"
+                className={STEPPER_BTN_CLASS}
                 title="+1"
               >
-                <Plus className="w-3 h-3" />
+                <Plus className={STEPPER_ICON_CLASS} />
               </button>
             </div>
           )}
@@ -1739,15 +1754,15 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                   disabled={!isMultiLevelFeasible}
                   aria-pressed={isMultiLevelActive}
                   onClick={() => isMultiLevelFeasible && setMultiLevelEnabled((prev) => !prev)}
-                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-mono font-bold transition-all shrink-0 ${
+                  className={`${STANDALONE_BTN_BASE} ${
                     !isMultiLevelFeasible
                       ? 'opacity-40 cursor-not-allowed bg-slate-100 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700/80 text-slate-400 dark:text-slate-500'
                       : isMultiLevelActive
-                      ? 'bg-indigo-600 text-white border-indigo-500 shadow-2xs ring-2 ring-indigo-500/20 cursor-pointer'
-                      : 'bg-slate-100 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer'
+                      ? 'bg-indigo-600 text-white border-indigo-500 ring-2 ring-indigo-500/20'
+                      : STANDALONE_BTN_IDLE
                   }`}
                 >
-                  <Layers className="w-3.5 h-3.5 shrink-0" />
+                  <Layers className="w-4 h-4 min-[560px]:w-3.5 min-[560px]:h-3.5 shrink-0" />
                   <span>
                     {lang === 'de' ? 'Mehrebenen' : 'Multi-level'}
                     {isMultiLevelActive
@@ -1773,19 +1788,19 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
         {!hideHeaderControls && (
           <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800/80">
             {/* Scope Segmented Control */}
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-mono font-semibold text-slate-600 dark:text-slate-400">
+            <div className="flex items-center gap-1.5 w-full min-[560px]:w-auto">
+              <span className="text-xs font-mono font-semibold text-slate-600 dark:text-slate-400 shrink-0">
                 {lang === 'de' ? 'Datenbasis:' : 'Scope:'}
               </span>
-              <div className="flex items-center bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg p-0.5">
+              <div className={`${CONTROL_SHELL_CLASS} flex items-center gap-1 min-[560px]:gap-0.5 flex-1 min-[560px]:flex-none`}>
                 <button
                   type="button"
                   aria-pressed={timelineScope === 'all'}
                   onClick={() => setTimelineScope('all')}
-                  className={`px-2.5 py-0.5 rounded text-xs font-mono font-bold transition-all cursor-pointer ${
+                  className={`${SEGMENT_BTN_BASE} flex-1 min-[560px]:flex-none ${
                     timelineScope === 'all'
                       ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-2xs'
-                      : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+                      : 'text-slate-700 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-700/70 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
                   {lang === 'de' ? 'Alle Modelle' : 'All Models'} ({scatterPoints.length})
@@ -1794,10 +1809,10 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                   type="button"
                   aria-pressed={timelineScope === 'frontier'}
                   onClick={() => setTimelineScope('frontier')}
-                  className={`px-2.5 py-0.5 rounded text-xs font-mono font-bold transition-all cursor-pointer flex items-center gap-1 ${
+                  className={`${SEGMENT_BTN_BASE} flex-1 min-[560px]:flex-none ${
                     timelineScope === 'frontier'
                       ? 'bg-amber-500 text-white shadow-2xs'
-                      : 'text-slate-700 dark:text-slate-300 hover:text-amber-700 dark:hover:text-amber-400'
+                      : 'text-slate-700 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-700/70 hover:text-amber-700 dark:hover:text-amber-400'
                   }`}
                   title={
                     lang === 'de'
@@ -1805,7 +1820,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                       : 'Only models setting a new record score at release date (pioneers)'
                   }
                 >
-                  <Sparkles className={`w-3 h-3 ${timelineScope === 'frontier' ? 'text-white' : 'text-amber-500'}`} />
+                  <Sparkles className={`w-3.5 h-3.5 min-[560px]:w-3 min-[560px]:h-3 ${timelineScope === 'frontier' ? 'text-white' : 'text-amber-500'}`} />
                   <span>{lang === 'de' ? 'Pioniere' : 'Pioneers'}</span>
                   <span className="text-xs opacity-90">({frontierPointIds.size})</span>
                 </button>
@@ -1831,7 +1846,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                   <button
                     type="button"
                     onClick={handleToggleCorrelationMetric}
-                    className="flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 hover:border-blue-400 transition-all cursor-pointer text-[11px] sm:text-xs font-mono shadow-2xs whitespace-nowrap shrink-0"
+                    className={`${PLOT_ACTION_BTN_BASE} ${PLOT_ACTION_BTN_IDLE}`}
                   >
                     <ArrowLeftRight className="hidden sm:inline w-3 h-3 text-blue-600 dark:text-blue-400 shrink-0" />
                     <span className={correlationMetric === 'pearson' ? 'font-bold text-blue-700 dark:text-blue-400' : 'text-slate-600 dark:text-slate-400'}>
@@ -1932,7 +1947,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                   <button
                     type="button"
                     onClick={handleToggleCorrelationMetric}
-                    className="flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 hover:border-blue-400 transition-all cursor-pointer text-[11px] sm:text-xs font-mono shadow-2xs whitespace-nowrap shrink-0"
+                    className={`${PLOT_ACTION_BTN_BASE} ${PLOT_ACTION_BTN_IDLE}`}
                   >
                     <ArrowLeftRight className="hidden sm:inline w-3 h-3 text-blue-600 dark:text-blue-400 shrink-0" />
                     <span className={correlationMetric === 'pearson' ? 'font-bold text-blue-700 dark:text-blue-400' : 'text-slate-600 dark:text-slate-400'}>
@@ -2034,12 +2049,12 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                   disabled={!isMultiLevelFeasible}
                   aria-pressed={isMultiLevelActive}
                   onClick={() => isMultiLevelFeasible && setMultiLevelEnabled((prev) => !prev)}
-                  className={`flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg border text-xs font-mono font-bold transition-all shrink-0 whitespace-nowrap ${
+                  className={`${PLOT_ACTION_BTN_BASE} ${
                     !isMultiLevelFeasible
                       ? 'opacity-40 cursor-not-allowed bg-slate-100 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700/80 text-slate-400 dark:text-slate-500'
                       : isMultiLevelActive
-                      ? 'bg-indigo-600 text-white border-indigo-500 shadow-2xs ring-2 ring-indigo-500/20 cursor-pointer'
-                      : 'bg-slate-100 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer'
+                      ? 'bg-indigo-600 text-white border-indigo-500 ring-2 ring-indigo-500/20'
+                      : PLOT_ACTION_BTN_IDLE
                   }`}
                 >
                   <Layers className="w-3.5 h-3.5 shrink-0" />

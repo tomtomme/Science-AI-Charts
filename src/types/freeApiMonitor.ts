@@ -112,6 +112,7 @@ export interface FreeApiCheckReport {
   recentlyRemoved: RecentlyRemovedFreeEndpoint[];
   ignoredIds: string[];
   manualMappings: Record<string, ManualRowMapping>;
+  sheetSnapshotsFingerprint?: string;
   summaryDe: string;
   summaryEn: string;
 }

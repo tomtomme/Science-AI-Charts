@@ -2,16 +2,19 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRightLeft,
+  CalendarClock,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   Columns,
+  DatabaseBackup,
   Loader2,
   ShieldCheck,
   Sigma,
   Sparkles,
 } from 'lucide-react';
 import { useModalDialog } from '../../hooks/useModalDialog';
+import { RawBackupRestoreModal } from './RawBackupRestoreModal';
 import { SheetColumnLayout } from '../../types';
 import { AaCheckReport } from '../../types/aaMonitor';
 import { GdpxCheckReport } from '../../types/gdpxMonitor';
@@ -31,7 +34,51 @@ import {
   ImputationVariableKey,
   planImputationColumnsSetup,
   promoteImpFormulasToLive,
+  syncImpTestFormulasOnly,
 } from '../../services/imputationSetupService';
+
+const WEEKLY_IMP_AUTO_SYNC_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
+const WEEKLY_IMP_AUTO_SYNC_ENABLED_KEY = 'science_ai_weekly_imp_autosync_enabled_v1';
+const WEEKLY_IMP_AUTO_SYNC_TS_PREFIX = 'science_ai_weekly_imp_autosync_ts_v1:';
+
+function readWeeklyAutoSyncEnabled(): boolean {
+  try {
+    const raw = window.localStorage.getItem(WEEKLY_IMP_AUTO_SYNC_ENABLED_KEY);
+    if (raw === null) return true;
+    return raw !== 'false';
+  } catch {
+    return true;
+  }
+}
+
+function writeWeeklyAutoSyncEnabled(enabled: boolean): void {
+  try {
+    window.localStorage.setItem(WEEKLY_IMP_AUTO_SYNC_ENABLED_KEY, enabled ? 'true' : 'false');
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function readLastImpSyncTs(spreadsheetId: string): number | null {
+  if (!spreadsheetId) return null;
+  try {
+    const raw = window.localStorage.getItem(`${WEEKLY_IMP_AUTO_SYNC_TS_PREFIX}${spreadsheetId}`);
+    if (!raw) return null;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLastImpSyncTs(spreadsheetId: string, ts: number): void {
+  if (!spreadsheetId) return;
+  try {
+    window.localStorage.setItem(`${WEEKLY_IMP_AUTO_SYNC_TS_PREFIX}${spreadsheetId}`, String(ts));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 interface ImputationSetupSectionProps {
   lang: Language;
@@ -114,11 +161,25 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
     const [formulaCheckVersion, setFormulaCheckVersion] = useState(0);
     const [showConfirmDialog, setShowConfirmDialog] = useState(false);
     const [showPromoteConfirmDialog, setShowPromoteConfirmDialog] = useState(false);
+    const [showRawBackupModal, setShowRawBackupModal] = useState(false);
     const [isExecuting, setIsExecuting] = useState(false);
     const [isPromotingLive, setIsPromotingLive] = useState(false);
+    const [weeklyAutoSyncEnabled, setWeeklyAutoSyncEnabled] = useState<boolean>(() =>
+      readWeeklyAutoSyncEnabled()
+    );
+    const [lastImpSyncTs, setLastImpSyncTs] = useState<number | null>(() =>
+      readLastImpSyncTs(activeSpreadsheetId)
+    );
+    const [isAutoSyncingImp, setIsAutoSyncingImp] = useState(false);
     const confirmDialogRef = useRef<HTMLDivElement>(null);
     const promoteDialogRef = useRef<HTMLDivElement>(null);
     const hasManualSelectionRef = useRef(false);
+    const autoSyncAttemptedForSheetRef = useRef<string | null>(null);
+
+    useEffect(() => {
+      setLastImpSyncTs(readLastImpSyncTs(activeSpreadsheetId));
+      autoSyncAttemptedForSheetRef.current = null;
+    }, [activeSpreadsheetId]);
 
     const existingReadyCount = useMemo(() => {
       if (!columnLayout) return 0;
@@ -258,7 +319,76 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
               finalScore: changedCompSet.has('finalScore'),
             });
           }
-          if (
+          const autoSyncCandidates = res.changedKeys.filter(
+            (key) => res.statusByVar[key] === 'formula_changed'
+          );
+          const storedLastSync = readLastImpSyncTs(activeSpreadsheetId);
+          const isWeeklyDue =
+            storedLastSync === null ||
+            Date.now() - storedLastSync >= WEEKLY_IMP_AUTO_SYNC_INTERVAL_MS;
+          const shouldAutoSyncImp =
+            weeklyAutoSyncEnabled &&
+            isWeeklyDue &&
+            autoSyncCandidates.length > 0 &&
+            !hasManualSelectionRef.current &&
+            autoSyncAttemptedForSheetRef.current !== activeSpreadsheetId &&
+            !isExecuting &&
+            !isPromotingLive;
+
+          if (shouldAutoSyncImp) {
+            autoSyncAttemptedForSheetRef.current = activeSpreadsheetId;
+            setIsAutoSyncingImp(true);
+            syncImpTestFormulasOnly({
+              spreadsheetId: activeSpreadsheetId,
+              sheetId: activeSheetId ?? MAIN_SHEET_GID,
+              sheetTitle: activeSheetTitle,
+              accessToken,
+              keys: autoSyncCandidates,
+            })
+              .then(async (syncRes) => {
+                if (cancelled) return;
+                if (syncRes.updatedCount > 0) {
+                  const nowTs = Date.now();
+                  writeLastImpSyncTs(activeSpreadsheetId, nowTs);
+                  setLastImpSyncTs(nowTs);
+                  setLiveFormulaStatus((prev) => {
+                    const next = { ...prev };
+                    for (const k of syncRes.updatedKeys) {
+                      next[k] = 'up_to_date';
+                    }
+                    return next;
+                  });
+                  setSelection((prev) => {
+                    const next = { ...prev };
+                    for (const k of syncRes.updatedKeys) {
+                      next[k] = {
+                        enabled: false,
+                        writeFormula: prev[k]?.writeFormula ?? true,
+                      };
+                    }
+                    return next;
+                  });
+                  onWriteSuccess(
+                    lang === 'de'
+                      ? `Wöchentlicher Auto-Sync: ${syncRes.updatedCount} Imp-Test-Formel(n) aktualisiert (${syncRes.updatedLabels.join(', ')}). Live-Spalten & Finale Punktzahl bleiben unverändert — Freigabe weiterhin manuell über „Test → Live“.`
+                      : `Weekly auto-sync: updated ${syncRes.updatedCount} Imp test formula(s) (${syncRes.updatedLabels.join(', ')}). Live columns & Final Score stay untouched — promote manually via "Promote Live".`
+                  );
+                  await onRefreshFromSheets(activeSpreadsheetId);
+                  if (!cancelled) {
+                    setFormulaCheckVersion((v) => v + 1);
+                  }
+                }
+              })
+              .catch((err) => {
+                if (cancelled) return;
+                if (err instanceof GoogleSheetsApiError && err.isAuthError) {
+                  onSheetsAuthExpired?.();
+                }
+              })
+              .finally(() => {
+                if (!cancelled) setIsAutoSyncingImp(false);
+              });
+          } else if (
             res.changedKeys.length > 0 ||
             res.changedCompositeKeys.length > 0 ||
             res.promotableLiveKeys.length > 0
@@ -285,6 +415,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
       rawRows,
       columnLayout,
       formulaCheckVersion,
+      weeklyAutoSyncEnabled,
     ]);
 
     const selectedPreviews = useMemo(
@@ -466,6 +597,11 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
         const writtenVarKeys = IMPUTATION_VARIABLE_SPECS.filter(
           (spec) => selection[spec.key]?.enabled
         ).map((spec) => spec.key);
+        if (writtenVarKeys.length > 0) {
+          const nowTs = Date.now();
+          writeLastImpSyncTs(activeSpreadsheetId, nowTs);
+          setLastImpSyncTs(nowTs);
+        }
         const wroteFinalScore = Boolean(compositeSelection.finalScore);
         setLiveFormulaStatus((prev) => {
           const next = { ...prev };
@@ -601,6 +737,86 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
           </button>
 
           <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+            <button
+              type="button"
+              onClick={() => {
+                setWeeklyAutoSyncEnabled((prev) => {
+                  const next = !prev;
+                  writeWeeklyAutoSyncEnabled(next);
+                  if (next) {
+                    autoSyncAttemptedForSheetRef.current = null;
+                  }
+                  return next;
+                });
+              }}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-sans font-semibold text-[11px] cursor-pointer transition-colors ${
+                weeklyAutoSyncEnabled
+                  ? 'border-indigo-300 dark:border-indigo-700/80 bg-indigo-50/90 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-200 hover:bg-indigo-100 dark:hover:bg-indigo-900/70'
+                  : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700'
+              }`}
+              title={(() => {
+                const locale = lang === 'de' ? 'de-DE' : 'en-US';
+                const lastStr = lastImpSyncTs
+                  ? new Date(lastImpSyncTs).toLocaleDateString(locale)
+                  : lang === 'de'
+                  ? 'noch nie'
+                  : 'never';
+                const nextStr = lastImpSyncTs
+                  ? new Date(lastImpSyncTs + WEEKLY_IMP_AUTO_SYNC_INTERVAL_MS).toLocaleDateString(
+                      locale
+                    )
+                  : lang === 'de'
+                  ? 'sofort bei Formeländerung'
+                  : 'immediately on formula change';
+                if (!weeklyAutoSyncEnabled) {
+                  return lang === 'de'
+                    ? `Wöchentlicher Imp-Auto-Sync pausiert (zuletzt: ${lastStr}). Klicken zum Aktivieren (nur Testspalten, Live bleibt manuell).`
+                    : `Weekly Imp auto-sync paused (last: ${lastStr}). Click to enable (test columns only, Live stays manual).`;
+                }
+                return lang === 'de'
+                  ? `Aktiv: Schreibt geänderte Imp-Test-Formeln alle 7 Tage automatisch beim Öffnen des Checkers. Live-Spalten & Finale Punktzahl bleiben manuell. Zuletzt: ${lastStr} · Nächster: ${nextStr}.`
+                  : `Active: automatically updates changed Imp test formulas every 7 days when opening the Checker. Live columns & Final Score stay manual. Last: ${lastStr} · Next: ${nextStr}.`;
+              })()}
+            >
+              {isAutoSyncingImp ? (
+                <Loader2 className="w-3 h-3 animate-spin text-indigo-600 dark:text-indigo-400" />
+              ) : (
+                <CalendarClock
+                  className={`w-3 h-3 ${
+                    weeklyAutoSyncEnabled
+                      ? 'text-indigo-600 dark:text-indigo-400'
+                      : 'text-slate-400 dark:text-slate-500'
+                  }`}
+                />
+              )}
+              <span>
+                {isAutoSyncingImp
+                  ? lang === 'de'
+                    ? 'Auto-Test…'
+                    : 'Auto-Sync…'
+                  : lang === 'de'
+                  ? `Auto-Test 7T: ${weeklyAutoSyncEnabled ? 'An' : 'Aus'}`
+                  : `Auto-Test 7d: ${weeklyAutoSyncEnabled ? 'On' : 'Off'}`}
+              </span>
+            </button>
+            <button
+              type="button"
+              disabled={!isSheetsConnected || !accessToken || isExecuting || isPromotingLive || isAutoSyncingImp}
+              onClick={() => setShowRawBackupModal(true)}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-sans font-semibold text-[11px] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              title={
+                !accessToken
+                  ? lang === 'de'
+                    ? 'Bitte oben rechts mit Google anmelden'
+                    : 'Please sign in with Google at the top right'
+                  : lang === 'de'
+                  ? 'Raw-Messwerte aus einer Google-Sheets-Backup-Kopie per Modellname wiederherstellen'
+                  : 'Restore Raw measurements from a Google Sheets backup copy matched by model name'
+              }
+            >
+              <DatabaseBackup className="w-3 h-3 text-indigo-600 dark:text-indigo-400" />
+              <span>{lang === 'de' ? 'Raw-Backup…' : 'Raw Backup…'}</span>
+            </button>
             {onOpenMethodology && (
               <button
                 type="button"
@@ -624,7 +840,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
             {promotableKeys.length > 0 && (
               <button
                 type="button"
-                disabled={isPromotingLive || isExecuting || !canPromoteLive}
+                disabled={isPromotingLive || isExecuting || isAutoSyncingImp || !canPromoteLive}
                 onClick={handleOpenPromoteDialog}
                 title={
                   !accessToken
@@ -651,7 +867,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
             )}
             <button
               type="button"
-              disabled={isExecuting || isPromotingLive || !canExecute}
+              disabled={isExecuting || isPromotingLive || isAutoSyncingImp || !canExecute}
               onClick={() => setShowConfirmDialog(true)}
               title={
                 !accessToken
@@ -1229,6 +1445,25 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
             </div>
           </div>
         )}
+
+        <RawBackupRestoreModal
+          isOpen={showRawBackupModal}
+          onClose={() => setShowRawBackupModal(false)}
+          lang={lang}
+          activeSpreadsheetId={activeSpreadsheetId}
+          activeSheetId={activeSheetId}
+          activeSheetTitle={activeSheetTitle}
+          accessToken={accessToken}
+          aaReport={aaReport}
+          integrityReport={integrityReport}
+          gdpxReport={gdpxReport}
+          valsReport={valsReport}
+          onRefreshFromSheets={onRefreshFromSheets}
+          onSheetsAuthExpired={onSheetsAuthExpired}
+          onWriteSuccess={onWriteSuccess}
+          onWriteError={onWriteError}
+          onRestoreComplete={() => setFormulaCheckVersion((v) => v + 1)}
+        />
       </div>
     );
   }

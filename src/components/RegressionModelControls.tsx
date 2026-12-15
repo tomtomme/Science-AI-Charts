@@ -3,6 +3,12 @@ import { Minus, Plus } from 'lucide-react';
 import { RegressionOption } from '../data/regressionOptions';
 import { Language } from '../utils/i18n';
 import { Tooltip } from './Tooltip';
+import {
+  CONTROL_SHELL_CLASS,
+  STEPPER_BTN_CLASS,
+  STEPPER_ICON_CLASS,
+  STEPPER_VALUE_CLASS,
+} from './controlBarStyles';
 
 export interface RegressionModelControlsProps {
   lang: Language;
@@ -32,14 +38,14 @@ export const RegressionModelControls: React.FC<RegressionModelControlsProps> = (
   const activeRegression = options[regressionIndex] || options[0];
 
   return (
-    <div className="flex items-center gap-1.5 lg:gap-1 xl:gap-1.5 w-full sm:w-auto min-w-0 max-w-full">
+    <div className="flex items-center gap-2 min-[560px]:gap-1.5 lg:gap-1 xl:gap-1.5 w-full min-[560px]:w-auto min-w-0 max-w-full">
       <Tooltip
         title={lang === 'de' ? activeRegression.labelDe : activeRegression.labelEn}
         badge={lang === 'de' ? 'Modell' : 'Model'}
         position="bottom"
         align="center"
         width="w-96"
-        className="flex-1 sm:flex-none sm:w-auto max-w-full min-w-0"
+        className="flex-1 min-[560px]:flex-none min-[560px]:w-auto max-w-full min-w-0"
         content={
           <div className="space-y-2">
             <p className="leading-relaxed text-slate-200">
@@ -102,7 +108,9 @@ export const RegressionModelControls: React.FC<RegressionModelControlsProps> = (
           </div>
         }
       >
-        <div className="flex items-center gap-1 xl:gap-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-1.5 py-1 min-h-[34px] w-full sm:w-auto min-w-0 max-w-full cursor-pointer">
+        <div
+          className={`${CONTROL_SHELL_CLASS} flex items-center gap-1.5 min-[560px]:gap-1 w-full min-[560px]:w-auto min-w-0 max-w-full cursor-pointer`}
+        >
           <button
             type="button"
             onClick={(e) => {
@@ -111,15 +119,15 @@ export const RegressionModelControls: React.FC<RegressionModelControlsProps> = (
             }}
             disabled={regressionIndex <= 0}
             aria-label={lang === 'de' ? 'Vorheriges Regressionsmodell' : 'Previous regression model'}
-            className="w-7 h-7 sm:w-6 sm:h-6 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 disabled:opacity-30 cursor-pointer shrink-0 transition-colors"
+            className={STEPPER_BTN_CLASS}
             title="-1"
           >
-            <Minus className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
+            <Minus className={STEPPER_ICON_CLASS} />
           </button>
 
-          <div className="min-w-0 flex-1 sm:flex-none sm:w-[100px] md:w-[112px] xl:w-[132px] flex items-center">
+          <div className="min-w-0 flex-1 min-[560px]:flex-none min-[560px]:w-[104px] md:w-[116px] xl:w-[132px] flex items-center">
             <span
-              className="text-xs font-mono font-bold px-2 py-0.5 rounded text-white shadow-2xs flex items-center justify-center truncate w-full hover:opacity-95 transition-opacity"
+              className={`${STEPPER_VALUE_CLASS} text-white shadow-2xs truncate w-full hover:opacity-95 transition-opacity`}
               style={{ backgroundColor: activeRegression.color }}
             >
               <span className="truncate">
@@ -136,10 +144,10 @@ export const RegressionModelControls: React.FC<RegressionModelControlsProps> = (
             }}
             disabled={regressionIndex >= options.length - 1}
             aria-label={lang === 'de' ? 'Nächstes Regressionsmodell' : 'Next regression model'}
-            className="w-7 h-7 sm:w-6 sm:h-6 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 disabled:opacity-30 cursor-pointer shrink-0 transition-colors"
+            className={STEPPER_BTN_CLASS}
             title="+1"
           >
-            <Plus className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
+            <Plus className={STEPPER_ICON_CLASS} />
           </button>
         </div>
       </Tooltip>
@@ -158,14 +166,14 @@ export const RegressionModelControls: React.FC<RegressionModelControlsProps> = (
             ? 'Kein Parameter für dieses Modell'
             : 'No parameter for this model'
         }
-        className={`flex items-center justify-center bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-1 min-h-[34px] shrink-0 ${
+        className={`${CONTROL_SHELL_CLASS} flex items-center justify-center shrink-0 ${
           activeRegression.id !== 'polynomial' && activeRegression.id !== 'loess'
-            ? 'opacity-40 cursor-not-allowed'
+            ? 'opacity-45 cursor-not-allowed'
             : ''
         }`}
       >
         {activeRegression.id === 'polynomial' ? (
-          <div className="w-[68px] xl:w-[76px] h-6 flex items-center bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded px-1 xl:px-1.5 shadow-2xs">
+          <div className="w-[76px] min-[560px]:w-[68px] xl:w-[76px] h-8 min-[560px]:h-6 flex items-center bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-md px-1.5 min-[560px]:px-1 xl:px-1.5 shadow-2xs">
             <input
               type="number"
               min={2}
@@ -177,14 +185,14 @@ export const RegressionModelControls: React.FC<RegressionModelControlsProps> = (
                 const val = parseInt(e.target.value, 10);
                 if (!isNaN(val)) onPolyDegreeChange(Math.min(4, Math.max(2, val)));
               }}
-              className="w-full bg-transparent font-mono text-xs font-bold text-slate-800 dark:text-slate-200 focus:outline-hidden text-right pr-0.5 xl:pr-1"
+              className="w-full bg-transparent font-mono text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-hidden text-right pr-1"
             />
-            <span className="text-xs font-mono text-slate-600 dark:text-slate-400 select-none">
+            <span className="text-xs min-[560px]:text-[11px] font-mono text-slate-600 dark:text-slate-400 select-none">
               {lang === 'de' ? 'Grad' : 'deg'}
             </span>
           </div>
         ) : activeRegression.id === 'loess' ? (
-          <div className="w-[68px] xl:w-[76px] h-6 flex items-center bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded px-1 xl:px-1.5 shadow-2xs">
+          <div className="w-[76px] min-[560px]:w-[68px] xl:w-[76px] h-8 min-[560px]:h-6 flex items-center bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-md px-1.5 min-[560px]:px-1 xl:px-1.5 shadow-2xs">
             <input
               type="number"
               min={10}
@@ -196,14 +204,14 @@ export const RegressionModelControls: React.FC<RegressionModelControlsProps> = (
                 const val = parseInt(e.target.value, 10);
                 if (!isNaN(val)) onLoessSpanChange(Math.min(100, Math.max(10, val)));
               }}
-              className="w-full bg-transparent font-mono text-xs font-bold text-slate-800 dark:text-slate-200 focus:outline-hidden text-right pr-0.5 xl:pr-1"
+              className="w-full bg-transparent font-mono text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-hidden text-right pr-1"
             />
-            <span className="text-xs font-mono text-slate-600 dark:text-slate-400 select-none">
+            <span className="text-xs min-[560px]:text-[11px] font-mono text-slate-600 dark:text-slate-400 select-none">
               %
             </span>
           </div>
         ) : (
-          <div className="w-[68px] xl:w-[76px] h-6 flex items-center justify-center font-mono text-xs text-slate-600 dark:text-slate-400 bg-slate-100/60 dark:bg-slate-800/40 rounded border border-transparent select-none">
+          <div className="w-[76px] min-[560px]:w-[68px] xl:w-[76px] h-8 min-[560px]:h-6 flex items-center justify-center font-mono text-xs text-slate-500 dark:text-slate-400 bg-white/50 dark:bg-slate-700/40 rounded-md border border-transparent select-none">
             —
           </div>
         )}

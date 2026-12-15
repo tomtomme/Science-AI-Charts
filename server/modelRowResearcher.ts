@@ -1955,7 +1955,7 @@ export async function researchNewModelRowDraft(
       aaMatch?.price1mInputTokens != null
         ? `API price: $${aaMatch.price1mInputTokens}/1M input, $${aaMatch.price1mOutputTokens ?? '?'}/1M output`
         : '',
-      matchingLabPlans.length > 0
+      !baseOpenWeights && matchingLabPlans.length > 0
         ? `Known lab browser plans for ${matchingLabPlans[0].lab}: ${matchingLabPlans
             .map((p) => `${p.planName} (DE: ${p.deMonthly || '-'}, US: ${p.usMonthly || '-'})`)
             .join('; ')}`
@@ -1997,8 +1997,8 @@ Return ONLY a single valid JSON object matching the schema:
   Do NOT include "+free JASP API use" (the app adds/removes that suffix automatically).
 - chatLink: Official browser chat/app/playground URL (https://...). ALWAYS provide the real Chat/App URL even for paid models (NEVER write "paid" or "better version above"), OR "" if unknown/API-only (NEVER invent unverified URLs)
 - apiLink: Direct URL to the official API key console/docs or verified catalog page (https://...), OR "" if unknown
-- priceDeMonthly: Monthly browser chat subscription cost in Germany (e.g. "23€", "0-8€", "90-180€") or "" if free/API-only/no consumer subscription
-- priceUsMonthly: Monthly browser chat subscription cost in USA (e.g. "$20", "$0-8", "$100-200") or "" if free/API-only/no consumer subscription
+- priceDeMonthly: Monthly browser chat subscription cost in Germany (e.g. "23€", "0-8€", "90-180€") or "" if free/open-weights/API-only/no consumer subscription. For open-weight models (e.g. Gemma, Llama, gpt-oss, Qwen, DeepSeek), return "" — NEVER enter API token prices or an unrelated flagship subscription of the same lab!
+- priceUsMonthly: Monthly browser chat subscription cost in USA (e.g. "$20", "$0-8", "$100-200") or "" if free/open-weights/API-only/no consumer subscription. For open-weight models, return "" — NEVER enter API token prices or an unrelated flagship subscription of the same lab!
 
 Context:
 ${contextLines}`;
@@ -2108,11 +2108,13 @@ ${contextLines}`;
     (d) => d.match.test(finalCompany) || d.match.test(finalCanonical)
   );
 
-  // Pull sensible default DE/US price from known lab plans if LLM didn't return one
+  // Pull sensible default DE/US price from known lab plans ONLY for closed-weight models when Gemini is unavailable
   const stdPlan =
-    matchingLabPlans.find((p) => p.tierKey === 'standard') ||
-    matchingLabPlans.find((p) => p.tierKey === 'pro') ||
-    matchingLabPlans[0];
+    !baseOpenWeights
+      ? matchingLabPlans.find((p) => p.tierKey === 'standard') ||
+        matchingLabPlans.find((p) => p.tierKey === 'pro') ||
+        matchingLabPlans[0]
+      : undefined;
   const defaultPriceDe = stdPlan?.deMonthly || '';
   const defaultPriceUs = stdPlan?.usMonthly || '';
 
@@ -2364,16 +2366,43 @@ ${contextLines}`;
   ]);
 
   // Consequent links: ALWAYS real Chat/App URL in Col P and API-Key URL in Col Q (never "paid" / "better version above")
-  const finalChatLink = matchedLabDefaults?.chatLink || verifiedAiChatLink || '';
+  const isGoogleGemma = /\bgemma\b/i.test(finalCanonical);
+  const labChatLink = isGoogleGemma
+    ? 'https://aistudio.google.com'
+    : matchedLabDefaults?.chatLink || '';
+  const finalChatLink =
+    labChatLink ||
+    verifiedAiChatLink ||
+    (finalIsOpenWeights && webEvidence.huggingFaceId
+      ? `https://huggingface.co/${webEvidence.huggingFaceId}`
+      : '');
   const finalApiLink =
     prioritizedFreeApiLink ||
     matchedLabDefaults?.apiLink ||
     webEvidence.officialProviderDocUrl ||
     fallbackCatalogApiLink ||
     verifiedAiApiLink;
-  const finalPriceDe = (String(aiResult?.priceDeMonthly || '').trim() || defaultPriceDe).slice(0, 30);
-  const finalPriceUs = (String(aiResult?.priceUsMonthly || '').trim() || defaultPriceUs).slice(0, 30);
-  const effectiveIsPaidOnly = hasPaidChatPrice(finalPriceDe, finalPriceUs) || finalIsPaidOnly;
+  // Respect Gemini's explicit "" (= free / no consumer subscription) instead of overwriting it with a paid lab plan.
+  // Open-weight models never inherit a lab's paid flagship subscription (e.g. Google AI Plus 5€ for Gemma 4).
+  const aiProvidedPriceDe = aiResult ? String(aiResult.priceDeMonthly || '').trim() : null;
+  const aiProvidedPriceUs = aiResult ? String(aiResult.priceUsMonthly || '').trim() : null;
+  const finalPriceDe = (
+    finalIsOpenWeights
+      ? ''
+      : aiProvidedPriceDe !== null
+      ? aiProvidedPriceDe
+      : defaultPriceDe
+  ).slice(0, 30);
+  const finalPriceUs = (
+    finalIsOpenWeights
+      ? ''
+      : aiProvidedPriceUs !== null
+      ? aiProvidedPriceUs
+      : defaultPriceUs
+  ).slice(0, 30);
+  const effectiveIsPaidOnly = finalIsOpenWeights
+    ? false
+    : hasPaidChatPrice(finalPriceDe, finalPriceUs) || finalIsPaidOnly;
 
   const finalApiEndpointUrl =
     prioritizedFreeEndpointUrl ||

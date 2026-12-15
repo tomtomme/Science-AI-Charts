@@ -3516,10 +3516,11 @@ export async function executeImputationColumnsSetup(params: {
     };
   }
 
-  // 1. Fresh read from Google Sheets API (spreadsheet locale + grid values + exact boldMask)
-  const [spreadsheetMeta, freshGrid] = await Promise.all([
+  // 1. Fresh read from Google Sheets API (spreadsheet locale + grid values + exact boldMask + formulas)
+  const [spreadsheetMeta, freshGrid, preFormulas] = await Promise.all([
     fetchSpreadsheetMetadata(spreadsheetId, accessToken),
     fetchSheetGridWithFormatting(spreadsheetId, sheetTitle, accessToken),
+    fetchSheetValues(spreadsheetId, sheetTitle, accessToken, 'FORMULA'),
   ]);
   const useCommaDecimalSyntax = isCommaDecimalLocale(spreadsheetMeta.locale);
   const preLayout = detectSheetColumns(freshGrid.rows);
@@ -3553,15 +3554,21 @@ export async function executeImputationColumnsSetup(params: {
       preExistingRawKeys.add(spec.key);
       continue;
     }
+    const primaryAnchorFormula = (preFormulas[anchorRow - 1]?.[primaryCol] ?? '').trim();
+    const primaryUsesArrayFormula = /^=(?:MAP|ARRAYFORMULA)\(/i.test(
+      normalizeFormulaForDiff(primaryAnchorFormula)
+    );
     const liveMap = liveByVar[spec.key];
     const rowMap = new Map<number, number>();
 
     for (const rowNum of modelRowNumbers) {
       const rIdx = rowNum - 1;
-      // Copy confirmed bold measured value from the old column
+      // Copy confirmed bold literal measured value from the old column — NEVER copy formula-computed/imputed cells!
+      const cellFormula = (preFormulas[rIdx]?.[primaryCol] ?? '').trim();
+      const isFormulaCell = primaryUsesArrayFormula || cellFormula.startsWith('=');
       const oldVal = parseSheetNumericValue(freshGrid.rows[rIdx]?.[primaryCol]);
       const isBold = freshGrid.boldMask[rIdx]?.[primaryCol] === true;
-      if (oldVal !== null && isBold) {
+      if (!isFormulaCell && oldVal !== null && isBold) {
         rowMap.set(rowNum, oldVal);
         continue;
       }
@@ -4255,35 +4262,47 @@ export async function promoteImpFormulasToLive(params: {
       }
     }
 
-    // 1. Safety backfill: rescue any bold measured value (or 🔮 future value) in Live that is missing in Raw
+    // 1. Safety backfill: ONLY when Live does NOT already run a spilling =MAP/=ARRAYFORMULA formula!
+    // If Live already uses an array formula, every empty-Raw row in Live is a formula-imputed value
+    // and MUST NEVER be copied back into Raw (even if static/conditional bold formatting is present).
+    const primaryAnchorFormula = (liveFormulas[anchorRow - 1]?.[primaryCol] ?? '').trim();
+    const primaryAlreadyUsesArrayFormula = /^=(?:MAP|ARRAYFORMULA)\(/i.test(
+      normalizeFormulaForDiff(primaryAnchorFormula)
+    );
     let rawBackfilledForCol = 0;
-    for (let rowNum = minHistoryRow; rowNum <= lastHistoryRow; rowNum++) {
-      const rIdx = rowNum - 1;
-      const existingRaw = (freshGrid.rows[rIdx]?.[rawCol] || '').trim();
-      if (existingRaw !== '') continue;
+    if (!primaryAlreadyUsesArrayFormula) {
+      for (let rowNum = minHistoryRow; rowNum <= lastHistoryRow; rowNum++) {
+        const rIdx = rowNum - 1;
+        const existingRaw = (freshGrid.rows[rIdx]?.[rawCol] || '').trim();
+        if (existingRaw !== '') continue;
 
-      const primaryNum = parseSheetNumericValue(freshGrid.rows[rIdx]?.[primaryCol]);
-      if (primaryNum === null) continue;
+        // Never backfill formula-computed cells (only literal typed measurements)
+        const cellFormula = (liveFormulas[rIdx]?.[primaryCol] ?? '').trim();
+        if (cellFormula.startsWith('=')) continue;
 
-      const isBoldMeasured = Boolean(freshGrid.boldMask[rIdx]?.[primaryCol]);
-      const nameLabel = (freshGrid.rows[rIdx]?.[layout.colNameLabel] || '').trim();
-      const modelName = (freshGrid.rows[rIdx]?.[layout.colModelName] || '').trim();
-      const isFutureRow = nameLabel.includes('🔮') || modelName.includes('🔮');
+        const primaryNum = parseSheetNumericValue(freshGrid.rows[rIdx]?.[primaryCol]);
+        if (primaryNum === null) continue;
 
-      if (!isBoldMeasured && !isFutureRow) continue;
+        const isBoldMeasured = Boolean(freshGrid.boldMask[rIdx]?.[primaryCol]);
+        const nameLabel = (freshGrid.rows[rIdx]?.[layout.colNameLabel] || '').trim();
+        const modelName = (freshGrid.rows[rIdx]?.[layout.colModelName] || '').trim();
+        const isFutureRow = nameLabel.includes('🔮') || modelName.includes('🔮');
 
-      let valueToWrite = primaryNum;
-      if (spec.key === 'integrity' && primaryNum >= 0 && primaryNum <= 100) {
-        valueToWrite = Math.round((4 * primaryNum - 300) * 10) / 10;
+        if (!isBoldMeasured && !isFutureRow) continue;
+
+        let valueToWrite = primaryNum;
+        if (spec.key === 'integrity' && primaryNum >= 0 && primaryNum <= 100) {
+          valueToWrite = Math.round((4 * primaryNum - 300) * 10) / 10;
+        }
+
+        cellBlocks.push({
+          startRow0Based: rIdx,
+          startCol0Based: rawCol,
+          rows: [[valueToWrite]],
+        });
+        rawBackfilledForCol += 1;
+        backfilledRawCount += 1;
       }
-
-      cellBlocks.push({
-        startRow0Based: rIdx,
-        startCol0Based: rawCol,
-        rows: [[valueToWrite]],
-      });
-      rawBackfilledForCol += 1;
-      backfilledRawCount += 1;
     }
 
     // 2. Rewrite ONLY the header literal in the exact verified Imp MAP formula
@@ -4359,3 +4378,124 @@ export async function promoteImpFormulasToLive(params: {
     addedConditionalRulesCount,
   };
 }
+
+export interface SyncImpTestFormulasResult {
+  updatedCount: number;
+  updatedKeys: ImputationVariableKey[];
+  updatedLabels: string[];
+  anchorRow: number;
+  lastHistoryRow: number;
+}
+
+/**
+ * Strictly updates ONLY existing `Imp` test-column spilling `=MAP(...)` formulas for the requested keys.
+ * Safety guarantees (designed for automated weekly test-column refreshes):
+ * - NEVER inserts or deletes columns
+ * - NEVER modifies Live primary columns, Raw measured columns, or the Final Score column
+ * - NEVER modifies headers outside the Imp column's own MAP anchor output
+ * - Skips any variable whose dedicated Imp or Raw column does not already exist
+ */
+export async function syncImpTestFormulasOnly(params: {
+  spreadsheetId: string;
+  sheetId: number;
+  sheetTitle: string;
+  accessToken: string;
+  keys: ImputationVariableKey[];
+}): Promise<SyncImpTestFormulasResult> {
+  const { spreadsheetId, sheetId, sheetTitle, accessToken, keys } = params;
+  const uniqueKeys = Array.from(new Set(keys));
+  if (uniqueKeys.length === 0) {
+    return {
+      updatedCount: 0,
+      updatedKeys: [],
+      updatedLabels: [],
+      anchorRow: 35,
+      lastHistoryRow: 35,
+    };
+  }
+
+  const [spreadsheetMeta, freshRows] = await Promise.all([
+    fetchSpreadsheetMetadata(spreadsheetId, accessToken),
+    fetchSheetValues(spreadsheetId, sheetTitle, accessToken, 'FORMATTED_VALUE'),
+  ]);
+  const useCommaDecimalSyntax = isCommaDecimalLocale(spreadsheetMeta.locale);
+  const layout = detectSheetColumns(freshRows);
+  const { minHistoryRow, lastHistoryRow, modelRowNumbers } = findHistoryRowBounds(
+    freshRows,
+    layout
+  );
+  const { histHeaderRow1Based, anchorRow } = findHistoryHeaderRows(
+    freshRows,
+    layout,
+    minHistoryRow
+  );
+  const hasHeaderAnchor = histHeaderRow1Based > 0 && anchorRow === histHeaderRow1Based;
+  const liveFits = fitAllLiveImputations(freshRows, layout, modelRowNumbers);
+
+  const cellBlocks: GridRangeCellBlock[] = [];
+  const updatedKeys: ImputationVariableKey[] = [];
+  const updatedLabels: string[] = [];
+
+  for (const key of uniqueKeys) {
+    const spec = IMPUTATION_VARIABLE_SPECS.find((s) => s.key === key);
+    if (!spec) continue;
+    const impCol = spec.getImpCol(layout);
+    const rawCol = spec.getRawCol(layout);
+    // Strict guard: only touch pre-existing dedicated Imp test columns (never create columns or touch Live/Raw)
+    if (impCol === undefined || rawCol === undefined || impCol < 0 || rawCol < 0) continue;
+
+    const impHeaderLabel = hasHeaderAnchor
+      ? resolveAnchorHeaderLabel(freshRows, anchorRow, impCol, spec.impHeader)
+      : undefined;
+
+    const rawArrayFormula = spec.defaultWriteFormula
+      ? buildImputationArrayFormula(spec.key, anchorRow, lastHistoryRow, layout, {
+          integrityEb: liveFits.integrity,
+          liveFits,
+          minHistoryRow: anchorRow,
+          maxHistoryRow: lastHistoryRow,
+          headerLabel: impHeaderLabel,
+        })
+      : spec.key === 'integrity'
+      ? buildIntegrityRawRescaleArrayFormula(
+          rawCol,
+          anchorRow,
+          lastHistoryRow,
+          layout,
+          impHeaderLabel
+        )
+      : buildRawPassthroughArrayFormula(
+          rawCol,
+          anchorRow,
+          lastHistoryRow,
+          layout,
+          impHeaderLabel
+        );
+
+    const localizedArrayFormula = localizeFormulaForLocale(rawArrayFormula, useCommaDecimalSyntax);
+    const impColMatrix: Array<Array<string | number | null>> = [[localizedArrayFormula]];
+    for (let rowNum = anchorRow + 1; rowNum <= lastHistoryRow; rowNum++) {
+      impColMatrix.push([null]);
+    }
+    cellBlocks.push({
+      startRow0Based: anchorRow - 1,
+      startCol0Based: impCol,
+      rows: impColMatrix,
+    });
+    updatedKeys.push(spec.key);
+    updatedLabels.push(`${columnIndexToA1(impCol)} (${spec.impHeader})`);
+  }
+
+  if (cellBlocks.length > 0) {
+    await batchUpdateCellsGrid(spreadsheetId, sheetId, cellBlocks, accessToken);
+  }
+
+  return {
+    updatedCount: updatedKeys.length,
+    updatedKeys,
+    updatedLabels,
+    anchorRow,
+    lastHistoryRow,
+  };
+}
+

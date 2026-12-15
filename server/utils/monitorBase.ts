@@ -7,6 +7,7 @@ import {
   formatExactScore,
 } from '../../src/utils/monitorPrefSanitizer.ts';
 import { writeFileAtomic } from './atomicFileWrite.ts';
+import { computeSheetSnapshotsFingerprint } from '../../src/utils/sheetFingerprint.ts';
 
 export { sanitizeIgnoredIds, sanitizeManualMappings, formatExactScore };
 
@@ -504,6 +505,9 @@ export function createMonitorRuntime<
             diffs,
             counts,
           }),
+          ...(sheetModels.length > 0
+            ? { sheetSnapshotsFingerprint: computeSheetSnapshotsFingerprint(sheetModels) }
+            : {}),
           ignoredIds: effectiveIgnoredIds,
           manualMappings: activeMappings,
         } as TReport;
@@ -646,6 +650,9 @@ export function createMonitorRuntime<
       updatedReport = {
         ...updatedReport,
         diffs: nextDiffs,
+        ...(sheetModels.length > 0
+          ? { sheetSnapshotsFingerprint: computeSheetSnapshotsFingerprint(sheetModels) }
+          : {}),
         ignoredIds,
         manualMappings: effectiveMappings,
         ...counts,

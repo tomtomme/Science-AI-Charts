@@ -23,6 +23,7 @@ import {
   getResolvedDimensionShortLabel,
   getOptimalTooltipPosition,
 } from './correlationHelpers';
+import { PLOT_ACTION_BTN_BASE, PLOT_ACTION_BTN_IDLE } from '../controlBarStyles';
 
 export interface SingleCorrelationPlotProps {
   allModels: ModelRecord[];
@@ -622,7 +623,7 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
             <button
               type="button"
               onClick={onSwapAxes}
-              className="flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 hover:border-blue-400 transition-all cursor-pointer text-[11px] sm:text-xs font-mono shadow-2xs whitespace-nowrap shrink-0"
+              className={`${PLOT_ACTION_BTN_BASE} ${PLOT_ACTION_BTN_IDLE}`}
             >
               <ArrowLeftRight className="hidden sm:inline w-3 h-3 text-blue-600 dark:text-blue-400 shrink-0" />
               <span className="sm:hidden">{'X⇄Y'}</span>
@@ -658,7 +659,7 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
             <button
               type="button"
               onClick={onToggleMetric}
-              className="flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 hover:border-blue-400 transition-all cursor-pointer text-[11px] sm:text-xs font-mono shadow-2xs whitespace-nowrap shrink-0"
+              className={`${PLOT_ACTION_BTN_BASE} ${PLOT_ACTION_BTN_IDLE}`}
             >
               <ArrowLeftRight className="hidden sm:inline w-3 h-3 text-blue-600 dark:text-blue-400 shrink-0" />
               <span className={metric === 'pearson' ? 'font-bold text-blue-700 dark:text-blue-400' : 'text-slate-600 dark:text-slate-400'}>
@@ -702,6 +703,13 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
             </div>
           </Tooltip>
         </div>
+      </div>
+
+      {/* Mobile Swipe Hint */}
+      <div className="flex sm:hidden items-center justify-center py-1 border-b border-slate-100 dark:border-slate-800/80 bg-slate-50/40 dark:bg-slate-900/30">
+        <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
+          {lang === 'de' ? '← Diagramm wischen →' : '← Swipe chart →'}
+        </span>
       </div>
 
       {/* Scatterplot Canvas Container (Rectangular) */}
@@ -783,17 +791,27 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
         </div>
 
         {/* SVG Scatterplot (Quadratic 1:1) — memoized base + single-dot hover overlay */}
-        <svg
-          ref={svgRef}
-          role="img"
-          aria-label={
-            lang === 'de'
-              ? `Streudiagramm: ${xDimLabel} gegen ${yDimLabel} (${renderedDots.length} Modelle)`
-              : `Scatterplot: ${xDimLabel} vs ${yDimLabel} (${renderedDots.length} models)`
-          }
-          viewBox={`0 0 ${svgWidth} ${svgHeight}`}
-          className="w-full h-auto aspect-square overflow-visible"
+        <div
+          onScroll={() => {
+            if (hoveredPoint) {
+              clearCloseTimeout();
+              setHoveredPoint(null);
+            }
+          }}
+          className="w-full overflow-x-auto overflow-y-hidden custom-scrollbar pb-2 mb-7 sm:pb-0 sm:mb-0 overscroll-x-contain"
         >
+          <div className="w-[640px] sm:w-full">
+            <svg
+              ref={svgRef}
+              role="img"
+              aria-label={
+                lang === 'de'
+                  ? `Streudiagramm: ${xDimLabel} gegen ${yDimLabel} (${renderedDots.length} Modelle)`
+                  : `Scatterplot: ${xDimLabel} vs ${yDimLabel} (${renderedDots.length} models)`
+              }
+              viewBox={`0 0 ${svgWidth} ${svgHeight}`}
+              className="block w-full h-auto aspect-square overflow-visible"
+            >
           <CorrelationSvgBase
             svgWidth={svgWidth}
             svgHeight={svgHeight}
@@ -851,7 +869,9 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
               />
             </g>
           )}
-        </svg>
+            </svg>
+          </div>
+        </div>
 
         {/* CLICKABLE X-AXIS TITLE BUTTON (Directly at the Bottom Center of the X-Axis) */}
         <div className="absolute bottom-1 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1">

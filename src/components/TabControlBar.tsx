@@ -30,6 +30,13 @@ import { Language, TRANSLATIONS } from '../utils/i18n';
 import { RegressionModelControls } from './RegressionModelControls';
 import { UnifiedImputationSlider } from './UnifiedImputationSlider';
 import type { CorrelationDataSource } from '../utils/correlationUtils';
+import {
+  CONTROL_SHELL_CLASS,
+  SEGMENT_BTN_BASE,
+  STANDALONE_BTN_ACTIVE_BLUE,
+  STANDALONE_BTN_BASE,
+  STANDALONE_BTN_IDLE,
+} from './controlBarStyles';
 
 interface TabControlBarProps {
   lang: Language;
@@ -210,19 +217,19 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
           aria-label={lang === 'de' ? 'Hauptansichten' : 'Main views'}
           className="flex flex-col min-[560px]:flex-row min-[560px]:flex-wrap min-[560px]:items-center gap-1.5 min-[560px]:gap-0.5 md:gap-1.5 lg:gap-1 xl:gap-1.5 p-1 min-[560px]:p-0.5 md:p-1 lg:p-0.5 xl:p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl w-full min-[560px]:w-fit min-[560px]:shrink-0 max-w-full"
         >
-          <div className="grid grid-cols-2 min-[500px]:grid-cols-4 min-[560px]:flex min-[560px]:flex-wrap min-[560px]:items-center gap-1 min-[560px]:gap-0.5 bg-slate-200/70 dark:bg-slate-700/60 rounded-lg p-0.5 min-[560px]:shrink-0 max-w-full">
+          <div className="grid grid-cols-2 min-[500px]:grid-cols-4 min-[560px]:flex min-[560px]:flex-wrap min-[560px]:items-center gap-1 min-[560px]:gap-0.5 bg-slate-200/70 dark:bg-slate-700/60 rounded-lg p-1 min-[560px]:p-0.5 min-[560px]:shrink-0 max-w-full">
             <button
               type="button"
               role="tab"
               aria-selected={activeTab === 'benchmark' && benchmarkView === 'barchart'}
               onClick={() => onSelectBenchmarkView('barchart')}
-              className={`flex items-center justify-center min-[560px]:justify-start gap-1.5 min-[560px]:gap-0.5 md:gap-1 lg:gap-0.5 xl:gap-1.5 px-2.5 min-[560px]:px-1 sm:px-1.5 md:px-2 lg:px-1.5 xl:px-3 py-2 min-[560px]:py-1.5 text-xs min-[560px]:text-[11px] md:text-xs lg:text-[11px] xl:text-xs font-semibold rounded-md transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`flex items-center justify-center min-[560px]:justify-start gap-1.5 min-[560px]:gap-0.5 md:gap-1 lg:gap-0.5 xl:gap-1.5 min-h-[40px] min-[560px]:min-h-0 px-2.5 min-[560px]:px-1 sm:px-1.5 md:px-2 lg:px-1.5 xl:px-3 py-2 min-[560px]:py-1.5 text-xs min-[560px]:text-[11px] md:text-xs lg:text-[11px] xl:text-xs font-semibold rounded-md transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                 activeTab === 'benchmark' && benchmarkView === 'barchart'
                   ? 'bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-xs'
                   : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
               }`}
             >
-              <BarChart2 className="w-3.5 h-3.5 min-[560px]:w-3 min-[560px]:h-3 md:w-3.5 md:h-3.5 shrink-0" />
+              <BarChart2 className="w-4 h-4 min-[560px]:w-3 min-[560px]:h-3 md:w-3.5 md:h-3.5 shrink-0" />
               <span>{lang === 'de' ? 'Rangliste' : 'Ranking'}</span>
             </button>
 
@@ -231,13 +238,13 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
               role="tab"
               aria-selected={activeTab === 'benchmark' && benchmarkView === 'compare'}
               onClick={() => onSelectBenchmarkView('compare')}
-              className={`flex items-center justify-center min-[560px]:justify-start gap-1.5 min-[560px]:gap-0.5 md:gap-1 lg:gap-0.5 xl:gap-1.5 px-2.5 min-[560px]:px-1 sm:px-1.5 md:px-2 lg:px-1.5 xl:px-3 py-2 min-[560px]:py-1.5 text-xs min-[560px]:text-[11px] md:text-xs lg:text-[11px] xl:text-xs font-semibold rounded-md transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`flex items-center justify-center min-[560px]:justify-start gap-1.5 min-[560px]:gap-0.5 md:gap-1 lg:gap-0.5 xl:gap-1.5 min-h-[40px] min-[560px]:min-h-0 px-2.5 min-[560px]:px-1 sm:px-1.5 md:px-2 lg:px-1.5 xl:px-3 py-2 min-[560px]:py-1.5 text-xs min-[560px]:text-[11px] md:text-xs lg:text-[11px] xl:text-xs font-semibold rounded-md transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                 activeTab === 'benchmark' && benchmarkView === 'compare'
                   ? 'bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-xs'
                   : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
               }`}
             >
-              <Columns2 className="w-3.5 h-3.5 min-[560px]:w-3 min-[560px]:h-3 md:w-3.5 md:h-3.5 text-emerald-500 shrink-0" />
+              <Columns2 className="w-4 h-4 min-[560px]:w-3 min-[560px]:h-3 md:w-3.5 md:h-3.5 text-emerald-500 shrink-0" />
               <span>{lang === 'de' ? 'Vergleich' : 'Compare'}</span>
               {compareQueuedCount > 0 && !(activeTab === 'benchmark' && benchmarkView === 'compare') && (
                 <span className="ml-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-emerald-600 text-white text-[10px] leading-[16px] text-center font-mono font-bold tabular-nums">
@@ -251,13 +258,13 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
               role="tab"
               aria-selected={activeTab === 'benchmark' && benchmarkView === 'timeline'}
               onClick={() => onSelectBenchmarkView('timeline')}
-              className={`flex items-center justify-center min-[560px]:justify-start gap-1.5 min-[560px]:gap-0.5 md:gap-1 lg:gap-0.5 xl:gap-1.5 px-2.5 min-[560px]:px-1 sm:px-1.5 md:px-2 lg:px-1.5 xl:px-3 py-2 min-[560px]:py-1.5 text-xs min-[560px]:text-[11px] md:text-xs lg:text-[11px] xl:text-xs font-semibold rounded-md transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`flex items-center justify-center min-[560px]:justify-start gap-1.5 min-[560px]:gap-0.5 md:gap-1 lg:gap-0.5 xl:gap-1.5 min-h-[40px] min-[560px]:min-h-0 px-2.5 min-[560px]:px-1 sm:px-1.5 md:px-2 lg:px-1.5 xl:px-3 py-2 min-[560px]:py-1.5 text-xs min-[560px]:text-[11px] md:text-xs lg:text-[11px] xl:text-xs font-semibold rounded-md transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                 activeTab === 'benchmark' && benchmarkView === 'timeline'
                   ? 'bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-xs'
                   : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
               }`}
             >
-              <TrendingUp className="w-3.5 h-3.5 min-[560px]:w-3 min-[560px]:h-3 md:w-3.5 md:h-3.5 text-rose-500 shrink-0" />
+              <TrendingUp className="w-4 h-4 min-[560px]:w-3 min-[560px]:h-3 md:w-3.5 md:h-3.5 text-rose-500 shrink-0" />
               <span>{lang === 'de' ? 'Zeitreihe' : 'Timeline'}</span>
             </button>
 
@@ -266,64 +273,67 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
               role="tab"
               aria-selected={activeTab === 'benchmark' && benchmarkView === 'correlations'}
               onClick={() => onSelectBenchmarkView('correlations')}
-              className={`flex items-center justify-center min-[560px]:justify-start gap-1.5 min-[560px]:gap-0.5 md:gap-1 lg:gap-0.5 xl:gap-1.5 px-2.5 min-[560px]:px-1 sm:px-1.5 md:px-2 lg:px-1.5 xl:px-3 py-2 min-[560px]:py-1.5 text-xs min-[560px]:text-[11px] md:text-xs lg:text-[11px] xl:text-xs font-semibold rounded-md transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`flex items-center justify-center min-[560px]:justify-start gap-1.5 min-[560px]:gap-0.5 md:gap-1 lg:gap-0.5 xl:gap-1.5 min-h-[40px] min-[560px]:min-h-0 px-2.5 min-[560px]:px-1 sm:px-1.5 md:px-2 lg:px-1.5 xl:px-3 py-2 min-[560px]:py-1.5 text-xs min-[560px]:text-[11px] md:text-xs lg:text-[11px] xl:text-xs font-semibold rounded-md transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                 activeTab === 'benchmark' && benchmarkView === 'correlations'
                   ? 'bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-xs'
                   : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
               }`}
             >
-              <GitCompare className="w-3.5 h-3.5 min-[560px]:w-3 min-[560px]:h-3 md:w-3.5 md:h-3.5 text-indigo-500 shrink-0" />
+              <GitCompare className="w-4 h-4 min-[560px]:w-3 min-[560px]:h-3 md:w-3.5 md:h-3.5 text-indigo-500 shrink-0" />
               <span>{lang === 'de' ? 'Analyse' : 'Analysis'}</span>
             </button>
           </div>
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'labs'}
-            onClick={onSelectLabsTab}
-            className={`flex items-center justify-center min-[560px]:justify-start gap-1.5 min-[560px]:gap-0.5 md:gap-1 lg:gap-0.5 xl:gap-1.5 px-3 min-[560px]:px-1 sm:px-1.5 md:px-2 lg:px-1.5 xl:px-3 py-2 min-[560px]:py-1.5 text-xs min-[560px]:text-[11px] md:text-xs lg:text-[11px] xl:text-xs font-semibold rounded-md transition-all cursor-pointer whitespace-nowrap shrink-0 w-full min-[560px]:w-auto ${
-              activeTab === 'labs'
-                ? 'bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-xs'
-                : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
-            }`}
-          >
-            <Building2 className="w-3.5 h-3.5 min-[560px]:w-3 min-[560px]:h-3 md:w-3.5 md:h-3.5 shrink-0" />
-            <span>{lang === 'de' ? 'Ökosystem' : 'Ecosystem'}</span>
-          </button>
-
-          {onCopyShareLink && (
-            <Tooltip
-              title={lang === 'de' ? 'Ansicht teilen' : 'Share current view'}
-              content={
-                lang === 'de'
-                  ? 'Kopiert einen direkten Link mit allen aktuell aktiven Filtern, Kategorien, Vergleichsmodellen und Gewichtungen.'
-                  : 'Copies a direct link preserving all active filters, categories, compared models, and custom weights.'
-              }
-              align="center"
-              width="w-64"
+          <div className="flex items-center gap-1.5 w-full min-[560px]:contents">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'labs'}
+              onClick={onSelectLabsTab}
+              className={`flex items-center justify-center min-[560px]:justify-start gap-1.5 min-[560px]:gap-0.5 md:gap-1 lg:gap-0.5 xl:gap-1.5 min-h-[40px] min-[560px]:min-h-0 px-3 min-[560px]:px-1 sm:px-1.5 md:px-2 lg:px-1.5 xl:px-3 py-2 min-[560px]:py-1.5 text-xs min-[560px]:text-[11px] md:text-xs lg:text-[11px] xl:text-xs font-semibold rounded-md transition-all cursor-pointer whitespace-nowrap shrink-0 flex-1 min-[560px]:flex-none ${
+                activeTab === 'labs'
+                  ? 'bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-xs'
+                  : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+              }`}
             >
-              <button
-                type="button"
-                onClick={onCopyShareLink}
-                className={`flex items-center justify-center gap-1 px-2 py-2 min-[560px]:py-1.5 text-xs min-[560px]:text-[11px] font-mono font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                  shareCopied
-                    ? 'bg-emerald-600 text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white/80 dark:hover:bg-slate-700/70'
-                }`}
-                aria-label={lang === 'de' ? 'Link zur aktuellen Ansicht kopieren' : 'Copy link to current view'}
+              <Building2 className="w-4 h-4 min-[560px]:w-3 min-[560px]:h-3 md:w-3.5 md:h-3.5 shrink-0" />
+              <span>{lang === 'de' ? 'Ökosystem' : 'Ecosystem'}</span>
+            </button>
+
+            {onCopyShareLink && (
+              <Tooltip
+                title={lang === 'de' ? 'Ansicht teilen' : 'Share current view'}
+                content={
+                  lang === 'de'
+                    ? 'Kopiert einen direkten Link mit allen aktuell aktiven Filtern, Kategorien, Vergleichsmodellen und Gewichtungen.'
+                    : 'Copies a direct link preserving all active filters, categories, compared models, and custom weights.'
+                }
+                align="right"
+                width="w-64"
+                className="shrink-0"
               >
-                {shareCopied ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 shrink-0" />
-                    <span>{lang === 'de' ? 'Kopiert' : 'Copied'}</span>
-                  </>
-                ) : (
-                  <Share2 className="w-3.5 h-3.5 shrink-0" />
-                )}
-              </button>
-            </Tooltip>
-          )}
+                <button
+                  type="button"
+                  onClick={onCopyShareLink}
+                  className={`flex items-center justify-center gap-1.5 min-h-[40px] min-w-[44px] px-3 min-[560px]:min-h-0 min-[560px]:min-w-0 min-[560px]:px-2 py-2 min-[560px]:py-1.5 text-xs min-[560px]:text-[11px] font-mono font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    shareCopied
+                      ? 'bg-emerald-600 text-white border-emerald-500 shadow-xs'
+                      : 'bg-white/80 dark:bg-slate-700/70 min-[560px]:bg-transparent border-slate-200/90 dark:border-slate-600/80 min-[560px]:border-transparent text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white dark:hover:bg-slate-700'
+                  }`}
+                  aria-label={lang === 'de' ? 'Link zur aktuellen Ansicht kopieren' : 'Copy link to current view'}
+                >
+                  {shareCopied ? (
+                    <>
+                      <Check className="w-4 h-4 min-[560px]:w-3.5 min-[560px]:h-3.5 shrink-0" />
+                      <span>{lang === 'de' ? 'Kopiert' : 'Copied'}</span>
+                    </>
+                  ) : (
+                    <Share2 className="w-4 h-4 min-[560px]:w-3.5 min-[560px]:h-3.5 shrink-0" />
+                  )}
+                </button>
+              </Tooltip>
+            )}
+          </div>
         </div>
 
         {/* Right section: Active filter reset notice + View-specific header controls */}
@@ -352,7 +362,7 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
 
           {/* Bar Chart Controls */}
           {activeTab === 'benchmark' && benchmarkView === 'barchart' && (
-            <div className="flex flex-wrap items-center gap-1.5 min-[560px]:gap-1 md:gap-1.5 lg:gap-1 xl:gap-2 w-full lg:w-auto min-w-0 max-w-full">
+            <div className="flex flex-wrap items-center gap-2 min-[560px]:gap-1 md:gap-1.5 lg:gap-1 xl:gap-2 w-full lg:w-auto min-w-0 max-w-full">
               <ScoreSlider
                 scoreMode={scoreMode}
                 onScoreModeChange={onScoreModeChange}
@@ -382,11 +392,11 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
 
               {/* Price Filter Switcher: Free(API|Chat)Paid|All */}
               <div
-                className="flex flex-wrap items-center gap-y-0.5 bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg p-0.5 font-mono text-xs min-[560px]:text-[11px] md:text-xs lg:text-[11px] xl:text-xs font-bold min-w-0 max-w-full"
+                className={`${CONTROL_SHELL_CLASS} flex items-center justify-between min-[560px]:justify-start gap-1 min-[560px]:gap-0.5 font-bold w-full min-[560px]:w-auto min-w-0 max-w-full`}
                 role="group"
                 aria-label={t.priceFilterDesc}
               >
-                <div className="flex items-center gap-0 pl-1 pr-0.5 shrink-0 whitespace-nowrap">
+                <div className="flex items-center gap-0.5 min-[560px]:gap-0 pl-1 min-[560px]:pl-0.5 pr-0.5 shrink-0 whitespace-nowrap">
                   <Tooltip
                     title={
                       <span className="text-emerald-400">
@@ -406,7 +416,7 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                       onClick={() =>
                         onPriceFilterChange(priceFilter === 'free_api' ? 'free_chat' : 'free_api')
                       }
-                      className={`px-1 min-[560px]:px-0 py-1.5 min-[560px]:py-0.5 font-bold text-xs min-[560px]:text-[11px] md:text-xs lg:text-[11px] xl:text-xs select-none cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                      className={`h-8 min-[560px]:h-6 inline-flex items-center px-1 min-[560px]:px-0.5 font-bold text-xs min-[560px]:text-[11px] xl:text-xs select-none cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
                         priceFilter === 'free_api' || priceFilter === 'free_chat'
                           ? 'text-emerald-700 dark:text-emerald-300'
                           : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -453,10 +463,10 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                     <button
                       type="button"
                       onClick={() => onPriceFilterChange('free_api')}
-                      className={`px-1.5 min-[560px]:px-0.5 py-1.5 min-[560px]:py-0.5 rounded transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                      className={`h-8 min-[560px]:h-6 inline-flex items-center justify-center px-2 min-[560px]:px-1 xl:px-1.5 rounded-md transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                         priceFilter === 'free_api'
                           ? 'bg-emerald-600 text-white shadow-2xs font-extrabold'
-                          : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+                          : 'text-slate-800 dark:text-slate-200 hover:bg-white/80 dark:hover:bg-slate-700/70'
                       }`}
                       aria-pressed={priceFilter === 'free_api'}
                     >
@@ -464,7 +474,7 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                     </button>
                   </Tooltip>
 
-                  <span className="text-slate-500 dark:text-slate-600 text-xs px-0 select-none">
+                  <span className="text-slate-400 dark:text-slate-500 text-xs px-0.5 select-none">
                     |
                   </span>
 
@@ -485,10 +495,10 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                     <button
                       type="button"
                       onClick={() => onPriceFilterChange('free_chat')}
-                      className={`px-1.5 min-[560px]:px-0.5 py-1.5 min-[560px]:py-0.5 rounded transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                      className={`h-8 min-[560px]:h-6 inline-flex items-center justify-center px-2 min-[560px]:px-1 xl:px-1.5 rounded-md transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                         priceFilter === 'free_chat'
                           ? 'bg-emerald-600 text-white shadow-2xs font-extrabold'
-                          : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+                          : 'text-slate-800 dark:text-slate-200 hover:bg-white/80 dark:hover:bg-slate-700/70'
                       }`}
                       aria-pressed={priceFilter === 'free_chat'}
                     >
@@ -497,75 +507,77 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                   </Tooltip>
 
                   <span
-                    className={`px-0 font-bold text-xs select-none ${
+                    className={`px-0.5 font-bold text-xs select-none ${
                       priceFilter === 'free_api' || priceFilter === 'free_chat'
                         ? 'text-emerald-700 dark:text-emerald-300'
-                        : 'text-slate-700 dark:text-slate-300'
+                        : 'text-slate-600 dark:text-slate-400'
                     }`}
                   >
                     )
                   </span>
                 </div>
 
-                <Tooltip
-                  title={
-                    <span className="text-amber-400">
-                      {lang === 'de' ? 'Kostenpflichtig (€)' : 'Paid ($)'}
-                    </span>
-                  }
-                  align="center"
-                  width="w-64"
-                  content={
-                    lang === 'de'
-                      ? 'Nur kostenpflichtige Chatbots mit hinterlegtem Abo-Preis in den Preis-Spalten (DE/US).'
-                      : 'Paid chatbots only (models with an active subscription price in the DE/US price columns).'
-                  }
-                >
-                  <button
-                    type="button"
-                    onClick={() => onPriceFilterChange('paid')}
-                    className={`px-2.5 min-[560px]:px-1 md:px-1.5 lg:px-1 xl:px-2 py-1.5 min-[560px]:py-0.5 rounded transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                      priceFilter === 'paid'
-                        ? 'bg-amber-600 text-white shadow-2xs font-extrabold'
-                        : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
-                    }`}
-                    aria-pressed={priceFilter === 'paid'}
+                <div className="flex items-center gap-0.5 shrink-0">
+                  <Tooltip
+                    title={
+                      <span className="text-amber-400">
+                        {lang === 'de' ? 'Kostenpflichtig (€)' : 'Paid ($)'}
+                      </span>
+                    }
+                    align="center"
+                    width="w-64"
+                    content={
+                      lang === 'de'
+                        ? 'Nur kostenpflichtige Chatbots mit hinterlegtem Abo-Preis in den Preis-Spalten (DE/US).'
+                        : 'Paid chatbots only (models with an active subscription price in the DE/US price columns).'
+                    }
                   >
-                    {lang === 'de' ? '€' : '$'}
-                  </button>
-                </Tooltip>
+                    <button
+                      type="button"
+                      onClick={() => onPriceFilterChange('paid')}
+                      className={`h-8 min-[560px]:h-6 inline-flex items-center justify-center min-w-[34px] min-[560px]:min-w-0 px-2.5 min-[560px]:px-1.5 xl:px-2 rounded-md transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                        priceFilter === 'paid'
+                          ? 'bg-amber-600 text-white shadow-2xs font-extrabold'
+                          : 'text-slate-800 dark:text-slate-200 hover:bg-white/80 dark:hover:bg-slate-700/70'
+                      }`}
+                      aria-pressed={priceFilter === 'paid'}
+                    >
+                      {lang === 'de' ? '€' : '$'}
+                    </button>
+                  </Tooltip>
 
-                <span className="text-slate-400 dark:text-slate-600 text-xs px-0 xl:px-0.5 select-none">
-                  |
-                </span>
+                  <span className="text-slate-400 dark:text-slate-500 text-xs px-0.5 select-none">
+                    |
+                  </span>
 
-                <Tooltip
-                  title={
-                    <span className="text-blue-400">
-                      {lang === 'de' ? 'Alle Modelle' : 'All Models'}
-                    </span>
-                  }
-                  align="right"
-                  width="w-56"
-                  content={
-                    lang === 'de'
-                      ? 'Alle Chatbots anzeigen (kostenlos & bezahlt).'
-                      : 'Show all chatbots (free & paid).'
-                  }
-                >
-                  <button
-                    type="button"
-                    onClick={() => onPriceFilterChange('all')}
-                    className={`px-2.5 min-[560px]:px-1 md:px-1.5 lg:px-1 xl:px-2 py-1.5 min-[560px]:py-0.5 rounded transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                      priceFilter === 'all'
-                        ? 'bg-blue-600 text-white shadow-2xs font-extrabold'
-                        : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
-                    }`}
-                    aria-pressed={priceFilter === 'all'}
+                  <Tooltip
+                    title={
+                      <span className="text-blue-400">
+                        {lang === 'de' ? 'Alle Modelle' : 'All Models'}
+                      </span>
+                    }
+                    align="right"
+                    width="w-56"
+                    content={
+                      lang === 'de'
+                        ? 'Alle Chatbots anzeigen (kostenlos & bezahlt).'
+                        : 'Show all chatbots (free & paid).'
+                    }
                   >
-                    {t.priceAll}
-                  </button>
-                </Tooltip>
+                    <button
+                      type="button"
+                      onClick={() => onPriceFilterChange('all')}
+                      className={`h-8 min-[560px]:h-6 inline-flex items-center justify-center px-2.5 min-[560px]:px-1.5 xl:px-2 rounded-md transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                        priceFilter === 'all'
+                          ? 'bg-blue-600 text-white shadow-2xs font-extrabold'
+                          : 'text-slate-800 dark:text-slate-200 hover:bg-white/80 dark:hover:bg-slate-700/70'
+                      }`}
+                      aria-pressed={priceFilter === 'all'}
+                    >
+                      {t.priceAll}
+                    </button>
+                  </Tooltip>
+                </div>
               </div>
 
               {/* Advanced Toggle */}
@@ -573,14 +585,12 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                 type="button"
                 onClick={onToggleAdvanced}
                 aria-expanded={showAdvanced}
-                className={`relative inline-flex items-center gap-1 xl:gap-1.5 px-2 min-[560px]:px-1.5 md:px-2 lg:px-1.5 xl:px-2.5 py-1.5 min-[560px]:py-1 rounded-lg text-xs min-[560px]:text-[11px] md:text-xs lg:text-[11px] xl:text-xs font-mono font-bold transition-all cursor-pointer border shrink-0 whitespace-nowrap ${
-                  showAdvanced
-                    ? 'bg-blue-600 text-white border-blue-500 shadow-2xs ring-2 ring-blue-500/20'
-                    : 'bg-slate-100 dark:bg-slate-800/90 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700/80'
+                className={`relative w-full min-[560px]:w-auto ${STANDALONE_BTN_BASE} ${
+                  showAdvanced ? STANDALONE_BTN_ACTIVE_BLUE : STANDALONE_BTN_IDLE
                 }`}
               >
                 <SlidersHorizontal
-                  className={`w-3.5 h-3.5 ${showAdvanced ? 'text-white' : 'text-blue-500'}`}
+                  className={`w-4 h-4 min-[560px]:w-3.5 min-[560px]:h-3.5 ${showAdvanced ? 'text-white' : 'text-blue-500'}`}
                 />
                 <span>{t.advanced}</span>
                 {activeAdvancedFiltersCount > 0 && (
@@ -595,7 +605,7 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                   </span>
                 )}
                 <span
-                  className={`text-xs min-[560px]:text-[10px] md:text-xs lg:text-[10px] xl:text-xs ${
+                  className={`text-xs min-[560px]:text-[10px] xl:text-xs ${
                     showAdvanced ? 'text-blue-100' : 'text-slate-600 dark:text-slate-400'
                   }`}
                 >
@@ -607,7 +617,7 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
 
           {/* Timeline View Header Controls */}
           {activeTab === 'benchmark' && benchmarkView === 'timeline' && (
-            <div className="flex flex-wrap items-center gap-1.5 lg:gap-1 xl:gap-2 w-full lg:w-auto min-w-0 max-w-full">
+            <div className="flex flex-wrap items-center gap-2 min-[560px]:gap-1.5 lg:gap-1 xl:gap-2 w-full lg:w-auto min-w-0 max-w-full">
               <ScoreSlider
                 scoreMode={timelineScoreMode}
                 onScoreModeChange={onTimelineScoreModeChange}
@@ -650,7 +660,7 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
 
           {/* Correlations View Header Controls */}
           {activeTab === 'benchmark' && benchmarkView === 'correlations' && (
-            <div className="flex flex-wrap items-center gap-1.5 lg:gap-1 xl:gap-2 w-full lg:w-auto min-w-0 max-w-full">
+            <div className="flex flex-wrap items-center gap-2 min-[560px]:gap-1.5 lg:gap-1 xl:gap-2 w-full lg:w-auto min-w-0 max-w-full">
               <UnifiedImputationSlider
                 step={correlationsImputationStep}
                 onChange={onCorrelationsImputationStepChange}
@@ -676,9 +686,9 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
 
           {/* Compare View Header Controls */}
           {activeTab === 'benchmark' && benchmarkView === 'compare' && (
-            <div className="flex flex-wrap items-center gap-1.5 lg:gap-1 xl:gap-2 w-full lg:w-auto min-w-0 max-w-full">
+            <div className="flex flex-wrap items-center gap-2 min-[560px]:gap-1.5 lg:gap-1 xl:gap-2 w-full lg:w-auto min-w-0 max-w-full">
               <div
-                className="grid grid-cols-2 sm:flex sm:items-center w-full sm:w-auto bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg p-0.5 font-mono shrink-0"
+                className={`${CONTROL_SHELL_CLASS} grid grid-cols-2 min-[560px]:flex min-[560px]:items-center gap-1 min-[560px]:gap-0.5 w-full min-[560px]:w-auto shrink-0`}
                 role="group"
                 aria-label={lang === 'de' ? 'Darstellungsform im Vergleich' : 'Comparison chart view'}
               >
@@ -686,26 +696,26 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                   type="button"
                   onClick={() => onCompareChartModeChange('bars')}
                   aria-pressed={compareChartMode === 'bars'}
-                  className={`inline-flex items-center justify-center gap-1.5 px-2 xl:px-2.5 py-1.5 sm:py-1 rounded text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  className={`${SEGMENT_BTN_BASE} ${
                     compareChartMode === 'bars'
                       ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-2xs'
-                      : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+                      : 'text-slate-700 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-700/70 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
-                  <BarChart3 className="w-3.5 h-3.5 shrink-0" />
+                  <BarChart3 className="w-4 h-4 min-[560px]:w-3.5 min-[560px]:h-3.5 shrink-0" />
                   <span>{lang === 'de' ? 'Balken' : 'Bars'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onCompareChartModeChange('radar')}
                   aria-pressed={compareChartMode === 'radar'}
-                  className={`inline-flex items-center justify-center gap-1.5 px-2 xl:px-2.5 py-1.5 sm:py-1 rounded text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  className={`${SEGMENT_BTN_BASE} ${
                     compareChartMode === 'radar'
                       ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-2xs'
-                      : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+                      : 'text-slate-700 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-700/70 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
-                  <Radar className="w-3.5 h-3.5 shrink-0" />
+                  <Radar className="w-4 h-4 min-[560px]:w-3.5 min-[560px]:h-3.5 shrink-0" />
                   <span>{lang === 'de' ? 'Spinnennetz' : 'Radar'}</span>
                 </button>
               </div>
@@ -714,15 +724,15 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
 
           {/* Ecosystem / Lab Matrix View Header Controls */}
           {activeTab === 'labs' && (
-            <div className="flex flex-wrap items-center gap-1.5 xl:gap-2 w-full min-[560px]:contents min-w-0 max-w-full">
-              <div className="grid grid-cols-2 min-[440px]:grid-cols-3 sm:flex sm:flex-wrap sm:items-center gap-1 sm:gap-0.5 bg-slate-100 dark:bg-slate-800/90 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700/80 w-full sm:w-auto min-w-0 max-w-full min-[560px]:order-2 md:order-3 min-[1580px]:order-2">
+            <div className="flex flex-wrap items-center gap-2 min-[560px]:gap-1.5 xl:gap-2 w-full min-[560px]:contents min-w-0 max-w-full">
+              <div className="grid grid-cols-2 min-[440px]:grid-cols-3 sm:flex sm:flex-wrap sm:items-center gap-1 sm:gap-0.5 bg-slate-100 dark:bg-slate-800/90 p-1 min-[560px]:p-0.5 rounded-lg border border-slate-200 dark:border-slate-700/80 shadow-2xs w-full sm:w-auto min-w-0 max-w-full min-[560px]:order-2 md:order-3 min-[1580px]:order-2">
                 <button
                   type="button"
                   onClick={() => onLabActiveGroupChange('all')}
-                  className={`px-1.5 xl:px-2.5 py-1.5 sm:py-1 text-xs md:text-[11px] xl:text-xs font-mono font-bold rounded transition-all whitespace-nowrap truncate text-center cursor-pointer ${
+                  className={`min-h-[38px] min-[560px]:min-h-[26px] px-2 xl:px-2.5 py-1.5 min-[560px]:py-0.5 text-xs min-[560px]:text-[11px] xl:text-xs font-mono font-bold rounded-md transition-all whitespace-nowrap truncate text-center cursor-pointer ${
                     labActiveGroup === 'all'
                       ? 'bg-blue-600 text-white shadow-2xs'
-                      : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+                      : 'text-slate-700 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-700/70 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
                   {lang === 'de' ? `Alle (${labCounts.all})` : `All (${labCounts.all})`}
@@ -730,10 +740,10 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                 <button
                   type="button"
                   onClick={() => onLabActiveGroupChange('top10')}
-                  className={`px-1.5 xl:px-2.5 py-1.5 sm:py-1 text-xs md:text-[11px] xl:text-xs font-mono font-bold rounded transition-all whitespace-nowrap truncate text-center cursor-pointer ${
+                  className={`min-h-[38px] min-[560px]:min-h-[26px] px-2 xl:px-2.5 py-1.5 min-[560px]:py-0.5 text-xs min-[560px]:text-[11px] xl:text-xs font-mono font-bold rounded-md transition-all whitespace-nowrap truncate text-center cursor-pointer ${
                     labActiveGroup === 'top10'
                       ? 'bg-blue-600 text-white shadow-2xs'
-                      : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+                      : 'text-slate-700 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-700/70 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
                   {lang === 'de' ? `Top LLM (${labCounts.top10})` : `Top LLM (${labCounts.top10})`}
@@ -741,10 +751,10 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                 <button
                   type="button"
                   onClick={() => onLabActiveGroupChange('contender')}
-                  className={`px-1.5 xl:px-2.5 py-1.5 sm:py-1 text-xs md:text-[11px] xl:text-xs font-mono font-bold rounded transition-all whitespace-nowrap truncate text-center cursor-pointer ${
+                  className={`min-h-[38px] min-[560px]:min-h-[26px] px-2 xl:px-2.5 py-1.5 min-[560px]:py-0.5 text-xs min-[560px]:text-[11px] xl:text-xs font-mono font-bold rounded-md transition-all whitespace-nowrap truncate text-center cursor-pointer ${
                     labActiveGroup === 'contender'
                       ? 'bg-blue-600 text-white shadow-2xs'
-                      : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+                      : 'text-slate-700 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-700/70 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
                   {lang === 'de'
@@ -754,10 +764,10 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                 <button
                   type="button"
                   onClick={() => onLabActiveGroupChange('tweakers')}
-                  className={`px-1.5 xl:px-2.5 py-1.5 sm:py-1 text-xs md:text-[11px] xl:text-xs font-mono font-bold rounded transition-all whitespace-nowrap truncate text-center cursor-pointer ${
+                  className={`min-h-[38px] min-[560px]:min-h-[26px] px-2 xl:px-2.5 py-1.5 min-[560px]:py-0.5 text-xs min-[560px]:text-[11px] xl:text-xs font-mono font-bold rounded-md transition-all whitespace-nowrap truncate text-center cursor-pointer ${
                     labActiveGroup === 'tweakers'
                       ? 'bg-blue-600 text-white shadow-2xs'
-                      : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+                      : 'text-slate-700 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-700/70 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
                   {lang === 'de'
@@ -767,10 +777,10 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                 <button
                   type="button"
                   onClick={() => onLabActiveGroupChange('small')}
-                  className={`px-1.5 xl:px-2.5 py-1.5 sm:py-1 text-xs md:text-[11px] xl:text-xs font-mono font-bold rounded transition-all whitespace-nowrap truncate text-center cursor-pointer ${
+                  className={`min-h-[38px] min-[560px]:min-h-[26px] px-2 xl:px-2.5 py-1.5 min-[560px]:py-0.5 text-xs min-[560px]:text-[11px] xl:text-xs font-mono font-bold rounded-md transition-all whitespace-nowrap truncate text-center cursor-pointer ${
                     labActiveGroup === 'small'
                       ? 'bg-blue-600 text-white shadow-2xs'
-                      : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+                      : 'text-slate-700 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-700/70 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
                   {lang === 'de'
@@ -780,10 +790,10 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                 <button
                   type="button"
                   onClick={() => onLabActiveGroupChange('harness')}
-                  className={`px-1.5 xl:px-2.5 py-1.5 sm:py-1 text-xs md:text-[11px] xl:text-xs font-mono font-bold rounded transition-all whitespace-nowrap truncate text-center cursor-pointer ${
+                  className={`min-h-[38px] min-[560px]:min-h-[26px] px-2 xl:px-2.5 py-1.5 min-[560px]:py-0.5 text-xs min-[560px]:text-[11px] xl:text-xs font-mono font-bold rounded-md transition-all whitespace-nowrap truncate text-center cursor-pointer ${
                     labActiveGroup === 'harness'
                       ? 'bg-blue-600 text-white shadow-2xs'
-                      : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+                      : 'text-slate-700 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-700/70 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
                   {lang === 'de'
@@ -792,12 +802,12 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                 </button>
               </div>
 
-              <div className="flex items-center justify-between sm:justify-start gap-1.5 xl:gap-2 w-full sm:w-auto min-[560px]:contents">
+              <div className="flex items-center gap-2 min-[560px]:gap-1.5 xl:gap-2 w-full min-[560px]:contents">
                 <a
                   href="https://docs.google.com/spreadsheets/d/1Meep9uT4Q2qRWaBM1Bwu4ZnYNB0J51ib-hP1OsOOCuI/edit?gid=355721692#gid=355721692"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 xl:gap-1.5 px-2 min-[560px]:px-1.5 xl:px-2.5 py-1.5 min-[560px]:py-1 text-xs min-[560px]:text-[11px] xl:text-xs font-mono font-bold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800/90 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors border border-slate-200 dark:border-slate-700/80 shrink-0 whitespace-nowrap min-[560px]:order-1 min-[560px]:ml-auto"
+                  className={`${STANDALONE_BTN_BASE} ${STANDALONE_BTN_IDLE} flex-1 min-[560px]:flex-none min-[560px]:order-1 min-[560px]:ml-auto`}
                   title={
                     lang === 'de'
                       ? 'Original-Tabelle in neuem Reiter öffnen'
@@ -805,21 +815,19 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                   }
                 >
                   <span>{lang === 'de' ? 'Original-Tabelle' : 'Original Sheet'}</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
+                  <ExternalLink className="w-4 h-4 min-[560px]:w-3.5 min-[560px]:h-3.5 shrink-0" />
                 </a>
 
                 <button
                   type="button"
                   onClick={onToggleLabAdvanced}
                   aria-expanded={showLabAdvanced}
-                  className={`relative inline-flex items-center gap-1 xl:gap-1.5 px-2 min-[560px]:px-1.5 xl:px-2.5 py-1.5 min-[560px]:py-1 rounded-lg text-xs min-[560px]:text-[11px] xl:text-xs font-mono font-bold transition-all cursor-pointer border shrink-0 whitespace-nowrap min-[560px]:order-3 md:order-2 min-[1580px]:order-3 ${
-                    showLabAdvanced
-                      ? 'bg-blue-600 text-white border-blue-500 shadow-2xs ring-2 ring-blue-500/20'
-                      : 'bg-slate-100 dark:bg-slate-800/90 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700/80'
+                  className={`relative flex-1 min-[560px]:flex-none ${STANDALONE_BTN_BASE} min-[560px]:order-3 md:order-2 min-[1580px]:order-3 ${
+                    showLabAdvanced ? STANDALONE_BTN_ACTIVE_BLUE : STANDALONE_BTN_IDLE
                   }`}
                 >
                   <SlidersHorizontal
-                    className={`w-3.5 h-3.5 ${showLabAdvanced ? 'text-white' : 'text-blue-500'}`}
+                    className={`w-4 h-4 min-[560px]:w-3.5 min-[560px]:h-3.5 ${showLabAdvanced ? 'text-white' : 'text-blue-500'}`}
                   />
                   <span>{t.advanced}</span>
                   {labActiveAdvancedFiltersCount > 0 && (
@@ -834,7 +842,7 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                     </span>
                   )}
                   <span
-                    className={`text-xs md:text-[10px] xl:text-xs ${
+                    className={`text-xs min-[560px]:text-[10px] xl:text-xs ${
                       showLabAdvanced ? 'text-blue-100' : 'text-slate-600 dark:text-slate-400'
                     }`}
                   >

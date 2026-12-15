@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { Info, BookOpen, X, ExternalLink } from 'lucide-react';
 import { ModelRecord, ScoreMode } from '../../types';
 import { Language } from '../../utils/i18n';
@@ -113,6 +113,16 @@ export const CompareRadarChart: React.FC<CompareRadarChartProps> = React.memo(({
     () => new Set(activeSlots.map((s) => s.slot)),
     [activeSlots]
   );
+
+  const radarScrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = radarScrollRef.current;
+    if (!el) return;
+    if (el.scrollWidth > el.clientWidth) {
+      el.scrollLeft = Math.round((el.scrollWidth - el.clientWidth) / 2);
+    }
+  }, []);
 
   const visibleSlots = useMemo(
     () => activeSlots.filter((s) => !hiddenSlots.has(s.slot)),
@@ -310,17 +320,27 @@ export const CompareRadarChart: React.FC<CompareRadarChartProps> = React.memo(({
       {/* Main Responsive Grid: Radar SVG + Unified Compact Cards */}
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.38fr)_minmax(360px,1fr)] gap-3 items-start">
         {/* Left: SVG Spider / Radar Chart */}
-        <div className="relative rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 p-1 sm:p-1.5 overflow-x-clip">
-          <svg
-            viewBox="0 0 740 504"
-            className="w-full h-auto max-h-[560px] select-none overflow-visible"
-            role="img"
-            aria-label={
-              lang === 'de'
-                ? `Spinnennetzdiagramm über alle ${axisCount} Benchmarks`
-                : `Radar chart across all ${axisCount} benchmarks`
-            }
+        <div className="relative rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 p-1 sm:p-1.5 overflow-hidden">
+          <div className="flex sm:hidden items-center justify-center pb-1">
+            <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
+              {lang === 'de' ? '← Diagramm wischen →' : '← Swipe chart →'}
+            </span>
+          </div>
+          <div
+            ref={radarScrollRef}
+            className="w-full overflow-x-auto overflow-y-hidden custom-scrollbar pb-1.5 sm:pb-0 overscroll-x-contain"
           >
+            <div className="w-[620px] sm:w-full mx-auto">
+              <svg
+                viewBox="0 0 740 504"
+                className="block w-full h-auto sm:max-h-[560px] select-none overflow-visible"
+                role="img"
+                aria-label={
+                  lang === 'de'
+                    ? `Spinnennetzdiagramm über alle ${axisCount} Benchmarks`
+                    : `Radar chart across all ${axisCount} benchmarks`
+                }
+              >
             {/* Concentric Octagonal Grid Rings */}
             {ringValues.map((tickVal, rIdx) => {
               const ringR = ratioForVal(tickVal) * R;
@@ -815,7 +835,9 @@ export const CompareRadarChart: React.FC<CompareRadarChartProps> = React.memo(({
                 );
               });
             })()}
-          </svg>
+              </svg>
+            </div>
+          </div>
         </div>
 
         {/* Right: 2 Compact Cards (Unified Models + Wins/Edges Card & Axis Inspector Card) */}

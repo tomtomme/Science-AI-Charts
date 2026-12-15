@@ -23,6 +23,14 @@ import {
   Row33Metadata,
 } from '../types';
 import { DEFAULT_BENCHMARK_WEIGHTS, getNormalizedWeights } from '../utils/weighting';
+import {
+  CONTROL_SHELL_CLASS,
+  STANDALONE_BTN_BASE,
+  STANDALONE_BTN_IDLE,
+  STEPPER_BTN_CLASS,
+  STEPPER_ICON_CLASS,
+  STEPPER_VALUE_CLASS,
+} from './controlBarStyles';
 import { countActiveRawSubBenchmarks } from '../utils/correlationUtils';
 import {
   BENCHMARK_COMPONENTS,
@@ -904,7 +912,7 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between sm:justify-end gap-1.5 xl:gap-2 w-full sm:w-auto shrink-0">
+        <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 min-[560px]:gap-1.5 xl:gap-2 w-full sm:w-auto shrink-0">
           <button
             type="button"
             onClick={handleSwapOrRotate}
@@ -917,11 +925,11 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
                 ? 'Chatbots A und B tauschen'
                 : 'Swap Chatbots A and B'
             }
-            className="inline-flex items-center gap-1 px-2 xl:px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-mono font-semibold transition-colors cursor-pointer"
+            className={`${STANDALONE_BTN_BASE} ${STANDALONE_BTN_IDLE}`}
           >
             {effectiveCount > 2 ? (
               <>
-                <RotateCw className="w-3 h-3 text-slate-600 dark:text-slate-400" />
+                <RotateCw className="w-4 h-4 min-[560px]:w-3.5 min-[560px]:h-3.5 text-slate-600 dark:text-slate-300 shrink-0" />
                 <span>
                   {effectiveCount === 3
                     ? 'A→B→C'
@@ -930,7 +938,7 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
               </>
             ) : (
               <>
-                <ArrowLeftRight className="w-3 h-3 text-slate-600 dark:text-slate-400" />
+                <ArrowLeftRight className="w-4 h-4 min-[560px]:w-3.5 min-[560px]:h-3.5 text-slate-600 dark:text-slate-300 shrink-0" />
                 <span>A↔B</span>
               </>
             )}
@@ -938,7 +946,7 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
 
           {/* Model Count Stepper (2 to 8 models) */}
           <div
-            className="inline-flex items-center gap-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-1 py-1"
+            className={`${CONTROL_SHELL_CLASS} inline-flex items-center gap-1.5 min-[560px]:gap-1 flex-1 min-[560px]:flex-none justify-between min-[560px]:justify-start`}
             title={
               lang === 'de'
                 ? 'Anzahl gleichzeitig verglichener Modelle (2 bis 8)'
@@ -949,22 +957,24 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
               type="button"
               onClick={() => handleModelCountChange(effectiveCount - 1)}
               disabled={effectiveCount <= 2}
-              className="w-7 h-7 sm:w-6 sm:h-6 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 disabled:opacity-30 cursor-pointer shrink-0 transition-colors"
+              className={STEPPER_BTN_CLASS}
               aria-label={lang === 'de' ? 'Ein Modell weniger' : 'One fewer model'}
             >
-              <Minus className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
+              <Minus className={STEPPER_ICON_CLASS} />
             </button>
-            <span className="text-xs font-mono font-bold tabular-nums text-slate-800 dark:text-slate-100 px-1.5 min-w-[68px] text-center">
+            <span
+              className={`${STEPPER_VALUE_CLASS} flex-1 min-[560px]:flex-none min-w-[74px] bg-white/80 dark:bg-slate-900/70 text-slate-800 dark:text-slate-100 border border-slate-200/80 dark:border-slate-700/70 text-center`}
+            >
               {effectiveCount} {lang === 'de' ? 'Modelle' : 'Models'}
             </span>
             <button
               type="button"
               onClick={() => handleModelCountChange(effectiveCount + 1)}
               disabled={effectiveCount >= maxCompareCount}
-              className="w-7 h-7 sm:w-6 sm:h-6 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 disabled:opacity-30 cursor-pointer shrink-0 transition-colors"
+              className={STEPPER_BTN_CLASS}
               aria-label={lang === 'de' ? 'Ein Modell mehr' : 'One more model'}
             >
-              <Plus className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
+              <Plus className={STEPPER_ICON_CLASS} />
             </button>
           </div>
 
