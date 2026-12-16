@@ -74,27 +74,20 @@ function findBestNamedMatch<T>(
   if (!needle || needle.length < 3) return null;
 
   const exactMatches: T[] = [];
-  const prefixMatches: T[] = [];
 
   for (const item of items) {
     const cand = normalizeCompact(getName(item));
     if (!cand) continue;
+    // Strict exact match: NEVER strip or ignore 4-digit date/snapshot tags (e.g. 1214, 1017, 0813),
+    // otherwise a brand-new dated checkpoint falsely inherits an older undated leaderboard score.
     if (cand === needle) {
       exactMatches.push(item);
-    } else if (
-      needle.length >= 6 &&
-      cand.length >= 6 &&
-      ((cand.startsWith(needle) && /^\d{4}$/.test(cand.slice(needle.length))) ||
-        (needle.startsWith(cand) && /^\d{4}$/.test(needle.slice(cand.length))))
-    ) {
-      prefixMatches.push(item);
     }
   }
 
-  const pool = exactMatches.length > 0 ? exactMatches : prefixMatches;
-  if (pool.length === 0) return null;
-  if (pool.length === 1 || !getScoreRank) return pool[0];
-  return [...pool].sort((a, b) => getScoreRank(b) - getScoreRank(a))[0];
+  if (exactMatches.length === 0) return null;
+  if (exactMatches.length === 1 || !getScoreRank) return exactMatches[0];
+  return [...exactMatches].sort((a, b) => getScoreRank(b) - getScoreRank(a))[0];
 }
 
 function sanitizeChatLink(raw: unknown): string {
@@ -1425,8 +1418,8 @@ async function fetchHuggingFaceMatch(targetName: string): Promise<HuggingFaceRaw
         score = 1000;
       } else if (
         needle.length >= 6 &&
-        ((cand.startsWith(needle) && /^\d{4}$/.test(cand.slice(needle.length))) ||
-          (needle.startsWith(cand) && /^\d{4}$/.test(needle.slice(cand.length))))
+        cand.startsWith(needle) &&
+        /^\d{4}$/.test(cand.slice(needle.length))
       ) {
         score = 800;
       }

@@ -406,14 +406,22 @@ function scoreSimpleBenchCandidate(
   for (const c of candidates) {
     if (!haveCompatibleVariants(sNorm, c)) continue;
 
+    const srcDateTags = (src.name.match(/\b(?:20\d{2}-\d{2}-\d{2}|\d{4})\b/g) ?? []).join('|');
+    const candDateTags = (
+      (c === candidates[0] ? sheet.displayName : sheet.name).match(
+        /\b(?:20\d{2}-\d{2}-\d{2}|\d{4})\b/g
+      ) ?? []
+    ).join('|');
+    const allowDateFallback = sheet.colY !== null || srcDateTags === candDateTags;
+
     let score = 0;
     if (c.compactFull === sNorm.compactFull) {
       score = 930;
     } else if (c.compactBase === sNorm.compactBase && c.compactBase.length >= 2) {
       score = 890;
-    } else if (c.compactNoDate === sNorm.compactNoDate && c.compactNoDate.length >= 2) {
+    } else if (allowDateFallback && c.compactNoDate === sNorm.compactNoDate && c.compactNoDate.length >= 2) {
       score = 850;
-    } else if (sameTokenSet(sNorm.alnumTokens, c.alnumTokens)) {
+    } else if (allowDateFallback && sameTokenSet(sNorm.alnumTokens, c.alnumTokens)) {
       score = 830;
     } else if (
       sNorm.paramTokens.length > 0 &&
@@ -430,6 +438,7 @@ function scoreSimpleBenchCandidate(
     ) {
       score = 785;
     } else if (
+      allowDateFallback &&
       c.compactNoDate.length >= 6 &&
       sNorm.compactNoDate.length >= 6 &&
       (c.compactNoDate.startsWith(sNorm.compactNoDate) ||

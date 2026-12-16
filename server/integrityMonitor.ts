@@ -298,11 +298,14 @@ function scoreIntegrityCandidate(
     ) {
       score = 790;
     } else if (
+      sheet.colAN !== null &&
       c.compactBase.length >= 6 &&
       sNorm.compactBase.length >= 6 &&
       c.compactBase.startsWith(sNorm.compactBase) &&
       /^\d{4}$/.test(c.compactBase.slice(sNorm.compactBase.length))
     ) {
+      // Only match an undated Integrity-Bench entry onto a dated Sheet row if that row already has
+      // a confirmed score — never inject an older undated score onto a brand-new empty dated snapshot (e.g. 1214).
       score = 730;
     }
 

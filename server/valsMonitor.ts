@@ -311,6 +311,7 @@ function scoreValsSheetCandidate(
     ) {
       score = 790;
     } else if (
+      sheet.colK !== null &&
       c.compactBase.length >= 6 &&
       sNorm.compactBase.length >= 6 &&
       c.compactBase.startsWith(sNorm.compactBase) &&

@@ -434,6 +434,7 @@ function scoreSheetCandidate(
     } else if (c.compactBase === gNorm.compactBase && c.compactBase.length >= 4) {
       score = 880;
     } else if (
+      sheet.colJ !== null &&
       c.compactBase.length >= 6 &&
       gNorm.compactBase.length >= 6 &&
       c.compactBase.startsWith(gNorm.compactBase) &&
