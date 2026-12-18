@@ -15,6 +15,7 @@ export const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 export const SCORE_DIFF_THRESHOLD = 1e-4;
 
 export interface PersistedMonitorCache<TReport> {
+  reportSchemaVersion?: number;
   report: TReport | null;
   knownSourceIds: string[];
   ignoredIds: string[];
@@ -279,6 +280,8 @@ export interface MonitorRuntimeConfig<
   label: string;
   cacheFilePath: string;
   sourceUrl: string;
+  /** Bump whenever parsed source model metadata changes so stale cached reports refresh automatically while preserving manualMappings/ignoredIds. */
+  reportSchemaVersion?: number;
   initialBaselineIds?: Iterable<string>;
   checkFailureFallbackMessage: string;
   fetchLiveLeaderboard: (previousKnownIds: string[]) => Promise<TLiveResult>;
@@ -304,6 +307,11 @@ export interface MonitorRuntimeConfig<
   }) => TReport;
   getDiffSourceId: (diff: TDiff) => string;
   markDiffIgnored: (diff: TDiff) => TDiff;
+  enrichReportWithSheetModels?: (
+    report: TReport,
+    sheetModels: TSheet[],
+    diffs: TDiff[]
+  ) => Partial<TReport>;
 }
 
 export function createMonitorRuntime<
@@ -344,13 +352,17 @@ export function createMonitorRuntime<
       if (parsed && typeof parsed === 'object') {
         const sanitizedIgnored = sanitizeIgnoredIds(parsed.ignoredIds);
         const sanitizedMappings = sanitizeManualMappings(parsed.manualMappings);
-        let loadedReport = parsed.report
-          ? ({
-              ...parsed.report,
-              ignoredIds: sanitizedIgnored,
-              manualMappings: sanitizedMappings,
-            } as TReport)
-          : null;
+        const isSchemaStale =
+          typeof config.reportSchemaVersion === 'number' &&
+          parsed.reportSchemaVersion !== config.reportSchemaVersion;
+        let loadedReport =
+          !isSchemaStale && parsed.report
+            ? ({
+                ...parsed.report,
+                ignoredIds: sanitizedIgnored,
+                manualMappings: sanitizedMappings,
+              } as TReport)
+            : null;
         if (loadedReport) {
           const syntheticLive = {
             updatedAt: loadedReport.sourceUpdatedAt,
@@ -371,13 +383,16 @@ export function createMonitorRuntime<
           };
         }
         inMemoryCache = {
+          ...(typeof config.reportSchemaVersion === 'number'
+            ? { reportSchemaVersion: config.reportSchemaVersion }
+            : {}),
           report: loadedReport,
           knownSourceIds: Array.isArray(parsed.knownSourceIds)
             ? parsed.knownSourceIds.map(String)
             : [],
           ignoredIds: sanitizedIgnored,
           manualMappings: sanitizedMappings,
-          lastError: parsed.lastError ?? null,
+          lastError: isSchemaStale ? null : (parsed.lastError ?? null),
         };
         return inMemoryCache;
       }
@@ -396,9 +411,13 @@ export function createMonitorRuntime<
   }
 
   async function writeCache(cache: PersistedMonitorCache<TReport>): Promise<void> {
-    inMemoryCache = cache;
+    const stampedCache: PersistedMonitorCache<TReport> =
+      typeof config.reportSchemaVersion === 'number'
+        ? { ...cache, reportSchemaVersion: config.reportSchemaVersion }
+        : cache;
+    inMemoryCache = stampedCache;
     try {
-      await writeFileAtomic(config.cacheFilePath, JSON.stringify(cache, null, 2));
+      await writeFileAtomic(config.cacheFilePath, JSON.stringify(stampedCache, null, 2));
     } catch (err) {
       console.warn(`Could not persist ${config.label} monitor cache to temp dir:`, err);
     }
@@ -495,7 +514,7 @@ export function createMonitorRuntime<
           new Set([...effectivePreviousIds, ...live.models.map((m) => m.id)])
         );
 
-        const report = {
+        const baseReport = {
           ...config.createReport({
             checkedAt: now.toISOString(),
             nextCheckDueAt: nextDue.toISOString(),
@@ -511,6 +530,13 @@ export function createMonitorRuntime<
           ignoredIds: effectiveIgnoredIds,
           manualMappings: activeMappings,
         } as TReport;
+        const report =
+          sheetModels.length > 0 && config.enrichReportWithSheetModels
+            ? ({
+                ...baseReport,
+                ...config.enrichReportWithSheetModels(baseReport, sheetModels, diffs),
+              } as TReport)
+            : baseReport;
 
         const shouldPersistReport =
           sheetModels.length > 0 || !cache.report || cache.report.diffs.length === 0;
@@ -657,6 +683,12 @@ export function createMonitorRuntime<
         manualMappings: effectiveMappings,
         ...counts,
       };
+      if (sheetModels.length > 0 && config.enrichReportWithSheetModels) {
+        updatedReport = {
+          ...updatedReport,
+          ...config.enrichReportWithSheetModels(updatedReport, sheetModels, nextDiffs),
+        };
+      }
     }
 
     await writeCache({

@@ -12,6 +12,8 @@ import {
   ArrowRight,
   PlusCircle,
   GitCompareArrows,
+  Trash2,
+  EyeOff,
 } from 'lucide-react';
 import { ModelRecord, SheetColumnLayout } from '../../types';
 import {
@@ -25,6 +27,7 @@ import { toSafeHttpUrl } from '../../utils/urlSafety';
 import {
   applyFutureRumorDiffUpdatesToSheet,
   applyLiveImputationToFutureRumor,
+  deleteFutureRowFromSheet,
   findExistingFutureRowRange,
   requestFutureRumorsResearch,
   resolveLabDefaultsForRumor,
@@ -82,6 +85,59 @@ type FutureUpdateEditableField = keyof Pick<
   | 'proposedApiUrl'
 >;
 
+function isStealthText(...fields: Array<string | undefined | null>): boolean {
+  return fields.some((f) => typeof f === 'string' && /\bstealth\b/i.test(f));
+}
+
+function isStealthExistingModel(m: ModelRecord): boolean {
+  return isStealthText(
+    m.displayName,
+    m.name,
+    m.companyName,
+    m.creator,
+    m.storyline,
+    m.apiModelSource
+  );
+}
+
+function isStealthDiffUpdate(upd: FutureRumorDiffUpdate, existing?: ModelRecord): boolean {
+  return (
+    (existing ? isStealthExistingModel(existing) : false) ||
+    isStealthText(
+      upd.existingModelName,
+      upd.proposedModelName,
+      upd.existingCompanyName,
+      upd.proposedCompanyName,
+      upd.existingStoryline,
+      upd.proposedStoryline,
+      upd.sourceName,
+      upd.changeSummary
+    )
+  );
+}
+
+function isStealthNewRumor(item: FutureRumorModel): boolean {
+  return (
+    Boolean(item.isLiveStealth) ||
+    isStealthText(
+      item.modelName,
+      item.companyName,
+      item.storyline,
+      item.sourceName,
+      item.apiProviderSource
+    )
+  );
+}
+
+function renderStealthBadge() {
+  return (
+    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide bg-cyan-100 dark:bg-cyan-950/70 text-cyan-800 dark:text-cyan-200 border border-cyan-400/80 dark:border-cyan-600/80">
+      <EyeOff className="w-2.5 h-2.5 shrink-0" />
+      <span>Stealth</span>
+    </span>
+  );
+}
+
 function renderConfidenceBadge(conf: FutureRumorConfidence, isDe: boolean) {
   if (conf === 'high') {
     return (
@@ -108,19 +164,24 @@ interface FutureDiffRowCardProps {
   upd: FutureRumorDiffUpdate;
   checked: boolean;
   isDe: boolean;
+  isStealth: boolean;
   onToggleSelect: (id: string, checked: boolean) => void;
   onFieldChange: (id: string, field: FutureUpdateEditableField, value: string) => void;
 }
 
 const FutureDiffRowCard: React.FC<FutureDiffRowCardProps> = React.memo(
-  ({ upd, checked, isDe, onToggleSelect, onFieldChange }) => {
+  ({ upd, checked, isDe, isStealth, onToggleSelect, onFieldChange }) => {
     const safeUrl = toSafeHttpUrl(upd.sourceUrl);
     return (
       <div
-        className={`rounded-md border p-2 ${
-          checked
-            ? 'bg-amber-50/50 dark:bg-amber-950/20 border-amber-300/90 dark:border-amber-800/70'
-            : 'bg-slate-50/70 dark:bg-slate-950/40 border-slate-200 dark:border-slate-800 opacity-60'
+        className={`rounded-md p-2 ${
+          isStealth
+            ? checked
+              ? 'border-2 border-dashed bg-cyan-50/55 dark:bg-cyan-950/25 border-cyan-500/85 dark:border-cyan-400/75'
+              : 'border-2 border-dashed bg-slate-50/70 dark:bg-slate-950/40 border-cyan-300/70 dark:border-cyan-800/60 opacity-65'
+            : checked
+            ? 'border bg-amber-50/50 dark:bg-amber-950/20 border-amber-300/90 dark:border-amber-800/70'
+            : 'border bg-slate-50/70 dark:bg-slate-950/40 border-slate-200 dark:border-slate-800 opacity-60'
         }`}
       >
         <div className="flex items-start gap-2">
@@ -128,17 +189,26 @@ const FutureDiffRowCard: React.FC<FutureDiffRowCardProps> = React.memo(
             type="checkbox"
             checked={checked}
             onChange={(e) => onToggleSelect(upd.id, e.target.checked)}
-            className="mt-1 rounded border-slate-300 accent-amber-600 cursor-pointer shrink-0"
+            className={`mt-1 rounded border-slate-300 cursor-pointer shrink-0 ${
+              isStealth ? 'accent-cyan-600' : 'accent-amber-600'
+            }`}
             aria-label={upd.existingModelName}
           />
           <div className="flex-1 min-w-0 space-y-1.5">
             <div className="flex flex-wrap items-center gap-1.5 text-xs">
-              <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 font-bold">
+              <span
+                className={`font-mono text-[10px] px-1.5 py-0.5 rounded font-bold ${
+                  isStealth
+                    ? 'bg-cyan-100 dark:bg-cyan-900/60 text-cyan-800 dark:text-cyan-200'
+                    : 'bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200'
+                }`}
+              >
                 #{upd.sheetRowNumber}
               </span>
               <span className="font-bold text-slate-900 dark:text-white">
                 {upd.existingModelName}
               </span>
+              {isStealth && renderStealthBadge()}
               {renderConfidenceBadge(upd.confidence, isDe)}
               <span className="text-[11px] text-amber-800 dark:text-amber-300">
                 {upd.changeSummary}
@@ -301,12 +371,17 @@ interface FutureNewModelCardProps {
 const FutureNewModelCard: React.FC<FutureNewModelCardProps> = React.memo(
   ({ item, idx, checked, isDe, onToggleSelect, onFieldChange, onScoreChange }) => {
     const safeSourceUrl = toSafeHttpUrl(item.sourceUrl);
+    const isStealth = isStealthNewRumor(item);
     return (
       <div
-        className={`rounded-md border p-2 ${
-          checked
-            ? 'bg-white dark:bg-slate-900 border-violet-300/80 dark:border-violet-800/70'
-            : 'bg-slate-50/70 dark:bg-slate-950/40 border-slate-200 dark:border-slate-800 opacity-60'
+        className={`rounded-md p-2 ${
+          isStealth
+            ? checked
+              ? 'border-2 border-dashed bg-cyan-50/45 dark:bg-cyan-950/25 border-cyan-500/85 dark:border-cyan-400/75'
+              : 'border-2 border-dashed bg-slate-50/70 dark:bg-slate-950/40 border-cyan-300/70 dark:border-cyan-800/60 opacity-65'
+            : checked
+            ? 'border bg-white dark:bg-slate-900 border-violet-300/80 dark:border-violet-800/70'
+            : 'border bg-slate-50/70 dark:bg-slate-950/40 border-slate-200 dark:border-slate-800 opacity-60'
         }`}
       >
         <div className="flex items-start gap-2">
@@ -314,7 +389,9 @@ const FutureNewModelCard: React.FC<FutureNewModelCardProps> = React.memo(
             type="checkbox"
             checked={checked}
             onChange={(e) => onToggleSelect(item.id, e.target.checked)}
-            className="mt-1 rounded border-slate-300 accent-violet-600 cursor-pointer shrink-0"
+            className={`mt-1 rounded border-slate-300 cursor-pointer shrink-0 ${
+              isStealth ? 'accent-cyan-600' : 'accent-violet-600'
+            }`}
             aria-label={item.modelName}
           />
 
@@ -391,6 +468,7 @@ const FutureNewModelCard: React.FC<FutureNewModelCardProps> = React.memo(
                   ~{item.estimatedNewScore.toFixed(1)} Final
                 </span>
               )}
+              {isStealth && renderStealthBadge()}
               {renderConfidenceBadge(item.confidence, isDe)}
               {safeSourceUrl && (
                 <a
@@ -554,6 +632,8 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
     const [confirmingWrite, setConfirmingWrite] = useState(false);
     const [isWriting, setIsWriting] = useState(false);
     const [hasWrittenCurrentReport, setHasWrittenCurrentReport] = useState(false);
+    const [pendingDeleteModel, setPendingDeleteModel] = useState<ModelRecord | null>(null);
+    const [isDeletingRow, setIsDeletingRow] = useState(false);
 
     const existingFutureRange = useMemo(
       () =>
@@ -743,20 +823,30 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
         const summaryParts: string[] = [];
 
         // 1. Apply checked diff updates in-place on existing future rows (0 rows deleted!)
+        //    and automatically re-sort the Future block chronologically whenever a date changed.
+        let didReorderFutureBlock = false;
         if (selectedUpdates.length > 0) {
           const updRes = await applyFutureRumorDiffUpdatesToSheet({
             spreadsheetId: activeSpreadsheetId,
+            sheetId: activeSheetId,
             sheetTitle,
             layout: columnLayout,
             updates: selectedUpdates,
+            existingFutureRange,
             accessToken,
             rawRows,
           });
+          didReorderFutureBlock = updRes.reorderedRowCount > 0;
           if (updRes.updatedRowCount > 0) {
+            const sortSuffix = didReorderFutureBlock
+              ? isDe
+                ? `, nach Datum neu sortiert`
+                : `, re-sorted by date`
+              : '';
             summaryParts.push(
               isDe
-                ? `${updRes.updatedRowCount} bestehende Zukunfts-Zeile(n) aktualisiert (${updRes.totalUpdatedCells} Zellen)`
-                : `updated ${updRes.updatedRowCount} existing future row(s) (${updRes.totalUpdatedCells} cells)`
+                ? `${updRes.updatedRowCount} bestehende Zukunfts-Zeile(n) aktualisiert (${updRes.totalUpdatedCells} Zellen${sortSuffix})`
+                : `updated ${updRes.updatedRowCount} existing future row(s) (${updRes.totalUpdatedCells} cells${sortSuffix})`
             );
           }
         }
@@ -769,12 +859,35 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
               updatedDateByRow.set(upd.sheetRowNumber, upd.proposedReleaseDate.trim());
             }
           }
-          const existingFutureRows = existingFutureModels
+          let existingFutureRows = existingFutureModels
             .filter((m) => typeof m.sheetRowNumber === 'number')
             .map((m) => ({
               sheetRowNumber: m.sheetRowNumber as number,
-              releaseDate: updatedDateByRow.get(m.sheetRowNumber as number) || m.releaseDate || m.expectedRelease || null,
+              releaseDate:
+                updatedDateByRow.get(m.sheetRowNumber as number) ||
+                m.releaseDate ||
+                m.expectedRelease ||
+                null,
             }));
+
+          if (didReorderFutureBlock && existingFutureRows.length > 1) {
+            const sortedRowNums = existingFutureRows
+              .map((r) => r.sheetRowNumber)
+              .sort((a, b) => a - b);
+            const sortedEntries = [...existingFutureRows].sort((a, b) => {
+              const isoA = /^\d{4}-\d{2}-\d{2}$/.test(a.releaseDate || '') ? a.releaseDate : null;
+              const isoB = /^\d{4}-\d{2}-\d{2}$/.test(b.releaseDate || '') ? b.releaseDate : null;
+              if (!isoA && !isoB) return a.sheetRowNumber - b.sheetRowNumber;
+              if (!isoA) return -1;
+              if (!isoB) return 1;
+              const cmp = isoB.localeCompare(isoA);
+              return cmp !== 0 ? cmp : a.sheetRowNumber - b.sheetRowNumber;
+            });
+            existingFutureRows = sortedEntries.map((entry, idx) => ({
+              sheetRowNumber: sortedRowNums[idx],
+              releaseDate: entry.releaseDate,
+            }));
+          }
 
           const addRes = await writeFutureRumorsToSheet({
             spreadsheetId: activeSpreadsheetId,
@@ -831,6 +944,77 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
       }
     };
 
+    const handleConfirmDeleteFutureRow = async () => {
+      if (!pendingDeleteModel || typeof pendingDeleteModel.sheetRowNumber !== 'number') return;
+      if (!accessToken || !isSheetsConnected || activeSheetId === undefined || !columnLayout) {
+        onWriteError(
+          isDe
+            ? 'Bitte zuerst oben mit Google Sheets verbinden.'
+            : 'Please connect to Google Sheets first.'
+        );
+        return;
+      }
+
+      const targetRow = pendingDeleteModel.sheetRowNumber;
+      const targetName = pendingDeleteModel.displayName || pendingDeleteModel.name;
+      setIsDeletingRow(true);
+      setResearchError(null);
+      try {
+        await deleteFutureRowFromSheet({
+          spreadsheetId: activeSpreadsheetId,
+          sheetId: activeSheetId,
+          sheetTitle: activeSheetTitle || 'Sheet1',
+          layout: columnLayout,
+          deleteRow1Based: targetRow,
+          existingFutureRange,
+          accessToken,
+        });
+        // Remove any stale diff card pointing to the deleted row and shift row refs below it
+        setEditableUpdates((prev) =>
+          prev
+            .filter((u) => u.sheetRowNumber !== targetRow)
+            .map((u) =>
+              u.sheetRowNumber > targetRow
+                ? { ...u, sheetRowNumber: u.sheetRowNumber - 1 }
+                : u
+            )
+        );
+        setPendingDeleteModel(null);
+        onWriteSuccess(
+          isDe
+            ? `Zukunfts-Zeile #${targetRow} (${targetName}) gelöscht (Lookup-Tabelle blieb geschützt).`
+            : `Deleted future row #${targetRow} (${targetName}; lookup table preserved).`
+        );
+        if (onRefreshFromSheets) {
+          await onRefreshFromSheets();
+        }
+      } catch (err) {
+        if (err instanceof GoogleSheetsApiError && err.isAuthError) {
+          onSheetsAuthExpired?.();
+        }
+        const msg =
+          err instanceof Error
+            ? err.message
+            : isDe
+            ? `Löschen von Zeile #${targetRow} fehlgeschlagen.`
+            : `Failed to delete row #${targetRow}.`;
+        setResearchError(msg);
+        onWriteError(msg);
+      } finally {
+        setIsDeletingRow(false);
+      }
+    };
+
+    const existingFutureByRow = useMemo(() => {
+      const map = new Map<number, ModelRecord>();
+      for (const m of existingFutureModels) {
+        if (typeof m.sheetRowNumber === 'number') {
+          map.set(m.sheetRowNumber, m);
+        }
+      }
+      return map;
+    }, [existingFutureModels]);
+
 
     return (
       <div className="rounded-lg border border-violet-200/80 dark:border-violet-900/60 bg-violet-50/40 dark:bg-violet-950/15 overflow-hidden">
@@ -885,22 +1069,114 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
         {/* Expanded Body */}
         {isExpanded && (
           <div className="px-3 pb-3 pt-1.5 border-t border-violet-200/70 dark:border-violet-900/50 space-y-2.5">
-            {/* Existing future models summary in Sheet */}
+            {/* Existing future models summary in Sheet (with Stealth highlight + safe row deletion) */}
             {existingFutureModels.length > 0 && (
-              <div className="text-[11px] text-slate-600 dark:text-slate-400 bg-white/70 dark:bg-slate-900/50 rounded-md px-2 py-1 border border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center gap-1">
-                <span className="font-semibold text-slate-700 dark:text-slate-300">
-                  {isDe ? 'Im Sheet:' : 'In Sheet:'}
-                </span>
-                {existingFutureModels.map((m) => (
-                  <span
-                    key={m.id}
-                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-violet-100/80 dark:bg-violet-950/60 text-violet-800 dark:text-violet-200 font-mono text-[10px]"
-                  >
-                    {m.flag} {m.displayName}
-                    {m.releaseDate ? ` ${m.releaseDate}` : ''}
-                    {m.sheetRowNumber ? ` #${m.sheetRowNumber}` : ''}
+              <div className="space-y-1.5">
+                <div className="text-[11px] text-slate-600 dark:text-slate-400 bg-white/70 dark:bg-slate-900/50 rounded-md px-2 py-1.5 border border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center gap-1.5">
+                  <span className="font-semibold text-slate-700 dark:text-slate-300">
+                    {isDe ? 'Im Sheet:' : 'In Sheet:'}
                   </span>
-                ))}
+                  {existingFutureModels.map((m) => {
+                    const isStealth = isStealthExistingModel(m);
+                    const isPendingDel = pendingDeleteModel?.id === m.id;
+                    return (
+                      <span
+                        key={m.id}
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-mono text-[10px] ${
+                          isPendingDel
+                            ? 'border-2 border-rose-500 bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-200'
+                            : isStealth
+                            ? 'border border-dashed border-cyan-500/90 dark:border-cyan-400/80 bg-cyan-50/90 dark:bg-cyan-950/55 text-cyan-900 dark:text-cyan-200'
+                            : 'bg-violet-100/80 dark:bg-violet-950/60 text-violet-800 dark:text-violet-200'
+                        }`}
+                      >
+                        {isStealth && (
+                          <span className="inline-flex items-center gap-0.5 text-[9px] font-sans font-bold uppercase px-1 py-0 rounded bg-cyan-200/80 dark:bg-cyan-900/80 text-cyan-900 dark:text-cyan-100">
+                            <EyeOff className="w-2.5 h-2.5 shrink-0" />
+                            Stealth
+                          </span>
+                        )}
+                        <span>
+                          {m.flag} {m.displayName}
+                          {m.releaseDate ? ` ${m.releaseDate}` : ''}
+                          {m.sheetRowNumber ? ` #${m.sheetRowNumber}` : ''}
+                        </span>
+                        {typeof m.sheetRowNumber === 'number' && (
+                          <button
+                            type="button"
+                            disabled={isDeletingRow || isWriting}
+                            onClick={() =>
+                              setPendingDeleteModel((prev) => (prev?.id === m.id ? null : m))
+                            }
+                            title={
+                              isDe
+                                ? `Zeile #${m.sheetRowNumber} (${m.displayName}) aus dem Sheet löschen`
+                                : `Delete row #${m.sheetRowNumber} (${m.displayName}) from Sheet`
+                            }
+                            aria-label={
+                              isDe
+                                ? `${m.displayName} löschen`
+                                : `Delete ${m.displayName}`
+                            }
+                            className="ml-0.5 p-0.5 rounded hover:bg-rose-200/80 dark:hover:bg-rose-900/70 text-slate-500 hover:text-rose-700 dark:text-slate-400 dark:hover:text-rose-300 cursor-pointer disabled:opacity-40"
+                          >
+                            <Trash2 className="w-2.5 h-2.5" />
+                          </button>
+                        )}
+                      </span>
+                    );
+                  })}
+                </div>
+
+                {pendingDeleteModel && typeof pendingDeleteModel.sheetRowNumber === 'number' && (
+                  <div className="rounded-md border border-rose-300 dark:border-rose-800 bg-rose-50/90 dark:bg-rose-950/40 px-2.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="text-rose-900 dark:text-rose-200">
+                      <span className="font-bold">
+                        {isDe
+                          ? `Zeile #${pendingDeleteModel.sheetRowNumber} (${pendingDeleteModel.displayName}) endgültig löschen?`
+                          : `Permanently delete row #${pendingDeleteModel.sheetRowNumber} (${pendingDeleteModel.displayName})?`}
+                      </span>{' '}
+                      <span className="text-[11px] text-rose-700 dark:text-rose-300">
+                        {isDe
+                          ? 'Die Favicon-/Link-Lookup-Tabelle bleibt geschützt.'
+                          : 'The Favicon/Link lookup table stays protected.'}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={isDeletingRow}
+                        onClick={() => setPendingDeleteModel(null)}
+                        className="px-2 py-1 rounded text-[11px] font-semibold border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                      >
+                        {isDe ? 'Abbrechen' : 'Cancel'}
+                      </button>
+                      {isSheetsConnected && accessToken ? (
+                        <button
+                          type="button"
+                          disabled={isDeletingRow}
+                          onClick={() => void handleConfirmDeleteFutureRow()}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold cursor-pointer disabled:opacity-55"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          <span>
+                            {isDeletingRow
+                              ? isDe
+                                ? 'Lösche…'
+                                : 'Deleting…'
+                              : isDe
+                              ? 'Jetzt löschen'
+                              : 'Confirm Delete'}
+                          </span>
+                        </button>
+                      ) : (
+                        <span className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                          {isDe ? 'Zuerst oben mit Sheets verbinden' : 'Connect Google Sheets above first'}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -1003,6 +1279,7 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
                         upd={upd}
                         checked={Boolean(selectedUpdateIds[upd.id])}
                         isDe={isDe}
+                        isStealth={isStealthDiffUpdate(upd, existingFutureByRow.get(upd.sheetRowNumber))}
                         onToggleSelect={handleToggleUpdateSelect}
                         onFieldChange={handleUpdateFieldChange}
                       />

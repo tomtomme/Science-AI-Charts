@@ -410,6 +410,23 @@ async function createAppServer() {
     }
   });
 
+  app.post('/api/vals-monitor/archive-backfill', requireAuthenticatedUser, monitorCheckLimiter, async (req, res) => {
+    try {
+      const { fetchValsArchiveBackfill } = await import('./server/valsMonitor.ts');
+      const models = Array.isArray(req.body?.models) ? req.body.models : [];
+      const manualMappings =
+        req.body?.manualMappings && typeof req.body.manualMappings === 'object'
+          ? req.body.manualMappings
+          : undefined;
+      const result = await fetchValsArchiveBackfill({ models, manualMappings });
+      res.json(result);
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Failed to fetch historical Vals Index archives.';
+      res.status(500).json({ error: message });
+    }
+  });
+
   app.get('/api/simplebench-monitor/status', async (_req, res) => {
     try {
       const { getSimpleBenchMonitorStatus } = await import('./server/simpleBenchMonitor.ts');
@@ -519,6 +536,29 @@ async function createAppServer() {
       res.status(500).json({ error: message });
     }
   });
+
+  app.post(
+    '/api/aa-monitor/resolve-reasoning',
+    requireAuthenticatedUser,
+    monitorCheckLimiter,
+    async (req, res) => {
+      try {
+        const rows = Array.isArray(req.body?.rows) ? req.body.rows : [];
+        if (rows.length > 600) {
+          res.status(400).json({ error: 'Too many rows requested (max 600).' });
+          return;
+        }
+        const { resolveReasoningForRows } = await import('./server/reasoningResolver.ts');
+        const result = await resolveReasoningForRows(rows);
+        res.json(result);
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'Failed to resolve multi-source reasoning flags.';
+        res.status(500).json({ error: message });
+      }
+    }
+  );
+
 
   app.post(
     '/api/future-rumors/research',

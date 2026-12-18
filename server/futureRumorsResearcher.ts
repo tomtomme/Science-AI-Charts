@@ -2,6 +2,13 @@ import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { getGeminiApiKey, sanitizeHttpUrl } from './utils/geminiPolicy.ts';
 import { fetchWithTimeout as baseFetchWithTimeout } from '../src/utils/fetchWithTimeout.ts';
 import { TOP_LLM_RUMOR_SOURCES } from '../src/data/futureRumorSources.ts';
+import {
+  DEFAULT_LAB_PLANS,
+  matchMonitoredLabKey,
+  mergePricingPlansWithDefaults,
+} from '../src/data/pricingPlansFallback.ts';
+import { getPricingMonitorStatus } from './pricingMonitor.ts';
+import { upgradeToDirectApiKeyUrl } from './modelRowResearcher.ts';
 import type {
   ExistingFutureRumorSnapshot,
   FutureEstimatedScores,
@@ -1205,17 +1212,23 @@ function inferEstimatedFutureDate(
   rawDate: unknown,
   expectedWindow: string,
   todayIso: string,
-  fallbackIndex: number
+  fallbackIndex: number,
+  isLiveStealth = false
 ): string {
   const todayMs = Date.parse(`${todayIso}T00:00:00Z`);
   const baseMs = Number.isFinite(todayMs) ? todayMs : Date.now();
   const minFutureMs = baseMs + 2 * 86400_000;
+  const minStealthMs = baseMs - 60 * 86400_000;
   const maxHorizonMs = baseMs + 150 * 86400_000;
 
   const candidate = String(rawDate || '').trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(candidate)) {
     const parsedMs = Date.parse(`${candidate}T00:00:00Z`);
-    if (Number.isFinite(parsedMs) && parsedMs >= minFutureMs && parsedMs <= maxHorizonMs) {
+    if (
+      Number.isFinite(parsedMs) &&
+      parsedMs >= (isLiveStealth ? minStealthMs : minFutureMs) &&
+      parsedMs <= maxHorizonMs
+    ) {
       return candidate;
     }
     if (Number.isFinite(parsedMs) && parsedMs > maxHorizonMs) {
@@ -1496,6 +1509,28 @@ export async function researchFutureRumoredModels(
   const todayIso = new Date().toISOString().slice(0, 10);
   const fourMonthHorizonIso = new Date(Date.now() + 125 * 86400_000).toISOString().slice(0, 10);
 
+  // Pull verified live/default consumer subscription plans (incl. Mistral, OpenAI, Anthropic, Google, Meta, SpaceXSI, Moonshot)
+  const cachedPricing = await getPricingMonitorStatus().catch(() => null);
+  const activeLabPlans = mergePricingPlansWithDefaults(cachedPricing?.report?.labs ?? DEFAULT_LAB_PLANS);
+  const officialLabPlansBlockText = (() => {
+    const byLab = new Map<string, string[]>();
+    for (const p of activeLabPlans) {
+      if (p.lab === 'Poe') continue;
+      const arr = byLab.get(p.lab) || [];
+      arr.push(`${p.planName}: DE ${p.deMonthly || '-'} / US ${p.usMonthly || '-'}`);
+      byLab.set(p.lab, arr);
+    }
+    return Array.from(byLab.entries())
+      .map(([lab, items]) => {
+        const extraNote =
+          lab === 'Mistral'
+            ? ' (Le Chat Free + Pro; NOTE: Mistral discontinued its free API tier on 2026-11-05)'
+            : '';
+        return `- ${lab}: ${items.join('; ')}${extraNote}`;
+      })
+      .join('\n');
+  })();
+
   const ai = new GoogleGenAI({
     apiKey: getGeminiApiKey(),
     httpOptions: {
@@ -1558,7 +1593,7 @@ Below is the list of future/rumored models ALREADY tracked in the user's Google 
 - DO NOT re-research or re-emit any of these existing future models inside "models"!
 - Instead, compare each existing future model against the LIVE SIGNALS below ONLY to detect genuine, concrete updates:
   1. A stealth codename was newly attributed to a lab, renamed, or confirmed under an official model name (e.g. codename → confirmed name / company).
-  2. The expected release date or window shifted meaningfully (e.g. delayed or narrowed down to a concrete date by >= 10 days).
+  2. The expected release date or window shifted meaningfully (e.g. delayed or narrowed down to a concrete date by >= 10 days), OR an existing live **stealth model** has a placeholder date (e.g. YYYY-MM-01) while models.dev / OpenRouter shows its real stealth sighting \`release_date\` (e.g. 2026-11-18 or 2026-12-04) — emit that real ISO date as \`proposedReleaseDate\`!
   3. Materially new leak, architecture, pricing, or benchmark evidence emerged (or a paid-lab future row currently has empty dePrice="" / usPrice="" and clearly belongs to a known paid subscription tier; NEVER fill placeholders like "-" or "- / -" for free/open-weights labs like DeepSeek, Qwen, GLM, MiniMax).
   4. An existing stealth/codename model is NOW live/publicly testable and gained a direct \`proposedChatUrl\` (Chat/Arena/Playground) and/or \`proposedApiUrl\` (API/OpenRouter/console) that is currently missing.
 - If an existing future model has NO concrete new change in the live signals below, OMIT it completely from "updates"! Do NOT invent cosmetic rewrites of existing storylines.
@@ -1593,13 +1628,16 @@ ${recentlyShippedText}
      * Fast / Mini / Flash / Air / mid-tier / open-weight models: calibrate against that lab's matching smaller tier (e.g. Hydrogen/Flash/Sonnet/Terra/Luna), scaled forward by release horizon.
 9. **LIVE STEALTH LINKS (Col AF & AG)**:
    - ONLY when a stealth / cloaked / codename model is **ALREADY LIVE & USABLE RIGHT NOW** (e.g. testable on OpenRouter, LMArena, OpenCode, or a provider Playground/API), set \`isLiveStealth: true\` and populate \`chatUrl\` (direct Chat/Arena/Playground URL) and/or \`apiUrl\` (direct API key / OpenRouter model / console URL) from the live signals. Leave \`chatUrl\` and \`apiUrl\` as \`""\` for unreleased/rumored-only models!
-10. **TIER-MATCHED DE & US PRICE FORECAST**: For EVERY paid-lab model (OpenAI, Anthropic, Google, SpaceXSI/xAI, Meta paid tiers, Kimi Pro, etc.), ALWAYS populate realistic tier-matched \`dePrice\` (EUR, e.g. \`0-5€\`, \`0-8€\`, \`14-22€\`, \`18-21€\`, \`23€\`, \`100-220€\`, \`107-214€\`, \`103-510€\`) and \`usPrice\` (USD, e.g. \`$0-5\`, \`$0-8\`, \`$17-20\`, \`$20\`, \`$100-200\`, \`$100-500\`) matching that lab's equivalent tier in the Baseline Table below! Leave \`dePrice\`/\`usPrice\` as \`""\` ONLY for genuinely free-chat / open-weights labs (e.g. Qwen, DeepSeek, GLM, MiniMax, Llama, free stealth endpoints).
+10. **TIER-MATCHED DE & US PRICE FORECAST**: For EVERY paid-lab model (OpenAI, Anthropic, Google, SpaceXSI/xAI, Meta paid tiers, Mistral, Perplexity, Kimi Pro, etc.), ALWAYS populate realistic tier-matched \`dePrice\` (EUR, e.g. \`0-5€\`, \`0-8€\`, \`14-22€\`, \`15€\`, \`18-21€\`, \`23€\`, \`100-220€\`, \`107-214€\`, \`103-510€\`) and \`usPrice\` (USD, e.g. \`$0-5\`, \`$0-8\`, \`$15\`, \`$17-20\`, \`$20\`, \`$100-200\`, \`$100-500\`) STRICTLY matching that lab's verified plans in the Official Lab Subscription Table and Baseline Table below! NEVER invent arbitrary prices (e.g. NEVER write \`0-8€\` for Mistral when Mistral Pro is \`15€\` / \`$15\`, or \`0-15€\` / \`$0-15\` when also free in Le Chat). Leave \`dePrice\`/\`usPrice\` as \`""\` ONLY for genuinely free-chat / open-weights labs (e.g. Qwen, DeepSeek, GLM, MiniMax, Llama, free stealth endpoints).
 
 CURRENT BENCHMARK SCALE DEFINITIONS (all scores use the 0–100 scale matching the baseline table):
 - iq (AA Intelligence Index v5 — CORE ANCHOR): 0–100 (current released peak ~62–72; Q1/Q2 2027 frontier ~70–84)
 - nonHallucination (AA Non-Hallucination Rate v1.1 % — CORE ANCHOR): 0–100 (Google ~85–96, Meta ~75–85, Anthropic/OpenAI ~36–68; fresh pre-training higher, late RL point-releases often slightly lower)
 - scienceKnowledge (AA Omniscience Accuracy v1.1 % — CORE ANCHOR): 0–100 (current released peak ~65–80; Q1/Q2 2027 frontier ~74–90)
 - integrity, diagnostics, excelAnalyst, gdpx, vals, trickQuestions, plotReading: dependent metrics (still emit consistent estimates as fallback; client/Sheet will live-impute them from the 3 core anchors; set \`plotReading: 0\` ONLY if strictly text-only / no vision input).
+
+OFFICIAL LAB SUBSCRIPTION PLANS (VERIFIED DE / US MONTHLY CHAT PRICES — ALWAYS USE THESE FOR PAID-LAB PRICE FORECASTS):
+${officialLabPlansBlockText}
 
 EXISTING FUTURE MODELS ALREADY IN USER'S SHEET (CHECK FOR CONCRETE DIFFS ONLY → "updates"; NEVER DUPLICATE IN "models"):
 ${existingFutureBlockText}
@@ -1837,7 +1875,9 @@ Return ONLY valid JSON (no markdown commentary outside the JSON):
     const rawPropChatUrl = String(raw?.proposedChatUrl ?? '').trim();
     const rawPropApiUrl = String(raw?.proposedApiUrl ?? '').trim();
     const cleanPropChatUrl = /^https?:\/\//i.test(rawPropChatUrl) ? rawPropChatUrl.slice(0, 240) : '';
-    const cleanPropApiUrl = /^https?:\/\//i.test(rawPropApiUrl) ? rawPropApiUrl.slice(0, 240) : '';
+    const cleanPropApiUrl = /^https?:\/\//i.test(rawPropApiUrl)
+      ? upgradeToDirectApiKeyUrl(rawPropApiUrl.slice(0, 240))
+      : '';
     const existingChatUrl = (existing.chatUrl || '').trim();
     const existingApiUrl = (existing.apiUrl || '').trim();
     const proposedChatUrl = cleanPropChatUrl || existingChatUrl;
@@ -1923,8 +1963,12 @@ Return ONLY valid JSON (no markdown commentary outside the JSON):
     );
   };
 
-  const findTierMatchedPriceBaseline = (companyName: string, modelName: string) => {
+  const findTierMatchedPriceBaseline = (
+    companyName: string,
+    modelName: string
+  ): { dePrice?: string; usPrice?: string } | undefined => {
     const low = companyName.toLowerCase();
+    const nm = modelName.toLowerCase();
     const labMatches = labTrajectories.filter(
       (b) =>
         (b.dePrice || b.usPrice) &&
@@ -1932,19 +1976,40 @@ Return ONLY valid JSON (no markdown commentary outside the JSON):
           b.companyName.toLowerCase().includes(low) ||
           low.includes(b.companyName.toLowerCase()))
     );
-    if (labMatches.length === 0) return undefined;
     if (labMatches.length === 1) return labMatches[0];
-    const sorted = [...labMatches].sort(
-      (a, b) => parsePriceUpper(a.usPrice || a.dePrice) - parsePriceUpper(b.usPrice || b.dePrice)
-    );
-    const nm = modelName.toLowerCase();
+    if (labMatches.length > 1) {
+      const sorted = [...labMatches].sort(
+        (a, b) => parsePriceUpper(a.usPrice || a.dePrice) - parsePriceUpper(b.usPrice || b.dePrice)
+      );
+      if (/\b(opera|fable|krypton|carbon|astra|ultra|heavy|max|pro\s*max|flagship|full)\b/i.test(nm)) {
+        return sorted[sorted.length - 1];
+      }
+      if (/\b(helium|hydrogen|flash|lite|mini|nano|haiku|small|air|fast|spark|ember|luna|grok)\b/i.test(nm)) {
+        return sorted[0];
+      }
+      return sorted[Math.floor((sorted.length - 1) / 2)];
+    }
+
+    // Fallback to verified official consumer subscription plans (e.g. Mistral Pro 15€/$15, Perplexity Pro, etc.)
+    const monitoredLab = matchMonitoredLabKey(`${companyName} ${modelName}`);
+    if (!monitoredLab || monitoredLab === 'Poe') return undefined;
+    const labPlans = activeLabPlans.filter((p) => p.lab === monitoredLab);
+    if (labPlans.length === 0) return undefined;
+
+    if (monitoredLab === 'Mistral') {
+      const pro = labPlans.find((p) => p.tierKey === 'pro') || labPlans[0];
+      return { dePrice: pro.deMonthly, usPrice: pro.usMonthly };
+    }
     if (/\b(opera|fable|krypton|carbon|astra|ultra|heavy|max|pro\s*max|flagship|full)\b/i.test(nm)) {
-      return sorted[sorted.length - 1];
+      const ultra = labPlans.find((p) => p.tierKey === 'ultra') || labPlans[labPlans.length - 1];
+      return { dePrice: ultra.deMonthly, usPrice: ultra.usMonthly };
     }
-    if (/\b(helium|hydrogen|flash|lite|mini|nano|haiku|small|air|fast|spark|ember|luna|grok)\b/i.test(nm)) {
-      return sorted[0];
+    if (/\b(helium|hydrogen|flash|lite|mini|nano|haiku|small|air|fast|luna)\b/i.test(nm)) {
+      const std = labPlans.find((p) => p.tierKey === 'standard') || labPlans[0];
+      return { dePrice: std.deMonthly, usPrice: std.usMonthly };
     }
-    return sorted[Math.floor((sorted.length - 1) / 2)];
+    const pro = labPlans.find((p) => p.tierKey === 'pro') || labPlans[0];
+    return { dePrice: pro.deMonthly, usPrice: pro.usMonthly };
   };
 
   const seenModels = new Set<string>();
@@ -1985,11 +2050,15 @@ Return ONLY valid JSON (no markdown commentary outside the JSON):
     const expectedWindow = String(raw?.expectedWindow || raw?.timeframe || 'Next 4 Months')
       .trim()
       .slice(0, 32);
+    const isStealthCandidateEarly =
+      Boolean(raw?.isLiveStealth) ||
+      /\bstealth\b/i.test(`${companyName} ${rawStoryline} ${sourceName}`);
     const estimatedReleaseDate = inferEstimatedFutureDate(
       raw?.estimatedReleaseDate,
       expectedWindow,
       todayIso,
-      i
+      i,
+      isStealthCandidateEarly
     );
     const storyline = rawStoryline
       .replace(/\s+/g, ' ')
@@ -2088,12 +2157,26 @@ Return ONLY valid JSON (no markdown commentary outside the JSON):
         ? ''
         : s;
     };
-    const dePrice =
+    let dePrice =
       cleanModelPrice(raw?.dePrice) ||
       (!isStealthCompany && !isExplicitlyFreeOrOpen ? tierPriceBaseline?.dePrice || '' : '');
-    const usPrice =
+    let usPrice =
       cleanModelPrice(raw?.usPrice) ||
       (!isStealthCompany && !isExplicitlyFreeOrOpen ? tierPriceBaseline?.usPrice || '' : '');
+
+    // Guardrail: prevent LLM from guessing unrelated low/high subscription prices for Mistral
+    if (
+      !isStealthCompany &&
+      !isExplicitlyFreeOrOpen &&
+      matchMonitoredLabKey(`${companyName} ${modelName}`) === 'Mistral' &&
+      tierPriceBaseline?.dePrice &&
+      tierPriceBaseline?.usPrice
+    ) {
+      const deHi = parsePriceUpper(dePrice);
+      const usHi = parsePriceUpper(usPrice);
+      if (deHi > 0 && (deHi < 13 || deHi > 30)) dePrice = tierPriceBaseline.dePrice;
+      if (usHi > 0 && (usHi < 13 || usHi > 30)) usPrice = tierPriceBaseline.usPrice;
+    }
 
     const rawChatUrl = cleanOptStr(raw?.chatUrl, 240);
     const rawApiUrl = cleanOptStr(raw?.apiUrl, 240);
@@ -2101,7 +2184,8 @@ Return ONLY valid JSON (no markdown commentary outside the JSON):
       Boolean(raw?.isLiveStealth) ||
       (isStealthCompany && (/^https?:\/\//i.test(rawChatUrl) || /^https?:\/\//i.test(rawApiUrl)));
     const chatUrl = isLiveStealth && /^https?:\/\//i.test(rawChatUrl) ? rawChatUrl : '';
-    const apiUrl = isLiveStealth && /^https?:\/\//i.test(rawApiUrl) ? rawApiUrl : '';
+    const apiUrl =
+      isLiveStealth && /^https?:\/\//i.test(rawApiUrl) ? upgradeToDirectApiKeyUrl(rawApiUrl) : '';
 
     // Core anchors by default: IQ, Non-Hallu, Science (+ plotReading = 0 ONLY if text-only/blind)
     const rawAnchorKeys: Array<keyof FutureEstimatedScores> = [

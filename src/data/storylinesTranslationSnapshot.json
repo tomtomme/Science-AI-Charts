@@ -1,10 +1,30 @@
 {
   "translatedAt": "2026-12-10T18:24:22.696Z",
-  "sourceHash": "864f9f13aa14e842",
+  "sourceHash": "bd32ad8d3d6e1627",
   "translations": {
     "...paste": {
       "de": "...einfügen",
       "en": "...paste"
+    },
+    "12B open-weights model with 262K context +free JASP API use": {
+      "de": "12B Open-Weights-Modell mit 262K Kontext + kostenlose JASP-API-Nutzung",
+      "en": "12B open-weights model with 262K context +free JASP API use"
+    },
+    "14B open-weights model from France +free JASP API use": {
+      "de": "14B Open-Weights-Modell aus Frankreich + kostenlose JASP-API-Nutzung",
+      "en": "14B open-weights model from France +free JASP API use"
+    },
+    "1M context open-weights model from China": {
+      "de": "1M-Kontext-Open-Weights-Modell aus China",
+      "en": "1M context open-weights model from China"
+    },
+    "2.4T sparse MoE with 95B active params": {
+      "de": "2,4T Sparse-MoE mit 95B aktiven Parametern",
+      "en": "2.4T sparse MoE with 95B active params"
+    },
+    "32B open-weights model from the UAE": {
+      "de": "32B Open-Weights-Modell aus den VAE",
+      "en": "32B open-weights model from the UAE"
     },
     "4.1 was only tuned for programming": {
       "de": "4.1 wurde nur für Programmierung optimiert",
@@ -18,6 +38,10 @@
       "de": "5.5 war nur für einige Wochen kostenlos, dann kam Instant",
       "en": "5.5 was free for only a few weeks, then Instant arrived"
     },
+    "7B UAE model with 512K context": {
+      "de": "7B-VAE-Modell mit 512K Kontext",
+      "en": "7B UAE model with 512K context"
+    },
     "A fellow contender from South Korea": {
       "de": "Ein weiterer Mitstreiter aus Südkorea",
       "en": "A fellow contender from South Korea"
@@ -26,9 +50,9 @@
       "de": "KI zum absoluten Tiefstpreis",
       "en": "AI at a rock-bottom price"
     },
-    "Active stealth endpoint subq-savant-1.4-free surfaced across opencode-go, opencode, and Vercel stealth catalogs.": {
-      "de": "Stealth-Endpoint subq-savant-1.4-free in den Katalogen von opencode-go, opencode und Vercel aufgetaucht.",
-      "en": "Stealth endpoint subq-savant-1.4-free surfaced across opencode-go, opencode, and Vercel stealth catalogs."
+    "Active stealth endpoint subq-savant-1.4-free surfaced across opencode-go, opencode, and Vercel stealth catalogs. [models.dev (opencode-go Stealth): https://models.dev/?search=subq-savant-1.4-free]": {
+      "de": "Aktiver Stealth-Endpunkt subq-savant-1.4-free in opencode-go, opencode und Vercel Stealth-Katalogen aufgetaucht. [models.dev (opencode-go Stealth): https://models.dev/?search=subq-savant-1.4-free]",
+      "en": "Active stealth endpoint subq-savant-1.4-free surfaced across opencode-go, opencode, and Vercel stealth catalogs. [models.dev (opencode-go Stealth): https://models.dev/?search=subq-savant-1.4-free]"
     },
     "Ahem... Opus-3 level; can now see too": {
       "de": "Ähem... Opus-3-Niveau; kann jetzt auch sehen",
@@ -82,9 +106,21 @@
       "de": "Anthropic auf der Bühne noch blind",
       "en": "Anthropic still blind on the stage"
     },
+    "Anthropic's Model 7 reportedly scored 186.3 on internal benchmarks with a new base model and latent reasoning. [World of AI (YouTube): https://www.youtube.com/watch?v=6StKxZGYEDA]": {
+      "de": "Anthropic Modell 7 erreichte laut Berichten 186,3 in internen Benchmarks mit neuem Basismodell und latentem Reasoning. [World of AI (YouTube): https://www.youtube.com/watch?v=6StKxZGYEDA]",
+      "en": "Anthropic's Model 7 reportedly scored 186.3 on internal benchmarks with a new base model and latent reasoning. [World of AI (YouTube): https://www.youtube.com/watch?v=6StKxZGYEDA]"
+    },
     "Anthropic's first vision model above GPT-4 level": {
       "de": "Anthropics erstes Vision-Modell über GPT-4-Niveau",
       "en": "Anthropic's first vision model above GPT-4 level"
+    },
+    "Anthropic's internal Claude Model 4 surfaced in World of AI leaks amid discussions of novel internal reasoning. [World of AI (YouTube): https://www.youtube.com/watch?v=UVO_VXjfPaI]": {
+      "de": "Anthropic internes Claude Modell 4 in World of AI Leaks im Zusammenhang mit Diskussionen über neuartiges internes Reasoning aufgetaucht. [World of AI (YouTube): https://www.youtube.com/watch?v=UVO_VXjfPaI]",
+      "en": "Anthropic's internal Claude Model 4 surfaced in World of AI leaks amid discussions of novel internal reasoning. [World of AI (YouTube): https://www.youtube.com/watch?v=UVO_VXjfPaI]"
+    },
+    "Anthropic's secret frontier Model 5 surfaced in World of AI leaks alongside internal roadmap updates. [World of AI (YouTube): https://www.youtube.com/watch?v=n4yMBKCmlfU]": {
+      "de": "Anthropic geheim gehaltenes Frontier-Modell 5 in World of AI Leaks neben internen Roadmap-Updates aufgetaucht. [World of AI (YouTube): https://www.youtube.com/watch?v=n4yMBKCmlfU]",
+      "en": "Anthropic's secret frontier Model 5 surfaced in World of AI leaks alongside internal roadmap updates. [World of AI (YouTube): https://www.youtube.com/watch?v=n4yMBKCmlfU]"
     },
     "At least it's efficient": {
       "de": "Immerhin ist es effizient",
@@ -142,6 +178,10 @@
       "de": "Aber enttäuschend im Vergleich zur o1/3-Serie",
       "en": "But disappointing compared to the o1/3 series"
     },
+    "Canadian open-weights coding model +free JASP API use": {
+      "de": "Kanadisches Open-Weights-Coding-Modell + kostenlose JASP-API-Nutzung",
+      "en": "Canadian open-weights coding model +free JASP API use"
+    },
     "Chat discontinued but still": {
       "de": "Chat eingestellt, aber immer noch da",
       "en": "Chat discontinued but still"
@@ -165,6 +205,10 @@
     "Cheap US LLM just behind Inkling 2 and Kimi K3.1": {
       "de": "Günstiges US-LLM knapp hinter Inkling 2 und Kimi K3.1",
       "en": "Cheap US LLM just behind Inkling 2 and Kimi K3.1"
+    },
+    "Cheaper than fable, but worse than 6.2 Astra in some aspects": {
+      "de": "Günstiger als Fable, aber in manchen Aspekten schlechter als 6.2 Astra",
+      "en": "Cheaper than fable, but worse than 6.2 Astra in some aspects"
     },
     "China with newcomer no. 5": {
       "de": "China mit Newcomer Nr. 5",
@@ -193,6 +237,10 @@
     "China's sixth AI lab goes on the attack": {
       "de": "Chinas sechstes KI-Labor geht zum Angriff über",
       "en": "China's sixth AI lab goes on the attack"
+    },
+    "Chinese 1T open-weights model": {
+      "de": "Chinesisches 1T-Open-Weights-Modell",
+      "en": "Chinese 1T open-weights model"
     },
     "Chinese LLM pioneer falls behind": {
       "de": "Pionier der chinesischen LLMs fällt zurück",
@@ -230,17 +278,53 @@
       "de": "Kölner Start-up übertrifft Google Translate",
       "en": "Cologne start-up outclasses Google Translate"
     },
+    "Compact 3B model from China": {
+      "de": "Kompaktes 3B-Modell aus China",
+      "en": "Compact 3B model from China"
+    },
+    "Compact Chinese open-weights, 262k context": {
+      "de": "Kompaktes chinesisches Open-Weights-Modell, 262k Kontext",
+      "en": "Compact Chinese open-weights, 262k context"
+    },
+    "Compact model with built-in chain-of-thought": {
+      "de": "Kompaktes Modell mit integriertem Chain-of-Thought",
+      "en": "Compact model with built-in chain-of-thought"
+    },
     "Daydreamer Google wakes up +free JASP API use": {
       "de": "Tagträumer Google wacht auf + kostenlose JASP-API-Nutzung",
       "en": "Daydreamer Google wakes up +free JASP API use"
+    },
+    "DeepSeek V5 enters final internal testing; confirmed by SGLang PRs for redundant experts architecture. (https://github.com/sgl-project/sglang/pull/57195)": {
+      "de": "DeepSeek V5 geht in die finale interne Testphase; bestätigt durch SGLang PRs für redundante Experten-Architektur. (https://github.com/sgl-project/sglang/pull/57195)",
+      "en": "DeepSeek V5 enters final internal testing; confirmed by SGLang PRs for redundant experts architecture. (https://github.com/sgl-project/sglang/pull/57195)"
     },
     "DeepSeek with high cadence": {
       "de": "DeepSeek mit hohem Takt",
       "en": "DeepSeek with high cadence"
     },
+    "Dense reasoning model from IBM": {
+      "de": "Dichtes Reasoning-Modell von IBM",
+      "en": "Dense reasoning model from IBM"
+    },
     "Diffusion-based instead of transformer tech": {
       "de": "Diffusionsbasiert statt Transformer-Technik",
       "en": "Diffusion-based instead of transformer tech"
+    },
+    "Early Gemini 5 Preview details leaked via World of AI alongside Google's next-gen EAP roadmap. [World of AI (YouTube): https://www.youtube.com/watch?v=LZspKhOyqCM]": {
+      "de": "Frühe Gemini 5 Preview-Details via World of AI neben Googles EAP-Roadmap geleakt. [World of AI (YouTube): https://www.youtube.com/watch?v=LZspKhOyqCM]",
+      "en": "Early Gemini 5 Preview details leaked via World of AI alongside Google's next-gen EAP roadmap. [World of AI (YouTube): https://www.youtube.com/watch?v=LZspKhOyqCM]"
+    },
+    "Efficient +free JASP API use": {
+      "de": "Effizient + kostenlose JASP-API-Nutzung",
+      "en": "Efficient +free JASP API use"
+    },
+    "Efficient 15B model with 524k context": {
+      "de": "Effizientes 15B-Modell mit 524k Kontext",
+      "en": "Efficient 15B model with 524k context"
+    },
+    "Efficient tiny model with vision capabilities +free JASP API use": {
+      "de": "Effizientes kleines Modell mit Vision-Funktionen + kostenlose JASP-API-Nutzung",
+      "en": "Efficient tiny model with vision capabilities +free JASP API use"
     },
     "Elon buries OpenWeights dreams": {
       "de": "Elon beerdigt die OpenWeights-Träume",
@@ -286,13 +370,17 @@
       "de": "Definitiv ein schnelles Modell + kostenlose JASP-API-Nutzung",
       "en": "Fast model for sure +free JASP API use"
     },
-    "Fast, clever, and hallucinating": {
-      "de": "Schnell, clever und halluzinierend",
-      "en": "Fast, clever, and hallucinating"
-    },
     "Faster and dumber": {
       "de": "Schneller und dümmer",
       "en": "Faster and dumber"
+    },
+    "Features a massive 1M token context window": {
+      "de": "Verfügt über ein massives 1M-Token-Kontextfenster",
+      "en": "Features a massive 1M token context window"
+    },
+    "Final stealth testing confirmed in ba51 checkpoints; expected launch imminent per Arena testing and internal roadmap leaks. (https://www.youtube.com/watch?v=6StKxZGYEDA)": {
+      "de": "Finaler Stealth-Test in ba51-Checkpoints bestätigt; Launch aufgrund von Arena-Tests und internen Roadmap-Leaks unmittelbar bevorstehend. (https://www.youtube.com/watch?v=6StKxZGYEDA)",
+      "en": "Final stealth testing confirmed in ba51 checkpoints; expected launch imminent per Arena testing and internal roadmap leaks. (https://www.youtube.com/watch?v=6StKxZGYEDA)"
     },
     "Finally: junky GPT-Instant gets replaced": {
       "de": "Endlich: Schrottiges GPT-Instant wird ersetzt",
@@ -302,9 +390,13 @@
       "de": "Finanz- & Nicht-VL-Varianten verfügbar",
       "en": "Finance & non-VL variants available"
     },
-    "Fine, but last time was more impressive": {
-      "de": "Gut, aber das letzte Mal war beeindruckender",
-      "en": "Fine, but last time was more impressive"
+    "Finance-tuned open-weights model from Ant Group": {
+      "de": "Finanz-optimiertes Open-Weights-Modell von Ant Group",
+      "en": "Finance-tuned open-weights model from Ant Group"
+    },
+    "Fine, but last time was more impressive +free JASP API use": {
+      "de": "Gut, aber das letzte Mal war beeindruckender + kostenlose JASP-API-Nutzung",
+      "en": "Fine, but last time was more impressive +free JASP API use"
     },
     "First Mini GPT": {
       "de": "Erstes Mini-GPT",
@@ -390,6 +482,14 @@
       "de": "GPT-Mini wird ordentlich",
       "en": "GPT-Mini is getting decent"
     },
+    "Gemini 4 Gallium surfaced in World of AI leaks as part of Google's upcoming Gemini 4 lineup expansion. [World of AI (YouTube): https://www.youtube.com/watch?v=UVO_VXjfPaI]": {
+      "de": "Gemini 4 Gallium in World of AI Leaks als Teil der kommenden Gemini 4 Lineup-Erweiterung aufgetaucht. [World of AI (YouTube): https://www.youtube.com/watch?v=UVO_VXjfPaI]",
+      "en": "Gemini 4 Gallium surfaced in World of AI leaks as part of Google's upcoming Gemini 4 lineup expansion. [World of AI (YouTube): https://www.youtube.com/watch?v=UVO_VXjfPaI]"
+    },
+    "Gemini 4 Max surfaced in World of AI leaks featuring a high-compute MAX thinking level. [World of AI (YouTube): https://www.youtube.com/watch?v=zqB4iJJDYdc]": {
+      "de": "Gemini 4 Max in World of AI Leaks aufgetaucht, mit einem MAX-Thinking-Level bei hoher Rechenleistung. [World of AI (YouTube): https://www.youtube.com/watch?v=zqB4iJJDYdc]",
+      "en": "Gemini 4 Max surfaced in World of AI leaks featuring a high-compute MAX thinking level. [World of AI (YouTube): https://www.youtube.com/watch?v=zqB4iJJDYdc]"
+    },
     "Gemini Pro catches up to Sonnet; outclasses o3": {
       "de": "Gemini Pro schließt zu Sonnet auf; schlägt o3",
       "en": "Gemini Pro catches up to Sonnet; outclasses o3"
@@ -397,6 +497,10 @@
     "Generous: free API for JASP's AI agent": {
       "de": "Großzügig: kostenlose API für JASPs KI-Agent",
       "en": "Generous: free API for JASP's AI agent"
+    },
+    "Good stuff but blind +free JASP API use": {
+      "de": "Gutes Zeug, aber blind + kostenlose JASP-API-Nutzung",
+      "en": "Good stuff but blind +free JASP API use"
     },
     "Google clones DeepSeek badly +free JASP API use": {
       "de": "Google klont DeepSeek schlecht + kostenlose JASP-API-Nutzung",
@@ -474,6 +578,10 @@
       "de": "Die Halluzinationen sind zurück. Ein Chatti-Feature?",
       "en": "Hallucinations are back. A Chatti feature?"
     },
+    "Hybrid sparse mixture-of-experts architecture": {
+      "de": "Hybride Sparse-Mixture-of-Experts-Architektur",
+      "en": "Hybrid sparse mixture-of-experts architecture"
+    },
     "Impressive gains +free JASP API use": {
       "de": "Beeindruckende Zuwächse + kostenlose JASP-API-Nutzung",
       "en": "Impressive gains +free JASP API use"
@@ -514,13 +622,29 @@
       "de": "Kimis erstes Reasoning-Modell macht einen großen Sprung",
       "en": "Kimi's first reasoning model makes a big leap"
     },
-    "Leaked benchmarks and Arena sightings point to Gemini 4 Krypton arriving before Christmas.": {
-      "de": "Geleakte Benchmarks und Arena-Sichtungen deuten auf ein Erscheinen von Gemini 4 Krypton vor Weihnachten hin.",
-      "en": "Leaked benchmarks and Arena sightings point to Gemini 4 Krypton arriving before Christmas."
+    "Korean 120B/12B hybrid Mamba-MoE model": {
+      "de": "Koreanisches 120B/12B Hybrid Mamba-MoE Modell",
+      "en": "Korean 120B/12B hybrid Mamba-MoE model"
+    },
+    "Korean open-weights model, 262k context": {
+      "de": "Koreanisches Open-Weights-Modell, 262k Kontext",
+      "en": "Korean open-weights model, 262k context"
+    },
+    "Leaked model lineup includes Cobalt tier, currently identified in stealth testing metadata alongside Gluon. [World of AI (YouTube): https://www.youtube.com/watch?v=n4yMBKCmlfU]": {
+      "de": "Das geleakte Modell-Lineup umfasst die Cobalt-Stufe, aktuell identifiziert in Stealth-Test-Metadaten neben Gluon. [World of AI (YouTube): https://www.youtube.com/watch?v=n4yMBKCmlfU]",
+      "en": "Leaked model lineup includes Cobalt tier, currently identified in stealth testing metadata alongside Gluon. [World of AI (YouTube): https://www.youtube.com/watch?v=n4yMBKCmlfU]"
+    },
+    "Leaked model lineup includes Gluon tier, identified in stealth testing metadata alongside Cobalt. [World of AI (YouTube): https://www.youtube.com/watch?v=n4yMBKCmlfU]": {
+      "de": "Das geleakte Modell-Lineup umfasst die Gluon-Stufe, identifiziert in Stealth-Test-Metadaten neben Cobalt. [World of AI (YouTube): https://www.youtube.com/watch?v=n4yMBKCmlfU]",
+      "en": "Leaked model lineup includes Gluon tier, identified in stealth testing metadata alongside Cobalt. [World of AI (YouTube): https://www.youtube.com/watch?v=n4yMBKCmlfU]"
     },
     "Live via OpenRouter (main chat China-only)": {
       "de": "Live via OpenRouter (Haupt-Chat nur in China)",
       "en": "Live via OpenRouter (main chat China-only)"
+    },
+    "Local king if you have 24GB VRAM https://www.youtube.com/watch?v=pNYNRUOnPeU": {
+      "de": "Lokaler König, falls 24GB VRAM vorhanden sind https://www.youtube.com/watch?v=pNYNRUOnPeU",
+      "en": "Local king if you have 24GB VRAM https://www.youtube.com/watch?v=pNYNRUOnPeU"
     },
     "Mainframe beats chess world champion Kasparov": {
       "de": "Mainframe schlägt Schachweltmeister Kasparow",
@@ -606,6 +730,10 @@
       "de": "Modellfamilie für Alexa+",
       "en": "Model family for Alexa+"
     },
+    "Moonshot AI is preparing Kimi Flash, its first fast-tier Flash model, signaling a shift from massive K3.1 Pro. [Universe of AI (YouTube Chapters): https://www.youtube.com/watch?v=Ppv1mVMRHDE]": {
+      "de": "Moonshot AI bereitet Kimi Flash vor, ihr erstes Fast-Tier-Flash-Modell; deutet auf einen Wechsel vom massiven K3.1 Pro hin. [Universe of AI (YouTube Chapters): https://www.youtube.com/watch?v=Ppv1mVMRHDE]",
+      "en": "Moonshot AI is preparing Kimi Flash, its first fast-tier Flash model, signaling a shift from massive K3.1 Pro. [Universe of AI (YouTube Chapters): https://www.youtube.com/watch?v=Ppv1mVMRHDE]"
+    },
     "More complex queries are handled by Haiku & Sonnet": {
       "de": "Komplexere Abfragen werden von Haiku & Sonnet erledigt",
       "en": "More complex queries are handled by Haiku & Sonnet"
@@ -630,6 +758,10 @@
       "de": "Muse-Agent-App startet nur in US/CA",
       "en": "Muse agent app starts US/CA only"
     },
+    "Mysterious Anthropic model codenamed 'Opera' leaked in internal testing, potentially marking the next leap beyond Opus 5.6. [World of AI (YouTube): https://www.youtube.com/watch?v=Ha6MDD5Bl10]": {
+      "de": "Geheimnisvolles Anthropic-Modell mit Codenamen 'Opera' in internen Tests geleakt, markiert möglicherweise den nächsten Sprung über Opus 5.6 hinaus. [World of AI (YouTube): https://www.youtube.com/watch?v=Ha6MDD5Bl10]",
+      "en": "Mysterious Anthropic model codenamed 'Opera' leaked in internal testing, potentially marking the next leap beyond Opus 5.6. [World of AI (YouTube): https://www.youtube.com/watch?v=Ha6MDD5Bl10]"
+    },
     "Nemotron Minimi +free JASP API use": {
       "de": "Nemotron Minimi + kostenlose JASP-API-Nutzung",
       "en": "Nemotron Minimi +free JASP API use"
@@ -646,6 +778,14 @@
       "de": "Neues DeepSeek für die Massen",
       "en": "New DeepSeek for the masses"
     },
+    "New coding-focused model K3.5 leaked in internal roadmaps and coding benchmark performance reviews. [World of AI (YouTube): https://www.youtube.com/watch?v=p_pHo5fP3_0]": {
+      "de": "Neues coding-fokussiertes Modell K3.5 in internen Roadmaps und Coding-Benchmark-Reviews geleakt. [World of AI (YouTube): https://www.youtube.com/watch?v=p_pHo5fP3_0]",
+      "en": "New coding-focused model K3.5 leaked in internal roadmaps and coding benchmark performance reviews. [World of AI (YouTube): https://www.youtube.com/watch?v=p_pHo5fP3_0]"
+    },
+    "New fused KV store writes identified in SGLang codebase for Muse Spark architecture. [GitHub (sglang): https://github.com/sgl-project/sglang/pull/48124]": {
+      "de": "Neue fused KV-Store-Writes im SGLang-Codebase für die Muse Spark-Architektur identifiziert. [GitHub (sglang): https://github.com/sgl-project/sglang/pull/48124]",
+      "en": "New fused KV store writes identified in SGLang codebase for Muse Spark architecture. [GitHub (sglang): https://github.com/sgl-project/sglang/pull/48124]"
+    },
     "New non-hallu-leader": {
       "de": "Neuer Anführer ohne Halluzinationen",
       "en": "New non-hallu-leader"
@@ -653,6 +793,14 @@
     "Newcomer no. 4 from China": {
       "de": "Neuzugang Nr. 4 aus China",
       "en": "Newcomer no. 4 from China"
+    },
+    "Next version of Fable tier showing in Polymarket markets with high odds for early 2027 launch. [Polymarket (AI Release Odds): https://polymarket.com/event/next-fable-model-5pt3-released-byptptpt]": {
+      "de": "Nächste Version der Fable-Stufe taucht auf Polymarket-Märkten mit hohen Chancen für einen Launch Anfang 2027 auf. [Polymarket (AI Release Odds): https://polymarket.com/event/next-fable-model-5pt3-released-byptptpt]",
+      "en": "Next version of Fable tier showing in Polymarket markets with high odds for early 2027 launch. [Polymarket (AI Release Odds): https://polymarket.com/event/next-fable-model-5pt3-released-byptptpt]"
+    },
+    "Next-gen flagship model delayed due to distillation and international compute access constraints. [Universe of AI (YouTube Chapters): https://www.youtube.com/watch?v=put4dpunG-4]": {
+      "de": "Next-Gen-Flaggschiff-Modell verzögert wegen Destillation und internationalen Compute-Zugangsbeschränkungen. [Universe of AI (YouTube Chapters): https://www.youtube.com/watch?v=put4dpunG-4]",
+      "en": "Next-gen flagship model delayed due to distillation and international compute access constraints. [Universe of AI (YouTube Chapters): https://www.youtube.com/watch?v=put4dpunG-4]"
     },
     "Nice one regarding hallucinations": {
       "de": "Gut in puncto Halluzinationen",
@@ -666,9 +814,9 @@
       "de": "Gut lokal auf dem PC ausführbar + kostenlose JASP-API-Nutzung",
       "en": "Nice to run locally on your PC +free JASP API use"
     },
-    "No new Spark? But +free JASP API use": {
-      "de": "Kein neuer Spark? Aber + kostenlose JASP-API-Nutzung",
-      "en": "No new Spark? But +free JASP API use"
+    "No new Spark? But": {
+      "de": "Kein neues Spark? Aber",
+      "en": "No new Spark? But"
     },
     "No shortage of new competitors": {
       "de": "Kein Mangel an neuen Konkurrenten",
@@ -685,6 +833,10 @@
     "Non-vision models fall behind": {
       "de": "Nicht-Vision-Modelle fallen zurück",
       "en": "Non-vision models fall behind"
+    },
+    "Nothing special": {
+      "de": "Nichts Besonderes",
+      "en": "Nothing special"
     },
     "Nothing special for 2026": {
       "de": "Nichts Besonderes für 2026",
@@ -722,13 +874,29 @@
       "de": "Gleichauf mit dem 10-mal größeren Quasar 1.2",
       "en": "On par with the 10 times larger Quasar 1.2"
     },
+    "Open-weights 21B model using MoE architecture": {
+      "de": "Open-Weights-Modell mit 21B und MoE-Architektur",
+      "en": "Open-weights 21B model using MoE architecture"
+    },
+    "Open-weights 36B/4B MoE from UAE": {
+      "de": "Open-Weights 36B/4B MoE aus den VAE",
+      "en": "Open-weights 36B/4B MoE from UAE"
+    },
+    "Open-weights Google model built to run locally +free JASP API use": {
+      "de": "Open-Weights-Modell von Google für lokale Ausführung + kostenlose JASP-API-Nutzung",
+      "en": "Open-weights Google model built to run locally +free JASP API use"
+    },
     "Open-weights from UAE": {
       "de": "Open-Weights aus den VAE",
       "en": "Open-weights from UAE"
     },
-    "OpenAI is silently routing Codex users to GPT-6.3 Astra while Polymarket prices an 87% chance of a Dec 31 release.": {
-      "de": "OpenAI leitet Codex-Nutzer stillschweigend auf GPT-6.3 Astra um; Polymarket sieht 87% Chance für einen Release bis zum 31. Dezember.",
-      "en": "OpenAI is silently routing Codex users to GPT-6.3 Astra while Polymarket prices an 87% chance of a Dec 31 release."
+    "Open-weights model from Korea": {
+      "de": "Open-Weights-Modell aus Korea",
+      "en": "Open-weights model from Korea"
+    },
+    "OpenAI codename GPT-Marigold surfaced in World of AI leaks alongside companion frontier tier GPT-Saffron. [World of AI (YouTube): https://www.youtube.com/watch?v=Ha6MDD5Bl10]": {
+      "de": "OpenAI-Codename GPT-Marigold in World of AI Leaks neben der Frontier-Stufe GPT-Saffron aufgetaucht. [World of AI (YouTube): https://www.youtube.com/watch?v=Ha6MDD5Bl10]",
+      "en": "OpenAI codename GPT-Marigold surfaced in World of AI leaks alongside companion frontier tier GPT-Saffron. [World of AI (YouTube): https://www.youtube.com/watch?v=Ha6MDD5Bl10]"
     },
     "OpenAI tries to be the cheap option API-wise": {
       "de": "OpenAI versucht, bei der API die günstige Option zu sein",
@@ -766,6 +934,10 @@
       "de": "OpenWeights wiedergeboren; Vision-Modell folgt im September",
       "en": "OpenWeights reborn; vision model to follow in September"
     },
+    "Optimized for coding agents and computer use": {
+      "de": "Optimiert für Coding-Agenten und Computer-Nutzung",
+      "en": "Optimized for coding agents and computer use"
+    },
     "Opus 4 series stagnates a little": {
       "de": "Opus 4-Serie stagniert ein wenig",
       "en": "Opus 4 series stagnates a little"
@@ -790,13 +962,29 @@
       "de": "Partnerschaft mit Anthropic war unvermeidlich",
       "en": "Partnership with Anthropic was inevitable"
     },
-    "Polymarket prices a 62% chance of Claude Opus 5.6+ by Dec 31 alongside active Opus Next stealth checkpoints.": {
-      "de": "Polymarket sieht 62% Chance für Claude Opus 5.6+ bis zum 31. Dezember, flankiert von aktiven Opus Next Stealth-Checkpoints.",
-      "en": "Polymarket prices a 62% chance of Claude Opus 5.6+ by Dec 31 alongside active Opus Next stealth checkpoints."
+    "Polymarket prices 92% odds for GPT-6.3 Sol by Jan 31 alongside recent GPT-6.3 Astra & Sol leaks. [Polymarket (AI Release Odds): https://polymarket.com/event/next-gpt-sol-6pt3-released-byptptpt]": {
+      "de": "Polymarket bewertet 92% Chancen für GPT-6.3 Sol bis 31. Jan neben aktuellen GPT-6.3 Astra & Sol Leaks. [Polymarket (AI Release Odds): https://polymarket.com/event/next-gpt-sol-6pt3-released-byptptpt]",
+      "en": "Polymarket prices 92% odds for GPT-6.3 Sol by Jan 31 alongside recent GPT-6.3 Astra & Sol leaks. [Polymarket (AI Release Odds): https://polymarket.com/event/next-gpt-sol-6pt3-released-byptptpt]"
+    },
+    "Polymarket prices a 62% chance of Claude Opus 5.6+ by Dec 31 alongside active Opus Next stealth checkpoints. [Polymarket (AI Release Odds): https://polymarket.com/event/next-claude-opus-released-byptptpt-20260923144500000]": {
+      "de": "Polymarket bewertet 62% Chance für Claude Opus 5.6+ bis 31. Dez neben aktiven Opus Next Stealth-Checkpoints. [Polymarket (AI Release Odds): https://polymarket.com/event/next-claude-opus-released-byptptpt-20260923144500000]",
+      "en": "Polymarket prices a 62% chance of Claude Opus 5.6+ by Dec 31 alongside active Opus Next stealth checkpoints. [Polymarket (AI Release Odds): https://polymarket.com/event/next-claude-opus-released-byptptpt-20260923144500000]"
+    },
+    "Polymarket prices a 94% chance of the next DeepSeek Flash model releasing by December 31. [Polymarket (AI Release Odds): https://polymarket.com/event/next-deepseek-flash-released-byptptpt-20261021-02]": {
+      "de": "Polymarket bewertet 94% Chance, dass das nächste DeepSeek Flash-Modell bis 31. Dez veröffentlicht wird. [Polymarket (AI Release Odds): https://polymarket.com/event/next-deepseek-flash-released-byptptpt-20261021-02]",
+      "en": "Polymarket prices a 94% chance of the next DeepSeek Flash model releasing by December 31. [Polymarket (AI Release Odds): https://polymarket.com/event/next-deepseek-flash-released-byptptpt-20261021-02]"
+    },
+    "Polymarket prices only 20% odds for a Dec 31 release and 40% by Mar 31, shifting expectations into Q1 2027. (https://polymarket.com/event/gemini-krypton-released-byptptpt-20261110)": {
+      "de": "Polymarket bewertet nur 20% Chancen für einen Release bis 31. Dez und 40% bis 31. März, verschiebt Erwartungen auf Q1 2027. (https://polymarket.com/event/gemini-krypton-released-byptptpt-20261110)",
+      "en": "Polymarket prices only 20% odds for a Dec 31 release and 40% by Mar 31, shifting expectations into Q1 2027. (https://polymarket.com/event/gemini-krypton-released-byptptpt-20261110)"
     },
     "Practice makes...": {
       "de": "Übung macht...",
       "en": "Practice makes..."
+    },
+    "Qwen 4 27B serverless model added in a new models.dev PR for Sarvam and compared against Qwen4 35B. [GitHub (models.dev): https://github.com/anomalyco/models.dev/pull/16396]": {
+      "de": "Qwen 4 27B Serverless-Modell in einem neuen models.dev PR für Sarvam hinzugefügt und gegen Qwen4 35B verglichen. [GitHub (models.dev): https://github.com/anomalyco/models.dev/pull/16396]",
+      "en": "Qwen 4 27B serverless model added in a new models.dev PR for Sarvam and compared against Qwen4 35B. [GitHub (models.dev): https://github.com/anomalyco/models.dev/pull/16396]"
     },
     "Rarely seen: Chatti with fewer hallucinations": {
       "de": "Selten gesehen: Chatti mit weniger Halluzinationen",
@@ -806,9 +994,25 @@
       "de": "Reasoning wird erschwinglich; auf GPT-4-Niveau",
       "en": "Reasoning becomes affordable; at GPT-4 level"
     },
+    "Reasoning model with chain-of-thought": {
+      "de": "Reasoning-Modell mit Chain-of-Thought",
+      "en": "Reasoning model with chain-of-thought"
+    },
+    "Release delayed to Q1 2027 due to international distillation and compute access constraints. [Universe of AI (YouTube Chapters): https://www.youtube.com/watch?v=put4dpunG-4]": {
+      "de": "Release verzögert auf Q1 2027 wegen internationaler Destillation und Compute-Zugangsbeschränkungen. [Universe of AI (YouTube Chapters): https://www.youtube.com/watch?v=put4dpunG-4]",
+      "en": "Release delayed to Q1 2027 due to international distillation and compute access constraints. [Universe of AI (YouTube Chapters): https://www.youtube.com/watch?v=put4dpunG-4]"
+    },
     "Replaces Argon after 1.5 months already": {
       "de": "Ersetzt Argon schon nach 1,5 Monaten",
       "en": "Replaces Argon after 1.5 months already"
+    },
+    "Rumored Flash-Lite model spotted in Google engineer's code and Arena testing; part of the upcoming Gemini 4 lineup expansion. [Universe of AI (YouTube Chapters): https://www.youtube.com/watch?v=NgHeXkjRt64]": {
+      "de": "Gerüchte um Flash-Lite-Modell im Code eines Google-Ingenieurs und bei Arena-Tests gesichtet; Teil der kommenden Gemini 4 Lineup-Erweiterung. [Universe of AI (YouTube Chapters): https://www.youtube.com/watch?v=NgHeXkjRt64]",
+      "en": "Rumored Flash-Lite model spotted in Google engineer's code and Arena testing; part of the upcoming Gemini 4 lineup expansion. [Universe of AI (YouTube Chapters): https://www.youtube.com/watch?v=NgHeXkjRt64]"
+    },
+    "Rumored efficient version of Qwen 4 architecture reported in internal roadmap leaks. [World of AI (YouTube): https://www.youtube.com/watch?v=UVO_VXjfPaI]": {
+      "de": "Gerüchte um effiziente Version der Qwen 4-Architektur in internen Roadmap-Leaks berichtet. [World of AI (YouTube): https://www.youtube.com/watch?v=UVO_VXjfPaI]",
+      "en": "Rumored efficient version of Qwen 4 architecture reported in internal roadmap leaks. [World of AI (YouTube): https://www.youtube.com/watch?v=UVO_VXjfPaI]"
     },
     "Sapiens AI - why Theta?": {
       "de": "Sapiens AI - warum Theta?",
@@ -882,9 +1086,13 @@
       "de": "Stagnation bei Alibaba",
       "en": "Stagnation at Alibaba"
     },
-    "Stealth endpoint tinsel-alpha-free surfaced on opencode models.dev catalog on Dec 4.": {
-      "de": "Stealth-Endpoint tinsel-alpha-free am 4. Dezember im models.dev-Katalog von opencode aufgetaucht.",
-      "en": "Stealth endpoint tinsel-alpha-free surfaced on opencode models.dev catalog on Dec 4."
+    "Stealth endpoint tidepool-alpha-free surfaced on opencode models.dev catalog on Nov 18. [models.dev (opencode Stealth): https://models.dev/?search=tidepool-alpha-free]": {
+      "de": "Stealth-Endpunkt tidepool-alpha-free am 18. Nov auf dem opencode models.dev Katalog aufgetaucht. [models.dev (opencode Stealth): https://models.dev/?search=tidepool-alpha-free]",
+      "en": "Stealth endpoint tidepool-alpha-free surfaced on opencode models.dev catalog on Nov 18. [models.dev (opencode Stealth): https://models.dev/?search=tidepool-alpha-free]"
+    },
+    "Stealth endpoint tinsel-alpha-free surfaced on opencode models.dev catalog on Dec 4. [models.dev (opencode Stealth): https://models.dev/?search=tinsel-alpha-free]": {
+      "de": "Stealth-Endpunkt tinsel-alpha-free am 4. Dez auf dem opencode models.dev Katalog aufgetaucht. [models.dev (opencode Stealth): https://models.dev/?search=tinsel-alpha-free]",
+      "en": "Stealth endpoint tinsel-alpha-free surfaced on opencode models.dev catalog on Dec 4. [models.dev (opencode Stealth): https://models.dev/?search=tinsel-alpha-free]"
     },
     "Step in the right direction :P +free JASP API use": {
       "de": "Schritt in die richtige Richtung :P + kostenlose JASP-API-Nutzung",
@@ -922,13 +1130,17 @@
       "de": "Tencents Hocheffizienz-Flash",
       "en": "Tencent's high-efficiency flash"
     },
-    "TestingCatalog and World of AI report new Sonnet Next checkpoints in stealth testing with launch imminent.": {
-      "de": "TestingCatalog und World of AI berichten von neuen Sonnet Next-Checkpoints im Stealth-Test kurz vor dem Start.",
-      "en": "TestingCatalog and World of AI report new Sonnet Next checkpoints in stealth testing with launch imminent."
+    "TestingCatalog reports Anthropic is preparing to release the Claude Fable 5.5 model. [Insider-Presse & X-Watch: https://news.google.com/rss/articles/CBMijgFBVV95cUxNczIyQkU5ZzFYU2RPU0dZODhTNzNFd3ZfNTV4eTlJYzR6akVTVmhUM21sbzFQQnNaOVZBd2RhUnlOZXA1UFJ0X0NUbnEwWnNjX3lzUFN5WDJueE44MkJodVZRRHlncHBrQ2E2cGl0bmQyMzhKRW1nb3lMaDRxUnNXYlA4LUw1RWlSbHNEZmxn?oc=5]": {
+      "de": "TestingCatalog berichtet, Anthropic bereitet die Veröffentlichung des Claude Fable 5.5 Modells vor. [Insider-Presse & X-Watch: https://news.google.com/rss/articles/CBMijgFBVV95cUxNczIyQkU5ZzFYU2RPU0dZODhTNzNFd3ZfNTV4eTlJYzR6akVTVmhUM21sbzFQQnNaOVZBd2RhUnlOZXA1UFJ0X0NUbnEwWnNjX3lzUFN5WDJueE44MkJodVZRRHlncHBrQ2E2cGl0bmQyMzhKRW1nb3lMaDRxUnNXYlA4LUw1RWlSbHNEZmxn?oc=5]",
+      "en": "TestingCatalog reports Anthropic is preparing to release the Claude Fable 5.5 model. [Insider-Presse & X-Watch: https://news.google.com/rss/articles/CBMijgFBVV95cUxNczIyQkU5ZzFYU2RPU0dZODhTNzNFd3ZfNTV4eTlJYzR6akVTVmhUM21sbzFQQnNaOVZBd2RhUnlOZXA1UFJ0X0NUbnEwWnNjX3lzUFN5WDJueE44MkJodVZRRHlncHBrQ2E2cGl0bmQyMzhKRW1nb3lMaDRxUnNXYlA4LUw1RWlSbHNEZmxn?oc=5]"
     },
-    "TestingCatalog spotted an official Grok 4.8 teaser hinting at an imminent December release.": {
-      "de": "TestingCatalog entdeckte einen offiziellen Grok 4.8-Teaser, der auf einen Dezember-Release hindeutet.",
-      "en": "TestingCatalog spotted an official Grok 4.8 teaser hinting at an imminent December release."
+    "TestingCatalog reports Anthropic is preparing to release the Claude Mythos 5.5 model. [Insider-Presse & X-Watch: https://news.google.com/rss/articles/CBMijgFBVV95cUxNczIyQkU5ZzFYU2RPU0dZODhTNzNFd3ZfNTV4eTlJYzR6akVTVmhUM21sbzFQQnNaOVZBd2RhUnlOZXA1UFJ0X0NUbnEwWnNjX3lzUFN5WDJueE44MkJodVZRRHlncHBrQ2E2cGl0bmQyMzhKRW1nb3lMaDRxUnNXYlA4LUw1RWlSbHNEZmxn?oc=5]": {
+      "de": "TestingCatalog berichtet, Anthropic bereitet die Veröffentlichung des Claude Mythos 5.5 Modells vor. [Insider-Presse & X-Watch: https://news.google.com/rss/articles/CBMijgFBVV95cUxNczIyQkU5ZzFYU2RPU0dZODhTNzNFd3ZfNTV4eTlJYzR6akVTVmhUM21sbzFQQnNaOVZBd2RhUnlOZXA1UFJ0X0NUbnEwWnNjX3lzUFN5WDJueE44MkJodVZRRHlncHBrQ2E2cGl0bmQyMzhKRW1nb3lMaDRxUnNXYlA4LUw1RWlSbHNEZmxn?oc=5]",
+      "en": "TestingCatalog reports Anthropic is preparing to release the Claude Mythos 5.5 model. [Insider-Presse & X-Watch: https://news.google.com/rss/articles/CBMijgFBVV95cUxNczIyQkU5ZzFYU2RPU0dZODhTNzNFd3ZfNTV4eTlJYzR6akVTVmhUM21sbzFQQnNaOVZBd2RhUnlOZXA1UFJ0X0NUbnEwWnNjX3lzUFN5WDJueE44MkJodVZRRHlncHBrQ2E2cGl0bmQyMzhKRW1nb3lMaDRxUnNXYlA4LUw1RWlSbHNEZmxn?oc=5]"
+    },
+    "TestingCatalog spotted an official Grok 4.8 teaser hinting at an imminent December release. [TestingCatalog: https://www.testingcatalog.com/grok-4-8-teaser-hints-at-december-9-release-date/]": {
+      "de": "TestingCatalog hat einen offiziellen Grok 4.8 Teaser entdeckt, der auf einen Release im Dezember hindeutet. [TestingCatalog: https://www.testingcatalog.com/grok-4-8-teaser-hints-at-december-9-release-date/]",
+      "en": "TestingCatalog spotted an official Grok 4.8 teaser hinting at an imminent December release. [TestingCatalog: https://www.testingcatalog.com/grok-4-8-teaser-hints-at-december-9-release-date/]"
     },
     "Text only US open weights +free JASP API use": {
       "de": "Nur-Text US Open Weights + kostenlose JASP-API-Nutzung",
@@ -966,6 +1178,14 @@
       "de": "Ihr erstes Vision-Modell; bereits brauchbar",
       "en": "Their first vision model; already usable"
     },
+    "Tiny 1.6B open-weights vision model": {
+      "de": "Winziges 1.6B Open-Weights-Vision-Modell",
+      "en": "Tiny 1.6B open-weights vision model"
+    },
+    "Tiny 3.7B UAE model with 512K context": {
+      "de": "Winziges 3.7B-VAE-Modell mit 512K Kontext",
+      "en": "Tiny 3.7B UAE model with 512K context"
+    },
     "Translation from Cologne still world leader in late 2026": {
       "de": "Übersetzung aus Köln Ende 2026 immer noch Weltspitze",
       "en": "Translation from Cologne still world leader in late 2026"
@@ -974,113 +1194,13 @@
       "de": "Turbo mit Vision: Nightrider",
       "en": "Turbo with vision: Nightrider"
     },
-    "Unholy jump into Opus territory burns tokens like crazy": {
-      "de": "Der unheilige Sprung in das Opus-Territorium verbrennt Tokens wie verrückt",
-      "en": "Unholy jump into Opus territory burns tokens like crazy"
+    "Ultra-compact open-weights model from UAE": {
+      "de": "Ultrakompaktes Open-Weights-Modell aus den VAE",
+      "en": "Ultra-compact open-weights model from UAE"
     },
-    "Unremarkable, but was free on CoPilot for some time": {
-      "de": "Unauffällig, war aber eine Zeit lang bei CoPilot kostenlos",
-      "en": "Unremarkable, but was free on CoPilot for some time"
-    },
-    "Update for Alexa+. Not really high-end, Jeff": {
-      "de": "Update für Alexa+. Nicht wirklich High-End, Jeff",
-      "en": "Update for Alexa+. Not really high-end, Jeff"
-    },
-    "Vision (VL) needs to be selected in chat for plot analysis": {
-      "de": "Vision (VL) muss im Chat für Plot-Analysen ausgewählt werden",
-      "en": "Vision (VL) needs to be selected in chat for plot analysis"
-    },
-    "Vision now included by default": {
-      "de": "Vision jetzt standardmäßig enthalten",
-      "en": "Vision now included by default"
-    },
-    "With teething problems": {
-      "de": "Mit Kinderkrankheiten",
-      "en": "With teething problems"
-    },
-    "World of AI reports DeepSeek V5 is coming soon as DeepSeek V4.1 Engram PRs land in SGLang.": {
-      "de": "World of AI berichtet, dass DeepSeek V5 bald kommt, während DeepSeek V4.1 Engram PRs in SGLang landen.",
-      "en": "World of AI reports DeepSeek V5 is coming soon as DeepSeek V4.1 Engram PRs land in SGLang."
-    },
-    "Yet another newcomer": {
-      "de": "Schon wieder ein Newcomer",
-      "en": "Yet another newcomer"
-    },
-    "[Local king if you have 24GB VRAM](https://www.youtube.com/watch?v=pNYNRUOnPeU)": {
-      "de": "Lokaler Spitzenreiter bei 24GB VRAM",
-      "en": "Local king if you have 24GB VRAM"
-    },
-    "[Prognose] Active stealth endpoint subq-savant-1.4-free surfaced across opencode-go, opencode, and Vercel stealth catalogs.": {
-      "de": "[Prognose] Stealth-Endpoint subq-savant-1.4-free in den Katalogen von opencode-go, opencode und Vercel aufgetaucht.",
-      "en": "[Forecast] Stealth endpoint subq-savant-1.4-free surfaced across opencode-go, opencode, and Vercel stealth catalogs."
-    },
-    "[Prognose] Active stealth endpoint subq-savant-1.4-free surfaced across opencode-go, opencode, and Vercel stealth catalogs. [models.dev (opencode-go Stealth): https://models.dev/?search=subq-savant-1.4-free]": {
-      "de": "[Prognose] Stealth-Endpoint subq-savant-1.4-free in den Katalogen von opencode-go, opencode und Vercel aufgetaucht.",
-      "en": "[Forecast] Stealth endpoint subq-savant-1.4-free surfaced across opencode-go, opencode, and Vercel stealth catalogs."
-    },
-    "[Prognose] Leaked benchmarks and Arena sightings point to Gemini 4 Krypton arriving before Christmas.": {
-      "de": "[Prognose] Geleakte Benchmarks und Arena-Sichtungen deuten auf ein Erscheinen von Gemini 4 Krypton vor Weihnachten hin.",
-      "en": "[Forecast] Leaked benchmarks and Arena sightings point to Gemini 4 Krypton arriving before Christmas."
-    },
-    "[Prognose] Leaked benchmarks and Arena sightings point to Gemini 4 Krypton arriving before Christmas. [Universe of AI (YouTube Chapters): https://www.youtube.com/watch?v=NgHeXkjRt64]": {
-      "de": "[Prognose] Geleakte Benchmarks und Arena-Sichtungen deuten auf ein Erscheinen von Gemini 4 Krypton vor Weihnachten hin.",
-      "en": "[Forecast] Leaked benchmarks and Arena sightings point to Gemini 4 Krypton arriving before Christmas."
-    },
-    "[Prognose] OpenAI is silently routing Codex users to GPT-6.3 Astra while Polymarket prices an 87% chance of a Dec 31 release.": {
-      "de": "[Prognose] OpenAI leitet Codex-Nutzer stillschweigend auf GPT-6.3 Astra um; Polymarket sieht 87% Chance für einen Release bis zum 31. Dezember.",
-      "en": "[Forecast] OpenAI is silently routing Codex users to GPT-6.3 Astra while Polymarket prices an 87% chance of a Dec 31 release."
-    },
-    "[Prognose] OpenAI is silently routing Codex users to GPT-6.3 Astra while Polymarket prices an 87% chance of a Dec 31 release. [TestingCatalog: https://www.testingcatalog.com/openai-routes-some-codex-users-to-gpt-6-3-astra/]": {
-      "de": "[Prognose] OpenAI leitet Codex-Nutzer stillschweigend auf GPT-6.3 Astra um; Polymarket sieht 87% Chance für einen Release bis zum 31. Dezember.",
-      "en": "[Forecast] OpenAI is silently routing Codex users to GPT-6.3 Astra while Polymarket prices an 87% chance of a Dec 31 release."
-    },
-    "[Prognose] Polymarket prices a 62% chance of Claude Opus 5.6+ by Dec 31 alongside active Opus Next stealth checkpoints.": {
-      "de": "[Prognose] Polymarket sieht 62% Chance für Claude Opus 5.6+ bis zum 31. Dezember, flankiert von aktiven Opus Next Stealth-Checkpoints.",
-      "en": "[Forecast] Polymarket prices a 62% chance of Claude Opus 5.6+ by Dec 31 alongside active Opus Next stealth checkpoints."
-    },
-    "[Prognose] Polymarket prices a 62% chance of Claude Opus 5.6+ by Dec 31 alongside active Opus Next stealth checkpoints. [Polymarket (AI Release Odds): https://polymarket.com/event/next-claude-opus-released-byptptpt-20260923144500000]": {
-      "de": "[Prognose] Polymarket sieht 62% Chance für Claude Opus 5.6+ bis zum 31. Dezember, flankiert von aktiven Opus Next Stealth-Checkpoints.",
-      "en": "[Forecast] Polymarket prices a 62% chance of Claude Opus 5.6+ by Dec 31 alongside active Opus Next stealth checkpoints."
-    },
-    "[Prognose] Stealth endpoint tinsel-alpha-free surfaced on opencode models.dev catalog on Dec 4.": {
-      "de": "[Prognose] Stealth-Endpoint tinsel-alpha-free am 4. Dezember im models.dev-Katalog von opencode aufgetaucht.",
-      "en": "[Forecast] Stealth endpoint tinsel-alpha-free surfaced on opencode models.dev catalog on Dec 4."
-    },
-    "[Prognose] Stealth endpoint tinsel-alpha-free surfaced on opencode models.dev catalog on Dec 4. [models.dev (opencode Stealth): https://models.dev/?search=tinsel-alpha-free]": {
-      "de": "[Prognose] Stealth-Endpoint tinsel-alpha-free am 4. Dezember im models.dev-Katalog von opencode aufgetaucht.",
-      "en": "[Forecast] Stealth endpoint tinsel-alpha-free surfaced on opencode models.dev catalog on Dec 4."
-    },
-    "[Prognose] TestingCatalog and World of AI report new Sonnet Next checkpoints in stealth testing with launch imminent.": {
-      "de": "[Prognose] TestingCatalog und World of AI berichten von neuen Sonnet Next-Checkpoints im Stealth-Test kurz vor dem Start.",
-      "en": "[Forecast] TestingCatalog and World of AI report new Sonnet Next checkpoints in stealth testing with launch imminent."
-    },
-    "[Prognose] TestingCatalog and World of AI report new Sonnet Next checkpoints in stealth testing with launch imminent. [TestingCatalog: https://www.testingcatalog.com/anthropic-tests-new-opus-next-and-sonnet-next-checkpoints/]": {
-      "de": "[Prognose] TestingCatalog und World of AI berichten von neuen Sonnet Next-Checkpoints im Stealth-Test kurz vor dem Start.",
-      "en": "[Forecast] TestingCatalog and World of AI report new Sonnet Next checkpoints in stealth testing with launch imminent."
-    },
-    "[Prognose] TestingCatalog spotted an official Grok 4.8 teaser hinting at an imminent December release.": {
-      "de": "[Prognose] TestingCatalog entdeckte einen offiziellen Grok 4.8-Teaser, der auf einen Dezember-Release hindeutet.",
-      "en": "[Forecast] TestingCatalog spotted an official Grok 4.8 teaser hinting at an imminent December release."
-    },
-    "[Prognose] TestingCatalog spotted an official Grok 4.8 teaser hinting at an imminent December release. [TestingCatalog: https://www.testingcatalog.com/grok-4-8-teaser-hints-at-december-9-release-date/]": {
-      "de": "[Prognose] TestingCatalog entdeckte einen offiziellen Grok 4.8-Teaser, der auf einen Dezember-Release hindeutet.",
-      "en": "[Forecast] TestingCatalog spotted an official Grok 4.8 teaser hinting at an imminent December release."
-    },
-    "[Prognose] World of AI reports DeepSeek V5 is coming soon as DeepSeek V4.1 Engram PRs land in SGLang.": {
-      "de": "[Prognose] World of AI berichtet, dass DeepSeek V5 bald kommt, während DeepSeek V4.1 Engram PRs in SGLang landen.",
-      "en": "[Forecast] World of AI reports DeepSeek V5 is coming soon as DeepSeek V4.1 Engram PRs land in SGLang."
-    },
-    "[Prognose] World of AI reports DeepSeek V5 is coming soon as DeepSeek V4.1 Engram PRs land in SGLang. [World of AI (YouTube): https://www.youtube.com/watch?v=zqB4iJJDYdc]": {
-      "de": "[Prognose] World of AI berichtet, dass DeepSeek V5 bald kommt, während DeepSeek V4.1 Engram PRs in SGLang landen.",
-      "en": "[Forecast] World of AI reports DeepSeek V5 is coming soon as DeepSeek V4.1 Engram PRs land in SGLang."
-    },
-    "o1 successor hallucinates harder": {
-      "de": "o1-Nachfolger halluziniert stärker",
-      "en": "o1 successor hallucinates harder"
-    },
-    "o3-mini counterstrike": {
-      "de": "o3-mini Gegenangriff",
-      "en": "o3-mini counterstrike"
+    "Lightweight model with vision and audio support": {
+      "de": "Leichtgewichtiges Modell mit Vision- und Audio-Unterstützung",
+      "en": "Lightweight model with vision and audio support"
     }
   }
 }

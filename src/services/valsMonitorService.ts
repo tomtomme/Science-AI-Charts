@@ -1,10 +1,17 @@
 import { ModelRecord } from '../types';
 import {
+  ValsArchiveBackfillResponse,
   ValsCheckReport,
   ValsMonitorStatusResponse,
   ValsSheetModelSnapshot,
 } from '../types/valsMonitor';
-import { createMonitorApiClient, parseMonitorCellNumber } from './monitorApiClient';
+import {
+  buildAuthJsonHeaders,
+  createMonitorApiClient,
+  parseMonitorCellNumber,
+  parseMonitorJsonResponse,
+} from './monitorApiClient';
+import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 
 export const VALS_COL_INDEX = 10; // Default Column K (0-based index 10)
 
@@ -45,3 +52,19 @@ export const valsMonitorApi = createMonitorApiClient<
   ValsCheckReport,
   ValsSheetModelSnapshot
 >('/api/vals-monitor');
+
+export async function fetchValsArchiveBackfillApi(
+  models: ValsSheetModelSnapshot[]
+): Promise<ValsArchiveBackfillResponse> {
+  const headers = await buildAuthJsonHeaders();
+  const res = await fetchWithTimeout(
+    '/api/vals-monitor/archive-backfill',
+    {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ models }),
+    },
+    60_000
+  );
+  return parseMonitorJsonResponse<ValsArchiveBackfillResponse>(res);
+}

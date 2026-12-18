@@ -1,6 +1,6 @@
 import { ManualRowMapping } from './integrityMonitor';
 
-export type FreeApiProvider = 'nvidia_nim' | 'openrouter_free';
+export type FreeApiProvider = 'nvidia_nim' | 'openrouter_free' | 'stealth_free';
 
 export interface FreeApiCatalogEntry {
   /** Stable unique ID, e.g. "nvidia:moonshotai/kimi-k3.1-pro" or "openrouter:baidu/ernie-5.5-flash-preview:free" */

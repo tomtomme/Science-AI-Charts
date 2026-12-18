@@ -63,6 +63,7 @@ export interface ModelRecord {
   isFreeApi: boolean;
   hasFreeChat?: boolean;
   isApiOnlyOrArchived?: boolean;
+  isPaidApiOrConsoleOnly?: boolean;
   isNew: boolean;
   isBlind?: boolean;
   creator: string;
@@ -159,13 +160,34 @@ export interface SheetColumnLayout {
   colValsV2?: number; // Vals Index v2
   colValsV21?: number; // Vals Index v2.1
   colValsV22?: number; // Vals Index v2.2
+  archiveColumns?: Partial<Record<BenchmarkArchiveGroupKey, BenchmarkArchiveColumn[]>>;
   colCompany: number;
   colDomain: number;
   colFlag: number;
   colAaModelName?: number; // default 33/34 (exact Artificial Analysis model name)
+  colReasoning?: number; // Reasoning flag column ("Yes" / "No") populated by AA Checker
   colApiModelName?: number; // Col AO: API model name / identifier
   colApiModelSource?: number; // Col AP: API provider / source
   colApiEndpointUrl?: number; // Col AQ: API endpoint URL
+}
+
+export type BenchmarkArchiveGroupKey =
+  | 'vals'
+  | 'iq'
+  | 'nonHallu'
+  | 'science'
+  | 'integrity'
+  | 'diagnostics'
+  | 'dataAnalysis'
+  | 'gdpx'
+  | 'trickQuestionsOld'
+  | 'plotReadingOld';
+
+export interface BenchmarkArchiveColumn {
+  colIndex: number;
+  header: string;
+  versionTag: string;
+  sortOrder: number;
 }
 
 export interface CompanyInfo {

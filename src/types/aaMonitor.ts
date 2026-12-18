@@ -65,6 +65,7 @@ export interface AaSheetModelSnapshot {
   companyName: string;
   releaseDate: string;
   sheetRowNumber: number;
+  isReasoning?: boolean | null;
   scores: AaMetricValues;
   boldMask: AaMetricBoldMask;
 }
@@ -99,6 +100,9 @@ export interface AaDiffItem {
   releaseName: string;
   suffix: string;
   creator: string;
+  isReasoning?: boolean;
+  sheetIsReasoning?: boolean | null;
+  reasoningNeedsUpdate?: boolean;
   isOpenWeights: boolean;
   hasImageInput?: boolean | null;
   rank: number;
@@ -113,11 +117,29 @@ export interface AaDiffItem {
   reason: string;
 }
 
+export interface AaVersionLabels {
+  iq?: string;
+  omniscience?: string;
+}
+
+export interface AaRemovedMetricItem {
+  sheetRowNumber: number;
+  modelId: string;
+  displayName: string;
+  aaId: string;
+  aaName: string;
+  metric: AaMetricKey;
+  currentScore: number;
+  reason: string;
+}
+
 export interface AaCheckReport {
   checkedAt: string;
   nextCheckDueAt: string;
   sourceUpdatedAt: string | null;
   sourceUrl: string;
+  versionLabels?: AaVersionLabels;
+  underReviewBenchmarks?: string[];
   totalSourceModels: number;
   totalUniqueReleases: number;
   baselineKnownCount: number;
@@ -125,6 +147,8 @@ export interface AaCheckReport {
   trigger: 'manual' | 'daily_auto';
   models: AaLeaderboardModel[];
   diffs: AaDiffItem[];
+  removedMetrics?: AaRemovedMetricItem[];
+  removedCount?: number;
   unmatchedCount: number;
   missingCount: number;
   overwriteEstimateCount: number;
@@ -169,6 +193,7 @@ export interface NewModelRowDraft {
   isPaidOnly: boolean;
   hasFreeApi: boolean;
   isOpenWeights: boolean;
+  isReasoning?: boolean | null;
   storyline: string;
   chatLink: string;
   apiLink: string;
@@ -186,9 +211,14 @@ export interface NewModelRowDraft {
     simpleBench: ResearchedBenchmarkCell;
     integrity: ResearchedBenchmarkCell;
   };
+  /** Official historical Vals archive scores (v2.2, v2.1, v2, v1) to write in bold into archive columns on insert. */
+  valsArchiveScores?: Partial<Record<'v2.2' | 'v2.1' | 'v2' | 'v1', number>>;
   researchTier: 'gemini_grounded' | 'gemini_free' | 'deterministic';
   researchNote?: string;
   sources: Array<{ title: string; uri: string }>;
+  /** When migrating a 🔮 Future row into a released row via the review dialog, tracks the exact Future row to replace. */
+  graduatingFutureRowNumber?: number;
+  graduatingFutureDisplayName?: string;
 }
 
 export interface ModelResearchRequest {
@@ -199,5 +229,42 @@ export interface ModelResearchRequest {
   releaseDateHint?: string;
   isOpenWeightsHint?: boolean;
   knownScores?: Partial<Record<keyof NewModelRowDraft['benchmarks'], number | null>>;
+  /** Optional historical Vals archive scores (v2.2..v1) when creating a row from an archive-only Vals model. */
+  valsArchiveScores?: Partial<Record<'v2.2' | 'v2.1' | 'v2' | 'v1', number>>;
   existingCompanies?: Array<{ name: string; flag: string; domain?: string }>;
 }
+
+export interface ReasoningResolveRowInput {
+  sheetRowNumber: number;
+  displayName: string;
+  name?: string;
+  aaModelName?: string;
+  companyName?: string;
+  releaseDate?: string;
+}
+
+export type ReasoningResolveSource =
+  | 'aa_leaderboard'
+  | 'aa_page'
+  | 'models_dev'
+  | 'openrouter'
+  | 'litellm'
+  | 'gdpx'
+  | 'pre_o1_era';
+
+export interface ReasoningResolveHit {
+  sheetRowNumber: number;
+  displayName: string;
+  isReasoning: boolean;
+  source: ReasoningResolveSource;
+  sourceLabelDe: string;
+  sourceLabelEn: string;
+  evidence: string;
+}
+
+export interface ReasoningResolveResponse {
+  resolved: ReasoningResolveHit[];
+  unresolved: Array<{ sheetRowNumber: number; displayName: string }>;
+  sourceCounts: Record<string, number>;
+}
+

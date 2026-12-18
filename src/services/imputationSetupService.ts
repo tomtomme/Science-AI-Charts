@@ -55,15 +55,15 @@ export const IMPUTATION_VARIABLE_SPECS: ImputationVariableSpec[] = [
   {
     key: 'iq',
     group: 'prepared',
-    labelDe: 'IQ (AA Intelligence Index v5)',
-    labelEn: 'IQ (AA Intelligence Index v5)',
+    labelDe: 'IQ (AA Intelligence Index)',
+    labelEn: 'IQ (AA Intelligence Index)',
     impHeader: 'IQ Imp',
     rawHeader: 'IQ Raw',
-    sourceLabelRaw: 'AA-Intelligence-Index v5 (Raw)',
+    sourceLabelRaw: 'AA-Intelligence-Index (Raw)',
     numberFormatPattern: '0.0',
     decimals: 1,
-    loocvSummaryDe: 'n=59 · LOOCV R²=0,94 · MAE 2,8 (IQ old quadratisch)',
-    loocvSummaryEn: 'n=59 · LOOCV R²=0.94 · MAE 2.8 (IQ old quadratic)',
+    loocvSummaryDe: 'LOOCV R²=0,94 · MAE 2,8 (Archiv / IQ old quadratisch)',
+    loocvSummaryEn: 'LOOCV R²=0.94 · MAE 2.8 (Archive / IQ old quadratic)',
     qualityTier: 'excellent',
     defaultWriteFormula: true,
     getPrimaryCol: (l) => l.colActCodeReason,
@@ -73,15 +73,15 @@ export const IMPUTATION_VARIABLE_SPECS: ImputationVariableSpec[] = [
   {
     key: 'nonHallu',
     group: 'prepared',
-    labelDe: 'Non-Hallucination-Rate (v1.1)',
-    labelEn: 'Non-Hallucination-Rate (v1.1)',
+    labelDe: 'Non-Hallucination-Rate (AA Omniscience)',
+    labelEn: 'Non-Hallucination-Rate (AA Omniscience)',
     impHeader: 'Non-Hallu Imp',
     rawHeader: 'Non-Hallu Raw',
-    sourceLabelRaw: 'AA-Omniscience v1.1 (Raw)',
+    sourceLabelRaw: 'AA-Omniscience (Raw)',
     numberFormatPattern: '0.0',
     decimals: 1,
-    loocvSummaryDe: 'n=59 · LOOCV R²=0,95 · MAE 3,9 (Non-Hallu old)',
-    loocvSummaryEn: 'n=59 · LOOCV R²=0.95 · MAE 3.9 (Non-Hallu old)',
+    loocvSummaryDe: 'LOOCV R²=0,95 · MAE 3,9 (Archiv / Non-Hallu old)',
+    loocvSummaryEn: 'LOOCV R²=0.95 · MAE 3.9 (Archive / Non-Hallu old)',
     qualityTier: 'excellent',
     defaultWriteFormula: true,
     getPrimaryCol: (l) => l.colNonHallucination,
@@ -91,15 +91,15 @@ export const IMPUTATION_VARIABLE_SPECS: ImputationVariableSpec[] = [
   {
     key: 'science',
     group: 'prepared',
-    labelDe: 'Scientific Knowledge (v1.1)',
-    labelEn: 'Scientific Knowledge (v1.1)',
+    labelDe: 'Scientific Knowledge (AA Omniscience)',
+    labelEn: 'Scientific Knowledge (AA Omniscience)',
     impHeader: 'Scientific Know Imp',
     rawHeader: 'Scientific Know Raw',
-    sourceLabelRaw: 'AA-Omniscience Accuracy v1.1 (Raw)',
+    sourceLabelRaw: 'AA-Omniscience Accuracy (Raw)',
     numberFormatPattern: '0.0',
     decimals: 1,
-    loocvSummaryDe: 'n=59 · LOOCV R²=0,92 · MAE 2,7 (Science old + IQ)',
-    loocvSummaryEn: 'n=59 · LOOCV R²=0.92 · MAE 2.7 (Science old + IQ)',
+    loocvSummaryDe: 'LOOCV R²=0,92 (Archiv) · Fallback IQ + Labor-EB: R²=0,77 · MAE 6,1',
+    loocvSummaryEn: 'LOOCV R²=0.92 (Archive) · Fallback IQ + Lab EB: R²=0.77 · MAE 6.1',
     qualityTier: 'excellent',
     defaultWriteFormula: true,
     getPrimaryCol: (l) => l.colScienceKnowledge,
@@ -134,9 +134,9 @@ export const IMPUTATION_VARIABLE_SPECS: ImputationVariableSpec[] = [
     sourceLabelRaw: 'AA-MLCR (Raw)',
     numberFormatPattern: '0.0',
     decimals: 1,
-    loocvSummaryDe: 'n=53 · LOOCV R²=0,62 · MAE 5,8 (moderat: IQ + Sci)',
-    loocvSummaryEn: 'n=53 · LOOCV R²=0.62 · MAE 5.8 (moderate: IQ + Sci)',
-    qualityTier: 'moderate',
+    loocvSummaryDe: 'n=74 · LOOCV R²=0,68 · MAE 5,0 (IQ + Sci + Labor-EB k=3)',
+    loocvSummaryEn: 'n=74 · LOOCV R²=0.68 · MAE 5.0 (IQ + Sci + Lab EB k=3)',
+    qualityTier: 'good',
     defaultWriteFormula: true,
     getPrimaryCol: (l) => l.colMedReasoning,
     getImpCol: (l) => l.colMedReasoningImp,
@@ -152,8 +152,8 @@ export const IMPUTATION_VARIABLE_SPECS: ImputationVariableSpec[] = [
     sourceLabelRaw: 'AA-AnalystAgent (Raw)',
     numberFormatPattern: '0.0',
     decimals: 1,
-    loocvSummaryDe: 'n=21 · LOOCV R²=0,75 · MAE 7,3 (sparsam: LN(IQ) / IQ old)',
-    loocvSummaryEn: 'n=21 · LOOCV R²=0.75 · MAE 7.3 (parsimonious: LN(IQ) / IQ old)',
+    loocvSummaryDe: 'n=34 · LOOCV R²=0,79 · MAE 6,0 (LN(IQ) + Labor-EB k=4)',
+    loocvSummaryEn: 'n=34 · LOOCV R²=0.79 · MAE 6.0 (LN(IQ) + Lab EB k=4)',
     qualityTier: 'good',
     defaultWriteFormula: true,
     getPrimaryCol: (l) => l.colExcelAgent,
@@ -170,8 +170,8 @@ export const IMPUTATION_VARIABLE_SPECS: ImputationVariableSpec[] = [
     sourceLabelRaw: 'SemiAnalysis GDPx v1 (Raw)',
     numberFormatPattern: '0.0',
     decimals: 1,
-    loocvSummaryDe: 'n=27 · LOOCV R²=0,77–0,82 · MAE 1,0–1,6 (IQ + Sci)',
-    loocvSummaryEn: 'n=27 · LOOCV R²=0.77–0.82 · MAE 1.0–1.6 (IQ + Sci)',
+    loocvSummaryDe: 'n=27 · LOOCV R²=0,66 · MAE 1,8 (Log-linear EXP: IQ + Sci + Labor-EB, Huber-robust)',
+    loocvSummaryEn: 'n=27 · LOOCV R²=0.66 · MAE 1.8 (Log-linear EXP: IQ + Sci + Lab EB, Huber-robust)',
     qualityTier: 'good',
     defaultWriteFormula: true,
     getPrimaryCol: (l) => l.colTrickQuestions,
@@ -181,15 +181,15 @@ export const IMPUTATION_VARIABLE_SPECS: ImputationVariableSpec[] = [
   {
     key: 'vals',
     group: 'primary',
-    labelDe: 'Economic & Legal Work (Vals v2.2)',
-    labelEn: 'Economic & Legal Work (Vals v2.2)',
+    labelDe: 'Economic & Legal Work (Vals Index)',
+    labelEn: 'Economic & Legal Work (Vals Index)',
     impHeader: 'Vals Imp',
     rawHeader: 'Vals Raw',
-    sourceLabelRaw: 'Vals AI Index v2.2 (Raw)',
+    sourceLabelRaw: 'Vals AI Index (Raw)',
     numberFormatPattern: '0.00',
     decimals: 2,
-    loocvSummaryDe: 'n=44 · LOOCV R²=0,91–0,96 · MAE 1,7–2,8 (v2.1/v2 fett + IQ)',
-    loocvSummaryEn: 'n=44 · LOOCV R²=0.91–0.96 · MAE 1.7–2.8 (bold v2.1/v2 + IQ)',
+    loocvSummaryDe: 'Archivbrücken v2.2–v1 + Fallback LN(IQ)+Sci+Labor-EB (n=62, R²=0,97 · MAE 2,3)',
+    loocvSummaryEn: 'Archive bridges v2.2–v1 + Fallback LN(IQ)+Sci+Lab EB (n=62, R²=0.97 · MAE 2.3)',
     qualityTier: 'excellent',
     defaultWriteFormula: true,
     getPrimaryCol: (l) => l.colEconLegal,
@@ -206,8 +206,8 @@ export const IMPUTATION_VARIABLE_SPECS: ImputationVariableSpec[] = [
     sourceLabelRaw: 'SimpleBench.com (Raw)',
     numberFormatPattern: '0.0',
     decimals: 1,
-    loocvSummaryDe: 'n=109 · LOOCV R²=0,81–0,83 · MAE 7,6 (IQ/Sci Raw + V fett + EB)',
-    loocvSummaryEn: 'n=109 · LOOCV R²=0.81–0.83 · MAE 7.6 (IQ/Sci Raw + bold V + EB)',
+    loocvSummaryDe: 'n=30/92 · LOOCV R²=0,87 · MAE 5,0 (Logit: IQ+Sci + Labor-EB k=3)',
+    loocvSummaryEn: 'n=30/92 · LOOCV R²=0.87 · MAE 5.0 (Logit: IQ+Sci + Lab EB k=3)',
     qualityTier: 'good',
     defaultWriteFormula: true,
     getPrimaryCol: (l) => l.colTrickOld,
@@ -224,8 +224,8 @@ export const IMPUTATION_VARIABLE_SPECS: ImputationVariableSpec[] = [
     sourceLabelRaw: 'AA-MMMU-Pro (Raw)',
     numberFormatPattern: '0.0',
     decimals: 1,
-    loocvSummaryDe: 'n=119 · LOOCV R²=0,88 · MAE 3,5 (IQ/Sci/DA Raw + V/X fett + EB)',
-    loocvSummaryEn: 'n=119 · LOOCV R²=0.88 · MAE 3.5 (IQ/Sci/DA Raw + bold V/X + EB)',
+    loocvSummaryDe: 'n=46/102 · LOOCV R²=0,79–0,90 · MAE 2,8 (Logit: LN(IQ)+Sci + Labor-EB k=3)',
+    loocvSummaryEn: 'n=46/102 · LOOCV R²=0.79–0.90 · MAE 2.8 (Logit: LN(IQ)+Sci + Lab EB k=3)',
     qualityTier: 'excellent',
     defaultWriteFormula: true,
     getPrimaryCol: (l) => l.colMmmuProOld,
@@ -608,17 +608,23 @@ function parseReleaseIsoDate(raw: string | undefined): string | null {
 /**
  * Small ridge-regularized OLS solver (intercept + p features) for dynamic mixed-effects refitting.
  */
-function solveSmallRidgeOls(X: number[][], y: number[], ridge = 1e-4): number[] {
+function solveSmallRidgeOls(
+  X: number[][],
+  y: number[],
+  ridge = 1e-4,
+  weights?: number[]
+): number[] {
   const n = X.length;
   const p = (X[0]?.length ?? 0) + 1;
   const A: number[][] = Array.from({ length: p }, () => new Array(p).fill(0));
   const b: number[] = new Array(p).fill(0);
   for (let i = 0; i < n; i++) {
+    const wi = weights ? weights[i] : 1;
     const row = [1, ...X[i]];
     for (let j = 0; j < p; j++) {
-      b[j] += row[j] * y[i];
+      b[j] += wi * row[j] * y[i];
       for (let k = 0; k < p; k++) {
-        A[j][k] += row[j] * row[k];
+        A[j][k] += wi * row[j] * row[k];
       }
     }
   }
@@ -826,12 +832,17 @@ function fitIntegrityEmpiricalBayes(
 export interface LiveImputationFits {
   integrity: IntegrityEmpiricalBayesParams;
   vals: {
+    lnIqSciIntercept: number;
+    lnIqSciBetaLnIq: number;
+    lnIqSciBetaSci: number;
     lnIqIntercept: number;
     lnIqSlope: number;
+    creatorOffsets: Array<[string, number]>;
   };
   dataAnalysis: {
     lnIqIntercept: number;
     lnIqSlope: number;
+    creatorOffsets: Array<[string, number]>;
   };
   gdpx: {
     iqSciIntercept: number;
@@ -839,10 +850,12 @@ export interface LiveImputationFits {
     iqSciBetaSci: number;
     iqIntercept: number;
     iqBetaIq: number;
+    creatorOffsets: Array<[string, number]>;
   };
   science: {
     iqIntercept: number;
     iqBetaIq: number;
+    creatorOffsets: Array<[string, number]>;
   };
   diagnostics: {
     iqSciIntercept: number;
@@ -850,16 +863,21 @@ export interface LiveImputationFits {
     iqSciBetaSci: number;
     iqIntercept: number;
     iqBetaIq: number;
+    creatorOffsets: Array<[string, number]>;
   };
   trickQuestionsOld: {
+    // Logit-space (LN(p/(100-p))) mixed-effects fit: 100 / (1 + EXP(-(z)))
     iqSciIntercept: number;
-    iqSciBetaLnIq: number;
+    iqSciBetaIq: number;
     iqSciBetaSci: number;
     iqIntercept: number;
-    iqBetaLnIq: number;
+    iqBetaIq: number;
+    iqOldIntercept: number;
+    iqOldBetaLnIq: number;
     creatorOffsets: Array<[string, number]>;
   };
   plotReadingOld: {
+    // Logit-space (LN(p/(100-p))) mixed-effects fit: 100 / (1 + EXP(-(z)))
     iqSciDaIntercept: number;
     iqSciDaBetaLnIq: number;
     iqSciDaBetaSci: number;
@@ -867,76 +885,115 @@ export interface LiveImputationFits {
     iqSciIntercept: number;
     iqSciBetaLnIq: number;
     iqSciBetaSci: number;
+    iqOldSciOldIntercept: number;
+    iqOldSciOldBetaLnIq: number;
+    iqOldSciOldBetaSci: number;
+    iqOldIntercept: number;
+    iqOldBetaLnIq: number;
     creatorOffsets: Array<[string, number]>;
   };
+  archiveBridges?: Partial<Record<ImputationVariableKey, FittedArchiveBridge[]>>;
+}
+
+export interface FittedArchiveBridge {
+  colIndex: number;
+  header: string;
+  versionTag: string;
+  intercept: number;
+  slope: number;
+  n: number;
+  r2: number;
+  mae: number;
+  chainedVia?: string;
 }
 
 const DEFAULT_LIVE_IMPUTATION_FITS: LiveImputationFits = {
   integrity: DEFAULT_INTEGRITY_EB_PARAMS,
-  vals: { lnIqIntercept: -26.31, lnIqSlope: 23.25 },
-  dataAnalysis: { lnIqIntercept: -23.32, lnIqSlope: 19.211 },
-  gdpx: {
-    iqSciIntercept: -7.87,
-    iqSciBetaIq: 0.1361,
-    iqSciBetaSci: 0.1949,
-    iqIntercept: -3.91,
-    iqBetaIq: 0.2613,
+  vals: {
+    lnIqSciIntercept: -26.5,
+    lnIqSciBetaLnIq: 22.3,
+    lnIqSciBetaSci: 0.075,
+    lnIqIntercept: -27.2,
+    lnIqSlope: 23.42,
+    creatorOffsets: [],
   },
-  science: { iqIntercept: 12.9, iqBetaIq: 0.735 },
+  dataAnalysis: {
+    lnIqIntercept: -23.32,
+    lnIqSlope: 19.211,
+    creatorOffsets: [],
+  },
+  gdpx: {
+    iqSciIntercept: 0.01,
+    iqSciBetaIq: 0.0326,
+    iqSciBetaSci: 0.0084,
+    iqIntercept: 0.25,
+    iqBetaIq: 0.0376,
+    creatorOffsets: [
+      ['openai', 0.093],
+      ['deepseek', 0.072],
+      ['alibaba', 0.024],
+      ['thinking machines', 0.022],
+      ['moonshot ai', -0.024],
+      ['minimax', -0.031],
+      ['spacexsi', -0.04],
+      ['google', -0.055],
+      ['z ai', -0.07],
+    ],
+  },
+  science: {
+    iqIntercept: 12.9,
+    iqBetaIq: 0.735,
+    creatorOffsets: [],
+  },
   diagnostics: {
     iqSciIntercept: -0.27,
     iqSciBetaIq: 0.3838,
     iqSciBetaSci: 0.1971,
     iqIntercept: 2.16,
     iqBetaIq: 0.5343,
+    creatorOffsets: [],
   },
   trickQuestionsOld: {
-    iqSciIntercept: -7.1,
-    iqSciBetaLnIq: 18.895,
-    iqSciBetaSci: 0.2375,
-    iqIntercept: -11.41,
-    iqBetaLnIq: 23.367,
-    creatorOffsets: [
-      ['google', 8],
-      ['meta', 2.3],
-      ['spacexsi', 2.3],
-      ['anthropic', 1.5],
-      ['alibaba', 1.3],
-      ['z ai', -1.8],
-      ['deepseek', -2.1],
-      ['openai', -3.3],
-      ['kimi', -3.7],
-      ['minimax', -6.4],
-    ],
+    iqSciIntercept: -0.94,
+    iqSciBetaIq: 0.0442,
+    iqSciBetaSci: 0.0081,
+    iqIntercept: -0.78,
+    iqBetaIq: 0.0518,
+    iqOldIntercept: -4.45,
+    iqOldBetaLnIq: 1.485,
+    creatorOffsets: [],
   },
   plotReadingOld: {
-    iqSciDaIntercept: 55.51,
-    iqSciDaBetaLnIq: 4.39,
-    iqSciDaBetaSci: 0.131,
-    iqSciDaBetaDa: 0.114,
-    iqSciIntercept: 54.3,
-    iqSciBetaLnIq: 6.09,
-    iqSciBetaSci: 0.134,
-    creatorOffsets: [
-      ['google', 3.3],
-      ['alibaba', 2.8],
-      ['meta', 1.9],
-      ['kimi', 0.8],
-      ['minimax', 0.5],
-      ['amazon', -0.7],
-      ['xiaomi', -1.0],
-      ['openai', -1.1],
-      ['z ai', -1.2],
-      ['deepseek', -1.6],
-      ['anthropic', -3.4],
-    ],
+    iqSciDaIntercept: -0.35,
+    iqSciDaBetaLnIq: 0.34,
+    iqSciDaBetaSci: 0.011,
+    iqSciDaBetaDa: 0.008,
+    iqSciIntercept: -0.45,
+    iqSciBetaLnIq: 0.43,
+    iqSciBetaSci: 0.011,
+    iqOldSciOldIntercept: -2.2,
+    iqOldSciOldBetaLnIq: 1.05,
+    iqOldSciOldBetaSci: 0.004,
+    iqOldIntercept: -2.35,
+    iqOldBetaLnIq: 1.12,
+    creatorOffsets: [],
   },
 };
+
+function logitPercent(pct: number): number {
+  const clamped = Math.max(0.5, Math.min(99.5, pct));
+  return Math.log(clamped / (100 - clamped));
+}
+
+function invLogitPercent(z: number): number {
+  return 100 / (1 + Math.exp(-z));
+}
 
 function fitMixedEffectsCreatorModel(
   obs: Array<{ creator: string; y: number; features: number[] }>,
   kShrinkage: number,
-  minOffsetAbs = 0.2
+  minOffsetAbs = 0.2,
+  offsetDecimals = 1
 ): { beta: number[]; creatorOffsets: Array<[string, number]> } {
   const creatorU = new Map<string, number>();
   let beta: number[] = [];
@@ -966,13 +1023,71 @@ function fitMixedEffectsCreatorModel(
   }
   const creatorOffsets: Array<[string, number]> = [];
   for (const [creator, deltaRaw] of creatorU.entries()) {
-    const delta = Number(deltaRaw.toFixed(1));
+    const delta = Number(deltaRaw.toFixed(offsetDecimals));
     if (Math.abs(delta) >= minOffsetAbs) {
       creatorOffsets.push([creator, delta]);
     }
   }
   creatorOffsets.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   return { beta, creatorOffsets };
+}
+
+/**
+ * Huber-weighted (IRLS) Empirical Bayes mixed-effects fitter on log-transformed targets (e.g. LN(GDPx))
+ * so frontier exponential scaling and lab specialization are captured without single extreme outliers
+ * distorting the global curve for all labs.
+ */
+function fitRobustMixedEffectsCreatorModel(
+  obs: Array<{ creator: string; y: number; features: number[] }>,
+  kShrinkage: number,
+  huberDelta = 0.3,
+  minOffsetAbs = 0.02,
+  offsetDecimals = 3
+): { beta: number[]; weights: number[]; creatorOffsets: Array<[string, number]>; creatorMap: Map<string, number> } {
+  const creatorU = new Map<string, number>();
+  let weights = obs.map(() => 1);
+  let beta: number[] = [];
+
+  for (let iter = 0; iter < 30; iter++) {
+    const yAdj = obs.map((o) => o.y - (creatorU.get(o.creator) ?? 0));
+    beta = solveSmallRidgeOls(
+      obs.map((o) => o.features),
+      yAdj,
+      1e-4,
+      weights
+    );
+    const resByCreator = new Map<string, { wSum: number; wrSum: number }>();
+    weights = obs.map((o) => {
+      let fixed = beta[0];
+      for (let j = 0; j < o.features.length; j++) {
+        fixed += beta[j + 1] * o.features[j];
+      }
+      const u = creatorU.get(o.creator) ?? 0;
+      const absRes = Math.abs(o.y - (fixed + u));
+      const wi = absRes <= huberDelta ? 1 : huberDelta / absRes;
+      if (o.creator) {
+        const entry = resByCreator.get(o.creator) ?? { wSum: 0, wrSum: 0 };
+        entry.wSum += wi;
+        entry.wrSum += wi * (o.y - fixed);
+        resByCreator.set(o.creator, entry);
+      }
+      return wi;
+    });
+    creatorU.clear();
+    for (const [creator, { wSum, wrSum }] of resByCreator.entries()) {
+      creatorU.set(creator, wrSum / (wSum + kShrinkage));
+    }
+  }
+
+  const creatorOffsets: Array<[string, number]> = [];
+  for (const [creator, deltaRaw] of creatorU.entries()) {
+    const delta = Number(deltaRaw.toFixed(offsetDecimals));
+    if (Math.abs(delta) >= minOffsetAbs) {
+      creatorOffsets.push([creator, delta]);
+    }
+  }
+  creatorOffsets.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  return { beta, weights, creatorOffsets, creatorMap: creatorU };
 }
 
 /**
@@ -1002,18 +1117,22 @@ export function fitAllLiveImputations(
   const valsRawCol = distinctRaw(layout.colEconLegalRaw, layout.colEconLegal);
   const trickOldRawCol = distinctRaw(layout.colTrickOldRaw, layout.colTrickOld);
   const mmmuOldRawCol = distinctRaw(layout.colMmmuProOldRaw, layout.colMmmuProOld);
+  const iqOldCol = layout.colIqOld >= 0 ? layout.colIqOld : undefined;
+  const sciOldCol = layout.colScienceOld >= 0 ? layout.colScienceOld : undefined;
 
-  const valsObs: Array<{ x: number[]; y: number }> = [];
-  const daObs: Array<{ x: number[]; y: number }> = [];
-  const gdpx2Obs: Array<{ x: number[]; y: number }> = [];
-  const gdpx1Obs: Array<{ x: number[]; y: number }> = [];
-  const sciObs: Array<{ x: number[]; y: number }> = [];
-  const diag2Obs: Array<{ x: number[]; y: number }> = [];
-  const diag1Obs: Array<{ x: number[]; y: number }> = [];
+  const daObs: Array<{ creator: string; y: number; features: number[] }> = [];
+  const gdpx2Obs: Array<{ creator: string; y: number; features: number[] }> = [];
+  const gdpx1Obs: Array<{ creator: string; y: number; features: number[] }> = [];
+  const sciObs: Array<{ creator: string; y: number; features: number[] }> = [];
+  const diag2Obs: Array<{ creator: string; y: number; features: number[] }> = [];
+  const diag1Obs: Array<{ creator: string; y: number; features: number[] }> = [];
   const sb2Obs: Array<{ creator: string; y: number; features: number[] }> = [];
   const sb1Obs: Array<{ creator: string; y: number; features: number[] }> = [];
+  const sbOldObs: Array<{ creator: string; y: number; features: number[] }> = [];
   const mmmu3Obs: Array<{ creator: string; y: number; features: number[] }> = [];
   const mmmu2Obs: Array<{ creator: string; y: number; features: number[] }> = [];
+  const mmmuOld2Obs: Array<{ creator: string; y: number; features: number[] }> = [];
+  const mmmuOld1Obs: Array<{ creator: string; y: number; features: number[] }> = [];
 
   for (const rowNum of modelRowNumbers) {
     const row = rows[rowNum - 1];
@@ -1025,49 +1144,78 @@ export function fitAllLiveImputations(
     const diag = readNum1(row, diagRawCol);
     const da = readNum1(row, daRawCol);
     const gdpx = readNum1(row, gdpxRawCol);
-    const vals = readNum1(row, valsRawCol);
     const sb = readNum1(row, trickOldRawCol);
     const mmmu = readNum1(row, mmmuOldRawCol);
+    const iqOld = readNum1(row, iqOldCol);
+    const sciOld = readNum1(row, sciOldCol);
 
-    if (vals !== null && iq !== null && iq > 0) {
-      valsObs.push({ x: [Math.log(iq)], y: vals });
-    }
     if (da !== null && iq !== null && iq > 0) {
-      daObs.push({ x: [Math.log(iq)], y: da });
+      daObs.push({ creator, y: da, features: [Math.log(iq)] });
     }
-    if (gdpx !== null && iq !== null) {
-      gdpx1Obs.push({ x: [iq], y: gdpx });
-      if (sci !== null) gdpx2Obs.push({ x: [iq, sci], y: gdpx });
+    if (gdpx !== null && gdpx > 0 && iq !== null) {
+      const logGdpx = Math.log(gdpx);
+      gdpx1Obs.push({ creator, y: logGdpx, features: [iq] });
+      if (sci !== null) gdpx2Obs.push({ creator, y: logGdpx, features: [iq, sci] });
     }
     if (sci !== null && iq !== null) {
-      sciObs.push({ x: [iq], y: sci });
+      sciObs.push({ creator, y: sci, features: [iq] });
     }
     if (diag !== null && iq !== null) {
-      diag1Obs.push({ x: [iq], y: diag });
-      if (sci !== null) diag2Obs.push({ x: [iq, sci], y: diag });
+      diag1Obs.push({ creator, y: diag, features: [iq] });
+      if (sci !== null) diag2Obs.push({ creator, y: diag, features: [iq, sci] });
     }
-    if (sb !== null && iq !== null && iq > 0) {
-      sb1Obs.push({ creator, y: sb, features: [Math.log(iq)] });
-      if (sci !== null) {
-        sb2Obs.push({ creator, y: sb, features: [Math.log(iq), sci] });
+    if (sb !== null && sb > 0) {
+      const logitSb = logitPercent(sb);
+      if (iq !== null && iq > 0) {
+        sb1Obs.push({ creator, y: logitSb, features: [iq] });
+        if (sci !== null) {
+          sb2Obs.push({ creator, y: logitSb, features: [iq, sci] });
+        }
+      }
+      if (iqOld !== null && iqOld > 0) {
+        sbOldObs.push({ creator, y: logitSb, features: [Math.log(iqOld)] });
       }
     }
-    // Exclude text-only blind models (mmmu === 0) and sub-12 IQ outliers from vision curve fit
-    if (mmmu !== null && mmmu > 0 && iq !== null && iq >= 12 && sci !== null) {
-      mmmu2Obs.push({ creator, y: mmmu, features: [Math.log(iq), sci] });
-      if (da !== null) {
-        mmmu3Obs.push({ creator, y: mmmu, features: [Math.log(iq), sci, da] });
+    // Exclude text-only blind models (mmmu === 0); logit curve handles full IQ > 0 range cleanly
+    if (mmmu !== null && mmmu > 0) {
+      const logitMmmu = logitPercent(mmmu);
+      if (iq !== null && iq > 0 && sci !== null) {
+        mmmu2Obs.push({ creator, y: logitMmmu, features: [Math.log(iq), sci] });
+        if (da !== null) {
+          mmmu3Obs.push({ creator, y: logitMmmu, features: [Math.log(iq), sci, da] });
+        }
+      }
+      if (iqOld !== null && iqOld > 0) {
+        mmmuOld1Obs.push({ creator, y: logitMmmu, features: [Math.log(iqOld)] });
+        if (sciOld !== null) {
+          mmmuOld2Obs.push({ creator, y: logitMmmu, features: [Math.log(iqOld), sciOld] });
+        }
       }
     }
   }
 
   const fits: LiveImputationFits = {
     integrity: fitIntegrityEmpiricalBayes(rows, layout, modelRowNumbers),
-    vals: { ...DEFAULT_LIVE_IMPUTATION_FITS.vals },
-    dataAnalysis: { ...DEFAULT_LIVE_IMPUTATION_FITS.dataAnalysis },
-    gdpx: { ...DEFAULT_LIVE_IMPUTATION_FITS.gdpx },
-    science: { ...DEFAULT_LIVE_IMPUTATION_FITS.science },
-    diagnostics: { ...DEFAULT_LIVE_IMPUTATION_FITS.diagnostics },
+    vals: {
+      ...DEFAULT_LIVE_IMPUTATION_FITS.vals,
+      creatorOffsets: [...DEFAULT_LIVE_IMPUTATION_FITS.vals.creatorOffsets],
+    },
+    dataAnalysis: {
+      ...DEFAULT_LIVE_IMPUTATION_FITS.dataAnalysis,
+      creatorOffsets: [...DEFAULT_LIVE_IMPUTATION_FITS.dataAnalysis.creatorOffsets],
+    },
+    gdpx: {
+      ...DEFAULT_LIVE_IMPUTATION_FITS.gdpx,
+      creatorOffsets: [...DEFAULT_LIVE_IMPUTATION_FITS.gdpx.creatorOffsets],
+    },
+    science: {
+      ...DEFAULT_LIVE_IMPUTATION_FITS.science,
+      creatorOffsets: [...DEFAULT_LIVE_IMPUTATION_FITS.science.creatorOffsets],
+    },
+    diagnostics: {
+      ...DEFAULT_LIVE_IMPUTATION_FITS.diagnostics,
+      creatorOffsets: [...DEFAULT_LIVE_IMPUTATION_FITS.diagnostics.creatorOffsets],
+    },
     trickQuestionsOld: {
       ...DEFAULT_LIVE_IMPUTATION_FITS.trickQuestionsOld,
       creatorOffsets: [...DEFAULT_LIVE_IMPUTATION_FITS.trickQuestionsOld.creatorOffsets],
@@ -1078,67 +1226,122 @@ export function fitAllLiveImputations(
     },
   };
 
-  if (valsObs.length >= 10) {
-    const b = solveSmallRidgeOls(valsObs.map((o) => o.x), valsObs.map((o) => o.y), 1e-4);
-    if (Number.isFinite(b[0]) && Number.isFinite(b[1]) && b[1] > 5 && b[1] < 60) {
-      fits.vals = { lnIqIntercept: Number(b[0].toFixed(2)), lnIqSlope: Number(b[1].toFixed(2)) };
-    }
-  }
-
   if (daObs.length >= 10) {
-    const b = solveSmallRidgeOls(daObs.map((o) => o.x), daObs.map((o) => o.y), 1e-4);
-    if (Number.isFinite(b[0]) && Number.isFinite(b[1]) && b[1] > 5 && b[1] < 50) {
+    const res = fitMixedEffectsCreatorModel(daObs, 4, 0.2);
+    if (
+      res.beta.length === 2 &&
+      Number.isFinite(res.beta[0]) &&
+      Number.isFinite(res.beta[1]) &&
+      res.beta[1] > 5 &&
+      res.beta[1] < 50
+    ) {
       fits.dataAnalysis = {
-        lnIqIntercept: Number(b[0].toFixed(2)),
-        lnIqSlope: Number(b[1].toFixed(3)),
+        lnIqIntercept: Number(res.beta[0].toFixed(2)),
+        lnIqSlope: Number(res.beta[1].toFixed(3)),
+        creatorOffsets: res.creatorOffsets,
       };
     }
   }
 
   if (gdpx2Obs.length >= 10) {
-    const b = solveSmallRidgeOls(gdpx2Obs.map((o) => o.x), gdpx2Obs.map((o) => o.y), 1e-4);
-    if (Number.isFinite(b[0]) && Number.isFinite(b[1]) && Number.isFinite(b[2]) && b[1] + b[2] > 0.05) {
-      fits.gdpx.iqSciIntercept = Number(b[0].toFixed(2));
-      fits.gdpx.iqSciBetaIq = Number(b[1].toFixed(4));
-      fits.gdpx.iqSciBetaSci = Number(b[2].toFixed(4));
-    }
-  }
-  if (gdpx1Obs.length >= 10) {
-    const b = solveSmallRidgeOls(gdpx1Obs.map((o) => o.x), gdpx1Obs.map((o) => o.y), 1e-4);
-    if (Number.isFinite(b[0]) && Number.isFinite(b[1]) && b[1] > 0.05 && b[1] < 1.5) {
-      fits.gdpx.iqIntercept = Number(b[0].toFixed(2));
-      fits.gdpx.iqBetaIq = Number(b[1].toFixed(4));
+    const res = fitRobustMixedEffectsCreatorModel(gdpx2Obs, 3, 0.3, 0.02, 3);
+    if (
+      res.beta.length === 3 &&
+      Number.isFinite(res.beta[0]) &&
+      Number.isFinite(res.beta[1]) &&
+      Number.isFinite(res.beta[2]) &&
+      res.beta[1] > 0.005 &&
+      res.beta[1] < 0.12 &&
+      res.beta[2] >= -0.02 &&
+      res.beta[2] < 0.08
+    ) {
+      fits.gdpx.iqSciIntercept = Number(res.beta[0].toFixed(3));
+      fits.gdpx.iqSciBetaIq = Number(res.beta[1].toFixed(4));
+      fits.gdpx.iqSciBetaSci = Number(res.beta[2].toFixed(4));
+      fits.gdpx.creatorOffsets = res.creatorOffsets;
+
+      if (gdpx1Obs.length >= 10) {
+        const offsetMap = new Map(res.creatorOffsets);
+        const y1Adj = gdpx1Obs.map((o) => o.y - (offsetMap.get(o.creator) ?? 0));
+        // Reuse Huber weighting on the 1-predictor log fallback too
+        let w1 = gdpx1Obs.map(() => 1);
+        let b1: number[] = [];
+        for (let iter = 0; iter < 15; iter++) {
+          b1 = solveSmallRidgeOls(
+            gdpx1Obs.map((o) => o.features),
+            y1Adj,
+            1e-4,
+            w1
+          );
+          w1 = gdpx1Obs.map((o, idx) => {
+            const absRes = Math.abs(y1Adj[idx] - (b1[0] + b1[1] * o.features[0]));
+            return absRes <= 0.3 ? 1 : 0.3 / absRes;
+          });
+        }
+        if (Number.isFinite(b1[0]) && Number.isFinite(b1[1]) && b1[1] > 0.005 && b1[1] < 0.12) {
+          fits.gdpx.iqIntercept = Number(b1[0].toFixed(3));
+          fits.gdpx.iqBetaIq = Number(b1[1].toFixed(4));
+        }
+      }
     }
   }
 
   if (sciObs.length >= 15) {
-    const b = solveSmallRidgeOls(sciObs.map((o) => o.x), sciObs.map((o) => o.y), 1e-4);
-    if (Number.isFinite(b[0]) && Number.isFinite(b[1]) && b[1] > 0.2 && b[1] < 2.0) {
-      fits.science = { iqIntercept: Number(b[0].toFixed(1)), iqBetaIq: Number(b[1].toFixed(3)) };
+    const res = fitMixedEffectsCreatorModel(sciObs, 3, 0.2);
+    if (
+      res.beta.length === 2 &&
+      Number.isFinite(res.beta[0]) &&
+      Number.isFinite(res.beta[1]) &&
+      res.beta[1] > 0.2 &&
+      res.beta[1] < 2.0
+    ) {
+      fits.science = {
+        iqIntercept: Number(res.beta[0].toFixed(1)),
+        iqBetaIq: Number(res.beta[1].toFixed(3)),
+        creatorOffsets: res.creatorOffsets,
+      };
     }
   }
 
   if (diag2Obs.length >= 10) {
-    const b = solveSmallRidgeOls(diag2Obs.map((o) => o.x), diag2Obs.map((o) => o.y), 1e-4);
-    if (Number.isFinite(b[0]) && Number.isFinite(b[1]) && Number.isFinite(b[2]) && b[1] + b[2] > 0.1) {
-      fits.diagnostics.iqSciIntercept = Number(b[0].toFixed(2));
-      fits.diagnostics.iqSciBetaIq = Number(b[1].toFixed(4));
-      fits.diagnostics.iqSciBetaSci = Number(b[2].toFixed(4));
-    }
-  }
-  if (diag1Obs.length >= 10) {
-    const b = solveSmallRidgeOls(diag1Obs.map((o) => o.x), diag1Obs.map((o) => o.y), 1e-4);
-    if (Number.isFinite(b[0]) && Number.isFinite(b[1]) && b[1] > 0.1 && b[1] < 2.0) {
-      fits.diagnostics.iqIntercept = Number(b[0].toFixed(2));
-      fits.diagnostics.iqBetaIq = Number(b[1].toFixed(4));
+    const res = fitMixedEffectsCreatorModel(diag2Obs, 3, 0.2);
+    if (
+      res.beta.length === 3 &&
+      Number.isFinite(res.beta[0]) &&
+      Number.isFinite(res.beta[1]) &&
+      Number.isFinite(res.beta[2]) &&
+      res.beta[1] + res.beta[2] > 0.1
+    ) {
+      fits.diagnostics.iqSciIntercept = Number(res.beta[0].toFixed(2));
+      fits.diagnostics.iqSciBetaIq = Number(res.beta[1].toFixed(4));
+      fits.diagnostics.iqSciBetaSci = Number(res.beta[2].toFixed(4));
+      fits.diagnostics.creatorOffsets = res.creatorOffsets;
+
+      if (diag1Obs.length >= 10) {
+        const offsetMap = new Map(res.creatorOffsets);
+        const b1 = solveSmallRidgeOls(
+          diag1Obs.map((o) => o.features),
+          diag1Obs.map((o) => o.y - (offsetMap.get(o.creator) ?? 0)),
+          1e-4
+        );
+        if (Number.isFinite(b1[0]) && Number.isFinite(b1[1]) && b1[1] > 0.1 && b1[1] < 2.0) {
+          fits.diagnostics.iqIntercept = Number(b1[0].toFixed(2));
+          fits.diagnostics.iqBetaIq = Number(b1[1].toFixed(4));
+        }
+      }
     }
   }
 
   if (sb2Obs.length >= 12) {
-    const res = fitMixedEffectsCreatorModel(sb2Obs, 5, 0.2);
-    if (res.beta.length === 3 && Number.isFinite(res.beta[0]) && res.beta[1] > 3) {
-      fits.trickQuestionsOld.iqSciIntercept = Number(res.beta[0].toFixed(2));
-      fits.trickQuestionsOld.iqSciBetaLnIq = Number(res.beta[1].toFixed(3));
+    const res = fitMixedEffectsCreatorModel(sb2Obs, 3, 0.02, 3);
+    if (
+      res.beta.length === 3 &&
+      Number.isFinite(res.beta[0]) &&
+      res.beta[1] > 0.005 &&
+      res.beta[1] < 0.2
+    ) {
+      fits.trickQuestionsOld.iqSciIntercept = Number(res.beta[0].toFixed(3));
+      fits.trickQuestionsOld.iqSciBetaIq = Number(res.beta[1].toFixed(4));
       fits.trickQuestionsOld.iqSciBetaSci = Number(res.beta[2].toFixed(4));
       fits.trickQuestionsOld.creatorOffsets = res.creatorOffsets;
 
@@ -1148,19 +1351,30 @@ export function fitAllLiveImputations(
         sb1Obs.map((o) => o.y - (offsetMap.get(o.creator) ?? 0)),
         1e-4
       );
-      if (Number.isFinite(b1[0]) && Number.isFinite(b1[1]) && b1[1] > 3) {
-        fits.trickQuestionsOld.iqIntercept = Number(b1[0].toFixed(2));
-        fits.trickQuestionsOld.iqBetaLnIq = Number(b1[1].toFixed(3));
+      if (Number.isFinite(b1[0]) && Number.isFinite(b1[1]) && b1[1] > 0.005 && b1[1] < 0.2) {
+        fits.trickQuestionsOld.iqIntercept = Number(b1[0].toFixed(3));
+        fits.trickQuestionsOld.iqBetaIq = Number(b1[1].toFixed(4));
+      }
+      if (sbOldObs.length >= 12) {
+        const bOld = solveSmallRidgeOls(
+          sbOldObs.map((o) => o.features),
+          sbOldObs.map((o) => o.y - (offsetMap.get(o.creator) ?? 0)),
+          1e-4
+        );
+        if (Number.isFinite(bOld[0]) && Number.isFinite(bOld[1]) && bOld[1] > 0.2 && bOld[1] < 5) {
+          fits.trickQuestionsOld.iqOldIntercept = Number(bOld[0].toFixed(3));
+          fits.trickQuestionsOld.iqOldBetaLnIq = Number(bOld[1].toFixed(4));
+        }
       }
     }
   }
 
   if (mmmu2Obs.length >= 15) {
-    const res = fitMixedEffectsCreatorModel(mmmu2Obs, 5, 0.2);
-    if (res.beta.length === 3 && Number.isFinite(res.beta[0]) && res.beta[1] + res.beta[2] > 0.5) {
-      fits.plotReadingOld.iqSciIntercept = Number(res.beta[0].toFixed(2));
-      fits.plotReadingOld.iqSciBetaLnIq = Number(res.beta[1].toFixed(2));
-      fits.plotReadingOld.iqSciBetaSci = Number(res.beta[2].toFixed(3));
+    const res = fitMixedEffectsCreatorModel(mmmu2Obs, 3, 0.02, 3);
+    if (res.beta.length === 3 && Number.isFinite(res.beta[0]) && res.beta[1] > 0.05) {
+      fits.plotReadingOld.iqSciIntercept = Number(res.beta[0].toFixed(3));
+      fits.plotReadingOld.iqSciBetaLnIq = Number(res.beta[1].toFixed(4));
+      fits.plotReadingOld.iqSciBetaSci = Number(res.beta[2].toFixed(4));
       fits.plotReadingOld.creatorOffsets = res.creatorOffsets;
 
       const offsetMap = new Map(res.creatorOffsets);
@@ -1175,13 +1389,13 @@ export function fitAllLiveImputations(
           Number.isFinite(b3[1]) &&
           Number.isFinite(b3[2]) &&
           Number.isFinite(b3[3]) &&
-          b3[1] + b3[2] > 0.5 &&
-          b3[3] >= 0
+          b3[1] > 0.05 &&
+          b3[3] > 0
         ) {
-          fits.plotReadingOld.iqSciDaIntercept = Number(b3[0].toFixed(2));
-          fits.plotReadingOld.iqSciDaBetaLnIq = Number(b3[1].toFixed(2));
-          fits.plotReadingOld.iqSciDaBetaSci = Number(b3[2].toFixed(3));
-          fits.plotReadingOld.iqSciDaBetaDa = Number(b3[3].toFixed(3));
+          fits.plotReadingOld.iqSciDaIntercept = Number(b3[0].toFixed(3));
+          fits.plotReadingOld.iqSciDaBetaLnIq = Number(b3[1].toFixed(4));
+          fits.plotReadingOld.iqSciDaBetaSci = Number(b3[2].toFixed(4));
+          fits.plotReadingOld.iqSciDaBetaDa = Number(b3[3].toFixed(4));
         } else {
           // If Data Analysis adds no positive marginal signal in the smaller subset, mirror the 2-predictor fit
           fits.plotReadingOld.iqSciDaIntercept = fits.plotReadingOld.iqSciIntercept;
@@ -1189,7 +1403,297 @@ export function fitAllLiveImputations(
           fits.plotReadingOld.iqSciDaBetaSci = fits.plotReadingOld.iqSciBetaSci;
           fits.plotReadingOld.iqSciDaBetaDa = 0;
         }
+      } else {
+        fits.plotReadingOld.iqSciDaIntercept = fits.plotReadingOld.iqSciIntercept;
+        fits.plotReadingOld.iqSciDaBetaLnIq = fits.plotReadingOld.iqSciBetaLnIq;
+        fits.plotReadingOld.iqSciDaBetaSci = fits.plotReadingOld.iqSciBetaSci;
+        fits.plotReadingOld.iqSciDaBetaDa = 0;
       }
+
+      if (mmmuOld1Obs.length >= 15) {
+        const bOld1 = solveSmallRidgeOls(
+          mmmuOld1Obs.map((o) => o.features),
+          mmmuOld1Obs.map((o) => o.y - (offsetMap.get(o.creator) ?? 0)),
+          1e-4
+        );
+        if (Number.isFinite(bOld1[0]) && Number.isFinite(bOld1[1]) && bOld1[1] > 0.1 && bOld1[1] < 5) {
+          fits.plotReadingOld.iqOldIntercept = Number(bOld1[0].toFixed(3));
+          fits.plotReadingOld.iqOldBetaLnIq = Number(bOld1[1].toFixed(4));
+        }
+      }
+      if (mmmuOld2Obs.length >= 15) {
+        const bOld2 = solveSmallRidgeOls(
+          mmmuOld2Obs.map((o) => o.features),
+          mmmuOld2Obs.map((o) => o.y - (offsetMap.get(o.creator) ?? 0)),
+          1e-4
+        );
+        if (
+          Number.isFinite(bOld2[0]) &&
+          Number.isFinite(bOld2[1]) &&
+          Number.isFinite(bOld2[2]) &&
+          bOld2[1] > 0.1 &&
+          bOld2[2] >= 0
+        ) {
+          fits.plotReadingOld.iqOldSciOldIntercept = Number(bOld2[0].toFixed(3));
+          fits.plotReadingOld.iqOldSciOldBetaLnIq = Number(bOld2[1].toFixed(4));
+          fits.plotReadingOld.iqOldSciOldBetaSci = Number(bOld2[2].toFixed(4));
+        } else {
+          fits.plotReadingOld.iqOldSciOldIntercept = fits.plotReadingOld.iqOldIntercept;
+          fits.plotReadingOld.iqOldSciOldBetaLnIq = fits.plotReadingOld.iqOldBetaLnIq;
+          fits.plotReadingOld.iqOldSciOldBetaSci = 0;
+        }
+      } else {
+        fits.plotReadingOld.iqOldSciOldIntercept = fits.plotReadingOld.iqOldIntercept;
+        fits.plotReadingOld.iqOldSciOldBetaLnIq = fits.plotReadingOld.iqOldBetaLnIq;
+        fits.plotReadingOld.iqOldSciOldBetaSci = 0;
+      }
+    }
+  }
+
+  // Dynamically fit linear archive bridges (archiveCol -> currentRawCol) for EVERY detected archive column
+  // (e.g. Vals v2.2 -> v2.1 -> v2, or future IQ v5.0 -> IQ Raw, Non-Hallu v1.1 -> Non-Hallu Raw, etc.)
+  const rawColByKey: Record<ImputationVariableKey, number | undefined> = {
+    iq: iqRawCol,
+    nonHallu: distinctRaw(layout.colNonHallucinationRaw, layout.colNonHallucination),
+    science: sciRawCol,
+    integrity: distinctRaw(layout.colIntegrityRaw, layout.colIntegrity),
+    diagnostics: diagRawCol,
+    dataAnalysis: daRawCol,
+    gdpx: gdpxRawCol,
+    vals: valsRawCol,
+    trickQuestionsOld: trickOldRawCol,
+    plotReadingOld: mmmuOldRawCol,
+  };
+
+  const fittedArchives: Partial<Record<ImputationVariableKey, FittedArchiveBridge[]>> = {};
+  if (layout.archiveColumns) {
+    const normalizeArchiveVal = (key: ImputationVariableKey, val: number): number =>
+      key === 'integrity' && val < 0 ? (val + 300) / 4 : val;
+    const normalizeTargetVal = (key: ImputationVariableKey, val: number): number =>
+      key === 'integrity' ? (val + 300) / 4 : val;
+
+    const collectPairs = (
+      colX: number,
+      colY: number,
+      key: ImputationVariableKey,
+      yIsTargetRaw: boolean
+    ): Array<{ x: number; y: number }> => {
+      const obs: Array<{ x: number; y: number }> = [];
+      for (const rowNum of modelRowNumbers) {
+        const row = rows[rowNum - 1];
+        if (!row) continue;
+        const xVal = parseSheetNumericValue(row[colX]);
+        const yRaw = parseSheetNumericValue(row[colY]);
+        if (xVal === null || yRaw === null) continue;
+        obs.push({
+          x: normalizeArchiveVal(key, xVal),
+          y: yIsTargetRaw ? normalizeTargetVal(key, yRaw) : normalizeArchiveVal(key, yRaw),
+        });
+      }
+      return obs;
+    };
+
+    const fitSimpleLinear = (
+      obs: Array<{ x: number; y: number }>,
+      minN: number
+    ): { intercept: number; slope: number; n: number; r2: number; mae: number } | null => {
+      if (obs.length < minN) return null;
+      const b = solveSmallRidgeOls(
+        obs.map((o) => [o.x]),
+        obs.map((o) => o.y),
+        1e-4
+      );
+      const intercept = b[0];
+      const slope = b[1];
+      if (!Number.isFinite(intercept) || !Number.isFinite(slope)) return null;
+      if (slope < 0.3 || slope > 2.2) return null;
+
+      const meanY = obs.reduce((s, o) => s + o.y, 0) / obs.length;
+      let ssTot = 0;
+      let ssRes = 0;
+      let sumAbs = 0;
+      for (const o of obs) {
+        const pred = intercept + slope * o.x;
+        const err = o.y - pred;
+        ssTot += (o.y - meanY) * (o.y - meanY);
+        ssRes += err * err;
+        sumAbs += Math.abs(err);
+      }
+      const r2 = ssTot > 1e-6 ? 1 - ssRes / ssTot : 0;
+      const mae = sumAbs / obs.length;
+      if (r2 < 0.5) return null;
+
+      return { intercept, slope, n: obs.length, r2, mae };
+    };
+
+    for (const key of Object.keys(layout.archiveColumns) as ImputationVariableKey[]) {
+      const cols = layout.archiveColumns[key];
+      const targetRawCol = rawColByKey[key];
+      if (!cols || cols.length === 0 || targetRawCol === undefined) continue;
+
+      // Columns are sorted newest-first (e.g. v2.2 -> v2.1 -> v2 -> v1).
+      // Prefer direct fit when direct overlap >= 12; otherwise automatically chain through
+      // the strongest already-bridged newer archive (e.g. v2 -> v2.1 -> Raw, v1 -> v2 -> v2.1 -> Raw)
+      // and compose the linear equation algebraically into a single a + b*x formula.
+      const bridges: FittedArchiveBridge[] = [];
+      for (const archCol of cols) {
+        if (archCol.colIndex === targetRawCol) continue;
+
+        const directObs = collectPairs(archCol.colIndex, targetRawCol, key, true);
+        const strongDirect = fitSimpleLinear(directObs, 12);
+        if (strongDirect) {
+          bridges.push({
+            colIndex: archCol.colIndex,
+            header: archCol.header,
+            versionTag: archCol.versionTag,
+            intercept: Number(strongDirect.intercept.toFixed(2)),
+            slope: Number(strongDirect.slope.toFixed(4)),
+            n: strongDirect.n,
+            r2: Number(strongDirect.r2.toFixed(3)),
+            mae: Number(strongDirect.mae.toFixed(2)),
+          });
+          continue;
+        }
+
+        // Try chaining through each already-fitted newer archive bridge
+        let bestChained: (FittedArchiveBridge & { _score: number }) | null = null;
+        for (const prevBridge of bridges) {
+          const stepObs = collectPairs(archCol.colIndex, prevBridge.colIndex, key, false);
+          const stepFit = fitSimpleLinear(stepObs, 8);
+          if (!stepFit) continue;
+
+          const composedSlope = prevBridge.slope * stepFit.slope;
+          const composedIntercept = prevBridge.intercept + prevBridge.slope * stepFit.intercept;
+          if (
+            !Number.isFinite(composedIntercept) ||
+            !Number.isFinite(composedSlope) ||
+            composedSlope < 0.3 ||
+            composedSlope > 2.5
+          ) {
+            continue;
+          }
+          const composedR2 = prevBridge.r2 * stepFit.r2;
+          if (composedR2 < 0.45) continue;
+
+          const composedMae = Math.hypot(prevBridge.mae, Math.abs(prevBridge.slope) * stepFit.mae);
+          // Favor high composed R² and large sample size (bonus when step n >= 12)
+          const qualityScore = composedR2 + (stepFit.n >= 12 ? 0.05 : 0) + Math.min(stepFit.n, 40) * 0.0005;
+          if (!bestChained || qualityScore > bestChained._score) {
+            bestChained = {
+              colIndex: archCol.colIndex,
+              header: archCol.header,
+              versionTag: archCol.versionTag,
+              intercept: Number(composedIntercept.toFixed(2)),
+              slope: Number(composedSlope.toFixed(4)),
+              n: stepFit.n,
+              r2: Number(composedR2.toFixed(3)),
+              mae: Number(composedMae.toFixed(2)),
+              chainedVia: prevBridge.chainedVia
+                ? `${prevBridge.versionTag} → ${prevBridge.chainedVia}`
+                : prevBridge.versionTag,
+              _score: qualityScore,
+            };
+          }
+        }
+
+        if (bestChained) {
+          const { _score: _ignored, ...cleanBridge } = bestChained;
+          bridges.push(cleanBridge);
+          continue;
+        }
+
+        // Fallback: moderate direct overlap (8..11 models) when no chained bridge was available
+        const moderateDirect = fitSimpleLinear(directObs, 8);
+        if (moderateDirect) {
+          bridges.push({
+            colIndex: archCol.colIndex,
+            header: archCol.header,
+            versionTag: archCol.versionTag,
+            intercept: Number(moderateDirect.intercept.toFixed(2)),
+            slope: Number(moderateDirect.slope.toFixed(4)),
+            n: moderateDirect.n,
+            r2: Number(moderateDirect.r2.toFixed(3)),
+            mae: Number(moderateDirect.mae.toFixed(2)),
+          });
+        }
+      }
+      if (bridges.length > 0) {
+        fittedArchives[key] = bridges;
+      }
+    }
+  }
+  if (Object.keys(fittedArchives).length > 0) {
+    fits.archiveBridges = fittedArchives;
+  }
+
+  // Fit Vals non-archive fallback (`LN(IQ) + Sci + Lab-EB` and 1-predictor `LN(IQ) + Lab-EB`)
+  // across ALL models with either Vals Raw OR a calibrated Vals archive bridge (v2.2 -> v2.1 -> v2 -> v1),
+  // doubling coverage across the lower IQ spectrum (IQ 4..65).
+  const valsBridges = fittedArchives.vals ?? [];
+  const vals2Obs: Array<{ creator: string; y: number; features: number[] }> = [];
+  const vals1Obs: Array<{ creator: string; y: number; features: number[] }> = [];
+  for (const rowNum of modelRowNumbers) {
+    const row = rows[rowNum - 1];
+    if (!row) continue;
+    const iq = readNum1(row, iqRawCol);
+    if (iq === null || iq <= 0) continue;
+    const creator =
+      layout.colModelCreator >= 0 ? (row[layout.colModelCreator] || '').trim().toLowerCase() : '';
+    const sci = readNum1(row, sciRawCol);
+    let yVals =
+      valsRawCol !== undefined && valsRawCol >= 0 ? parseSheetNumericValue(row[valsRawCol]) : null;
+    if (yVals === null) {
+      for (const bridge of valsBridges) {
+        const av = parseSheetNumericValue(row[bridge.colIndex]);
+        if (av !== null) {
+          yVals = Math.min(95, Math.max(5, bridge.intercept + bridge.slope * av));
+          break;
+        }
+      }
+    }
+    if (yVals === null) continue;
+    const lnIq = Math.log(iq);
+    vals1Obs.push({ creator, y: yVals, features: [lnIq] });
+    if (sci !== null) {
+      vals2Obs.push({ creator, y: yVals, features: [lnIq, sci] });
+    }
+  }
+
+  if (vals2Obs.length >= 12) {
+    const res = fitMixedEffectsCreatorModel(vals2Obs, 3, 0.2);
+    if (
+      res.beta.length === 3 &&
+      Number.isFinite(res.beta[0]) &&
+      Number.isFinite(res.beta[1]) &&
+      Number.isFinite(res.beta[2]) &&
+      res.beta[1] > 5 &&
+      res.beta[1] < 60
+    ) {
+      fits.vals.lnIqSciIntercept = Number(res.beta[0].toFixed(2));
+      fits.vals.lnIqSciBetaLnIq = Number(res.beta[1].toFixed(2));
+      fits.vals.lnIqSciBetaSci = Number(res.beta[2].toFixed(4));
+      fits.vals.creatorOffsets = res.creatorOffsets;
+
+      const offsetMap = new Map(res.creatorOffsets);
+      const b1 = solveSmallRidgeOls(
+        vals1Obs.map((o) => o.features),
+        vals1Obs.map((o) => o.y - (offsetMap.get(o.creator) ?? 0)),
+        1e-4
+      );
+      if (Number.isFinite(b1[0]) && Number.isFinite(b1[1]) && b1[1] > 5 && b1[1] < 60) {
+        fits.vals.lnIqIntercept = Number(b1[0].toFixed(2));
+        fits.vals.lnIqSlope = Number(b1[1].toFixed(2));
+      }
+    }
+  } else if (vals1Obs.length >= 10) {
+    const res = fitMixedEffectsCreatorModel(vals1Obs, 3, 0.2);
+    if (res.beta.length === 2 && Number.isFinite(res.beta[0]) && res.beta[1] > 5 && res.beta[1] < 60) {
+      fits.vals.lnIqIntercept = Number(res.beta[0].toFixed(2));
+      fits.vals.lnIqSlope = Number(res.beta[1].toFixed(2));
+      fits.vals.lnIqSciIntercept = fits.vals.lnIqIntercept;
+      fits.vals.lnIqSciBetaLnIq = fits.vals.lnIqSlope;
+      fits.vals.lnIqSciBetaSci = 0;
+      fits.vals.creatorOffsets = res.creatorOffsets;
     }
   }
 
@@ -1298,13 +1802,14 @@ export function evaluateLiveImputedFutureScores(params: {
       ? scores.nonHallucination
       : null;
 
-  // Science: core anchor when provided, otherwise falls back to IQ regression
+  // Science: core anchor when provided, otherwise falls back to IQ + Creator EB regression
   let sci =
     typeof scores.scienceKnowledge === 'number' && Number.isFinite(scores.scienceKnowledge)
       ? scores.scienceKnowledge
       : null;
   if (sci === null && iq !== null) {
-    sci = clampRound(fits.science.iqIntercept + fits.science.iqBetaIq * iq, 0, 100, 1);
+    const sciOffset = findCreatorOffset(fits.science.creatorOffsets);
+    sci = clampRound(fits.science.iqIntercept + fits.science.iqBetaIq * iq + sciOffset, 0, 100, 1);
   }
 
   const keepRaw = (k: keyof FutureImputableScores): number | null => {
@@ -1313,106 +1818,123 @@ export function evaluateLiveImputedFutureScores(params: {
     return typeof v === 'number' && Number.isFinite(v) ? v : null;
   };
 
-  // Diagnostics (MLCR-AA)
+  // Diagnostics (MLCR-AA + Creator EB)
   let diagnostics = keepRaw('diagnostics');
   if (diagnostics === null && iq !== null) {
+    const diagOffset = findCreatorOffset(fits.diagnostics.creatorOffsets);
     diagnostics =
       sci !== null
         ? clampRound(
             fits.diagnostics.iqSciIntercept +
               fits.diagnostics.iqSciBetaIq * iq +
-              fits.diagnostics.iqSciBetaSci * sci,
+              fits.diagnostics.iqSciBetaSci * sci +
+              diagOffset,
             0,
             95,
             1
           )
-        : clampRound(fits.diagnostics.iqIntercept + fits.diagnostics.iqBetaIq * iq, 0, 95, 1);
+        : clampRound(
+            fits.diagnostics.iqIntercept + fits.diagnostics.iqBetaIq * iq + diagOffset,
+            0,
+            95,
+            1
+          );
   }
 
-  // Excel Analyst (Data Analysis)
+  // Excel Analyst (Data Analysis + Creator EB)
   let excelAnalyst = keepRaw('excelAnalyst');
   if (excelAnalyst === null && iq !== null && iq > 0) {
+    const daOffset = findCreatorOffset(fits.dataAnalysis.creatorOffsets);
     excelAnalyst = clampRound(
-      fits.dataAnalysis.lnIqIntercept + fits.dataAnalysis.lnIqSlope * Math.log(iq),
+      fits.dataAnalysis.lnIqIntercept + fits.dataAnalysis.lnIqSlope * Math.log(iq) + daOffset,
       1,
       95,
       1
     );
   }
 
-  // GDPx
+  // GDPx (Huber-robust Log-Linear EXP(IQ + Sci + Creator EB))
   const gdpxRawOverride = keepRaw('gdpx');
   let gdpx = gdpxRawOverride;
   if (gdpx === null && iq !== null) {
+    const gdpxOffset = findCreatorOffset(fits.gdpx.creatorOffsets);
     gdpx =
       sci !== null
         ? clampRound(
-            fits.gdpx.iqSciIntercept + fits.gdpx.iqSciBetaIq * iq + fits.gdpx.iqSciBetaSci * sci,
+            Math.exp(
+              fits.gdpx.iqSciIntercept +
+                fits.gdpx.iqSciBetaIq * iq +
+                fits.gdpx.iqSciBetaSci * sci +
+                gdpxOffset
+            ),
             0,
             95,
             1
           )
-        : clampRound(fits.gdpx.iqIntercept + fits.gdpx.iqBetaIq * iq, 0, 95, 1);
-  }
-
-  // Vals Index v2.2
-  let vals = keepRaw('vals');
-  if (vals === null && iq !== null && iq > 0) {
-    vals = clampRound(fits.vals.lnIqIntercept + fits.vals.lnIqSlope * Math.log(iq), 5, 95, 2);
-  }
-
-  // SimpleBench (Trick Questions)
-  let trickQuestions = keepRaw('trickQuestions');
-  if (trickQuestions === null && iq !== null && iq > 0) {
-    const sbOffset = findCreatorOffset(fits.trickQuestionsOld.creatorOffsets);
-    trickQuestions =
-      sci !== null
-        ? clampRound(
-            fits.trickQuestionsOld.iqSciIntercept +
-              fits.trickQuestionsOld.iqSciBetaLnIq * Math.log(iq) +
-              fits.trickQuestionsOld.iqSciBetaSci * sci +
-              sbOffset,
-            5,
-            95,
-            1
-          )
         : clampRound(
-            fits.trickQuestionsOld.iqIntercept +
-              fits.trickQuestionsOld.iqBetaLnIq * Math.log(iq) +
-              sbOffset,
-            5,
+            Math.exp(fits.gdpx.iqIntercept + fits.gdpx.iqBetaIq * iq + gdpxOffset),
+            0,
             95,
             1
           );
   }
 
-  // Plot Reading (MMMU-Pro)
+  // Vals Index (Unified Raw+Archive LN(IQ) + Sci + Creator EB fallback)
+  let vals = keepRaw('vals');
+  if (vals === null && iq !== null && iq > 0) {
+    const valsOffset = findCreatorOffset(fits.vals.creatorOffsets);
+    vals =
+      sci !== null
+        ? clampRound(
+            fits.vals.lnIqSciIntercept +
+              fits.vals.lnIqSciBetaLnIq * Math.log(iq) +
+              fits.vals.lnIqSciBetaSci * sci +
+              valsOffset,
+            5,
+            95,
+            2
+          )
+        : clampRound(
+            fits.vals.lnIqIntercept + fits.vals.lnIqSlope * Math.log(iq) + valsOffset,
+            5,
+            95,
+            2
+          );
+  }
+
+  // SimpleBench (Trick Questions) — Logit + Empirical Bayes Lab Mixed-Effects (k=3)
+  let trickQuestions = keepRaw('trickQuestions');
+  if (trickQuestions === null && iq !== null && iq > 0) {
+    const sbOffset = findCreatorOffset(fits.trickQuestionsOld.creatorOffsets);
+    const sbLogit =
+      sci !== null
+        ? fits.trickQuestionsOld.iqSciIntercept +
+          fits.trickQuestionsOld.iqSciBetaIq * iq +
+          fits.trickQuestionsOld.iqSciBetaSci * sci +
+          sbOffset
+        : fits.trickQuestionsOld.iqIntercept +
+          fits.trickQuestionsOld.iqBetaIq * iq +
+          sbOffset;
+    trickQuestions = clampRound(invLogitPercent(sbLogit), 1, 99, 1);
+  }
+
+  // Plot Reading (MMMU-Pro) — Logit + Empirical Bayes Lab Mixed-Effects (k=3)
   const daRawOverride = keepRaw('excelAnalyst');
   let plotReading = keepRaw('plotReading');
-  if (plotReading === null && iq !== null && iq >= 12 && sci !== null) {
+  if (plotReading === null && iq !== null && iq > 0 && sci !== null) {
     const mOffset = findCreatorOffset(fits.plotReadingOld.creatorOffsets);
-    if (daRawOverride !== null) {
-      plotReading = clampRound(
-        fits.plotReadingOld.iqSciDaIntercept +
+    const mLogit =
+      daRawOverride !== null && fits.plotReadingOld.iqSciDaBetaDa > 0
+        ? fits.plotReadingOld.iqSciDaIntercept +
           fits.plotReadingOld.iqSciDaBetaLnIq * Math.log(iq) +
           fits.plotReadingOld.iqSciDaBetaSci * sci +
           fits.plotReadingOld.iqSciDaBetaDa * daRawOverride +
-          mOffset,
-        15,
-        95,
-        1
-      );
-    } else {
-      plotReading = clampRound(
-        fits.plotReadingOld.iqSciIntercept +
+          mOffset
+        : fits.plotReadingOld.iqSciIntercept +
           fits.plotReadingOld.iqSciBetaLnIq * Math.log(iq) +
           fits.plotReadingOld.iqSciBetaSci * sci +
-          mOffset,
-        15,
-        95,
-        1
-      );
-    }
+          mOffset;
+    plotReading = clampRound(invLogitPercent(mLogit), 1, 99, 1);
   }
 
   // Integrity (Post-2025-04-15 Empirical Bayes mixed-effects model)
@@ -1486,6 +2008,7 @@ interface ImputationCoreRefs {
   sciOld: string | null;
   valsV21: string | null;
   valsV2: string | null;
+  archiveRefs?: Array<{ param: string; bridge: FittedArchiveBridge }>;
 }
 
 function buildImputationCoreExpr(
@@ -1542,28 +2065,69 @@ function buildImputationCoreExpr(
   const fmtTerm = (coeff: number, expr: string): string =>
     `${coeff >= 0 ? '+' : ''}${coeff}*${expr}`;
 
+  const archiveRefs = refs.archiveRefs ?? [];
+  const pushArchiveBranches = (
+    branches: Array<{ cond: string; expr: string }>,
+    minVal: number,
+    maxVal: number,
+    decimals: number
+  ) => {
+    for (const ar of archiveRefs) {
+      branches.push({
+        cond: `ISNUMBER(${ar.param})`,
+        expr: clampRound(
+          `${ar.bridge.intercept}${fmtTerm(ar.bridge.slope, ar.param)}`,
+          minVal,
+          maxVal,
+          decimals
+        ),
+      });
+    }
+  };
+
   switch (key) {
     case 'vals': {
-      // Pure official vals.ai calibration (v2.1 -> active, v2 -> active; LN(IQ) branch live-fitted to active Vals 2.2/2.3)
+      // Dynamic multi-version Vals calibration (newest archive first: e.g. v2.2 -> v2.1 -> v2 -> v1,
+      // then unified Raw+Archive LN(IQ) + Sci + Lab-EB -> LN(IQ) + Lab-EB -> IQ old)
       const vFit = fits.vals;
+      const creatorExpr = buildFamilyOffsetExpr(vFit.creatorOffsets);
+      const creatorTerm = creatorExpr !== '0' ? `+${creatorExpr}` : '';
       const branches: Array<{ cond: string; expr: string }> = [];
       if (valsRaw) branches.push({ cond: `ISNUMBER(${valsRaw})`, expr: valsRaw });
-      if (valsV21) {
+      const coveredCols = new Set(archiveRefs.map((a) => a.bridge.colIndex));
+      pushArchiveBranches(branches, 5, 95, 2);
+      if (valsV21 && (layout.colValsV21 === undefined || !coveredCols.has(layout.colValsV21))) {
         branches.push({
           cond: `ISNUMBER(${valsV21})`,
           expr: clampRound(`1.62+0.9926*${valsV21}`, 5, 95, 2),
         });
       }
-      if (valsV2) {
+      if (valsV2 && (layout.colValsV2 === undefined || !coveredCols.has(layout.colValsV2))) {
         branches.push({
           cond: `ISNUMBER(${valsV2})`,
           expr: clampRound(`-5.09+1.0115*${valsV2}`, 5, 95, 2),
         });
       }
+      if (iqRaw && sciRaw) {
+        branches.push({
+          cond: `AND(ISNUMBER(${iqRaw}),${iqRaw}>0,ISNUMBER(${sciRaw}))`,
+          expr: clampRound(
+            `${vFit.lnIqSciIntercept}${fmtTerm(vFit.lnIqSciBetaLnIq, `LN(${iqRaw})`)}${fmtTerm(vFit.lnIqSciBetaSci, sciRaw)}${creatorTerm}`,
+            5,
+            95,
+            2
+          ),
+        });
+      }
       if (iqRaw) {
         branches.push({
           cond: `AND(ISNUMBER(${iqRaw}),${iqRaw}>0)`,
-          expr: clampRound(`${vFit.lnIqIntercept}${fmtTerm(vFit.lnIqSlope, `LN(${iqRaw})`)}`, 5, 95, 2),
+          expr: clampRound(
+            `${vFit.lnIqIntercept}${fmtTerm(vFit.lnIqSlope, `LN(${iqRaw})`)}${creatorTerm}`,
+            5,
+            95,
+            2
+          ),
         });
       }
       if (iqOld) {
@@ -1577,12 +2141,20 @@ function buildImputationCoreExpr(
 
     case 'dataAnalysis': {
       const daFit = fits.dataAnalysis;
+      const creatorExpr = buildFamilyOffsetExpr(daFit.creatorOffsets);
+      const creatorTerm = creatorExpr !== '0' ? `+${creatorExpr}` : '';
       const branches: Array<{ cond: string; expr: string }> = [];
       if (daRaw) branches.push({ cond: `ISNUMBER(${daRaw})`, expr: daRaw });
+      pushArchiveBranches(branches, 1, 95, 1);
       if (iqRaw) {
         branches.push({
           cond: `AND(ISNUMBER(${iqRaw}),${iqRaw}>0)`,
-          expr: clampRound(`${daFit.lnIqIntercept}${fmtTerm(daFit.lnIqSlope, `LN(${iqRaw})`)}`, 1, 95, 1),
+          expr: clampRound(
+            `${daFit.lnIqIntercept}${fmtTerm(daFit.lnIqSlope, `LN(${iqRaw})`)}${creatorTerm}`,
+            1,
+            95,
+            1
+          ),
         });
       }
       if (iqOld && sciOld) {
@@ -1602,13 +2174,16 @@ function buildImputationCoreExpr(
 
     case 'gdpx': {
       const gFit = fits.gdpx;
+      const creatorExpr = buildFamilyOffsetExpr(gFit.creatorOffsets);
+      const creatorTerm = creatorExpr !== '0' ? `+${creatorExpr}` : '';
       const branches: Array<{ cond: string; expr: string }> = [];
       if (gdpxRaw) branches.push({ cond: `ISNUMBER(${gdpxRaw})`, expr: gdpxRaw });
+      pushArchiveBranches(branches, 0, 95, 1);
       if (iqRaw && sciRaw) {
         branches.push({
           cond: `AND(ISNUMBER(${iqRaw}),ISNUMBER(${sciRaw}))`,
           expr: clampRound(
-            `${gFit.iqSciIntercept}${fmtTerm(gFit.iqSciBetaIq, iqRaw)}${fmtTerm(gFit.iqSciBetaSci, sciRaw)}`,
+            `EXP(${gFit.iqSciIntercept}${fmtTerm(gFit.iqSciBetaIq, iqRaw)}${fmtTerm(gFit.iqSciBetaSci, sciRaw)}${creatorTerm})`,
             0,
             95,
             1
@@ -1618,7 +2193,12 @@ function buildImputationCoreExpr(
       if (iqRaw) {
         branches.push({
           cond: `ISNUMBER(${iqRaw})`,
-          expr: clampRound(`${gFit.iqIntercept}${fmtTerm(gFit.iqBetaIq, iqRaw)}`, 0, 95, 1),
+          expr: clampRound(
+            `EXP(${gFit.iqIntercept}${fmtTerm(gFit.iqBetaIq, iqRaw)}${creatorTerm})`,
+            0,
+            95,
+            1
+          ),
         });
       }
       if (iqOld && sciOld) {
@@ -1639,6 +2219,7 @@ function buildImputationCoreExpr(
     case 'iq': {
       const branches: Array<{ cond: string; expr: string }> = [];
       if (iqRaw) branches.push({ cond: `ISNUMBER(${iqRaw})`, expr: iqRaw });
+      pushArchiveBranches(branches, 1, 95, 1);
       if (iqOld) {
         branches.push({
           cond: `AND(ISNUMBER(${iqOld}),${iqOld}>0)`,
@@ -1651,6 +2232,7 @@ function buildImputationCoreExpr(
     case 'nonHallu': {
       const branches: Array<{ cond: string; expr: string }> = [];
       if (nhRaw) branches.push({ cond: `ISNUMBER(${nhRaw})`, expr: nhRaw });
+      pushArchiveBranches(branches, 0, 100, 1);
       if (nhOld) {
         branches.push({
           cond: `ISNUMBER(${nhOld})`,
@@ -1662,8 +2244,11 @@ function buildImputationCoreExpr(
 
     case 'science': {
       const sFit = fits.science;
+      const creatorExpr = buildFamilyOffsetExpr(sFit.creatorOffsets);
+      const creatorTerm = creatorExpr !== '0' ? `+${creatorExpr}` : '';
       const branches: Array<{ cond: string; expr: string }> = [];
       if (sciRaw) branches.push({ cond: `ISNUMBER(${sciRaw})`, expr: sciRaw });
+      pushArchiveBranches(branches, 0, 100, 1);
       if (sciOld && iqRaw) {
         branches.push({
           cond: `AND(ISNUMBER(${sciOld}),ISNUMBER(${iqRaw}))`,
@@ -1685,7 +2270,12 @@ function buildImputationCoreExpr(
       if (iqRaw) {
         branches.push({
           cond: `ISNUMBER(${iqRaw})`,
-          expr: clampRound(`${sFit.iqIntercept}${fmtTerm(sFit.iqBetaIq, iqRaw)}`, 0, 100, 1),
+          expr: clampRound(
+            `${sFit.iqIntercept}${fmtTerm(sFit.iqBetaIq, iqRaw)}${creatorTerm}`,
+            0,
+            100,
+            1
+          ),
         });
       }
       return buildChainExpr(branches);
@@ -1693,13 +2283,16 @@ function buildImputationCoreExpr(
 
     case 'diagnostics': {
       const dFit = fits.diagnostics;
+      const creatorExpr = buildFamilyOffsetExpr(dFit.creatorOffsets);
+      const creatorTerm = creatorExpr !== '0' ? `+${creatorExpr}` : '';
       const branches: Array<{ cond: string; expr: string }> = [];
       if (diagRaw) branches.push({ cond: `ISNUMBER(${diagRaw})`, expr: diagRaw });
+      pushArchiveBranches(branches, 0, 95, 1);
       if (iqRaw && sciRaw) {
         branches.push({
           cond: `AND(ISNUMBER(${iqRaw}),ISNUMBER(${sciRaw}))`,
           expr: clampRound(
-            `${dFit.iqSciIntercept}${fmtTerm(dFit.iqSciBetaIq, iqRaw)}${fmtTerm(dFit.iqSciBetaSci, sciRaw)}`,
+            `${dFit.iqSciIntercept}${fmtTerm(dFit.iqSciBetaIq, iqRaw)}${fmtTerm(dFit.iqSciBetaSci, sciRaw)}${creatorTerm}`,
             0,
             95,
             1
@@ -1709,7 +2302,12 @@ function buildImputationCoreExpr(
       if (iqRaw) {
         branches.push({
           cond: `ISNUMBER(${iqRaw})`,
-          expr: clampRound(`${dFit.iqIntercept}${fmtTerm(dFit.iqBetaIq, iqRaw)}`, 0, 95, 1),
+          expr: clampRound(
+            `${dFit.iqIntercept}${fmtTerm(dFit.iqBetaIq, iqRaw)}${creatorTerm}`,
+            0,
+            95,
+            1
+          ),
         });
       }
       if (iqOld && sciOld) {
@@ -1728,80 +2326,76 @@ function buildImputationCoreExpr(
     }
 
     case 'trickQuestionsOld': {
-      // SimpleBench (Trick Questions) with live Empirical Bayes family offsets (k=5)
+      // SimpleBench (Trick Questions) — Logit + live Empirical Bayes Lab offsets (k=3)
       const sbFit = fits.trickQuestionsOld;
       const famOffset = buildFamilyOffsetExpr(sbFit.creatorOffsets);
+      const wrapLogit = (zExpr: string) => clampRound(`100/(1+EXP(-(${zExpr})))`, 1, 99, 1);
       const branches: Array<{ cond: string; expr: string }> = [];
       if (trickOldRaw) branches.push({ cond: `ISNUMBER(${trickOldRaw})`, expr: trickOldRaw });
       if (iqRaw && sciRaw) {
         branches.push({
           cond: `AND(ISNUMBER(${iqRaw}),${iqRaw}>0,ISNUMBER(${sciRaw}))`,
-          expr: clampRound(
-            `${sbFit.iqSciIntercept}${fmtTerm(sbFit.iqSciBetaLnIq, `LN(${iqRaw})`)}${fmtTerm(sbFit.iqSciBetaSci, sciRaw)}+${famOffset}`,
-            5,
-            95,
-            1
+          expr: wrapLogit(
+            `${sbFit.iqSciIntercept}${fmtTerm(sbFit.iqSciBetaIq, iqRaw)}${fmtTerm(sbFit.iqSciBetaSci, sciRaw)}+${famOffset}`
           ),
         });
       }
       if (iqRaw) {
         branches.push({
           cond: `AND(ISNUMBER(${iqRaw}),${iqRaw}>0)`,
-          expr: clampRound(
-            `${sbFit.iqIntercept}${fmtTerm(sbFit.iqBetaLnIq, `LN(${iqRaw})`)}+${famOffset}`,
-            5,
-            95,
-            1
+          expr: wrapLogit(
+            `${sbFit.iqIntercept}${fmtTerm(sbFit.iqBetaIq, iqRaw)}+${famOffset}`
           ),
         });
       }
       if (iqOld) {
         branches.push({
           cond: `AND(ISNUMBER(${iqOld}),${iqOld}>0)`,
-          expr: clampRound(`-32.67+27.174*LN(${iqOld})+${famOffset}`, 5, 95, 1),
+          expr: wrapLogit(
+            `${sbFit.iqOldIntercept}${fmtTerm(sbFit.iqOldBetaLnIq, `LN(${iqOld})`)}+${famOffset}`
+          ),
         });
       }
       return buildChainExpr(branches);
     }
 
     case 'plotReadingOld': {
-      // MMMU-Pro (Plot Reading) live Empirical Bayes model (k=5)
+      // MMMU-Pro (Plot Reading) — Logit + live Empirical Bayes Lab offsets (k=3)
       const mFit = fits.plotReadingOld;
       const famOffset = buildFamilyOffsetExpr(mFit.creatorOffsets);
+      const wrapLogit = (zExpr: string) => clampRound(`100/(1+EXP(-(${zExpr})))`, 1, 99, 1);
       const branches: Array<{ cond: string; expr: string }> = [];
       if (mmmuOldRaw) branches.push({ cond: `ISNUMBER(${mmmuOldRaw})`, expr: mmmuOldRaw });
-      if (iqRaw && sciRaw && daRaw) {
+      if (iqRaw && sciRaw && daRaw && mFit.iqSciDaBetaDa > 0) {
         branches.push({
-          cond: `AND(ISNUMBER(${iqRaw}),${iqRaw}>=12,ISNUMBER(${sciRaw}),ISNUMBER(${daRaw}))`,
-          expr: clampRound(
-            `${mFit.iqSciDaIntercept}${fmtTerm(mFit.iqSciDaBetaLnIq, `LN(${iqRaw})`)}${fmtTerm(mFit.iqSciDaBetaSci, sciRaw)}${fmtTerm(mFit.iqSciDaBetaDa, daRaw)}+${famOffset}`,
-            15,
-            95,
-            1
+          cond: `AND(ISNUMBER(${iqRaw}),${iqRaw}>0,ISNUMBER(${sciRaw}),ISNUMBER(${daRaw}))`,
+          expr: wrapLogit(
+            `${mFit.iqSciDaIntercept}${fmtTerm(mFit.iqSciDaBetaLnIq, `LN(${iqRaw})`)}${fmtTerm(mFit.iqSciDaBetaSci, sciRaw)}${fmtTerm(mFit.iqSciDaBetaDa, daRaw)}+${famOffset}`
           ),
         });
       }
       if (iqRaw && sciRaw) {
         branches.push({
-          cond: `AND(ISNUMBER(${iqRaw}),${iqRaw}>=12,ISNUMBER(${sciRaw}))`,
-          expr: clampRound(
-            `${mFit.iqSciIntercept}${fmtTerm(mFit.iqSciBetaLnIq, `LN(${iqRaw})`)}${fmtTerm(mFit.iqSciBetaSci, sciRaw)}+${famOffset}`,
-            15,
-            95,
-            1
+          cond: `AND(ISNUMBER(${iqRaw}),${iqRaw}>0,ISNUMBER(${sciRaw}))`,
+          expr: wrapLogit(
+            `${mFit.iqSciIntercept}${fmtTerm(mFit.iqSciBetaLnIq, `LN(${iqRaw})`)}${fmtTerm(mFit.iqSciBetaSci, sciRaw)}+${famOffset}`
           ),
         });
       }
-      if (iqOld && sciOld) {
+      if (iqOld && sciOld && mFit.iqOldSciOldBetaSci > 0) {
         branches.push({
           cond: `AND(ISNUMBER(${iqOld}),${iqOld}>0,ISNUMBER(${sciOld}))`,
-          expr: clampRound(`12.25+17.53*LN(${iqOld})+0.078*${sciOld}+${famOffset}`, 15, 95, 1),
+          expr: wrapLogit(
+            `${mFit.iqOldSciOldIntercept}${fmtTerm(mFit.iqOldSciOldBetaLnIq, `LN(${iqOld})`)}${fmtTerm(mFit.iqOldSciOldBetaSci, sciOld)}+${famOffset}`
+          ),
         });
       }
       if (iqOld) {
         branches.push({
           cond: `AND(ISNUMBER(${iqOld}),${iqOld}>0)`,
-          expr: clampRound(`10.46+19.38*LN(${iqOld})+${famOffset}`, 15, 95, 1),
+          expr: wrapLogit(
+            `${mFit.iqOldIntercept}${fmtTerm(mFit.iqOldBetaLnIq, `LN(${iqOld})`)}+${famOffset}`
+          ),
         });
       }
       return buildChainExpr(branches);
@@ -1991,21 +2585,41 @@ export function buildImputationArrayFormula(
         sciOld: null,
         valsV21: null,
         valsV2: null,
+        archiveRefs: [],
       };
 
+      const fittedKeyBridges = options?.liveFits?.archiveBridges?.[key] ?? [];
+      if (fittedKeyBridges.length > 0) {
+        refs.archiveRefs = fittedKeyBridges
+          .map((bridge, idx) => {
+            const param = need(bridge.colIndex, `x_ar${idx}`);
+            return param ? { param, bridge } : null;
+          })
+          .filter((item): item is { param: string; bridge: FittedArchiveBridge } => item !== null);
+      }
+
       switch (key) {
-        case 'vals':
+        case 'vals': {
           refs.valsRaw = need(valsRawCol, 'x_raw');
-          if (useValsV21) refs.valsV21 = need(layout.colValsV21, 'x_v21');
-          if (useValsV2) refs.valsV2 = need(layout.colValsV2, 'x_v2');
+          const coveredArchiveCols = new Set((refs.archiveRefs ?? []).map((a) => a.bridge.colIndex));
+          if (useValsV21 && (layout.colValsV21 === undefined || !coveredArchiveCols.has(layout.colValsV21))) {
+            refs.valsV21 = need(layout.colValsV21, 'x_v21');
+          }
+          if (useValsV2 && (layout.colValsV2 === undefined || !coveredArchiveCols.has(layout.colValsV2))) {
+            refs.valsV2 = need(layout.colValsV2, 'x_v2');
+          }
           refs.iqRaw = need(iqRawCol, 'x_iq');
+          refs.sciRaw = need(sciRawCol, 'x_sci');
           if (useIqOld) refs.iqOld = need(layout.colIqOld, 'x_iq_old');
+          refs.creatorCell = need(layout.colModelCreator, 'x_lab');
           break;
+        }
         case 'dataAnalysis':
           refs.daRaw = need(daRawCol, 'x_raw');
           refs.iqRaw = need(iqRawCol, 'x_iq');
           if (useIqOld) refs.iqOld = need(layout.colIqOld, 'x_iq_old');
           if (useSciOld) refs.sciOld = need(layout.colScienceOld, 'x_sci_old');
+          refs.creatorCell = need(layout.colModelCreator, 'x_lab');
           break;
         case 'gdpx':
           refs.gdpxRaw = need(gdpxRawCol, 'x_raw');
@@ -2013,6 +2627,7 @@ export function buildImputationArrayFormula(
           refs.sciRaw = need(sciRawCol, 'x_sci');
           if (useIqOld) refs.iqOld = need(layout.colIqOld, 'x_iq_old');
           if (useSciOld) refs.sciOld = need(layout.colScienceOld, 'x_sci_old');
+          refs.creatorCell = need(layout.colModelCreator, 'x_lab');
           break;
         case 'iq':
           refs.iqRaw = need(iqRawCol, 'x_raw');
@@ -2027,6 +2642,7 @@ export function buildImputationArrayFormula(
           if (useSciOld) refs.sciOld = need(layout.colScienceOld, 'x_sci_old');
           refs.iqRaw = need(iqRawCol, 'x_iq');
           if (useIqOld) refs.iqOld = need(layout.colIqOld, 'x_iq_old');
+          refs.creatorCell = need(layout.colModelCreator, 'x_lab');
           break;
         case 'diagnostics':
           refs.diagRaw = need(diagRawCol, 'x_raw');
@@ -2034,6 +2650,7 @@ export function buildImputationArrayFormula(
           refs.sciRaw = need(sciRawCol, 'x_sci');
           if (useIqOld) refs.iqOld = need(layout.colIqOld, 'x_iq_old');
           if (useSciOld) refs.sciOld = need(layout.colScienceOld, 'x_sci_old');
+          refs.creatorCell = need(layout.colModelCreator, 'x_lab');
           break;
         case 'trickQuestionsOld':
           refs.trickOldRaw = need(layout.colTrickOldRaw, 'x_raw');
@@ -3212,10 +3829,12 @@ function areLiveFittedFormulasWithinTolerance(
     ...live.creatorOffsets.keys(),
     ...exp.creatorOffsets.keys(),
   ]);
+  const isLogScale = exp.skeleton.includes('EXP(');
+  const creatorTol = isLogScale ? 0.05 : 0.35;
   for (const creator of allCreators) {
     const lv = live.creatorOffsets.get(creator) ?? 0;
     const ev = exp.creatorOffsets.get(creator) ?? 0;
-    if (Math.abs(lv - ev) >= 0.35) return false;
+    if (Math.abs(lv - ev) >= creatorTol) return false;
   }
 
   return true;
@@ -3684,10 +4303,21 @@ export async function executeImputationColumnsSetup(params: {
     colValsV2: shiftIndex(preLayout.colValsV2),
     colValsV21: shiftIndex(preLayout.colValsV21),
     colValsV22: shiftIndex(preLayout.colValsV22),
+    ...(preLayout.archiveColumns
+      ? {
+          archiveColumns: Object.fromEntries(
+            Object.entries(preLayout.archiveColumns).map(([k, list]) => [
+              k,
+              (list ?? []).map((c) => ({ ...c, colIndex: shiftIndex(c.colIndex)! })),
+            ])
+          ),
+        }
+      : {}),
     colCompany: shiftIndex(preLayout.colCompany)!,
     colDomain: shiftIndex(preLayout.colDomain)!,
     colFlag: shiftIndex(preLayout.colFlag)!,
     colAaModelName: shiftIndex(preLayout.colAaModelName),
+    colReasoning: shiftIndex(preLayout.colReasoning),
     colApiModelName: shiftIndex(preLayout.colApiModelName),
     colApiModelSource: shiftIndex(preLayout.colApiModelSource),
     colApiEndpointUrl: shiftIndex(preLayout.colApiEndpointUrl),

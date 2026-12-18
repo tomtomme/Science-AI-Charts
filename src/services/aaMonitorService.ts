@@ -5,6 +5,8 @@ import {
   AaSheetModelSnapshot,
   ModelResearchRequest,
   NewModelRowDraft,
+  ReasoningResolveResponse,
+  ReasoningResolveRowInput,
 } from '../types/aaMonitor';
 import {
   buildAuthJsonHeaders,
@@ -72,6 +74,22 @@ export function extractAaSheetSnapshots(
       ): number | null =>
         hasSeparate && rawRows ? parseMonitorCellNumber(rawRows[rowIdx]?.[colIdx]) : numOrNull(fallback);
       const rawAh = String(rawRows?.[rowIdx]?.[colAaModelName] ?? '').trim();
+      const rawReasoningCell =
+        typeof layout?.colReasoning === 'number' && layout.colReasoning >= 0
+          ? String(rawRows?.[rowIdx]?.[layout.colReasoning] ?? '').trim().toLowerCase()
+          : '';
+      const sheetIsReasoning: boolean | null =
+        rawReasoningCell === 'yes' ||
+        rawReasoningCell === 'ja' ||
+        rawReasoningCell === 'true' ||
+        rawReasoningCell === '1'
+          ? true
+          : rawReasoningCell === 'no' ||
+            rawReasoningCell === 'nein' ||
+            rawReasoningCell === 'false' ||
+            rawReasoningCell === '0'
+          ? false
+          : null;
 
       return {
         id: m.id,
@@ -81,6 +99,7 @@ export function extractAaSheetSnapshots(
         companyName: m.companyName,
         releaseDate: m.releaseDate,
         sheetRowNumber: rowNum,
+        isReasoning: sheetIsReasoning,
         scores: {
           iq: readMetric(hasSeparateIqRaw, colIq, s.actCodeReason),
           nonHallucination: readMetric(hasSeparateNonHalluRaw, colNonHallu, s.nonHallucination),
@@ -120,3 +139,24 @@ export async function requestNewModelRowDraft(
   }
   return data.draft;
 }
+
+export async function resolveReasoningFlagsApi(
+  rows: ReasoningResolveRowInput[]
+): Promise<ReasoningResolveResponse> {
+  const headers = await buildAuthJsonHeaders();
+  const res = await fetchWithTimeout(
+    '/api/aa-monitor/resolve-reasoning',
+    {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ rows }),
+    },
+    60_000
+  );
+  const data = await parseMonitorJsonResponse<ReasoningResolveResponse & { error?: string }>(res);
+  if (!Array.isArray(data.resolved)) {
+    throw new Error(data.error || `Reasoning lookup failed (HTTP ${res.status})`);
+  }
+  return data;
+}
+

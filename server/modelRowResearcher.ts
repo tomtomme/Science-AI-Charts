@@ -13,10 +13,13 @@ import type {
 import { getCompanyMeta } from '../src/data/companies.ts';
 import { DEFAULT_LAB_PLANS } from '../src/data/pricingPlansFallback.ts';
 import {
+  compareReleaseVariantRank,
   fetchAaModelModalityInfo,
   fetchLiveAaLeaderboard,
   getAaMonitorStatus,
+  selectHighestReasoningVariantPerRelease,
 } from './aaMonitor.ts';
+import { applyKnownModelAliases } from './utils/modelAliases.ts';
 import { getGdpxMonitorStatus } from './gdpxMonitor.ts';
 import { getValsMonitorStatus } from './valsMonitor.ts';
 import { getSimpleBenchMonitorStatus } from './simpleBenchMonitor.ts';
@@ -37,23 +40,27 @@ import {
 import { hasPaidChatPrice } from '../src/utils/priceFormat.ts';
 
 function normalizeCompact(raw: string): string {
-  return (raw || '')
-    .toLowerCase()
-    .replace(/\([^)]*\)/g, ' ')
-    .replace(/\bchatgpt[-\s]*/g, 'gpt ')
-    .replace(/\bdeepseek\s+v(?=\d)/g, 'deepseek ')
-    .replace(/\bqwen(?=\d)/g, 'qwen ')
-    .replace(/\bminimax[-\s]*/g, 'minimax ')
-    .replace(/\b(\d+)\.0\b/g, '$1')
-    .replace(/[^a-z0-9]/g, '');
+  return applyKnownModelAliases(
+    (raw || '')
+      .toLowerCase()
+      .replace(/\([^)]*\)/g, ' ')
+      .replace(/\bchatgpt[-\s]*/g, 'gpt ')
+      .replace(/\bdeepseek\s+v(?=\d)/g, 'deepseek ')
+      .replace(/\bqwen(?=\d)/g, 'qwen ')
+      .replace(/\bminimax[-\s]*/g, 'minimax ')
+      .replace(/\b(\d+)\.0\b/g, '$1')
+  ).replace(/[^a-z0-9]/g, '');
 }
 
 function normalizeTokenKey(raw: string): string {
-  const tokens = (raw || '')
-    .toLowerCase()
-    .replace(/\([^)]*\)/g, ' ')
-    .replace(/\bchatgpt[-\s]*/g, 'gpt ')
-    .replace(/\b(\d+)\.0\b/g, '$1')
+  const tokens = applyKnownModelAliases(
+    (raw || '')
+      .toLowerCase()
+      .replace(/\([^)]*\)/g, ' ')
+      .replace(/\bchatgpt[-\s]*/g, 'gpt ')
+      .replace(/\bqwen(?=\d)/g, 'qwen ')
+      .replace(/\b(\d+)\.0\b/g, '$1')
+  )
     .replace(/(\d+)\.(\d+)/g, '$1_$2')
     .replace(/[^a-z0-9_]+/g, ' ')
     .trim()
@@ -68,7 +75,8 @@ function findBestNamedMatch<T>(
   items: T[],
   targetName: string,
   getName: (item: T) => string,
-  getScoreRank?: (item: T) => number
+  getScoreRank?: (item: T) => number,
+  customComparator?: (a: T, b: T) => number
 ): T | null {
   const needle = normalizeCompact(targetName);
   if (!needle || needle.length < 3) return null;
@@ -86,7 +94,9 @@ function findBestNamedMatch<T>(
   }
 
   if (exactMatches.length === 0) return null;
-  if (exactMatches.length === 1 || !getScoreRank) return exactMatches[0];
+  if (exactMatches.length === 1) return exactMatches[0];
+  if (customComparator) return [...exactMatches].sort(customComparator)[0];
+  if (!getScoreRank) return exactMatches[0];
   return [...exactMatches].sort((a, b) => getScoreRank(b) - getScoreRank(a))[0];
 }
 
@@ -97,6 +107,47 @@ function sanitizeChatLink(raw: unknown): string {
     return '';
   }
   return sanitizeHttpUrl(s);
+}
+
+/**
+ * Upgrades bare lab console/developer root URLs (e.g. "https://console.mistral.ai")
+ * to the lab's direct API-key management page (e.g. "https://console.mistral.ai/api-keys").
+ * Leaves specific model/playground/key subpaths untouched.
+ */
+const BARE_LAB_API_KEY_UPGRADES: Array<[RegExp, string]> = [
+  [/^https?:\/\/console\.mistral\.ai\/?$/i, 'https://console.mistral.ai/api-keys'],
+  [/^https?:\/\/admin\.mistral\.ai\/?$/i, 'https://console.mistral.ai/api-keys'],
+  [/^https?:\/\/platform\.openai\.com\/?$/i, 'https://platform.openai.com/api-keys'],
+  [/^https?:\/\/(?:console\.anthropic\.com|platform\.claude\.com)\/?$/i, 'https://platform.claude.com/settings/keys'],
+  [/^https?:\/\/aistudio\.google\.com\/?(?:app\/?)?$/i, 'https://aistudio.google.com/app/api-keys'],
+  [/^https?:\/\/platform\.deepseek\.com\/?$/i, 'https://platform.deepseek.com/api_keys'],
+  [/^https?:\/\/dashscope\.console\.aliyun\.com\/?$/i, 'https://dashscope.console.aliyun.com/apiKey'],
+  [/^https?:\/\/(?:platform\.moonshot\.ai|platform\.kimi\.ai)\/?$/i, 'https://platform.kimi.ai/console/api-keys'],
+  [/^https?:\/\/(?:open\.bigmodel\.cn|z\.ai)\/?$/i, 'https://z.ai/manage-apikey/apikey-list'],
+  [/^https?:\/\/platform\.minimax\.io\/?$/i, 'https://platform.minimax.io/user-center/basic-information/interface-key'],
+  [/^https?:\/\/platform\.xiaomimimo\.com\/?$/i, 'https://platform.xiaomimimo.com/console/api-keys'],
+  [/^https?:\/\/platform\.stepfun\.(?:ai|com)\/?$/i, 'https://platform.stepfun.ai/interface-key'],
+  [/^https?:\/\/llama\.developer\.meta\.com\/?$/i, 'https://llama.developer.meta.com/api-keys'],
+  [/^https?:\/\/dashboard\.cohere\.com\/?$/i, 'https://dashboard.cohere.com/api-keys'],
+  [/^https?:\/\/qianfan\.cloud\.baidu\.com\/?$/i, 'https://console.bce.baidu.com/qianfan/ais/console/apiKey'],
+  [/^https?:\/\/console\.upstage\.ai\/?$/i, 'https://console.upstage.ai/api-keys'],
+  [/^https?:\/\/platform\.inceptionlabs\.ai\/?$/i, 'https://platform.inceptionlabs.ai/dashboard/api-keys'],
+  [/^https?:\/\/platform\.agnes-ai\.com\/?$/i, 'https://platform.agnes-ai.com/settings/apiKeys'],
+  [/^https?:\/\/platform\.apodex\.ai\/?$/i, 'https://platform.apodex.ai/console/api-keys'],
+  [/^https?:\/\/studio\.ai21\.com\/?$/i, 'https://studio.ai21.com/account/api-key'],
+  [/^https?:\/\/platform\.reka\.ai\/?$/i, 'https://platform.reka.ai/keys'],
+  [/^https?:\/\/(?:dev|app)\.writer\.com\/?$/i, 'https://app.writer.com/api-keys'],
+  [/^https?:\/\/docs\.perplexity\.ai\/?$/i, 'https://www.perplexity.ai/account/api/keys'],
+  [/^https?:\/\/openrouter\.ai\/?$/i, 'https://openrouter.ai/settings/keys'],
+];
+
+export function upgradeToDirectApiKeyUrl(rawUrl: string): string {
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed) return '';
+  for (const [pattern, directUrl] of BARE_LAB_API_KEY_UPGRADES) {
+    if (pattern.test(trimmed)) return directUrl;
+  }
+  return trimmed;
 }
 
 const PRIVATE_OR_LOCAL_HOST_RE =
@@ -1711,15 +1762,21 @@ export async function researchNewModelRowDraft(
     }
   }
 
+  // Always deduplicate AA variants to the exact same highest-reasoning representative per release
+  // used by aaMonitor.ts so Non-reasoning archive variants never beat Reasoning variants.
+  const { topVariants: dedupedAaModels } = selectHighestReasoningVariantPerRelease(aaModels);
+
   const aaMatch =
     (req.sourceMonitor === 'aa'
-      ? aaModels.find((m) => m.id === req.sourceId)
+      ? dedupedAaModels.find((m) => m.id === req.sourceId) ??
+        aaModels.find((m) => m.id === req.sourceId)
       : null) ??
     findBestNamedMatch(
-      aaModels,
+      dedupedAaModels,
       rawModelName,
       (m) => m.releaseName || m.name,
-      (m) => m.scores.iq ?? -1
+      undefined,
+      compareReleaseVariantRank
     );
 
   const gdpxMatch =
@@ -1728,11 +1785,28 @@ export async function researchNewModelRowDraft(
       : null) ??
     findBestNamedMatch(gdpxStatus?.report?.models ?? [], rawModelName, (m) => m.name, (m) => m.score);
 
+  const allValsModels = valsStatus?.report?.models ?? [];
+  const liveValsModels = allValsModels.filter((m) => !m.archiveOnlyVersion);
+  const archiveValsModels = allValsModels.filter((m) => Boolean(m.archiveOnlyVersion));
+
   const valsMatch =
     (req.sourceMonitor === 'vals'
-      ? valsStatus?.report?.models.find((m) => m.id === req.sourceId)
+      ? liveValsModels.find((m) => m.id === req.sourceId)
       : null) ??
-    findBestNamedMatch(valsStatus?.report?.models ?? [], rawModelName, (m) => m.name, (m) => m.score);
+    findBestNamedMatch(liveValsModels, rawModelName, (m) => m.name, (m) => m.score);
+
+  const valsArchiveMatch =
+    (req.sourceMonitor === 'vals'
+      ? archiveValsModels.find((m) => m.id === req.sourceId || m.id === `archive:${req.sourceId}`)
+      : null) ??
+    findBestNamedMatch(archiveValsModels, rawModelName, (m) => m.name, (m) => m.score);
+
+  const mergedValsArchiveScores: Partial<Record<'v2.2' | 'v2.1' | 'v2' | 'v1', number>> = {
+    ...(valsArchiveMatch?.archiveScores ?? {}),
+    ...(valsMatch?.archiveScores ?? {}),
+    ...(req.valsArchiveScores ?? {}),
+  };
+  const hasValsArchiveScores = Object.keys(mergedValsArchiveScores).length > 0;
 
   const sbMatch =
     (req.sourceMonitor === 'simpleBench'
@@ -1752,7 +1826,7 @@ export async function researchNewModelRowDraft(
     findBestNamedMatch(
       intStatus?.report?.models ?? [],
       rawModelName,
-      (m) => m.name,
+      (m) => (m.snapshotTag ? `${m.name} ${m.snapshotTag}` : m.name),
       (m) => m.score
     );
 
@@ -1809,7 +1883,7 @@ export async function researchNewModelRowDraft(
     vals: makeBenchCell(
       valsMatch?.score ?? known.vals,
       valsMatch?.score != null || known.vals != null,
-      valsMatch ? 'Vals Index v2.2' : undefined
+      valsMatch ? 'Vals Index' : undefined
     ),
     simpleBench: makeBenchCell(
       sbMatch?.score ?? known.simpleBench,
@@ -1829,6 +1903,7 @@ export async function researchNewModelRowDraft(
     aaMatch?.creator ||
     gdpxMatch?.lab ||
     valsMatch?.company ||
+    valsArchiveMatch?.company ||
     sbMatch?.organization ||
     '';
 
@@ -1989,7 +2064,7 @@ Return ONLY a single valid JSON object matching the schema:
   STRICTLY FORBIDDEN: generic PR filler ("Flagship", "Advanced", "Next-generation", "High-performing", "State-of-the-art", "Designed for complex tasks", "Delivering strong performance", "Excels at reasoning and coding", or repeating the model name).
   Do NOT include "+free JASP API use" (the app adds/removes that suffix automatically).
 - chatLink: Official browser chat/app/playground URL (https://...). ALWAYS provide the real Chat/App URL even for paid models (NEVER write "paid" or "better version above"), OR "" if unknown/API-only (NEVER invent unverified URLs)
-- apiLink: Direct URL to the official API key console/docs or verified catalog page (https://...), OR "" if unknown
+- apiLink: Direct URL to the provider's API-keys management page (e.g. https://console.mistral.ai/api-keys, https://platform.openai.com/api-keys, https://platform.claude.com/settings/keys, https://aistudio.google.com/app/api-keys — NOT just the bare console homepage!), or verified catalog page (https://...), OR "" if unknown
 - priceDeMonthly: Monthly browser chat subscription cost in Germany (e.g. "23€", "0-8€", "90-180€") or "" if free/open-weights/API-only/no consumer subscription. For open-weight models (e.g. Gemma, Llama, gpt-oss, Qwen, DeepSeek), return "" — NEVER enter API token prices or an unrelated flagship subscription of the same lab!
 - priceUsMonthly: Monthly browser chat subscription cost in USA (e.g. "$20", "$0-8", "$100-200") or "" if free/open-weights/API-only/no consumer subscription. For open-weight models, return "" — NEVER enter API token prices or an unrelated flagship subscription of the same lab!
 
@@ -2052,26 +2127,28 @@ ${contextLines}`;
       'Kein Gemini-API-Key aktiv – Entwurf direkt aus Live-Benchmarks & Katalogdaten (AA/NVIDIA/models.dev/OpenRouter/ZenMux/HF) erstellt.';
   }
 
-  // Deterministic lab defaults (curated & verified official Chat + API-Key URLs + HQ country flag)
+  // Deterministic lab defaults (curated & verified official Chat + direct API-Key management URLs + HQ country flag)
   const LAB_DEFAULTS: Array<{
     match: RegExp;
     chatLink: string;
     apiLink: string;
+    paidDeveloperPortalUrl?: string;
     countryFlag?: string;
     hasFreeApi?: boolean;
   }> = [
-    { match: /openai/i, chatLink: 'https://chatgpt.com', apiLink: 'https://platform.openai.com', countryFlag: '🇺🇸' },
-    { match: /anthropic/i, chatLink: 'https://claude.ai', apiLink: 'https://console.anthropic.com', countryFlag: '🇺🇸' },
-    { match: /google/i, chatLink: 'https://gemini.google.com', apiLink: 'https://aistudio.google.com', countryFlag: '🇺🇸', hasFreeApi: true },
-    { match: /xai|x\.ai|spacex/i, chatLink: 'https://grok.com', apiLink: 'https://console.x.ai', countryFlag: '🇺🇸' },
-    { match: /deepseek/i, chatLink: 'https://chat.deepseek.com', apiLink: 'https://platform.deepseek.com', countryFlag: '🇨🇳' },
-    { match: /alibaba|qwen/i, chatLink: 'https://chat.qwen.ai', apiLink: 'https://dashscope.console.aliyun.com', countryFlag: '🇨🇳' },
-    { match: /moonshot|kimi/i, chatLink: 'https://www.kimi.com', apiLink: 'https://platform.moonshot.ai', countryFlag: '🇨🇳' },
-    { match: /zhipu|z\.ai|glm/i, chatLink: 'https://chat.z.ai', apiLink: 'https://open.bigmodel.cn', countryFlag: '🇨🇳' },
-    { match: /mistral/i, chatLink: 'https://chat.mistral.ai', apiLink: 'https://console.mistral.ai', countryFlag: '🇫🇷', hasFreeApi: true },
-    { match: /minimax/i, chatLink: 'https://chat.minimax.io', apiLink: 'https://platform.minimax.io', countryFlag: '🇨🇳' },
-    { match: /xiaomi|mimo/i, chatLink: 'https://aistudio.xiaomimimo.com', apiLink: 'https://aistudio.xiaomimimo.com', countryFlag: '🇨🇳' },
-    { match: /stepfun/i, chatLink: 'https://stepfun.ai', apiLink: 'https://platform.stepfun.com', countryFlag: '🇨🇳' },
+    { match: /openai/i, chatLink: 'https://chatgpt.com', apiLink: 'https://platform.openai.com/api-keys', paidDeveloperPortalUrl: 'https://platform.openai.com/chat/', countryFlag: '🇺🇸' },
+    { match: /anthropic/i, chatLink: 'https://claude.ai', apiLink: 'https://platform.claude.com/settings/keys', paidDeveloperPortalUrl: 'https://platform.claude.com/workspaces/default/playground', countryFlag: '🇺🇸' },
+    { match: /google/i, chatLink: 'https://gemini.google.com', apiLink: 'https://aistudio.google.com/app/api-keys', paidDeveloperPortalUrl: 'https://console.cloud.google.com/agent-platform/studio', countryFlag: '🇺🇸', hasFreeApi: true },
+    { match: /xai|x\.ai|spacex/i, chatLink: 'https://grok.com', apiLink: 'https://console.x.ai', paidDeveloperPortalUrl: 'https://console.x.ai', countryFlag: '🇺🇸' },
+    { match: /deepseek/i, chatLink: 'https://chat.deepseek.com', apiLink: 'https://platform.deepseek.com/api_keys', countryFlag: '🇨🇳' },
+    { match: /alibaba|qwen/i, chatLink: 'https://chat.qwen.ai', apiLink: 'https://dashscope.console.aliyun.com/apiKey', countryFlag: '🇨🇳' },
+    { match: /moonshot|kimi/i, chatLink: 'https://www.kimi.com', apiLink: 'https://platform.kimi.ai/console/api-keys', countryFlag: '🇨🇳' },
+    { match: /zhipu|z\.ai|glm/i, chatLink: 'https://chat.z.ai', apiLink: 'https://z.ai/manage-apikey/apikey-list', countryFlag: '🇨🇳' },
+    // Mistral discontinued its official Free API tier on 2026-11-05 (do NOT set hasFreeApi: true).
+    { match: /mistral/i, chatLink: 'https://chat.mistral.ai', apiLink: 'https://console.mistral.ai/api-keys', paidDeveloperPortalUrl: 'https://chat.mistral.ai', countryFlag: '🇫🇷' },
+    { match: /minimax/i, chatLink: 'https://chat.minimax.io', apiLink: 'https://platform.minimax.io/user-center/basic-information/interface-key', countryFlag: '🇨🇳' },
+    { match: /xiaomi|mimo/i, chatLink: 'https://aistudio.xiaomimimo.com', apiLink: 'https://platform.xiaomimimo.com/console/api-keys', paidDeveloperPortalUrl: 'https://platform.xiaomimimo.com/console/api-keys', countryFlag: '🇨🇳' },
+    { match: /stepfun/i, chatLink: 'https://studio.stepfun.ai/', apiLink: 'https://platform.stepfun.ai/interface-key', countryFlag: '🇨🇳' },
     {
       match: /ant\s*group|inclusion\s*ai|bailing|ant-ling|\bling[-\s]?\d/i,
       chatLink: 'https://chat.ant-ling.com/chat',
@@ -2079,19 +2156,21 @@ ${contextLines}`;
       countryFlag: '🇨🇳',
     },
     { match: /meituan|longcat/i, chatLink: 'https://longcat.chat', apiLink: 'https://longcat.chat/platform', countryFlag: '🇨🇳' },
-    { match: /meta/i, chatLink: 'https://www.meta.ai', apiLink: 'https://llama.developer.meta.com', countryFlag: '🇺🇸' },
-    { match: /cohere/i, chatLink: 'https://coral.cohere.com', apiLink: 'https://dashboard.cohere.com', countryFlag: '🇨🇦' },
-    { match: /bytedance|byteplus|doubao|\bseed[-\s]/i, chatLink: 'https://www.doubao.com', apiLink: 'https://console.volcengine.com', countryFlag: '🇨🇳' },
-    { match: /tencent|hunyuan/i, chatLink: 'https://yuanbao.tencent.com', apiLink: 'https://cloud.tencent.com', countryFlag: '🇨🇳' },
-    { match: /baidu|ernie/i, chatLink: 'https://yiyan.baidu.com', apiLink: 'https://qianfan.cloud.baidu.com', countryFlag: '🇨🇳' },
-    { match: /nvidia/i, chatLink: 'https://build.nvidia.com', apiLink: 'https://build.nvidia.com', countryFlag: '🇺🇸', hasFreeApi: true },
-    { match: /perplexity/i, chatLink: 'https://www.perplexity.ai', apiLink: 'https://docs.perplexity.ai', countryFlag: '🇺🇸' },
-    { match: /inception|mercury/i, chatLink: 'https://chat.inceptionlabs.ai', apiLink: 'https://platform.inceptionlabs.ai', countryFlag: '🇺🇸' },
-    { match: /amazon|\bnova\b/i, chatLink: 'https://nova.amazon.com', apiLink: 'https://nova.amazon.com/dev-api', countryFlag: '🇺🇸' },
+    { match: /meta/i, chatLink: 'https://www.meta.ai', apiLink: 'https://llama.developer.meta.com/api-keys', paidDeveloperPortalUrl: 'https://dev.meta.ai/playground', countryFlag: '🇺🇸' },
+    { match: /cohere/i, chatLink: 'https://coral.cohere.com', apiLink: 'https://dashboard.cohere.com/api-keys', countryFlag: '🇨🇦' },
+    { match: /bytedance|byteplus|doubao|\bseed[-\s]/i, chatLink: 'https://www.doubao.com', apiLink: 'https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey', countryFlag: '🇨🇳' },
+    { match: /tencent|hunyuan/i, chatLink: 'https://yuanbao.tencent.com', apiLink: 'https://console.cloud.tencent.com/cam/capi', countryFlag: '🇨🇳' },
+    { match: /baidu|ernie/i, chatLink: 'https://yiyan.baidu.com', apiLink: 'https://console.bce.baidu.com/qianfan/ais/console/apiKey', paidDeveloperPortalUrl: 'https://console.bce.baidu.com/qianfan/ais/console/apiKey', countryFlag: '🇨🇳' },
+    { match: /nvidia/i, chatLink: 'https://build.nvidia.com', apiLink: 'https://build.nvidia.com/settings/api-keys', countryFlag: '🇺🇸', hasFreeApi: true },
+    { match: /perplexity/i, chatLink: 'https://www.perplexity.ai', apiLink: 'https://www.perplexity.ai/account/api/keys', countryFlag: '🇺🇸' },
+    { match: /inception|mercury/i, chatLink: 'https://chat.inceptionlabs.ai', apiLink: 'https://platform.inceptionlabs.ai/dashboard/api-keys', countryFlag: '🇺🇸' },
+    { match: /amazon|\bnova\b|\bergo\b/i, chatLink: 'https://nova.amazon.com', apiLink: 'https://console.aws.amazon.com/bedrock/', paidDeveloperPortalUrl: 'https://console.aws.amazon.com/bedrock/', countryFlag: '🇺🇸' },
     { match: /upstage|\bsolar\b/i, chatLink: 'https://console.upstage.ai', apiLink: 'https://console.upstage.ai/api-keys', countryFlag: '🇰🇷' },
-    { match: /ai21|jamba/i, chatLink: 'https://studio.ai21.com', apiLink: 'https://studio.ai21.com', countryFlag: '🇮🇱' },
-    { match: /reka/i, chatLink: 'https://chat.reka.ai', apiLink: 'https://platform.reka.ai', countryFlag: '🇺🇸' },
-    { match: /writer|palmyra/i, chatLink: 'https://app.writer.com', apiLink: 'https://dev.writer.com', countryFlag: '🇺🇸' },
+    { match: /sapiens|agnes/i, chatLink: 'https://agnes-ai.com', apiLink: 'https://platform.agnes-ai.com/settings/apiKeys', countryFlag: '🇸🇬' },
+    { match: /apodex/i, chatLink: 'https://apodex.ai', apiLink: 'https://platform.apodex.ai/console/api-keys', countryFlag: '🇺🇸' },
+    { match: /ai21|jamba/i, chatLink: 'https://studio.ai21.com', apiLink: 'https://studio.ai21.com/account/api-key', countryFlag: '🇮🇱' },
+    { match: /reka/i, chatLink: 'https://chat.reka.ai', apiLink: 'https://platform.reka.ai/keys', countryFlag: '🇺🇸' },
+    { match: /writer|palmyra/i, chatLink: 'https://app.writer.com', apiLink: 'https://app.writer.com/api-keys', countryFlag: '🇺🇸' },
   ];
 
   // Always keep the authoritative leaderboard model name/version so an LLM never downgrades it
@@ -2358,23 +2437,6 @@ ${contextLines}`;
     needsAiApiCheck ? verifyHttpUrlReachable(rawAiApiLink) : Promise.resolve(''),
   ]);
 
-  // Consequent links: ALWAYS real Chat/App URL in Col P and API-Key URL in Col Q (never "paid" / "better version above")
-  const isGoogleGemma = /\bgemma\b/i.test(finalCanonical);
-  const labChatLink = isGoogleGemma
-    ? 'https://aistudio.google.com'
-    : matchedLabDefaults?.chatLink || '';
-  const finalChatLink =
-    labChatLink ||
-    verifiedAiChatLink ||
-    (finalIsOpenWeights && webEvidence.huggingFaceId
-      ? `https://huggingface.co/${webEvidence.huggingFaceId}`
-      : '');
-  const finalApiLink =
-    prioritizedFreeApiLink ||
-    matchedLabDefaults?.apiLink ||
-    webEvidence.officialProviderDocUrl ||
-    fallbackCatalogApiLink ||
-    verifiedAiApiLink;
   // Respect Gemini's explicit "" (= free / no consumer subscription) instead of overwriting it with a paid lab plan.
   // Open-weight models never inherit a lab's paid flagship subscription (e.g. Google AI Plus 5€ for Gemma 4).
   const aiProvidedPriceDe = aiResult ? String(aiResult.priceDeMonthly || '').trim() : null;
@@ -2396,6 +2458,32 @@ ${contextLines}`;
   const effectiveIsPaidOnly = finalIsOpenWeights
     ? false
     : hasPaidChatPrice(finalPriceDe, finalPriceUs) || finalIsPaidOnly;
+
+  // Consequent links: for paid-only models, use the developer portal link directly so archived/unpriced rows
+  // never slip back into "Free Chat". For free models, use the official Chat/App URL.
+  const isGoogleGemma = /\bgemma\b/i.test(finalCanonical);
+  const rawFinalApiLink =
+    prioritizedFreeApiLink ||
+    matchedLabDefaults?.apiLink ||
+    webEvidence.officialProviderDocUrl ||
+    fallbackCatalogApiLink ||
+    verifiedAiApiLink;
+  const finalApiLink = upgradeToDirectApiKeyUrl(rawFinalApiLink);
+  const paidDeveloperPortalLink =
+    matchedLabDefaults?.paidDeveloperPortalUrl ||
+    matchedLabDefaults?.apiLink ||
+    (webEvidence.openRouterId ? `https://openrouter.ai/${webEvidence.openRouterId}` : '') ||
+    finalApiLink;
+  const labChatLink = isGoogleGemma
+    ? 'https://aistudio.google.com'
+    : matchedLabDefaults?.chatLink || '';
+  const finalChatLink = effectiveIsPaidOnly
+    ? paidDeveloperPortalLink || labChatLink || verifiedAiChatLink
+    : labChatLink ||
+      verifiedAiChatLink ||
+      (finalIsOpenWeights && webEvidence.huggingFaceId
+        ? `https://huggingface.co/${webEvidence.huggingFaceId}`
+        : '');
 
   const finalApiEndpointUrl =
     prioritizedFreeEndpointUrl ||
@@ -2424,12 +2512,14 @@ ${contextLines}`;
     isPaidOnly: effectiveIsPaidOnly,
     hasFreeApi: effectiveHasFreeApi,
     isOpenWeights: finalIsOpenWeights,
+    ...(aaMatch ? { isReasoning: aaMatch.isReasoning } : {}),
     storyline: finalStoryline,
     chatLink: finalChatLink,
     apiLink: finalApiLink,
     priceDeMonthly: finalPriceDe,
     priceUsMonthly: finalPriceUs,
     benchmarks,
+    ...(hasValsArchiveScores ? { valsArchiveScores: mergedValsArchiveScores } : {}),
     researchTier,
     ...(researchNote ? { researchNote } : {}),
     sources,

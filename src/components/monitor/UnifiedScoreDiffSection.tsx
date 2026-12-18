@@ -95,7 +95,7 @@ export interface UnifiedScoreDiffSectionProps {
   onAssignAaManualRow: (aaId: string, rowValue: string) => void;
   onRestoreAaModel?: (aaId: string) => Promise<void>;
   onRemoveAaManualMapping?: (aaId: string) => Promise<void>;
-  onResearchAaNewModel?: (item: AaDiffItem) => void;
+  onResearchAaNewModel?: (item: AaDiffItem, graduatingFutureRowNumber?: number) => void;
   resolveAaTarget: (item: AaDiffItem) => ResolvedAaTarget;
   getAaPickerOptionsForRow: (item: AaDiffItem) => BenchmarkPickerOption[];
   // 4 single-column score sources
@@ -880,6 +880,34 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                                     {lang === 'de' ? 'Manuell' : 'Override'}
                                   </span>
                                 )}
+                                {target.isFutureRow && onResearchAaNewModel && target.sheetRowNumber && (
+                                  <button
+                                    type="button"
+                                    disabled={Boolean(researchingRowId)}
+                                    onClick={() => onResearchAaNewModel(item, target.sheetRowNumber!)}
+                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-violet-600 hover:bg-violet-700 disabled:bg-violet-400 text-white text-[11px] font-semibold cursor-pointer disabled:cursor-wait shrink-0"
+                                    title={
+                                      lang === 'de'
+                                        ? 'Zukunftsmodell als Release prüfen & migrieren (Name, alle Scores, Links, Preise, Storyline & API-Infos auf den Prüfstand)'
+                                        : 'Review & migrate Future model to Released (name, all scores, links, prices, storyline & API info)'
+                                    }
+                                  >
+                                    {isResearching ? (
+                                      <Loader2 className="w-3 h-3" />
+                                    ) : (
+                                      <Sparkles className="w-3 h-3" />
+                                    )}
+                                    <span>
+                                      {isResearching
+                                        ? lang === 'de'
+                                          ? 'Lädt…'
+                                          : 'Loading…'
+                                        : lang === 'de'
+                                        ? '🔮→🚀 Migrieren'
+                                        : '🔮→🚀 Migrate'}
+                                    </span>
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   onClick={() => setEditingRowKey(rowKey)}
@@ -1043,6 +1071,14 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                     const mappedSet = new Set(src.mappedRows.map((m) => m.id));
                     return src.actionableRows.map((item) => {
                       const rowKey =`${src.key}:${item.id}`;
+                      const archiveOnlyVer = (
+                        item.raw as { archiveOnlyVersion?: string | null } | undefined
+                      )?.archiveOnlyVersion;
+                      const archiveScoresMap = (
+                        item.raw as
+                          | { archiveScores?: Record<string, number | undefined> }
+                          | undefined
+                      )?.archiveScores;
                       const target = src.resolveTarget(item);
                       const canSelect = Boolean(
                         target.isNewRowInsert ||
@@ -1074,17 +1110,27 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                           <td className="py-1.5 px-2 align-middle whitespace-nowrap">
                             <span
                               className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold ${SOURCE_BADGE_STYLES[src.key].badge}`}
-                              title={`${src.shortLabel} (${
-                                lang === 'de' ? src.colHintDe : src.colHintEn
-                              })`}
+                              title={
+                                archiveOnlyVer
+                                  ? lang === 'de'
+                                    ? `Historisches Vals-Archiv (${archiveOnlyVer}) — schreibt nur in Archivspalten, nicht in Vals Raw`
+                                    : `Historical Vals archive (${archiveOnlyVer}) — writes only to archive columns, never to live Vals Raw`
+                                  : `${src.shortLabel} (${
+                                      lang === 'de' ? src.colHintDe : src.colHintEn
+                                    })`
+                              }
                             >
-                              <span>{src.shortLabel}</span>
+                              <span>
+                                {archiveOnlyVer
+                                  ? `Vals ${archiveOnlyVer}`
+                                  : src.shortLabel}
+                              </span>
                             </span>
                           </td>
 
                           <td className="py-1.5 px-2 align-middle whitespace-nowrap">
                             <div className="flex items-center gap-1.5">
-                              {src.showRankInRow && (
+                              {src.showRankInRow && !archiveOnlyVer && (
                                 <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
                                   #{item.rank}
                                 </span>
@@ -1092,6 +1138,21 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                               <span className="font-semibold text-slate-900 dark:text-white">
                                 {item.name}
                               </span>
+                              {archiveOnlyVer && (
+                                <span
+                                  className="px-1 py-0.2 rounded text-[10px] font-mono font-bold bg-cyan-100 dark:bg-cyan-950/70 text-cyan-800 dark:text-cyan-300 shrink-0"
+                                  title={
+                                    archiveScoresMap
+                                      ? Object.entries(archiveScoresMap)
+                                          .filter(([, s]) => typeof s === 'number')
+                                          .map(([v, s]) => `${v}: ${s}`)
+                                          .join(' · ')
+                                      : undefined
+                                  }
+                                >
+                                  {lang === 'de' ? 'Archiv' : 'Archive'}
+                                </span>
+                              )}
                               {item.isSiteNew && (
                                 <span className="px-1 py-0.2 rounded text-[10px] font-mono font-bold bg-teal-100 dark:bg-teal-900/60 text-teal-800 dark:text-teal-300 shrink-0">
                                   {lang === 'de' ? 'NEU' : 'NEW'}

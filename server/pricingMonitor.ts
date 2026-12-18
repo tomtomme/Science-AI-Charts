@@ -442,6 +442,9 @@ function buildLiveLabPlansFromPages(pages: OfficialPageFetchResult[]): {
     /ChatGPT\s+Plus\s+at\s+\$(\d+(?:\.\d{1,2})?)/i,
     /web\s+app\s+for\s+\$(\d+(?:\.\d{1,2})?)\s*\/\s*month/i,
   ]);
+
+  // help.openai.com geo-localizes its ChatGPT Pro table by egress IP (USD "$100/$500", EUR "€103/€510", or GBP "£89/£445").
+  // Handle all three deterministically so a UK/EU edge IP never pushes OpenAI into the non-deterministic LLM fallback!
   const pro100Usd = extractFirstNumber(openaiProText, [
     /Pro\s+100\s+\$(\d+(?:\.\d{1,2})?)/i,
     /Pro\s+100\s*\(\$(\d+(?:\.\d{1,2})?)\s*\/\s*month\)/i,
@@ -450,9 +453,29 @@ function buildLiveLabPlansFromPages(pages: OfficialPageFetchResult[]): {
     /Pro\s+500\s+\$(\d+(?:\.\d{1,2})?)/i,
     /Pro\s+500,\s+a\s+new\s+\$(\d+(?:\.\d{1,2})?)\s*\/\s*month/i,
   ]);
+  const pro100Eur = extractFirstNumber(openaiProText, [
+    /Pro\s+100\s+€\s*(\d+(?:[.,]\d{1,2})?)/i,
+    /Pro\s+100\s+(\d+(?:[.,]\d{1,2})?)\s*€/i,
+  ]);
+  const pro500Eur = extractFirstNumber(openaiProText, [
+    /Pro\s+500\s+€\s*(\d+(?:[.,]\d{1,2})?)/i,
+    /Pro\s+500\s+(\d+(?:[.,]\d{1,2})?)\s*€/i,
+  ]);
 
-  // Complete only if all core OpenAI tiers parsed from live HTML (if OpenAI redesigns its page, trigger Search fallback!)
-  if (goUsd && plusUsd && (pro100Usd || pro500Usd)) {
+  // Extract the USD tier names directly from OpenAI's Compare Pro tiers table (e.g. "Pro 100 £89 ... Pro 200 £200 ... Pro 500 £445")
+  const proTableTierNums = Array.from(
+    openaiProText.matchAll(/\bPro\s+(\d{2,4})\s+[£€$]\s*\d+(?:[.,]\d{1,2})?/gi)
+  )
+    .map((m) => Number(m[1]))
+    .filter((n) => Number.isFinite(n) && n >= 50 && n <= 2000);
+  const proTierMinUsd = proTableTierNums.length > 0 ? Math.min(...proTableTierNums) : null;
+  const proTierMaxUsd = proTableTierNums.length > 0 ? Math.max(...proTableTierNums) : null;
+
+  const resolvedProLowUsd = pro100Usd ?? proTierMinUsd;
+  const resolvedProHighUsd = pro500Usd ?? proTierMaxUsd;
+
+  // Complete if all core OpenAI tiers parsed from live HTML (even when help.openai.com renders GBP/EUR by server IP)
+  if (goUsd && plusUsd && (resolvedProLowUsd || resolvedProHighUsd)) {
     directVerifiedLabs.add('OpenAI');
   }
 
@@ -460,10 +483,10 @@ function buildLiveLabPlansFromPages(pages: OfficialPageFetchResult[]): {
   const finalGoEur = scaleEurFromUsd(finalGoUsd, 8, 8);
   const finalPlusUsd = plusUsd ?? 20;
   const finalPlusEur = scaleEurFromUsd(finalPlusUsd, 20, 23);
-  const finalProLowUsd = pro100Usd ?? 100;
-  const finalProHighUsd = pro500Usd ?? 500;
-  const finalProLowEur = scaleEurFromUsd(finalProLowUsd, 100, 103);
-  const finalProHighEur = scaleEurFromUsd(finalProHighUsd, 500, 510);
+  const finalProLowUsd = resolvedProLowUsd ?? 100;
+  const finalProHighUsd = resolvedProHighUsd ?? 500;
+  const finalProLowEur = pro100Eur ?? scaleEurFromUsd(finalProLowUsd, 100, 103);
+  const finalProHighEur = pro500Eur ?? scaleEurFromUsd(finalProHighUsd, 500, 510);
 
   // --- 2. Anthropic ---
   const claudePricingText = byKey.get('anthropic_pricing')?.text || '';
@@ -918,6 +941,7 @@ Audience: non-coder browser-chat users (exclude developer CLI tools like Muse Co
 Formatting rules:
 - Whole integers only, round psychological -1 endings up (e.g. $19 -> $20, $99 -> $100, $199 -> $200, 219€ -> 220€).
 - Annual-to-monthly ranges or multi-step capacity tiers as compact hyphenated ranges (e.g. "$7-8", "7-8€", "$15-20", "18-22€", "$17-20", "14-22€", "$100-500", "103-510€").
+- NEVER convert GBP (£) or other third-country currencies into USD ($) or EUR (€) via exchange-rate guesses! If a fetched page renders GBP (£) due to server geolocation, keep the verified USD/EUR baseline unless explicit USD ($) or EUR (€) prices are printed on the page.
 - For Google AI Plus in DE: keep base tier "5€" (4.99€/mo), do NOT inflate to 10€ for 2 TB storage add-ons.
 - For Google AI Pro: keep annual-to-monthly range "$17-20" / "14-22€" unless monthly price changed.
 - Keep "billingNotes" <= 50 chars.

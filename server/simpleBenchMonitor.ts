@@ -1,5 +1,6 @@
 import os from 'node:os';
 import path from 'node:path';
+import { applyKnownModelAliases } from './utils/modelAliases.ts';
 import type { ManualRowMapping } from '../src/types/integrityMonitor.ts';
 import type {
   SimpleBenchCheckReport,
@@ -308,6 +309,7 @@ const STRICT_VARIANT_TOKENS = [
   'ember',
   'coder',
   'thinking',
+  'speciale',
 ];
 
 function normalizeSimpleBenchName(raw: string): ParsedSimpleBenchName {
@@ -317,6 +319,7 @@ function normalizeSimpleBenchName(raw: string): ParsedSimpleBenchName {
   s = s.replace(/\bchatgpt[-\s]*/g, 'gpt ');
   s = s.replace(/\bdeepseek\s+v(?=\d)/g, 'deepseek ');
   s = s.replace(/\bqwen(?=\d)/g, 'qwen ');
+  s = applyKnownModelAliases(s);
   s = s.replace(/\bminimax[-\s]*/g, 'minimax ');
   s = s.replace(/\bpreview\b/g, 'prev');
   s = s.replace(/\bv(?=\d+(?:\.\d+)?\b)/g, '');
@@ -336,7 +339,11 @@ function normalizeSimpleBenchName(raw: string): ParsedSimpleBenchName {
 
   const qualifiers: string[] = [];
   const baseWithoutParens = s.replace(/\(([^)]+)\)/g, (_m, inner: string) => {
-    qualifiers.push(inner.trim().toLowerCase());
+    const trimmed = inner.trim().toLowerCase();
+    qualifiers.push(trimmed);
+    if (/\bspeciale\b/.test(trimmed)) {
+      return ` ${trimmed} `;
+    }
     return ' ';
   });
 

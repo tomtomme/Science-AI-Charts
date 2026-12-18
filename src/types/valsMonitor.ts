@@ -18,6 +18,10 @@ export interface ValsLeaderboardModel {
   roundedScore: number; // Exact score (kept for backward compatibility)
   cost: number | null;
   isNewToSource: boolean;
+  /** Set when this model is no longer on live Vals (e.g. v2.3) and was discovered in a historical archive (v2.2..v1). */
+  archiveOnlyVersion?: ValsArchiveVersionKey | null;
+  /** Official historical scores across Vals archive versions (v2.2, v2.1, v2, v1). */
+  archiveScores?: Partial<Record<ValsArchiveVersionKey, number>>;
 }
 
 export interface ValsSheetModelSnapshot {
@@ -46,6 +50,19 @@ export interface ValsDiffItem {
   currentColK: number | null;
   currentColKIsBold: boolean | null;
   reason: string;
+  /** Set when this diff comes from a historical Vals archive (v2.2..v1) rather than the live leaderboard. */
+  archiveOnlyVersion?: ValsArchiveVersionKey | null;
+  /** Official historical scores across Vals archive versions (v2.2, v2.1, v2, v1). */
+  archiveScores?: Partial<Record<ValsArchiveVersionKey, number>>;
+}
+
+export interface ValsRemovedRowItem {
+  sheetRowNumber: number;
+  modelId: string;
+  displayName: string;
+  currentScore: number;
+  currentIsBold: boolean | null;
+  reason: string;
 }
 
 export interface ValsCheckReport {
@@ -60,6 +77,8 @@ export interface ValsCheckReport {
   trigger: 'manual' | 'daily_auto';
   models: ValsLeaderboardModel[];
   diffs: ValsDiffItem[];
+  removedRows?: ValsRemovedRowItem[];
+  removedCount?: number;
   unmatchedCount: number;
   missingCount: number;
   overwriteEstimateCount: number;
@@ -80,3 +99,37 @@ export interface ValsMonitorStatusResponse {
   checkIntervalHours: number;
   lastError: string | null;
 }
+
+export type ValsArchiveVersionKey = 'v2.2' | 'v2.1' | 'v2' | 'v1';
+
+export interface ValsArchiveMatchedRow {
+  sheetRowNumber: number;
+  modelId: string;
+  displayName: string;
+  valsId: string;
+  valsName: string;
+  company: string;
+  score: number;
+}
+
+export interface ValsArchiveUnmatchedModel {
+  valsId: string;
+  valsName: string;
+  company: string;
+  score: number;
+}
+
+export interface ValsArchiveVersionPlan {
+  version: ValsArchiveVersionKey;
+  sourceUrl: string;
+  updatedAt: string | null;
+  totalSourceModels: number;
+  matchedRows: ValsArchiveMatchedRow[];
+  unmatchedModels: ValsArchiveUnmatchedModel[];
+}
+
+export interface ValsArchiveBackfillResponse {
+  fetchedAt: string;
+  versions: ValsArchiveVersionPlan[];
+}
+

@@ -23,6 +23,8 @@ export interface IntegrityLeaderboardModel {
   accuracyError: number | null;
   isSiteNew: boolean;
   isNewToSource: boolean;
+  /** Optional 4-digit dated checkpoint tag extracted from integrity-bench.com/data/index.json metadata (e.g. "1017"). */
+  snapshotTag?: string | null;
 }
 
 export interface IntegritySheetModelSnapshot {

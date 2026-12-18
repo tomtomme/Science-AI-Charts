@@ -1,6 +1,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import { decodeHtmlEntities } from './utils/html.ts';
+import { applyKnownModelAliases } from './utils/modelAliases.ts';
 import type {
   IntegrityCheckReport,
   IntegrityDiffItem,
@@ -183,6 +184,43 @@ function parseIntegrityTableRowsFromHtml(
   return models;
 }
 
+function isPlausibleSnapshotTag(tag: string): boolean {
+  if (!/^\d{4}$/.test(tag)) return false;
+  if (/^20\d{2}$/.test(tag)) return false; // Exclude plain calendar years (2025, 2026, etc.)
+  const firstTwo = Number(tag.slice(0, 2));
+  const lastTwo = Number(tag.slice(2, 4));
+  const isMmDd = firstTwo >= 1 && firstTwo <= 12 && lastTwo >= 1 && lastTwo <= 31;
+  const isYyMm = firstTwo >= 24 && firstTwo <= 29 && lastTwo >= 1 && lastTwo <= 12;
+  return isMmDd || isYyMm;
+}
+
+function extractSnapshotTagFromMetadata(
+  displayName: string,
+  modelId?: string,
+  note?: string
+): string | null {
+  const baseCompact = normalizeIntegrityModelName(displayName).compactBase;
+  if (!baseCompact || baseCompact.length < 4) return null;
+
+  const sources = [modelId || '', note || ''];
+  const taggedIdRe = /\b([a-z][a-z0-9._-]*(?:-[a-z0-9._]+)*)-(\d{4})\b/gi;
+  for (const text of sources) {
+    if (!text) continue;
+    let m: RegExpExecArray | null;
+    taggedIdRe.lastIndex = 0;
+    while ((m = taggedIdRe.exec(text)) !== null) {
+      const prefix = m[1];
+      const tag = m[2];
+      if (!isPlausibleSnapshotTag(tag)) continue;
+      const prefixCompact = normalizeIntegrityModelName(prefix).compactBase;
+      if (prefixCompact === baseCompact) {
+        return tag;
+      }
+    }
+  }
+  return null;
+}
+
 export async function fetchLiveIntegrityLeaderboard(
   previousKnownIds: string[] = []
 ): Promise<{
@@ -197,18 +235,35 @@ export async function fetchLiveIntegrityLeaderboard(
   ]);
 
   let updatedAt: string | null = null;
+  const snapshotTagByCanonicalId = new Map<string, string>();
   if (indexJsonResult) {
     try {
-      const parsed = JSON.parse(indexJsonResult) as { generated_at?: string };
+      const parsed = JSON.parse(indexJsonResult) as {
+        generated_at?: string;
+        roster?: Array<{ slug?: string; display?: string; model_id?: string; note?: string }>;
+      };
       if (typeof parsed?.generated_at === 'string' && parsed.generated_at) {
         updatedAt = parsed.generated_at;
+      }
+      if (Array.isArray(parsed?.roster)) {
+        for (const entry of parsed.roster) {
+          const disp = typeof entry?.display === 'string' ? entry.display.trim() : '';
+          if (!disp) continue;
+          const tag = extractSnapshotTagFromMetadata(disp, entry.model_id, entry.note);
+          if (tag) {
+            snapshotTagByCanonicalId.set(toCanonicalIntegrityId(disp), tag);
+          }
+        }
       }
     } catch {
       // Optional metadata only
     }
   }
 
-  const models = parseIntegrityTableRowsFromHtml(html, previousKnownIds);
+  const models = parseIntegrityTableRowsFromHtml(html, previousKnownIds).map((model) => {
+    const tag = snapshotTagByCanonicalId.get(model.id) ?? null;
+    return tag ? { ...model, snapshotTag: tag } : model;
+  });
   const newlyDiscoveredIds = models.filter((m) => m.isNewToSource).map((m) => m.id);
 
   return {
@@ -230,14 +285,19 @@ function normalizeIntegrityModelName(raw: string): ParsedModelName {
   let s = (raw || '').toLowerCase().trim();
   s = s.replace(/[^\p{L}\p{N}\s()._-]/gu, ' ');
   s = s.replace(/\bchatgpt[-\s]*/g, 'gpt ');
-  s = s.replace(/\bdeepseek\s+v(?=\d)/g, 'deepseek ');
+  s = s.replace(/\bdeepseek[-\s]+v(?=\d)/g, 'deepseek ');
   s = s.replace(/\bqwen(?=\d)/g, 'qwen ');
+  s = applyKnownModelAliases(s);
   s = s.replace(/\bminimax[-\s]*/g, 'minimax ');
   s = s.replace(/(\b\d+)\.0\b/g, '$1');
 
   const qualifiers: string[] = [];
   const baseWithoutParens = s.replace(/\(([^)]+)\)/g, (_m, inner: string) => {
-    qualifiers.push(inner.trim().toLowerCase());
+    const trimmed = inner.trim().toLowerCase();
+    qualifiers.push(trimmed);
+    if (/\bspeciale\b/.test(trimmed)) {
+      return ` ${trimmed} `;
+    }
     return ' ';
   });
 
@@ -260,7 +320,10 @@ function scoreIntegrityCandidate(
   source: IntegrityLeaderboardModel,
   sheet: IntegritySheetModelSnapshot
 ): number {
-  const sNorm = normalizeIntegrityModelName(source.name);
+  const effectiveSourceName = source.snapshotTag
+    ? `${source.name} ${source.snapshotTag}`
+    : source.name;
+  const sNorm = normalizeIntegrityModelName(effectiveSourceName);
   const candidates = [
     normalizeIntegrityModelName(sheet.displayName),
     normalizeIntegrityModelName(sheet.name),
@@ -531,6 +594,7 @@ const runtime = createMonitorRuntime<
   label: 'Integrity',
   cacheFilePath: CACHE_FILE_PATH,
   sourceUrl: INTEGRITY_URL,
+  reportSchemaVersion: 2,
   initialBaselineIds: INITIAL_BASELINE_INTEGRITY_IDS,
   checkFailureFallbackMessage: 'Integrity-Bench check failed.',
   fetchLiveLeaderboard: fetchLiveIntegrityLeaderboard,

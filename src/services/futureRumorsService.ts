@@ -11,11 +11,15 @@ import {
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { buildAuthJsonHeaders, parseMonitorJsonResponse } from './monitorApiClient';
 import {
+  batchUpdateCellsGrid,
   batchUpdateSheetCells,
   CellUpdateSpec,
   columnIndexToA1,
+  deleteWholeRowPreservingLookupTable,
   fetchSheetValues,
+  GridRangeCellBlock,
   quoteSheetTitle,
+  reorderSheetBlockRowsInPlace,
   replaceAndInsertMultipleRows,
 } from './googleSheetsService';
 import {
@@ -280,6 +284,110 @@ export function syncFutureModelRename(
     aaModelName: syncAaModelNameOnRename(prev.aaModelName, nextModelName),
     apiModelName: syncApiModelNameOnRename(prev.apiModelName, nextModelName),
   };
+}
+
+function escapeSheetsStringLiteral(raw: string): string {
+  return raw.replace(/"/g, '""');
+}
+
+/**
+ * Builds a canonical (locale-independent) Google Sheets formula for Col B (`colNameLabel`) on a Future row
+ * that dynamically derives `<Flag> 🔮 <Model Name>` from Col AI (`colModelName`) + Col AV (`colModelCreator`)
+ * via the Favicon/Flag Lookup Table (`BF:BH`). Editing Col AI or Col AV directly in Sheets keeps Col B in sync.
+ */
+export function buildFutureNameLabelFormula(
+  rowNum: number,
+  layout: SheetColumnLayout,
+  fallbackFlag?: string
+): string | null {
+  if (layout.colModelName < 0 || layout.colModelCreator < 0) return null;
+  const aiRef = `${columnIndexToA1(layout.colModelName)}${rowNum}`;
+  const avRef = `${columnIndexToA1(layout.colModelCreator)}${rowNum}`;
+  const safeFallback = escapeSheetsStringLiteral((fallbackFlag || '').trim() || '🌐');
+  if (
+    typeof layout.colCompany === 'number' &&
+    layout.colCompany >= 0 &&
+    typeof layout.colFlag === 'number' &&
+    layout.colFlag >= layout.colCompany
+  ) {
+    const bfCol = columnIndexToA1(layout.colCompany);
+    const bhCol = columnIndexToA1(layout.colFlag);
+    const flagColIdx = layout.colFlag - layout.colCompany + 1;
+    return `=IF(TRIM(${aiRef})="","",IFNA(VLOOKUP(TRIM(REGEXREPLACE(${avRef},"\\s*\\([^)]*\\)","")),$${bfCol}$35:$${bhCol},${flagColIdx},FALSE),"${safeFallback}")&" 🔮 "&TRIM(${aiRef}))`;
+  }
+  return `=IF(TRIM(${aiRef})="","","${safeFallback} 🔮 "&TRIM(${aiRef}))`;
+}
+
+/**
+ * Builds a canonical Google Sheets formula for Col C (`colCreatorYear`) on a Future row
+ * referencing Col AV (`colModelCreator`) and Col AU (`colReleaseDate`), handling both native
+ * Sheets Date serial numbers and ISO YYYY-MM-DD text cells across DE/EN locales.
+ */
+export function buildFutureCreatorYearFormula(
+  rowNum: number,
+  layout: SheetColumnLayout
+): string | null {
+  if (layout.colModelCreator < 0 || layout.colReleaseDate < 0) return null;
+  const avRef = `${columnIndexToA1(layout.colModelCreator)}${rowNum}`;
+  const auRef = `${columnIndexToA1(layout.colReleaseDate)}${rowNum}`;
+  return `=IF(AND(TRIM(${avRef})="",TRIM(TO_TEXT(${auRef}))=""),"",TRIM(REGEXREPLACE(${avRef},"\\s*\\([^)]*\\)",""))&IF(ISNUMBER(${auRef})," "&CHOOSE(MONTH(${auRef}),"Jan","Feb","Mär","Apr","Mai","Jun","Jul","Aug","Sep","Okt","Nov","Dez")&" "&RIGHT(YEAR(${auRef}),2),IF(REGEXMATCH(TRIM(TO_TEXT(${auRef})),"^\\d{4}-\\d{2}-\\d{2}$")," "&CHOOSE(VALUE(MID(TRIM(TO_TEXT(${auRef})),6,2)),"Jan","Feb","Mär","Apr","Mai","Jun","Jul","Aug","Sep","Okt","Nov","Dez")&" "&MID(TRIM(TO_TEXT(${auRef})),3,2),"")))`;
+}
+
+/**
+ * Builds a canonical formula for Col AW (`colAaModelName`) linked to Col AI (`colModelName`),
+ * preserving any trailing parenthesized effort/variant tag like `(Pro)` or `(Max)`.
+ */
+export function buildFutureAaModelNameFormula(
+  rowNum: number,
+  layout: SheetColumnLayout,
+  aaModelName: string | undefined,
+  canonicalModelName: string
+): string | null {
+  if (layout.colModelName < 0) return null;
+  const aiRef = `${columnIndexToA1(layout.colModelName)}${rowNum}`;
+  const cleanCanonical = canonicalModelName.replace(/^🔮\s*/, '').trim();
+  const cleanAa = (aaModelName || '').replace(/^🔮\s*/, '').trim();
+  if (!cleanAa || cleanAa.toLowerCase() === cleanCanonical.toLowerCase()) {
+    return `=TRIM(${aiRef})`;
+  }
+  const suffixMatch = cleanAa.match(/^(.*?)\s*(\([^)]+\))$/);
+  if (
+    suffixMatch &&
+    suffixMatch[1].trim().toLowerCase() === cleanCanonical.toLowerCase()
+  ) {
+    return `=TRIM(${aiRef})&" ${escapeSheetsStringLiteral(suffixMatch[2])}"`;
+  }
+  return null;
+}
+
+/**
+ * Builds a canonical formula for Col AY (`colApiModelName`) linked to Col AI (`colModelName`)
+ * when the API slug matches the standard kebab-case slug (with optional `provider/` namespace).
+ * Returns `null` for distinct codename slugs (e.g. `mistral-nemochonk-flash`) so explicit slugs are preserved.
+ */
+export function buildFutureApiModelNameFormula(
+  rowNum: number,
+  layout: SheetColumnLayout,
+  apiModelName: string | undefined,
+  canonicalModelName: string
+): string | null {
+  if (layout.colModelName < 0) return null;
+  const aiRef = `${columnIndexToA1(layout.colModelName)}${rowNum}`;
+  const expectedSlug = toModelApiSlug(canonicalModelName);
+  const cleanApi = (apiModelName || '').trim();
+  const slugExpr = `LOWER(REGEXREPLACE(REGEXREPLACE(TRIM(${aiRef}),"[^a-zA-Z0-9.+-]+","-"),"^-+|-+$",""))`;
+  if (!cleanApi || (expectedSlug && cleanApi.toLowerCase() === expectedSlug)) {
+    return `=${slugExpr}`;
+  }
+  const slashIdx = cleanApi.lastIndexOf('/');
+  if (slashIdx > 0 && expectedSlug) {
+    const prefix = cleanApi.slice(0, slashIdx + 1);
+    const tail = cleanApi.slice(slashIdx + 1);
+    if (tail.toLowerCase() === expectedSlug) {
+      return `="${escapeSheetsStringLiteral(prefix)}"&${slugExpr}`;
+    }
+  }
+  return null;
 }
 
 /**
@@ -580,31 +688,124 @@ export function findExistingFutureRowRange(
   };
 }
 
+export interface DeleteFutureRowParams {
+  spreadsheetId: string;
+  sheetId: number;
+  sheetTitle: string;
+  layout: SheetColumnLayout;
+  deleteRow1Based: number;
+  existingFutureRange: { startRow1Based: number; endRow1BasedInclusive: number; count: number } | null;
+  accessToken: string;
+}
+
+/**
+ * Deletes an existing Future rumor row from Google Sheets while protecting the right-hand
+ * Favicon & Link Lookup Table (`BF:BH`).
+ */
+export async function deleteFutureRowFromSheet(params: DeleteFutureRowParams): Promise<void> {
+  const {
+    spreadsheetId,
+    sheetId,
+    sheetTitle,
+    layout,
+    deleteRow1Based,
+    accessToken,
+  } = params;
+
+  const minProtectedRow = Math.max(36, layout.historyStartRow || 36);
+  if (!Number.isFinite(deleteRow1Based) || deleteRow1Based < minProtectedRow) {
+    throw new Error(`Refusing to delete protected row ${deleteRow1Based}.`);
+  }
+
+  const maxTableColExclusive =
+    typeof layout.colCompany === 'number' && layout.colCompany > 40 ? layout.colCompany : 56;
+
+  await deleteWholeRowPreservingLookupTable({
+    spreadsheetId,
+    sheetId,
+    sheetTitle,
+    deleteRow1Based,
+    maxTableColumnExclusive: maxTableColExclusive,
+    accessToken,
+  });
+}
+
 export interface ApplyFutureRumorDiffUpdatesParams {
   spreadsheetId: string;
+  sheetId?: number;
   sheetTitle: string;
   layout: SheetColumnLayout;
   updates: FutureRumorDiffUpdate[];
+  existingFutureRange?: { startRow1Based: number; endRow1BasedInclusive: number; count: number } | null;
   accessToken: string;
   rawRows?: string[][];
 }
 
 /**
  * Applies selected diff updates to EXISTING future model rows in-place (zero rows inserted or deleted!).
- * Keeps all name-dependent columns (Col AU Model Name, Col AW AA Model Name, Col AY API Model Name) in sync
- * and writes Col AE cleanly without `🔮` or `[Prognose]`.
+ * Keeps all name/date-dependent columns (Col B Name Label, Col C Creator/Date, Col AI Model Name,
+ * Col AW AA Model Name, Col AY API Model Name) synchronized via live locale-safe Sheet formulas so
+ * subsequent manual edits in Google Sheets propagate automatically, and chronologically re-sorts
+ * the Future block in-place whenever any release date changes.
  */
 export async function applyFutureRumorDiffUpdatesToSheet(
   params: ApplyFutureRumorDiffUpdatesParams
-): Promise<{ totalUpdatedCells: number; updatedRowCount: number }> {
-  const { spreadsheetId, sheetTitle, layout, updates, accessToken, rawRows } = params;
+): Promise<{ totalUpdatedCells: number; updatedRowCount: number; reorderedRowCount: number }> {
+  const {
+    spreadsheetId,
+    sheetId,
+    sheetTitle,
+    layout,
+    updates,
+    existingFutureRange,
+    accessToken,
+    rawRows,
+  } = params;
   if (updates.length === 0) {
-    return { totalUpdatedCells: 0, updatedRowCount: 0 };
+    return { totalUpdatedCells: 0, updatedRowCount: 0, reorderedRowCount: 0 };
   }
 
   const quotedTab = quoteSheetTitle(sheetTitle);
   const cellUpdates: CellUpdateSpec[] = [];
+  const formulaBlocks: GridRangeCellBlock[] = [];
   const touchedRows = new Set<number>();
+  const dateOverridesByRow = new Map<number, string>();
+
+  // Inspect Row 32..35 spilling =MAP formulas so we never overwrite a spilling column
+  const spillingFormulaCols = new Set<number>();
+  const minProtectedModelRow = Math.max(36, layout.historyStartRow || 36);
+  try {
+    const formulaRows = await fetchSheetValues(spreadsheetId, sheetTitle, accessToken, 'FORMULA');
+    const scanStart0 = Math.max(0, minProtectedModelRow - 5);
+    const scanEnd0 = Math.min(formulaRows.length - 1, minProtectedModelRow - 2);
+    for (let r0 = scanStart0; r0 <= scanEnd0; r0++) {
+      const fRow = formulaRows[r0] || [];
+      for (let c = 0; c < fRow.length; c++) {
+        const cellFormula = (fRow[c] || '').trim();
+        if (/^=.*\b(MAP|ARRAYFORMULA|BYROW)\s*\(/i.test(cellFormula)) {
+          spillingFormulaCols.add(c);
+        }
+      }
+    }
+  } catch {
+    // Non-fatal; fall back safely
+  }
+
+  const pushFormulaOrPlain = (rowNum: number, col0Based: number, formula: string | null, plainVal: string) => {
+    if (col0Based < 0 || spillingFormulaCols.has(col0Based)) return;
+    if (formula && typeof sheetId === 'number') {
+      formulaBlocks.push({
+        startRow0Based: rowNum - 1,
+        startCol0Based: col0Based,
+        rows: [[formula]],
+      });
+    } else {
+      cellUpdates.push({
+        range: `${quotedTab}!${columnIndexToA1(col0Based)}${rowNum}`,
+        value: plainVal,
+      });
+    }
+  };
 
   for (const upd of updates) {
     const rowNum = upd.sheetRowNumber;
@@ -613,36 +814,40 @@ export async function applyFutureRumorDiffUpdatesToSheet(
 
     const cleanExistingName = upd.existingModelName.replace(/^🔮\s*/, '').trim();
     const cleanProposedName = upd.proposedModelName.replace(/^🔮\s*/, '').trim();
-    if (
-      cleanProposedName &&
-      cleanProposedName !== cleanExistingName &&
-      layout.colModelName >= 0
-    ) {
-      // Col AU stores the canonical model name WITHOUT `🔮` (Col B formula adds flag + 🔮)
+    const nameChanged = Boolean(cleanProposedName) && cleanProposedName !== cleanExistingName;
+
+    const cleanProposedCompany = extractCanonicalCompanyName(upd.proposedCompanyName);
+    const companyChanged =
+      Boolean(cleanProposedCompany) && cleanProposedCompany !== upd.existingCompanyName.trim();
+
+    const cleanProposedDate = upd.proposedReleaseDate.trim();
+    const dateChanged =
+      Boolean(cleanProposedDate) && cleanProposedDate !== upd.existingReleaseDate.trim();
+
+    const finalName = cleanProposedName || cleanExistingName;
+    const finalCompany = cleanProposedCompany || upd.existingCompanyName.trim();
+    const finalDate = cleanProposedDate || upd.existingReleaseDate.trim();
+
+    if (nameChanged && layout.colModelName >= 0) {
       cellUpdates.push({
         range: `${quotedTab}!${columnIndexToA1(layout.colModelName)}${rowNum}`,
         value: cleanProposedName,
       });
       if (typeof layout.colAaModelName === 'number' && layout.colAaModelName >= 0) {
         const existingAa = rawRow ? (rawRow[layout.colAaModelName] || '').trim() : '';
-        cellUpdates.push({
-          range: `${quotedTab}!${columnIndexToA1(layout.colAaModelName)}${rowNum}`,
-          value: syncAaModelNameOnRename(existingAa, cleanProposedName),
-        });
+        const nextAa = syncAaModelNameOnRename(existingAa, cleanProposedName);
+        const aaFormula = buildFutureAaModelNameFormula(rowNum, layout, nextAa, cleanProposedName);
+        pushFormulaOrPlain(rowNum, layout.colAaModelName, aaFormula, nextAa);
       }
       if (typeof layout.colApiModelName === 'number' && layout.colApiModelName >= 0) {
         const existingApi = rawRow ? (rawRow[layout.colApiModelName] || '').trim() : '';
-        cellUpdates.push({
-          range: `${quotedTab}!${columnIndexToA1(layout.colApiModelName)}${rowNum}`,
-          value: syncApiModelNameOnRename(existingApi, cleanProposedName),
-        });
+        const nextApi = syncApiModelNameOnRename(existingApi, cleanProposedName);
+        const apiFormula = buildFutureApiModelNameFormula(rowNum, layout, nextApi, cleanProposedName);
+        pushFormulaOrPlain(rowNum, layout.colApiModelName, apiFormula, nextApi);
       }
       touchedRows.add(rowNum);
     }
 
-    const cleanProposedCompany = extractCanonicalCompanyName(upd.proposedCompanyName);
-    const companyChanged =
-      Boolean(cleanProposedCompany) && cleanProposedCompany !== upd.existingCompanyName.trim();
     if (companyChanged && layout.colModelCreator >= 0) {
       cellUpdates.push({
         range: `${quotedTab}!${columnIndexToA1(layout.colModelCreator)}${rowNum}`,
@@ -651,24 +856,39 @@ export async function applyFutureRumorDiffUpdatesToSheet(
       touchedRows.add(rowNum);
     }
 
-    const cleanProposedDate = upd.proposedReleaseDate.trim();
-    const dateChanged =
-      Boolean(cleanProposedDate) && cleanProposedDate !== upd.existingReleaseDate.trim();
+    if ((nameChanged || companyChanged) && layout.colNameLabel >= 0 && !spillingFormulaCols.has(layout.colNameLabel)) {
+      const rawExistingLabel = rawRow ? (rawRow[layout.colNameLabel] || '').trim() : '';
+      const existingFlagMatch = rawExistingLabel.match(/^([\uD83C][\uDDE6-\uDDFF][\uD83C][\uDDE6-\uDDFF]|🌐)/);
+      const fallbackFlag = existingFlagMatch ? existingFlagMatch[1] : '🌐';
+      const labelFormula = buildFutureNameLabelFormula(rowNum, layout, fallbackFlag);
+      pushFormulaOrPlain(
+        rowNum,
+        layout.colNameLabel,
+        labelFormula,
+        `${fallbackFlag} 🔮 ${finalName}`
+      );
+      touchedRows.add(rowNum);
+    }
+
     if (dateChanged && layout.colReleaseDate >= 0) {
       cellUpdates.push({
         range: `${quotedTab}!${columnIndexToA1(layout.colReleaseDate)}${rowNum}`,
         value: cleanProposedDate,
       });
+      if (/^\d{4}-\d{2}-\d{2}$/.test(cleanProposedDate)) {
+        dateOverridesByRow.set(rowNum, cleanProposedDate);
+      }
       touchedRows.add(rowNum);
     }
 
     if ((companyChanged || dateChanged) && layout.colCreatorYear >= 0) {
-      const finalCompany = cleanProposedCompany || upd.existingCompanyName.trim();
-      const finalDate = cleanProposedDate || upd.existingReleaseDate.trim();
-      cellUpdates.push({
-        range: `${quotedTab}!${columnIndexToA1(layout.colCreatorYear)}${rowNum}`,
-        value: formatFutureCreatorColC(finalCompany, finalDate),
-      });
+      const creatorFormula = buildFutureCreatorYearFormula(rowNum, layout);
+      pushFormulaOrPlain(
+        rowNum,
+        layout.colCreatorYear,
+        creatorFormula,
+        formatFutureCreatorColC(finalCompany, finalDate)
+      );
       touchedRows.add(rowNum);
     }
 
@@ -750,14 +970,49 @@ export async function applyFutureRumorDiffUpdatesToSheet(
     }
   }
 
-  if (cellUpdates.length === 0) {
-    return { totalUpdatedCells: 0, updatedRowCount: 0 };
+  if (cellUpdates.length === 0 && formulaBlocks.length === 0) {
+    return { totalUpdatedCells: 0, updatedRowCount: 0, reorderedRowCount: 0 };
   }
 
-  const res = await batchUpdateSheetCells(spreadsheetId, cellUpdates, accessToken);
+  let totalUpdatedCells = 0;
+  if (cellUpdates.length > 0) {
+    const res = await batchUpdateSheetCells(spreadsheetId, cellUpdates, accessToken);
+    totalUpdatedCells += res.totalUpdatedCells;
+  }
+  if (formulaBlocks.length > 0 && typeof sheetId === 'number') {
+    const fRes = await batchUpdateCellsGrid(spreadsheetId, sheetId, formulaBlocks, accessToken);
+    totalUpdatedCells += fRes.totalUpdatedCells;
+  }
+
+  // Chronologically re-sort the Future block in-place whenever any release date changed
+  let reorderedRowCount = 0;
+  if (
+    dateOverridesByRow.size > 0 &&
+    typeof sheetId === 'number' &&
+    existingFutureRange &&
+    existingFutureRange.endRow1BasedInclusive > existingFutureRange.startRow1Based &&
+    existingFutureRange.startRow1Based >= minProtectedModelRow
+  ) {
+    const maxTableColExclusive =
+      typeof layout.colCompany === 'number' && layout.colCompany > 40 ? layout.colCompany : 56;
+    const sortRes = await reorderSheetBlockRowsInPlace({
+      spreadsheetId,
+      sheetId,
+      sheetTitle,
+      startRow1Based: existingFutureRange.startRow1Based,
+      endRow1BasedInclusive: existingFutureRange.endRow1BasedInclusive,
+      colReleaseDate0Based: layout.colReleaseDate,
+      maxTableColumnExclusive: maxTableColExclusive,
+      accessToken,
+      dateOverridesByRow1Based: dateOverridesByRow,
+    });
+    reorderedRowCount = sortRes.reorderedRowCount;
+  }
+
   return {
-    totalUpdatedCells: res.totalUpdatedCells,
+    totalUpdatedCells,
     updatedRowCount: touchedRows.size,
+    reorderedRowCount,
   };
 }
 
@@ -1031,8 +1286,13 @@ export async function writeFutureRumorsToSheet(
   const buildRowUpdates = (
     rumor: FutureRumorModel,
     rowNum: number
-  ): { updates: CellUpdateSpec[]; formattedCols: Map<number, string> } => {
+  ): {
+    updates: CellUpdateSpec[];
+    formulaBlocks: GridRangeCellBlock[];
+    formattedCols: Map<number, string>;
+  } => {
     const updates: CellUpdateSpec[] = [];
+    const formulaBlocks: GridRangeCellBlock[] = [];
     const formattedCols = new Map<number, string>();
 
     const canonicalCreator = extractCanonicalCompanyName(rumor.companyName);
@@ -1056,11 +1316,37 @@ export async function writeFutureRumorsToSheet(
     const cleanStory = stripStorylineForecastPrefix(rumor.storyline);
     const storylineWithSource = `${cleanStory}${sourceSuffix}`;
 
+    const hasConcreteDate = /^\d{4}-\d{2}-\d{2}$/.test((rumor.estimatedReleaseDate || '').trim());
+
     if (!spillingFormulaCols.has(layout.colNameLabel)) {
-      updates.push({ range: `${quotedTab}!${colNameLetter}${rowNum}`, value: nameLabel });
+      const labelFormula = buildFutureNameLabelFormula(rowNum, layout, cleanFlag || '🌐');
+      if (labelFormula) {
+        formulaBlocks.push({
+          startRow0Based: rowNum - 1,
+          startCol0Based: layout.colNameLabel,
+          rows: [[labelFormula]],
+        });
+      } else {
+        updates.push({ range: `${quotedTab}!${colNameLetter}${rowNum}`, value: nameLabel });
+      }
     }
+
+    if (!spillingFormulaCols.has(layout.colCreatorYear)) {
+      const creatorFormula = hasConcreteDate
+        ? buildFutureCreatorYearFormula(rowNum, layout)
+        : null;
+      if (creatorFormula) {
+        formulaBlocks.push({
+          startRow0Based: rowNum - 1,
+          startCol0Based: layout.colCreatorYear,
+          rows: [[creatorFormula]],
+        });
+      } else {
+        updates.push({ range: `${quotedTab}!${colCreatorYearLetter}${rowNum}`, value: creatorWindow });
+      }
+    }
+
     updates.push(
-      { range: `${quotedTab}!${colCreatorYearLetter}${rowNum}`, value: creatorWindow },
       { range: `${quotedTab}!${colStorylineLetter}${rowNum}`, value: storylineWithSource },
       { range: `${quotedTab}!${colModelNameLetter}${rowNum}`, value: rumor.modelName.trim() },
       {
@@ -1069,7 +1355,7 @@ export async function writeFutureRumorsToSheet(
       }
     );
 
-    if (/^\d{4}-\d{2}-\d{2}$/.test((rumor.estimatedReleaseDate || '').trim())) {
+    if (hasConcreteDate) {
       updates.push({
         range: `${quotedTab}!${colReleaseDateLetter}${rowNum}`,
         value: rumor.estimatedReleaseDate.trim(),
@@ -1206,20 +1492,48 @@ export async function writeFutureRumorsToSheet(
     }
 
     const aaNameVal = (rumor.aaModelName || rumor.modelName || '').trim();
-    if (aaNameVal && typeof layout.colAaModelName === 'number' && layout.colAaModelName >= 0) {
-      updates.push({
-        range: `${quotedTab}!${columnIndexToA1(layout.colAaModelName)}${rowNum}`,
-        value: aaNameVal,
-      });
+    if (
+      aaNameVal &&
+      typeof layout.colAaModelName === 'number' &&
+      layout.colAaModelName >= 0 &&
+      !spillingFormulaCols.has(layout.colAaModelName)
+    ) {
+      const aaFormula = buildFutureAaModelNameFormula(rowNum, layout, aaNameVal, rumor.modelName);
+      if (aaFormula) {
+        formulaBlocks.push({
+          startRow0Based: rowNum - 1,
+          startCol0Based: layout.colAaModelName,
+          rows: [[aaFormula]],
+        });
+      } else {
+        updates.push({
+          range: `${quotedTab}!${columnIndexToA1(layout.colAaModelName)}${rowNum}`,
+          value: aaNameVal,
+        });
+      }
     }
 
     const defaultSlug = toModelApiSlug(rumor.modelName);
     const apiModelVal = (rumor.apiModelName || defaultSlug).trim();
-    if (apiModelVal && typeof layout.colApiModelName === 'number' && layout.colApiModelName >= 0) {
-      updates.push({
-        range: `${quotedTab}!${columnIndexToA1(layout.colApiModelName)}${rowNum}`,
-        value: apiModelVal,
-      });
+    if (
+      apiModelVal &&
+      typeof layout.colApiModelName === 'number' &&
+      layout.colApiModelName >= 0 &&
+      !spillingFormulaCols.has(layout.colApiModelName)
+    ) {
+      const apiFormula = buildFutureApiModelNameFormula(rowNum, layout, apiModelVal, rumor.modelName);
+      if (apiFormula) {
+        formulaBlocks.push({
+          startRow0Based: rowNum - 1,
+          startCol0Based: layout.colApiModelName,
+          rows: [[apiFormula]],
+        });
+      } else {
+        updates.push({
+          range: `${quotedTab}!${columnIndexToA1(layout.colApiModelName)}${rowNum}`,
+          value: apiModelVal,
+        });
+      }
     }
 
     if (
@@ -1244,7 +1558,7 @@ export async function writeFutureRumorsToSheet(
       });
     }
 
-    return { updates, formattedCols };
+    return { updates, formulaBlocks, formattedCols };
   };
 
   // Sort incoming new rumors strictly descending (undated TBA first, then farthest future -> nearest future)
@@ -1263,10 +1577,15 @@ export async function writeFutureRumorsToSheet(
       deleteRange1Based.endRow1BasedInclusive - deleteRange1Based.startRow1Based + 1;
     const insertAtRow1Based = Math.max(minProtectedModelRow, firstReleasedHistoryRow - deletedCount);
     const allUpdates: CellUpdateSpec[] = [];
+    const allFormulaBlocks: GridRangeCellBlock[] = [];
     const mergedFormattedCols = new Map<number, string>();
     sortedRumors.forEach((rumor, idx) => {
-      const { updates, formattedCols } = buildRowUpdates(rumor, insertAtRow1Based + idx);
+      const { updates, formulaBlocks, formattedCols } = buildRowUpdates(
+        rumor,
+        insertAtRow1Based + idx
+      );
       allUpdates.push(...updates);
+      allFormulaBlocks.push(...formulaBlocks);
       formattedCols.forEach((pat, col) => mergedFormattedCols.set(col, pat));
     });
 
@@ -1291,7 +1610,6 @@ export async function writeFutureRumorsToSheet(
           textForegroundColor: { red: 0.28, green: 0.21, blue: 0.54 },
           italic: true,
           bold: false,
-          bottomSeparatorBorderColor: { red: 0.55, green: 0.46, blue: 0.88 },
           numberFormatCols: [
             ...Array.from(mergedFormattedCols.entries()).map(([col0Based, pattern]) => ({
               col0Based,
@@ -1305,8 +1623,18 @@ export async function writeFutureRumorsToSheet(
       accessToken
     );
 
+    let extraFormulaCells = 0;
+    if (allFormulaBlocks.length > 0) {
+      const fRes = await batchUpdateCellsGrid(spreadsheetId, sheetId, allFormulaBlocks, accessToken);
+      extraFormulaCells = fRes.totalUpdatedCells;
+    }
+
     const insertedRows = sortedRumors.map((_, idx) => result.insertedStartRow + idx);
-    return { ...result, insertedRows };
+    return {
+      ...result,
+      totalUpdatedCells: result.totalUpdatedCells + extraFormulaCells,
+      insertedRows,
+    };
   }
 
   // Non-destructive chronological insertion (newer / farther future always higher up):
@@ -1335,7 +1663,7 @@ export async function writeFutureRumorsToSheet(
     });
 
     const rowNum = placement.insertAtRow1Based;
-    const { updates, formattedCols } = buildRowUpdates(rumor, rowNum);
+    const { updates, formulaBlocks, formattedCols } = buildRowUpdates(rumor, rowNum);
 
     const res = await replaceAndInsertMultipleRows(
       spreadsheetId,
@@ -1361,12 +1689,6 @@ export async function writeFutureRumorsToSheet(
           textForegroundColor: { red: 0.28, green: 0.21, blue: 0.54 },
           italic: true,
           bold: false,
-          ...(placement.becomesLastFutureRow
-            ? {
-                bottomSeparatorBorderColor: { red: 0.55, green: 0.46, blue: 0.88 },
-                clearBottomBorderOnRow1Based: placement.previousLastFutureRow1Based,
-              }
-            : {}),
           numberFormatCols: [
             ...Array.from(formattedCols.entries()).map(([col0Based, pattern]) => ({
               col0Based,
@@ -1381,6 +1703,10 @@ export async function writeFutureRumorsToSheet(
     );
 
     totalUpdatedCells += res.totalUpdatedCells;
+    if (formulaBlocks.length > 0) {
+      const fRes = await batchUpdateCellsGrid(spreadsheetId, sheetId, formulaBlocks, accessToken);
+      totalUpdatedCells += fRes.totalUpdatedCells;
+    }
     // Update previously recorded inserted row indices if this insert landed above them
     for (let j = 0; j < insertedRows.length; j++) {
       if (insertedRows[j] >= rowNum) insertedRows[j] += 1;

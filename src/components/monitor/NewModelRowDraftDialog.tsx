@@ -28,18 +28,18 @@ const BENCHMARK_FIELDS: Array<{
   labelDe: string;
   labelEn: string;
 }> = [
-  { key: 'iq', labelDe: 'IQ (AA v5)', labelEn: 'IQ (AA v5)' },
+  { key: 'iq', labelDe: 'IQ (AA)', labelEn: 'IQ (AA)' },
   {
     key: 'nonHallucination',
-    labelDe: 'Faktentreue (v1.1)',
-    labelEn: 'Non-Hallu (v1.1)',
+    labelDe: 'Faktentreue (AA)',
+    labelEn: 'Non-Hallu (AA)',
   },
-  { key: 'accuracy', labelDe: 'Faktenwissen (v1.1)', labelEn: 'Accuracy (v1.1)' },
+  { key: 'accuracy', labelDe: 'Faktenwissen (AA)', labelEn: 'Accuracy (AA)' },
   { key: 'integrity', labelDe: 'Integrity (-300..100)', labelEn: 'Integrity (-300..100)' },
   { key: 'mlcr', labelDe: 'MLCR-AA', labelEn: 'MLCR-AA' },
   { key: 'excelAgent', labelDe: 'Excel-Analyst', labelEn: 'ExcelAgent' },
   { key: 'gdpx', labelDe: 'GDPx', labelEn: 'GDPx' },
-  { key: 'vals', labelDe: 'Vals Index v2.2', labelEn: 'Vals Index v2.2' },
+  { key: 'vals', labelDe: 'Vals Index', labelEn: 'Vals Index' },
   { key: 'simpleBench', labelDe: 'SimpleBench (alt)', labelEn: 'SimpleBench (old)' },
   { key: 'mmmuPro', labelDe: 'MMMU-Pro (alt)', labelEn: 'MMMU-Pro (old)' },
 ];
@@ -149,7 +149,11 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = Rea
             </div>
             <div className="min-w-0">
               <h3 id="new-model-row-draft-title" className="text-sm font-bold text-slate-900 dark:text-white leading-tight">
-                {lang === 'de'
+                {form.graduatingFutureRowNumber
+                  ? lang === 'de'
+                    ? `Zukunftsmodell „${form.graduatingFutureDisplayName || form.canonicalName}“ als Release migrieren (Zeile ${effectiveInsertRow})`
+                    : `Migrate Future model "${form.graduatingFutureDisplayName || form.canonicalName}" to Released (Row ${effectiveInsertRow})`
+                  : lang === 'de'
                   ? `Komplette Zeile für „${form.canonicalName}“ anlegen (Zeile ${effectiveInsertRow})`
                   : `Create complete Sheet row for "${form.canonicalName}" (Row ${effectiveInsertRow})`}
               </h3>
@@ -170,6 +174,13 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = Rea
 
         {/* Body */}
         <div className="flex-1 min-h-0 p-4 sm:p-5 overflow-y-auto space-y-4 text-xs">
+          {form.graduatingFutureRowNumber && (
+            <div className="px-3 py-2 rounded-lg border border-violet-300 dark:border-violet-700 bg-violet-50/80 dark:bg-violet-950/40 text-violet-900 dark:text-violet-200">
+              {lang === 'de'
+                ? `🔮→🚀 Migration: Zukunftszeile #${form.graduatingFutureRowNumber} („${form.graduatingFutureDisplayName || form.canonicalName}“) wird beim Speichern durch diese neu recherchierte Release-Zeile (Name, Scores, Links, Preise, Storyline & API-Infos) ersetzt.`
+                : `🔮→🚀 Migration: Future row #${form.graduatingFutureRowNumber} ("${form.graduatingFutureDisplayName || form.canonicalName}") will be replaced by this newly researched release row (name, scores, links, prices, storyline & API info).`}
+            </div>
+          )}
           {form.researchNote && (
             <div className="px-3 py-2 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 text-amber-800 dark:text-amber-200">
               {form.researchNote}
@@ -422,6 +433,29 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = Rea
                 );
               })}
             </div>
+            {form.valsArchiveScores && Object.keys(form.valsArchiveScores).length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-cyan-200 dark:border-cyan-900 bg-cyan-50/60 dark:bg-cyan-950/30 text-[11px] text-cyan-900 dark:text-cyan-200">
+                <span className="font-semibold">
+                  {lang === 'de'
+                    ? 'Vals-Archivspalten (wird fett eingetragen):'
+                    : 'Vals archive columns (written in bold):'}
+                </span>
+                {(['v2.2', 'v2.1', 'v2', 'v1'] as const)
+                  .filter((v) => typeof form.valsArchiveScores?.[v] === 'number')
+                  .map((v) => {
+                    const val = form.valsArchiveScores?.[v] as number;
+                    const fmt = lang === 'de' ? val.toFixed(2).replace('.', ',') : val.toFixed(2);
+                    return (
+                      <span
+                        key={v}
+                        className="px-1.5 py-0.5 rounded bg-cyan-100 dark:bg-cyan-900/60 font-mono font-bold"
+                      >
+                        {v}: {fmt}
+                      </span>
+                    );
+                  })}
+              </div>
+            )}
           </div>
 
           {/* Storyline, Links & Pricing */}
@@ -557,10 +591,18 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = Rea
             <span>
               {isWriting
                 ? lang === 'de'
-                  ? 'Schreibe komplette Zeile…'
+                  ? form.graduatingFutureRowNumber
+                    ? 'Migriere & schreibe Zeile…'
+                    : 'Schreibe komplette Zeile…'
+                  : form.graduatingFutureRowNumber
+                  ? 'Migrating & writing row…'
                   : 'Writing complete row…'
                 : lang === 'de'
-                ? 'Komplette Zeile in Tabelle schreiben'
+                ? form.graduatingFutureRowNumber
+                  ? 'Zukunftsmodell migrieren & schreiben'
+                  : 'Komplette Zeile in Tabelle schreiben'
+                : form.graduatingFutureRowNumber
+                ? 'Migrate Future Model & Write Row'
                 : 'Write complete row to Sheet'}
             </span>
           </button>

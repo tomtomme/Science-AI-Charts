@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { applyKnownModelAliases } from './utils/modelAliases.ts';
 import type {
   AaCheckReport,
   AaDiffItem,
@@ -11,7 +12,9 @@ import type {
   AaMetricKey,
   AaMetricValues,
   AaMonitorStatusResponse,
+  AaRemovedMetricItem,
   AaSheetModelSnapshot,
+  AaVersionLabels,
 } from '../src/types/aaMonitor.ts';
 import { AA_METRIC_KEYS } from '../src/types/aaMonitor.ts';
 import type { ManualRowMapping } from '../src/types/integrityMonitor.ts';
@@ -25,6 +28,13 @@ import {
 } from './utils/monitorBase.ts';
 
 const AA_LEADERBOARD_URL = 'https://artificialanalysis.ai/leaderboards/models';
+const AA_EVAL_API_URLS = {
+  iq: 'https://artificialanalysis.ai/api/evaluations/artificial-analysis-intelligence-index/models',
+  omniscience: 'https://artificialanalysis.ai/api/evaluations/omniscience/models',
+  mmmuPro: 'https://artificialanalysis.ai/api/evaluations/mmmu-pro/models',
+  mlcr: 'https://artificialanalysis.ai/api/evaluations/mlcr-aa/models',
+  excelAgent: 'https://artificialanalysis.ai/api/evaluations/aa-analyst-agent/models',
+} as const;
 const CACHE_FILE_PATH = path.join(os.tmpdir(), 'science-iq-aa-monitor-cache-v1.json');
 const MODALITY_CACHE_PATH = path.join(os.tmpdir(), 'science-iq-aa-modality-cache-v2.json');
 const MODALITY_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
@@ -190,6 +200,44 @@ interface RawAaLeaderboardModel {
   price1mOutputTokens?: number | null;
 }
 
+interface RawAaEvalArchiveModel {
+  id?: string;
+  slug?: string;
+  name?: string;
+  shortName?: string;
+  suffix?: string | null;
+  release?: {
+    slug?: string;
+    name?: string;
+  } | null;
+  deprecated?: boolean;
+  isReasoning?: boolean;
+  isOpenWeights?: boolean;
+  inputModalityImage?: boolean | null;
+  creator?: {
+    name?: string;
+  } | null;
+  intelligenceIndex?: number | null;
+  score?: number | null;
+  accuracy?: number | null;
+  hallucinationRate?: number | null;
+}
+
+async function fetchAaEvalArchiveList(
+  url: string,
+  userAgent: string
+): Promise<RawAaEvalArchiveModel[]> {
+  try {
+    const text = await fetchTextWithTimeout(url, userAgent, 'application/json,*/*', 15000);
+    const parsed = JSON.parse(text);
+    if (Array.isArray(parsed)) return parsed as RawAaEvalArchiveModel[];
+    if (parsed && Array.isArray(parsed.models)) return parsed.models as RawAaEvalArchiveModel[];
+  } catch {
+    // Non-fatal: archive endpoint failure must never break main leaderboard check
+  }
+  return [];
+}
+
 function roundOneDecimal(val: number | null | undefined, multiplyBy100 = false): number | null {
   if (typeof val !== 'number' || !Number.isFinite(val)) return null;
   const scaled = multiplyBy100 ? val * 100 : val;
@@ -268,35 +316,65 @@ function extractInitialModelsFromNextHtml(html: string): RawAaLeaderboardModel[]
   return parsed as RawAaLeaderboardModel[];
 }
 
+function extractAaVersionMetadataFromHtml(html: string): {
+  versionLabels: AaVersionLabels;
+  underReviewBenchmarks: string[];
+} {
+  const versionLabels: AaVersionLabels = {};
+  const iqMatch = html.match(/Intelligence Index\s+(v\d+(?:\.\d+)*)/i);
+  if (iqMatch?.[1]) versionLabels.iq = iqMatch[1].toLowerCase();
+  const omniMatch = html.match(/Omniscience\s+(v\d+(?:\.\d+)*)/i);
+  if (omniMatch?.[1]) versionLabels.omniscience = omniMatch[1].toLowerCase();
+
+  const underReview = new Set<string>();
+  const urRegex = /\\?"([a-z0-9-]+)\\?"\s*:\s*\{\s*\\?"type\\?"\s*:\s*\\?"underReview\\?"/gi;
+  let m: RegExpExecArray | null;
+  while ((m = urRegex.exec(html)) !== null) {
+    if (m[1]) underReview.add(m[1]);
+  }
+  return {
+    versionLabels,
+    underReviewBenchmarks: Array.from(underReview),
+  };
+}
+
 export async function fetchLiveAaLeaderboard(
   previousKnownIds: string[] = []
 ): Promise<{
   updatedAt: string | null;
+  versionLabels: AaVersionLabels;
+  underReviewBenchmarks: string[];
   models: AaLeaderboardModel[];
   totalUniqueReleases: number;
   newlyDiscoveredIds: string[];
 }> {
   const userAgent =
     'Mozilla/5.0 (compatible; Science-AI-Charts-AAMonitor/1.0; +https://artificialanalysis.ai/leaderboards/models)';
-  const html = await fetchTextWithTimeout(
-    AA_LEADERBOARD_URL,
-    userAgent,
-    'text/html,application/xhtml+xml,*/*',
-    20000
-  );
+  const [html, iqArchive, omniArchive, mmmuArchive, mlcrArchive, excelArchive] = await Promise.all([
+    fetchTextWithTimeout(
+      AA_LEADERBOARD_URL,
+      userAgent,
+      'text/html,application/xhtml+xml,*/*',
+      20000
+    ),
+    fetchAaEvalArchiveList(AA_EVAL_API_URLS.iq, userAgent),
+    fetchAaEvalArchiveList(AA_EVAL_API_URLS.omniscience, userAgent),
+    fetchAaEvalArchiveList(AA_EVAL_API_URLS.mmmuPro, userAgent),
+    fetchAaEvalArchiveList(AA_EVAL_API_URLS.mlcr, userAgent),
+    fetchAaEvalArchiveList(AA_EVAL_API_URLS.excelAgent, userAgent),
+  ]);
 
+  const { versionLabels, underReviewBenchmarks } = extractAaVersionMetadataFromHtml(html);
   const rawModels = extractInitialModelsFromNextHtml(html);
   const prevSet = new Set(previousKnownIds);
   const hasBaseline = prevSet.size > 0;
 
-  const parsed: Omit<AaLeaderboardModel, 'rank'>[] = [];
-  const seenIds = new Set<string>();
-  const uniqueReleaseSlugs = new Set<string>();
+  const parsedById = new Map<string, Omit<AaLeaderboardModel, 'rank'>>();
 
   for (const raw of rawModels) {
     const id = String(raw.id || '').trim();
     const name = String(raw.name || '').trim();
-    if (!id || !name || seenIds.has(id)) continue;
+    if (!id || !name || parsedById.has(id)) continue;
 
     const sc = raw.scores && typeof raw.scores === 'object' ? raw.scores : {};
     const scores: AaMetricValues = {
@@ -310,14 +388,10 @@ export async function fetchLiveAaLeaderboard(
 
     if (countPopulatedMetrics(scores) === 0) continue;
 
-    seenIds.add(id);
     const releaseSlug = String(raw.release?.slug || id).trim();
     const releaseName = String(raw.release?.name || name).trim();
-    if (!raw.deprecated) {
-      uniqueReleaseSlugs.add(releaseSlug);
-    }
 
-    parsed.push({
+    parsedById.set(id, {
       id,
       name,
       shortName: String(raw.shortName || name).trim(),
@@ -328,6 +402,7 @@ export async function fetchLiveAaLeaderboard(
       deprecated: Boolean(raw.deprecated),
       isReasoning: Boolean(raw.isReasoning),
       isOpenWeights: Boolean(raw.isOpenWeights),
+      hasImageInput: scores.mmmuPro !== null && scores.mmmuPro > 0 ? true : null,
       contextWindowTokens:
         typeof raw.contextWindowTokens === 'number' && Number.isFinite(raw.contextWindowTokens)
           ? raw.contextWindowTokens
@@ -357,7 +432,108 @@ export async function fetchLiveAaLeaderboard(
     });
   }
 
+  // Merge all 5 AA evaluation archive feeds (including deprecated releases and archive-only metrics)
+  const mergeArchiveItem = (
+    raw: RawAaEvalArchiveModel,
+    patch: Partial<AaMetricValues>
+  ) => {
+    const id = String(raw.id || '').trim();
+    const name = String(raw.name || '').trim();
+    if (!id || !name) return;
+
+    const hasPatchMetric = Object.values(patch).some(
+      (v) => typeof v === 'number' && Number.isFinite(v)
+    );
+    if (!hasPatchMetric) return;
+
+    const existing = parsedById.get(id);
+    if (existing) {
+      for (const key of AA_METRIC_KEYS) {
+        const nextVal = patch[key];
+        if (existing.scores[key] === null && typeof nextVal === 'number' && Number.isFinite(nextVal)) {
+          existing.scores[key] = nextVal;
+        }
+      }
+      if (existing.scores.mmmuPro !== null && existing.scores.mmmuPro > 0) {
+        existing.hasImageInput = true;
+      } else if (existing.hasImageInput == null && typeof raw.inputModalityImage === 'boolean') {
+        existing.hasImageInput = raw.inputModalityImage;
+      }
+      if (!existing.creator && raw.creator?.name) {
+        existing.creator = String(raw.creator.name).trim();
+      }
+      return;
+    }
+
+    const scores: AaMetricValues = {
+      iq: patch.iq ?? roundOneDecimal(raw.intelligenceIndex, false),
+      nonHallucination: patch.nonHallucination ?? null,
+      accuracy: patch.accuracy ?? null,
+      mmmuPro: patch.mmmuPro ?? null,
+      mlcr: patch.mlcr ?? null,
+      excelAgent: patch.excelAgent ?? null,
+    };
+    if (countPopulatedMetrics(scores) === 0) return;
+
+    const releaseSlug = String(raw.release?.slug || raw.slug || id).trim();
+    const releaseName = String(raw.release?.name || name).trim();
+    const hasImageInput =
+      scores.mmmuPro !== null && scores.mmmuPro > 0
+        ? true
+        : typeof raw.inputModalityImage === 'boolean'
+        ? raw.inputModalityImage
+        : null;
+
+    parsedById.set(id, {
+      id,
+      name,
+      shortName: String(raw.shortName || name).trim(),
+      suffix: String(raw.suffix || '').trim(),
+      releaseSlug,
+      releaseName,
+      creator: String(raw.creator?.name || '').trim(),
+      deprecated: Boolean(raw.deprecated),
+      isReasoning: Boolean(raw.isReasoning),
+      isOpenWeights: Boolean(raw.isOpenWeights),
+      hasImageInput,
+      contextWindowTokens: null,
+      price1mInputTokens: null,
+      price1mOutputTokens: null,
+      intelligenceIndexCostPerTask: null,
+      intelligenceIndexTimePerTask: null,
+      scores,
+      isNewToSource: hasBaseline && !prevSet.has(id),
+    });
+  };
+
+  for (const raw of iqArchive) {
+    mergeArchiveItem(raw, { iq: roundOneDecimal(raw.score ?? raw.intelligenceIndex, false) });
+  }
+  for (const raw of omniArchive) {
+    const nonHallu =
+      typeof raw.hallucinationRate === 'number' && Number.isFinite(raw.hallucinationRate)
+        ? roundOneDecimal(1 - raw.hallucinationRate, true)
+        : null;
+    mergeArchiveItem(raw, {
+      accuracy: roundOneDecimal(raw.accuracy, true),
+      nonHallucination: nonHallu,
+    });
+  }
+  for (const raw of mmmuArchive) {
+    mergeArchiveItem(raw, { mmmuPro: roundOneDecimal(raw.score, true) });
+  }
+  for (const raw of mlcrArchive) {
+    mergeArchiveItem(raw, { mlcr: roundOneDecimal(raw.score, true) });
+  }
+  for (const raw of excelArchive) {
+    mergeArchiveItem(raw, { excelAgent: roundOneDecimal(raw.score, true) });
+  }
+
+  const parsed = Array.from(parsedById.values());
+  const uniqueReleaseSlugs = new Set(parsed.map((m) => m.releaseSlug));
+
   parsed.sort((a, b) => {
+    if (a.deprecated !== b.deprecated) return a.deprecated ? 1 : -1;
     const iqA = a.scores.iq ?? -1;
     const iqB = b.scores.iq ?? -1;
     if (iqB !== iqA) return iqB - iqA;
@@ -366,15 +542,18 @@ export async function fetchLiveAaLeaderboard(
 
   const models: AaLeaderboardModel[] = parsed.map((item, idx) => ({
     ...item,
-    hasImageInput: item.scores.mmmuPro !== null && item.scores.mmmuPro > 0 ? true : null,
+    hasImageInput:
+      item.scores.mmmuPro !== null && item.scores.mmmuPro > 0
+        ? true
+        : item.hasImageInput ?? null,
     rank: idx + 1,
   }));
 
-  // Enrich unique release slugs whose mmmuPro is null with live image-input modality info (cached)
+  // Enrich unique release slugs whose mmmuPro & inputModalityImage are still unknown (cached)
   const slugsToCheck = [
     ...new Set(
       models
-        .filter((m) => !m.deprecated && m.scores.mmmuPro === null && m.releaseSlug)
+        .filter((m) => m.hasImageInput === null && m.scores.mmmuPro === null && m.releaseSlug)
         .map((m) => m.releaseSlug)
     ),
   ];
@@ -404,6 +583,8 @@ export async function fetchLiveAaLeaderboard(
 
   return {
     updatedAt: new Date().toISOString(),
+    versionLabels,
+    underReviewBenchmarks,
     models,
     totalUniqueReleases: uniqueReleaseSlugs.size,
     newlyDiscoveredIds,
@@ -466,6 +647,7 @@ function normalizeModelNameForAa(raw: string): {
   s = s.replace(/\bchatgpt[-\s]*/g, 'gpt ');
   s = s.replace(/\bdeepseek\s+v(?=\d)/g, 'deepseek ');
   s = s.replace(/\bqwen(?=\d)/g, 'qwen ');
+  s = applyKnownModelAliases(s);
   s = s.replace(/\bminimax[-\s]*/g, 'minimax ');
   s = s.replace(/\bprev\b/g, 'preview');
   s = s.replace(/\b(\d+)\.0\b/g, '$1');
@@ -506,7 +688,7 @@ function arraysEqual(a: string[], b: string[]): boolean {
   return true;
 }
 
-function compareReleaseVariantRank(a: AaLeaderboardModel, b: AaLeaderboardModel): number {
+export function compareReleaseVariantRank(a: AaLeaderboardModel, b: AaLeaderboardModel): number {
   // 1. Non-deprecated beats deprecated
   if (a.deprecated !== b.deprecated) return a.deprecated ? 1 : -1;
   // 2. Highest reasoning effort tier ALWAYS wins (max > xhigh > high > reasoning > medium > low > nonreasoning)
@@ -526,7 +708,7 @@ function compareReleaseVariantRank(a: AaLeaderboardModel, b: AaLeaderboardModel)
  * Lower reasoning variants (e.g. High / Medium / Low / Non-reasoning when Max or Xhigh exists)
  * are excluded so they never leak into other Sheet rows or unmatched diffs.
  */
-function selectHighestReasoningVariantPerRelease(aaModels: AaLeaderboardModel[]): {
+export function selectHighestReasoningVariantPerRelease(aaModels: AaLeaderboardModel[]): {
   topVariants: AaLeaderboardModel[];
   topVariantBySlug: Map<string, AaLeaderboardModel>;
   variantsBySlug: Map<string, AaLeaderboardModel[]>;
@@ -869,16 +1051,42 @@ export function buildAaDiffs(
     const matchedSheet = resolvedMatches.get(aa.id);
     if (!matchedSheet) continue;
 
-    const effectiveLiveScores: AaMetricValues = {
-      ...aa.scores,
-      // For verified text-only (blind) models, MMMU-Pro is structurally 0 (no image input).
-      mmmuPro:
-        aa.scores.mmmuPro !== null
-          ? aa.scores.mmmuPro
-          : aa.hasImageInput === false
-          ? 0
-          : null,
-    };
+    const matchSource = matchSourceByAaId.get(aa.id) || 'auto';
+    const aaSuffixTier = detectEffortTier(aa.suffix);
+    const sheetEffortTier =
+      detectEffortTier(matchedSheet.aaModelName || '') ??
+      detectEffortTier(matchedSheet.displayName) ??
+      detectEffortTier(matchedSheet.name);
+    // When AA archives an older release, sometimes only a lower-effort variant (Medium / Low /
+    // Non-reasoning) remains in the JSON archives while the top reasoning variant was removed
+    // (e.g. GPT-5.2 (Medium) or Claude 3.7 Sonnet (Non-reasoning)). Never overwrite or fill a
+    // full/higher-reasoning Sheet row with a deprecated lower-effort archive remnant unless
+    // the Sheet row explicitly targets that same tier or was manually mapped by the user.
+    const isDeprecatedLowerEffortRemnant =
+      matchSource !== 'manual' &&
+      aa.deprecated &&
+      (aaSuffixTier === 'nonreasoning' || aaSuffixTier === 'low' || aaSuffixTier === 'medium') &&
+      sheetEffortTier !== aaSuffixTier;
+
+    const effectiveLiveScores: AaMetricValues = isDeprecatedLowerEffortRemnant
+      ? {
+          iq: null,
+          nonHallucination: null,
+          accuracy: null,
+          mmmuPro: null,
+          mlcr: null,
+          excelAgent: null,
+        }
+      : {
+          ...aa.scores,
+          // For verified text-only (blind) models, MMMU-Pro is structurally 0 (no image input).
+          mmmuPro:
+            aa.scores.mmmuPro !== null
+              ? aa.scores.mmmuPro
+              : aa.hasImageInput === false
+              ? 0
+              : null,
+        };
 
     const metricDiffs = AA_METRIC_KEYS.map((metric) =>
       evaluateMetricDiff(
@@ -900,34 +1108,43 @@ export function buildAaDiffs(
       releaseName: aa.releaseName,
       suffix: aa.suffix,
       creator: aa.creator,
+      isReasoning: aa.isReasoning,
+      sheetIsReasoning: matchedSheet.isReasoning ?? null,
+      reasoningNeedsUpdate:
+        !isDeprecatedLowerEffortRemnant && matchedSheet.isReasoning !== aa.isReasoning,
       isOpenWeights: aa.isOpenWeights,
       hasImageInput: aa.hasImageInput ?? null,
       rank: aa.rank,
       liveScores: effectiveLiveScores,
       status,
-      matchSource: matchSourceByAaId.get(aa.id) || 'auto',
+      matchSource,
       matchedModelId: matchedSheet.id,
       matchedDisplayName: matchedSheet.displayName,
       sheetRowNumber: matchedSheet.sheetRowNumber,
       metricDiffs,
       actionableMetricCount,
-      reason:
-        actionableMetricCount > 0
-          ? `${actionableMetricCount} von 6 AA-Indizes aktualisierbar.`
-          : 'Alle verfügbaren AA-Indizes sind synchron.',
+      reason: isDeprecatedLowerEffortRemnant
+        ? `AA-Archiv enthält nur noch die niedrigere Stufe (${aa.suffix}) — Sheet-Zeile bleibt geschützt.`
+        : actionableMetricCount > 0
+        ? `${actionableMetricCount} von 6 AA-Indizes aktualisierbar.`
+        : 'Alle verfügbaren AA-Indizes sind synchron.',
     });
   }
 
-  // Pass 3: All unmatched non-deprecated releases with at least 1 AA metric (including small models like 3B/4B)
-  // so the user can decide case-by-case whether to add or persistently ignore them.
+  // Pass 3: All unmatched releases (active + deprecated archive models) with at least 1 AA metric
+  // so the user can decide case-by-case whether to add, map, or persistently ignore them.
   const candidateUnmatched = topVariants
     .filter((aa) => {
-      if (aa.deprecated) return false;
       if (usedReleaseSlugs.has(aa.releaseSlug)) return false;
       if (ignoredSet.has(aa.id) || ignoredSet.has(aa.releaseSlug)) return true;
       return countPopulatedMetrics(aa.scores) >= 1;
     })
-    .sort((a, b) => (b.scores.iq ?? -1) - (a.scores.iq ?? -1));
+    .sort((a, b) => {
+      if (a.deprecated !== b.deprecated) return a.deprecated ? 1 : -1;
+      const iqDiff = (b.scores.iq ?? -1) - (a.scores.iq ?? -1);
+      if (iqDiff !== 0) return iqDiff;
+      return countPopulatedMetrics(b.scores) - countPopulatedMetrics(a.scores);
+    });
 
   for (const aa of candidateUnmatched) {
     const isIgnored = ignoredSet.has(aa.id) || ignoredSet.has(aa.releaseSlug);
@@ -955,6 +1172,9 @@ export function buildAaDiffs(
       releaseName: aa.releaseName,
       suffix: aa.suffix,
       creator: aa.creator,
+      isReasoning: aa.isReasoning,
+      sheetIsReasoning: null,
+      reasoningNeedsUpdate: false,
       isOpenWeights: aa.isOpenWeights,
       hasImageInput: aa.hasImageInput ?? null,
       rank: aa.rank,
@@ -967,6 +1187,8 @@ export function buildAaDiffs(
       actionableMetricCount: countPopulatedMetrics(effectiveLiveScores),
       reason: isIgnored
         ? 'Vom Benutzer ignoriert.'
+        : aa.deprecated
+        ? 'Archiviertes (deprecated) AA-Modell — zuordnen, recherchieren oder ignorieren.'
         : 'Neues Modell auf Artificial Analysis — zuordnen oder komplette Zeile recherchieren.',
     });
   }
@@ -1036,6 +1258,51 @@ function summarizeAaReportCounts(
   return { ...counts, summaryDe, summaryEn };
 }
 
+function computeRemovedAaMetrics(
+  report: AaCheckReport,
+  sheetModels: AaSheetModelSnapshot[],
+  diffs: AaDiffItem[]
+): AaRemovedMetricItem[] {
+  const aaById = new Map(report.models.map((m) => [m.id, m]));
+  const sheetByRow = new Map(sheetModels.map((s) => [s.sheetRowNumber, s]));
+  const removed: AaRemovedMetricItem[] = [];
+
+  for (const diff of diffs) {
+    if (typeof diff.sheetRowNumber !== 'number' || diff.sheetRowNumber <= 0) continue;
+    const aaModel = aaById.get(diff.aaId);
+    // Strict guard: NEVER flag metrics as removed for deprecated/archived AA models!
+    // Only flag when the model is still ACTIVE on AA (and still has other live metrics),
+    // yet a specific benchmark score that exists in the Sheet has disappeared from AA.
+    if (!aaModel || aaModel.deprecated) continue;
+    if (countPopulatedMetrics(aaModel.scores) === 0) continue;
+
+    const sheet = sheetByRow.get(diff.sheetRowNumber);
+    if (!sheet) continue;
+
+    for (const md of diff.metricDiffs) {
+      if (md.status !== 'unavailable') continue;
+      const cur = md.currentScore;
+      if (cur === null || md.currentIsBold === false) continue;
+      // Blind/text-only models recorded as 0 in MMMU-Pro are structurally valid, not removed.
+      if (md.metric === 'mmmuPro' && Math.abs(cur) < 0.05) continue;
+
+      removed.push({
+        sheetRowNumber: sheet.sheetRowNumber,
+        modelId: sheet.id,
+        displayName: sheet.displayName,
+        aaId: diff.aaId,
+        aaName: diff.aaName,
+        metric: md.metric,
+        currentScore: cur,
+        reason: `Aktives AA-Modell hat diesen Einzelwert (${cur}) aktuell nicht mehr in der AA-Datenbank.`,
+      });
+    }
+  }
+
+  removed.sort((a, b) => a.sheetRowNumber - b.sheetRowNumber);
+  return removed;
+}
+
 const runtime = createMonitorRuntime<
   AaLeaderboardModel,
   AaSheetModelSnapshot,
@@ -1043,6 +1310,8 @@ const runtime = createMonitorRuntime<
   AaCheckReport,
   {
     updatedAt: string | null;
+    versionLabels: AaVersionLabels;
+    underReviewBenchmarks: string[];
     models: AaLeaderboardModel[];
     totalUniqueReleases: number;
     newlyDiscoveredIds: string[];
@@ -1051,6 +1320,7 @@ const runtime = createMonitorRuntime<
   label: 'Artificial Analysis',
   cacheFilePath: CACHE_FILE_PATH,
   sourceUrl: AA_LEADERBOARD_URL,
+  reportSchemaVersion: 4,
   checkFailureFallbackMessage: 'Artificial Analysis leaderboard check failed.',
   fetchLiveLeaderboard: fetchLiveAaLeaderboard,
   buildDiffs: buildAaDiffs,
@@ -1075,6 +1345,8 @@ const runtime = createMonitorRuntime<
     checkedAt,
     nextCheckDueAt,
     sourceUpdatedAt: live.updatedAt,
+    versionLabels: live.versionLabels,
+    underReviewBenchmarks: live.underReviewBenchmarks,
     sourceUrl: AA_LEADERBOARD_URL,
     totalSourceModels: live.models.length,
     totalUniqueReleases: live.totalUniqueReleases,
@@ -1094,6 +1366,13 @@ const runtime = createMonitorRuntime<
     sheetRowNumber: null,
     reason: 'Vom Benutzer ignoriert.',
   }),
+  enrichReportWithSheetModels: (report, sheetModels, diffs) => {
+    const removedMetrics = computeRemovedAaMetrics(report, sheetModels, diffs);
+    return {
+      removedMetrics,
+      removedCount: removedMetrics.length,
+    };
+  },
 });
 
 function backfillOmittedSmallReleasesInReport(report: AaCheckReport): AaCheckReport {
@@ -1107,7 +1386,6 @@ function backfillOmittedSmallReleasesInReport(report: AaCheckReport): AaCheckRep
 
   const missingTopReleases = topVariants.filter(
     (aa) =>
-      !aa.deprecated &&
       !existingSlugs.has(aa.releaseSlug) &&
       !existingIds.has(aa.id) &&
       (ignoredSet.has(aa.id) ||
@@ -1158,6 +1436,8 @@ function backfillOmittedSmallReleasesInReport(report: AaCheckReport): AaCheckRep
       actionableMetricCount: countPopulatedMetrics(effectiveLiveScores),
       reason: isIgnored
         ? 'Vom Benutzer ignoriert.'
+        : aa.deprecated
+        ? 'Archiviertes (deprecated) AA-Modell — zuordnen, recherchieren oder ignorieren.'
         : 'Neues Modell auf Artificial Analysis — zuordnen oder komplette Zeile recherchieren.',
     });
   }

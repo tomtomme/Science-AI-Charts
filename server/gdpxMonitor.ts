@@ -1,5 +1,6 @@
 import os from 'node:os';
 import path from 'node:path';
+import { applyKnownModelAliases } from './utils/modelAliases.ts';
 import type {
   GdpxCheckReport,
   GdpxDiffItem,
@@ -399,11 +400,16 @@ function normalizeModelBaseAndQualifiers(raw: string): {
   s = s.replace(/\bchatgpt[-\s]*/g, 'gpt ');
   s = s.replace(/\bdeepseek\s+v(?=\d)/g, 'deepseek ');
   s = s.replace(/\bqwen(?=\d)/g, 'qwen ');
+  s = applyKnownModelAliases(s);
   s = s.replace(/\bminimax[-\s]*/g, 'minimax ');
 
   const qualifiers: string[] = [];
   const baseWithoutParens = s.replace(/\(([^)]+)\)/g, (_m, inner: string) => {
-    qualifiers.push(inner.trim().toLowerCase());
+    const trimmed = inner.trim().toLowerCase();
+    qualifiers.push(trimmed);
+    if (/\bspeciale\b/.test(trimmed)) {
+      return ` ${trimmed} `;
+    }
     return ' ';
   });
 

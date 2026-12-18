@@ -14,6 +14,7 @@ import {
   NVIDIA_CHAT_ENDPOINT_URL,
   OPENROUTER_CHAT_ENDPOINT_URL,
   type LiveFreeApiCatalogSnapshot,
+  type ModelsDevEndpointAuditRecord,
   fetchLiveFreeApiCatalog,
   findBestFreeApiCatalogMatch,
   hasOfficialLabFreeApiTier,
@@ -86,6 +87,78 @@ export function isSheetUsingOpenRouterFree(sheet: FreeApiSheetModelSnapshot): bo
   if (src.includes('openrouter') && /\bfree\b/i.test(src)) return true;
   if (link.includes('openrouter.ai/') && link.includes(':free')) return true;
   return false;
+}
+
+export function isSheetUsingStealthFree(sheet: FreeApiSheetModelSnapshot): boolean {
+  const id = (sheet.apiModelId || '').trim().toLowerCase();
+  const src = (sheet.apiModelSource || '').toLowerCase();
+  const ep = (sheet.apiEndpointUrl || '').toLowerCase();
+  const link = (sheet.apiLink || '').toLowerCase();
+  const story = (sheet.storyline || '').toLowerCase();
+  if (ep.includes('opencode.ai')) return true;
+  if (link.includes('opencode.ai') || link.includes('models.dev/?search=')) return true;
+  if (src.includes('stealth') || src.includes('opencode')) return true;
+  if (/-free$/i.test(id) && (story.includes('stealth') || story.includes('opencode'))) return true;
+  return false;
+}
+
+function normalizeStealthBaseSlug(raw: string): string {
+  const base = String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/^[^/]+\//, '')
+    .replace(/(?:[-:]free|[-:]preview|[-:]alpha|[-:]beta)$/i, '');
+  return normCompact(base);
+}
+
+function buildChatCompletionsUrl(apiBaseUrl: string): string {
+  const trimmed = (apiBaseUrl || '').trim().replace(/\/+$/, '');
+  if (!trimmed) return '';
+  if (/\/chat\/completions$/i.test(trimmed)) return trimmed;
+  return `${trimmed}/chat/completions`;
+}
+
+function findPaidModelsDevReplacement(
+  sheet: FreeApiSheetModelSnapshot,
+  modelsDevRecords: ModelsDevEndpointAuditRecord[]
+): ModelsDevEndpointAuditRecord | null {
+  const idBase = normalizeStealthBaseSlug(sheet.apiModelId);
+  const nameBase = normalizeStealthBaseSlug(
+    sheet.displayName.replace(/\b(?:free|stealth)\b/gi, ' ')
+  );
+  const targetKeys = new Set([idBase, nameBase].filter((k) => k.length >= 5));
+  if (targetKeys.size === 0) return null;
+
+  const AGGREGATOR_PROVIDERS = new Set([
+    'openrouter',
+    'vercel',
+    'kilo',
+    'togetherai',
+    'fireworks-ai',
+    'deepinfra',
+    'groq',
+    'chutes',
+  ]);
+
+  let best: ModelsDevEndpointAuditRecord | null = null;
+  let bestScore = 0;
+
+  for (const rec of modelsDevRecords) {
+    if (rec.isStealthProvider || rec.isDeprecated || rec.isFree) continue;
+    const recIdBase = normalizeStealthBaseSlug(rec.apiModelId);
+    const recNameBase = normalizeStealthBaseSlug(rec.displayName);
+    if (!targetKeys.has(recIdBase) && !targetKeys.has(recNameBase)) continue;
+
+    let score = 100;
+    if (!AGGREGATOR_PROVIDERS.has(rec.providerId.toLowerCase())) score += 50;
+    if (rec.apiBaseUrl) score += 20;
+    if (rec.docUrl) score += 10;
+    if (score > bestScore) {
+      bestScore = score;
+      best = rec;
+    }
+  }
+  return best;
 }
 
 function isAlreadySyncedToEntry(
@@ -328,15 +401,18 @@ export function buildFreeApiDiffs(
 
   const canAuditNvidiaDeprecations = catalog.nvidiaAllPreview.length >= 5;
   const canAuditOpenRouterDeprecations = catalog.openRouterFreeChat.length >= 3;
+  const modelsDevRecords = catalog.modelsDevRecords ?? [];
+  const canAuditStealthDeprecations = modelsDevRecords.length >= 20;
 
   const diffs: FreeApiDiffItem[] = [];
   const handledDeprecatedRows = new Set<number>();
 
-  // Layer A: Audit existing Sheet rows referencing NVIDIA NIM Free or OpenRouter Free
+  // Layer A: Audit existing Sheet rows referencing NVIDIA NIM Free, OpenRouter Free, or Stealth/OpenCode Free
   for (const sheet of sheetModels) {
     const usesNvidia = isSheetUsingNvidiaFree(sheet);
     const usesOrFree = isSheetUsingOpenRouterFree(sheet);
-    if (!usesNvidia && !usesOrFree) continue;
+    const usesStealthFree = !usesNvidia && !usesOrFree && isSheetUsingStealthFree(sheet);
+    if (!usesNvidia && !usesOrFree && !usesStealthFree) continue;
 
     if (usesNvidia && canAuditNvidiaDeprecations) {
       const sheetIdNorm = normId(sheet.apiModelId);
@@ -445,6 +521,105 @@ export function buildFreeApiDiffs(
           proposedApiSource: fallback.proposedApiSource,
           proposedApiEndpointUrl: fallback.proposedApiEndpointUrl,
           reason: isIgnored ? 'Vom Benutzer ignoriert.' : fallback.reason,
+        });
+      }
+    } else if (usesStealthFree && canAuditStealthDeprecations) {
+      const sheetIdNorm = normId(sheet.apiModelId);
+      const sheetIdCompact = normCompact(sheet.apiModelId);
+      const sheetDispCompact = normCompact(sheet.displayName);
+
+      const matchingStealthRecs = modelsDevRecords.filter((rec) => {
+        if (!rec.isStealthProvider) return false;
+        const rIdNorm = normId(rec.apiModelId);
+        const rIdCompact = normCompact(rec.apiModelId);
+        const rNameCompact = normCompact(rec.displayName);
+        return (
+          (sheetIdNorm && rIdNorm === sheetIdNorm) ||
+          (sheetIdCompact.length >= 6 && rIdCompact === sheetIdCompact) ||
+          (sheetDispCompact.length >= 6 && rNameCompact === sheetDispCompact)
+        );
+      });
+
+      const stillActiveFreeStealth = matchingStealthRecs.some(
+        (rec) => rec.isFree && !rec.isDeprecated
+      );
+
+      if (!stillActiveFreeStealth) {
+        const depId = `deprecated:stealth:row:${sheet.sheetRowNumber}:${(
+          sheet.apiModelId || sheet.id
+        ).toLowerCase()}`;
+        handledDeprecatedRows.add(sheet.sheetRowNumber);
+
+        const wasExplicitlyDeprecated = matchingStealthRecs.some((rec) => rec.isDeprecated);
+        const altFree =
+          findBestFreeApiCatalogMatch(catalog.allChatFree, sheet.displayName) ||
+          findBestFreeApiCatalogMatch(catalog.allChatFree, sheet.name);
+        const paidReplacement = altFree
+          ? null
+          : findPaidModelsDevReplacement(sheet, modelsDevRecords);
+
+        let proposedApiLink = '';
+        let proposedApiModelId = '';
+        let proposedApiSource = '';
+        let proposedApiEndpointUrl = '';
+        let targetHasFreeApi = false;
+        let reason = '';
+
+        if (altFree) {
+          proposedApiLink = altFree.pageUrl;
+          proposedApiModelId = altFree.apiModelId;
+          proposedApiSource = altFree.providerLabel;
+          proposedApiEndpointUrl = altFree.endpointUrl;
+          targetHasFreeApi = true;
+          reason = `Stealth Free-API (${sheet.apiModelId || sheet.displayName}) ist ${
+            wasExplicitlyDeprecated ? 'als eingestellt (deprecated) markiert' : 'nicht mehr kostenlos aktiv'
+          } → kostenloser Ersatz auf ${altFree.providerLabel} verfügbar.`;
+        } else if (paidReplacement) {
+          proposedApiLink =
+            paidReplacement.docUrl ||
+            (paidReplacement.providerId === 'openrouter'
+              ? `https://openrouter.ai/${paidReplacement.apiModelId}`
+              : '');
+          proposedApiModelId = paidReplacement.apiModelId;
+          proposedApiSource = paidReplacement.providerName;
+          proposedApiEndpointUrl = buildChatCompletionsUrl(paidReplacement.apiBaseUrl);
+          targetHasFreeApi = false;
+          reason = `Stealth Free-API (${sheet.apiModelId || sheet.displayName}) nicht mehr kostenlos aktiv → auf kostenpflichtige API (${paidReplacement.providerName}: ${paidReplacement.apiModelId}) umstellen & „+free JASP API use“ entfernen.`;
+        } else {
+          targetHasFreeApi = false;
+          reason = wasExplicitlyDeprecated
+            ? `Stealth Free-API (${sheet.apiModelId || sheet.displayName}) auf OpenCode/models.dev als eingestellt (deprecated) markiert → Free-API-Link/-Felder leeren & „+free JASP API use“ entfernen.`
+            : `Stealth Free-API (${sheet.apiModelId || sheet.displayName}) nicht mehr kostenlos auf OpenCode/models.dev gelistet → Free-API-Felder leeren & „+free JASP API use“ entfernen.`;
+        }
+
+        const isIgnored = ignoredSet.has(depId);
+        diffs.push({
+          entryId: depId,
+          provider: 'stealth_free',
+          providerLabel: 'Stealth Free (OpenCode)',
+          apiModelId: sheet.apiModelId || sheet.displayName,
+          displayName: sheet.displayName,
+          publisher: sheet.companyName,
+          pageUrl: sheet.apiLink || 'https://models.dev',
+          endpointUrl: sheet.apiEndpointUrl || '',
+          createdAt: null,
+          createdTimestamp: 0,
+          isNewlyAdded: false,
+          status: isIgnored ? 'ignored' : 'deprecated_in_sheet',
+          matchedModelId: isIgnored ? null : sheet.id,
+          matchedDisplayName: isIgnored ? null : sheet.displayName,
+          sheetRowNumber: isIgnored ? null : sheet.sheetRowNumber,
+          currentStoryline: sheet.storyline || '',
+          currentApiLink: sheet.apiLink,
+          currentApiModelId: sheet.apiModelId,
+          currentApiSource: sheet.apiModelSource,
+          currentApiEndpointUrl: sheet.apiEndpointUrl,
+          proposedStoryline: syncStorylineFreeJaspTag(sheet.storyline, targetHasFreeApi),
+          proposedApiLink,
+          proposedApiModelId,
+          proposedApiSource,
+          proposedApiEndpointUrl,
+          reason: isIgnored ? 'Vom Benutzer ignoriert.' : reason,
         });
       }
     }

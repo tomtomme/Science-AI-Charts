@@ -29,10 +29,13 @@ export interface PendingSheetCellChange {
   clearForecastTint?: boolean;
   isForecastToActual?: boolean;
   graduationReleaseDate?: string;
+  graduationReleaseName?: string;
+  graduationAaModelName?: string;
   numberFormatPattern?: string;
   matchedModelId?: string;
   matchedDisplayName?: string;
   isManualAssignment?: boolean;
+  isClearCell?: boolean;
   isNewRowInsert?: boolean;
   newRowSpec?: {
     insertAtRow1Based: number;

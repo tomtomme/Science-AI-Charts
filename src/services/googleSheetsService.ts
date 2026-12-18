@@ -693,6 +693,7 @@ interface TopBoundaryFormulaSnapshot {
 interface SheetRowShiftContext {
   resolvedTitle: string | null;
   sheetColumnCount: number;
+  lookupEndColExclusive: number;
   spillingDataCols: Set<number>;
   topBoundaryFormulas: TopBoundaryFormulaSnapshot[];
 }
@@ -728,10 +729,14 @@ async function prepareWholeRowShiftContext(
     // Fall back to default columnCount = 60 if metadata fetch fails
   }
 
+  // Default lookup table span: BE..BH (maxColExclusive..maxColExclusive+4), never spilling into far-right archive cols (BI+)
+  const defaultLookupEndCol = Math.min(sheetColumnCount, maxColExclusive + 4);
+
   if (!resolvedTitle) {
     return {
       resolvedTitle: null,
       sheetColumnCount,
+      lookupEndColExclusive: defaultLookupEndCol,
       spillingDataCols: new Set(),
       topBoundaryFormulas: [],
     };
@@ -741,6 +746,20 @@ async function prepareWholeRowShiftContext(
     const formulaRows = await fetchSheetValues(spreadsheetId, resolvedTitle, accessToken, 'FORMULA');
     const spillingDataCols = new Set<number>();
     const topBoundaryFormulas: TopBoundaryFormulaSnapshot[] = [];
+
+    // Dynamically detect the exact end of the Favicon & Link Lookup Table (Company / Domain / Flag in BF:BH)
+    // so far-right archive columns (BI: Vals v1, BJ+, etc.) are NEVER counter-shifted away from model rows!
+    let lookupEndColExclusive = defaultLookupEndCol;
+    const row2 = formulaRows[1] || [];
+    const maxLookupScan = Math.min(row2.length, maxColExclusive + 10);
+    for (let c = maxColExclusive; c < maxLookupScan; c++) {
+      const h2 = String(row2[c] || '').trim().toLowerCase();
+      if (h2 === 'flag' || h2 === 'flagge') {
+        lookupEndColExclusive = Math.min(sheetColumnCount, c + 1);
+        break;
+      }
+    }
+
     // Detect the history table header row (typically Row 35: "Full AI Timeline" / "Model Name")
     // so mid-table inserts (e.g. Row 120 for a 2025 model) still scan Row 1..35 for spilling MAP/FILTER
     // formulas and never wastefully scan data rows 36..119.
@@ -776,6 +795,7 @@ async function prepareWholeRowShiftContext(
     return {
       resolvedTitle,
       sheetColumnCount,
+      lookupEndColExclusive,
       spillingDataCols,
       topBoundaryFormulas,
     };
@@ -783,6 +803,7 @@ async function prepareWholeRowShiftContext(
     return {
       resolvedTitle,
       sheetColumnCount,
+      lookupEndColExclusive: defaultLookupEndCol,
       spillingDataCols: new Set(),
       topBoundaryFormulas: [],
     };
@@ -800,10 +821,12 @@ function restoreShiftedTopBoundaryInFormula(
   formula: string,
   insertAtRow1Based: number,
   insertedCount: number,
-  maxColExclusive: number
+  maxColExclusive: number,
+  lookupEndColExclusive: number = maxColExclusive + 4
 ): string {
   if (!formula || insertedCount <= 0) return formula;
   const shiftedTop = insertAtRow1Based + insertedCount;
+  const isInLookupTable = (idx: number) => idx >= maxColExclusive && idx < lookupEndColExclusive;
 
   let updated = formula.replace(
     MULTI_COL_RANGE_RE,
@@ -820,7 +843,7 @@ function restoreShiftedTopBoundaryInFormula(
     ) => {
       const idxA = a1ColToIndex(colA);
       const idxB = a1ColToIndex(colB);
-      if (idxA < 0 || idxA >= maxColExclusive || idxB < 0 || idxB >= maxColExclusive) {
+      if (idxA < 0 || idxB < 0 || isInLookupTable(idxA) || isInLookupTable(idxB)) {
         return fullMatch;
       }
       const r1 = parseInt(r1Str, 10);
@@ -835,7 +858,7 @@ function restoreShiftedTopBoundaryInFormula(
     (fullMatch, d1: string, colA: string, d2: string, r1Str: string, d3: string, colB: string) => {
       const idxA = a1ColToIndex(colA);
       const idxB = a1ColToIndex(colB);
-      if (idxA < 0 || idxA >= maxColExclusive || idxB < 0 || idxB >= maxColExclusive) {
+      if (idxA < 0 || idxB < 0 || isInLookupTable(idxA) || isInLookupTable(idxB)) {
         return fullMatch;
       }
       const r1 = parseInt(r1Str, 10);
@@ -876,7 +899,8 @@ async function restoreTopBoundaryFormulasAfterInsert(
         liveFormula,
         insertAtRow1Based,
         insertedCount,
-        maxColExclusive
+        maxColExclusive,
+        ctx.lookupEndColExclusive
       );
       if (transformHeaderFormula) {
         upgraded = transformHeaderFormula(upgraded);
@@ -949,8 +973,9 @@ export async function insertRowAndWriteSparseCells(
     },
   ];
 
-  // 2. Immediately delete the inserted blank cell in columns >= safeEndCol (BF:BH Lookup Table) so BF:BH snaps right back!
-  if (ctx.sheetColumnCount > safeEndCol) {
+  // 2. Immediately delete the inserted blank cell ONLY in the Lookup Table (BE:BH),
+  // leaving far-right archive columns (BI+) shifting in 100% lockstep with model rows!
+  if (ctx.lookupEndColExclusive > safeEndCol) {
     requests.push({
       deleteRange: {
         range: {
@@ -958,7 +983,7 @@ export async function insertRowAndWriteSparseCells(
           startRowIndex: insertAtRow1Based - 1,
           endRowIndex: insertAtRow1Based,
           startColumnIndex: safeEndCol,
-          endColumnIndex: ctx.sheetColumnCount,
+          endColumnIndex: ctx.lookupEndColExclusive,
         },
         shiftDimension: 'ROWS',
       },
@@ -1128,11 +1153,11 @@ export async function replaceAndInsertMultipleRows(
 
   const requests: Array<Record<string, unknown>> = [];
 
-  // Optional delete block: FIRST insert buffer rows in BF:BH, THEN deleteDimension whole rows so BF:BH snaps back!
+  // Optional delete block: FIRST insert buffer rows ONLY in BE:BH, THEN deleteDimension whole rows so BE:BH snaps back while BI+ archive cols shift in lockstep!
   if (hasDeleteRange && deleteRange1Based) {
     const delStart0 = deleteRange1Based.startRow1Based - 1;
     const delEnd0 = deleteRange1Based.endRow1BasedInclusive;
-    if (ctx.sheetColumnCount > safeEndCol) {
+    if (ctx.lookupEndColExclusive > safeEndCol) {
       requests.push({
         insertRange: {
           range: {
@@ -1140,7 +1165,7 @@ export async function replaceAndInsertMultipleRows(
             startRowIndex: delStart0,
             endRowIndex: delEnd0,
             startColumnIndex: safeEndCol,
-            endColumnIndex: ctx.sheetColumnCount,
+            endColumnIndex: ctx.lookupEndColExclusive,
           },
           shiftDimension: 'ROWS',
         },
@@ -1158,7 +1183,7 @@ export async function replaceAndInsertMultipleRows(
     });
   }
 
-  // Insert block: FIRST insertDimension whole rows, THEN deleteRange the blank rows in BF:BH so BF:BH snaps back!
+  // Insert block: FIRST insertDimension whole rows, THEN deleteRange the blank rows ONLY in BE:BH so BE:BH snaps back while BI+ archive cols shift in lockstep!
   const insStart0 = insertAtRow1Based - 1;
   const insEnd0 = insStart0 + rowCount;
   requests.push({
@@ -1172,7 +1197,7 @@ export async function replaceAndInsertMultipleRows(
       inheritFromBefore: false,
     },
   });
-  if (ctx.sheetColumnCount > safeEndCol) {
+  if (ctx.lookupEndColExclusive > safeEndCol) {
     requests.push({
       deleteRange: {
         range: {
@@ -1180,7 +1205,7 @@ export async function replaceAndInsertMultipleRows(
           startRowIndex: insStart0,
           endRowIndex: insEnd0,
           startColumnIndex: safeEndCol,
-          endColumnIndex: ctx.sheetColumnCount,
+          endColumnIndex: ctx.lookupEndColExclusive,
         },
         shiftDimension: 'ROWS',
       },
@@ -1427,8 +1452,8 @@ export async function deleteWholeRowPreservingLookupTable(options: {
   const delEnd0 = deleteRow1Based;
   const requests: Array<Record<string, unknown>> = [];
 
-  // Counter-shift BF:BH down by 1 first so deleteDimension snaps BF:BH back to its exact original rows
-  if (ctx.sheetColumnCount > safeEndCol) {
+  // Counter-shift ONLY BE:BH down by 1 first so deleteDimension snaps BE:BH back while BI+ archive cols shift in lockstep
+  if (ctx.lookupEndColExclusive > safeEndCol) {
     requests.push({
       insertRange: {
         range: {
@@ -1436,7 +1461,7 @@ export async function deleteWholeRowPreservingLookupTable(options: {
           startRowIndex: delStart0,
           endRowIndex: delEnd0,
           startColumnIndex: safeEndCol,
-          endColumnIndex: ctx.sheetColumnCount,
+          endColumnIndex: ctx.lookupEndColExclusive,
         },
         shiftDimension: 'ROWS',
       },
@@ -1493,6 +1518,238 @@ export async function deleteWholeRowPreservingLookupTable(options: {
   }
 }
 
+/**
+ * Rewrites unanchored self-row references (e.g. `AI70` or `$AI70` -> `AI63` / `$AI63`) inside a
+ * canonical Sheets formula while leaving `$`-anchored row refs (e.g. `$BF$35`, `A$36`) and
+ * double-quoted string literals completely untouched.
+ */
+export function rewriteFormulaSelfRowRefs(
+  formula: string,
+  oldRow1Based: number,
+  newRow1Based: number
+): string {
+  if (!formula || !formula.startsWith('=') || oldRow1Based === newRow1Based) {
+    return formula;
+  }
+  const tokenRegex = new RegExp(`(?<![A-Za-z0-9_])(\\$?[A-Z]{1,3})(${oldRow1Based})(?!\\d)`, 'g');
+  // Split preserving double-quoted string literals (including escaped "" pairs)
+  const parts = formula.split(/("(?:[^"]|"")*")/g);
+  return parts
+    .map((part, idx) => {
+      if (idx % 2 === 1) return part; // Inside string literal
+      return part.replace(tokenRegex, `$1${newRow1Based}`);
+    })
+    .join('');
+}
+
+function normalizeSortDateCellValue(raw: string | undefined | null): string | null {
+  const s = String(raw || '').trim();
+  if (!s) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const slash = s.match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/);
+  if (slash) {
+    return `${slash[1]}-${slash[2].padStart(2, '0')}-${slash[3].padStart(2, '0')}`;
+  }
+  const dmy = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+  if (dmy) {
+    return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+  }
+  return null;
+}
+
+/**
+ * Re-sorts an existing contiguous block of rows (e.g. Future rows 36..71) strictly descending by
+ * release date (undated/TBA first, farthest future -> nearest future; ties preserve relative order)
+ * IN-PLACE across columns `0 .. maxTableColumnExclusive - 1`.
+ *
+ * Zero `insertDimension` / `deleteDimension` calls are made, so:
+ * - The right-hand Favicon & Link Lookup Table (`BF:BH`) is 100% untouched.
+ * - Row 35 spilling `=MAP(...)` / `=ARRAYFORMULA(...)` columns are skipped (`{}` -> zero `#REF!`).
+ * - Single-row formulas have unanchored self-row references cleanly rewritten to their new row number.
+ * - Row borders (including the purple separator border on the last Future row) stay anchored cleanly.
+ */
+export async function reorderSheetBlockRowsInPlace(options: {
+  spreadsheetId: string;
+  sheetId: number;
+  sheetTitle: string;
+  startRow1Based: number;
+  endRow1BasedInclusive: number;
+  colReleaseDate0Based: number;
+  maxTableColumnExclusive: number;
+  accessToken: string;
+  dateOverridesByRow1Based?: Map<number, string>;
+}): Promise<{ reorderedRowCount: number }> {
+  const {
+    spreadsheetId,
+    sheetId,
+    sheetTitle,
+    startRow1Based,
+    endRow1BasedInclusive,
+    colReleaseDate0Based,
+    maxTableColumnExclusive,
+    accessToken,
+    dateOverridesByRow1Based,
+  } = options;
+
+  if (
+    !Number.isFinite(startRow1Based) ||
+    !Number.isFinite(endRow1BasedInclusive) ||
+    startRow1Based < 36 ||
+    endRow1BasedInclusive <= startRow1Based
+  ) {
+    return { reorderedRowCount: 0 };
+  }
+
+  const safeEndCol = Math.max(30, maxTableColumnExclusive);
+  const lastColA1 = columnIndexToA1(safeEndCol - 1);
+  const quotedTab = quoteSheetTitle(sheetTitle);
+  const headerStart = Math.max(1, startRow1Based - 4);
+  const headerEnd = Math.max(headerStart, startRow1Based - 1);
+
+  const headerRange = `${quotedTab}!A${headerStart}:${lastColA1}${headerEnd}`;
+  const blockRange = `${quotedTab}!A${startRow1Based}:${lastColA1}${endRow1BasedInclusive}`;
+
+  const getUrl =
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}` +
+    `?ranges=${encodeURIComponent(headerRange)}` +
+    `&ranges=${encodeURIComponent(blockRange)}` +
+    `&fields=${encodeURIComponent('sheets.data.rowData.values(userEnteredValue,formattedValue)')}`;
+
+  const getRes = await sheetsFetch(getUrl, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!getRes.ok) {
+    throw await parseApiError(getRes, `Failed to inspect future rows ${startRow1Based}..${endRow1BasedInclusive} for sorting`);
+  }
+
+  type GridCellData = {
+    userEnteredValue?: {
+      numberValue?: number;
+      stringValue?: string;
+      boolValue?: boolean;
+      formulaValue?: string;
+    };
+    formattedValue?: string;
+  };
+  type GridDataSection = { rowData?: Array<{ values?: GridCellData[] }> };
+  const payload = (await getRes.json()) as {
+    sheets?: Array<{ data?: GridDataSection[] }>;
+  };
+
+  const dataSections = payload.sheets?.[0]?.data || [];
+  const headerRowData = dataSections[0]?.rowData || [];
+  const blockRowData = dataSections[1]?.rowData || [];
+
+  // Detect spilling =MAP / =ARRAYFORMULA / =BYROW columns from rows 32..35
+  const spillingFormulaCols = new Set<number>();
+  for (const rObj of headerRowData) {
+    const vals = rObj.values || [];
+    for (let c = 0; c < Math.min(safeEndCol, vals.length); c++) {
+      const f = String(vals[c]?.userEnteredValue?.formulaValue || '').trim();
+      if (/^=.*\b(MAP|ARRAYFORMULA|BYROW)\s*\(/i.test(f)) {
+        spillingFormulaCols.add(c);
+      }
+    }
+  }
+
+  const rowCount = endRow1BasedInclusive - startRow1Based + 1;
+  const entries = Array.from({ length: rowCount }, (_, idx) => {
+    const origRow1Based = startRow1Based + idx;
+    const cells = blockRowData[idx]?.values || [];
+    const overrideIso = dateOverridesByRow1Based?.get(origRow1Based);
+    const dateCell = colReleaseDate0Based >= 0 ? cells[colReleaseDate0Based] : undefined;
+    const formattedDate =
+      overrideIso ||
+      dateCell?.formattedValue ||
+      dateCell?.userEnteredValue?.stringValue ||
+      '';
+    const isoDate = normalizeSortDateCellValue(formattedDate);
+    return {
+      origRow1Based,
+      isoDate,
+      cells,
+    };
+  });
+
+  // Sort descending: undated TBA first, then farthest future -> nearest future; stable on ties
+  const sorted = [...entries].sort((a, b) => {
+    if (!a.isoDate && !b.isoDate) return a.origRow1Based - b.origRow1Based;
+    if (!a.isoDate) return -1;
+    if (!b.isoDate) return 1;
+    const cmp = b.isoDate.localeCompare(a.isoDate);
+    return cmp !== 0 ? cmp : a.origRow1Based - b.origRow1Based;
+  });
+
+  const requests: Array<Record<string, unknown>> = [];
+  let reorderedRowCount = 0;
+
+  for (let targetIdx = 0; targetIdx < sorted.length; targetIdx++) {
+    const entry = sorted[targetIdx];
+    const newRow1Based = startRow1Based + targetIdx;
+    if (entry.origRow1Based === newRow1Based) continue;
+
+    reorderedRowCount += 1;
+    const targetValues = Array.from({ length: safeEndCol }, (_, c) => {
+      if (spillingFormulaCols.has(c)) {
+        return {};
+      }
+      const rawUev = entry.cells[c]?.userEnteredValue;
+      if (!rawUev) return {};
+      if (typeof rawUev.formulaValue === 'string') {
+        return {
+          userEnteredValue: {
+            formulaValue: rewriteFormulaSelfRowRefs(
+              rawUev.formulaValue,
+              entry.origRow1Based,
+              newRow1Based
+            ),
+          },
+        };
+      }
+      return { userEnteredValue: rawUev };
+    });
+
+    requests.push({
+      updateCells: {
+        range: {
+          sheetId,
+          startRowIndex: newRow1Based - 1,
+          endRowIndex: newRow1Based,
+          startColumnIndex: 0,
+          endColumnIndex: safeEndCol,
+        },
+        rows: [{ values: targetValues }],
+        fields: 'userEnteredValue',
+      },
+    });
+  }
+
+  if (requests.length === 0) {
+    return { reorderedRowCount: 0 };
+  }
+
+  const batchUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+    spreadsheetId
+  )}:batchUpdate`;
+  const postRes = await sheetsFetch(batchUrl, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ requests }),
+  });
+
+  if (!postRes.ok) {
+    throw await parseApiError(
+      postRes,
+      `Failed to chronologically reorder future rows ${startRow1Based}..${endRow1BasedInclusive}`
+    );
+  }
+
+  return { reorderedRowCount };
+}
+
 export interface LookupTableEntry {
   company: string;
   domain: string;
@@ -1543,7 +1800,7 @@ export async function upsertLookupTableEntriesSorted(
   const maxCol = Math.max(colCompany0Based, colDomain0Based, colFlag0Based);
   const startColA1 = columnIndexToA1(minCol);
   const endColA1 = columnIndexToA1(maxCol);
-  const readRange = `${quoteSheetTitle(sheetTitle)}!${startColA1}1:${endColA1}600`;
+  const readRange = `${quoteSheetTitle(sheetTitle)}!${startColA1}1:${endColA1}`;
 
   const readUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
     spreadsheetId
@@ -2307,16 +2564,60 @@ export async function insertColumnsBatch(
   }
 }
 
+/**
+ * Expands the sheet grid strictly on the far right (`appendDimension`) when `requiredMinColumnCount`
+ * exceeds `currentColumnCount`. Never shifts any existing columns, so even string-based formulas
+ * (`QUERY`, `INDIRECT`, `VLOOKUP`) and lookup tables (`BF:BH`) remain 100% untouched.
+ */
+export async function appendColumnsIfNeeded(
+  spreadsheetId: string,
+  sheetId: number,
+  currentColumnCount: number,
+  requiredMinColumnCount: number,
+  accessToken: string
+): Promise<void> {
+  const needed = requiredMinColumnCount - currentColumnCount;
+  if (needed <= 0) return;
+
+  const batchUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+    spreadsheetId
+  )}:batchUpdate`;
+
+  const res = await sheetsFetch(batchUrl, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      requests: [
+        {
+          appendDimension: {
+            sheetId,
+            dimension: 'COLUMNS',
+            length: needed,
+          },
+        },
+      ],
+    }),
+  });
+
+  if (!res.ok) {
+    throw await parseApiError(res, 'Failed to append columns on the right edge of Google Sheet');
+  }
+}
 
 export interface GridRangeCellBlock {
   startRow0Based: number;
   startCol0Based: number;
   rows: Array<Array<string | number | null>>;
+  /** When explicitly set (`true` or `false`), also applies bold textFormat to every cell in this block. */
+  bold?: boolean;
 }
 
 /**
  * Atomically writes rectangular blocks of formulas, numbers, and strings via spreadsheets.batchUpdate
- * (`updateCells` with `fields: 'userEnteredValue'`).
+ * (`updateCells` with `fields: 'userEnteredValue'` or `'userEnteredValue,userEnteredFormat.textFormat.bold'`).
  * Unlike `values:batchUpdate` (`USER_ENTERED`), `userEnteredValue.formulaValue` is 100% locale-independent:
  * canonical English/US formula syntax (English function names, `,` separators, `.` decimals) is always
  * parsed cleanly and displayed natively in the spreadsheet's locale (including `de_DE`).
@@ -2338,22 +2639,25 @@ export async function batchUpdateCellsGrid(
   const requests = validBlocks.map((block) => {
     const rowCount = block.rows.length;
     const colCount = Math.max(...block.rows.map((r) => r.length));
+    const hasBoldFormat = typeof block.bold === 'boolean';
     const gridRows = block.rows.map((row) => ({
       values: Array.from({ length: colCount }, (_, cIdx) => {
         totalUpdatedCells += 1;
         const val = cIdx < row.length ? row[cIdx] : null;
+        const cellObj: Record<string, unknown> = {};
         if (typeof val === 'number' && Number.isFinite(val)) {
-          return { userEnteredValue: { numberValue: val } };
-        }
-        if (typeof val === 'string') {
+          cellObj.userEnteredValue = { numberValue: val };
+        } else if (typeof val === 'string') {
           if (val.startsWith('=')) {
-            return { userEnteredValue: { formulaValue: val } };
-          }
-          if (val.length > 0) {
-            return { userEnteredValue: { stringValue: val } };
+            cellObj.userEnteredValue = { formulaValue: val };
+          } else if (val.length > 0) {
+            cellObj.userEnteredValue = { stringValue: val };
           }
         }
-        return {};
+        if (hasBoldFormat) {
+          cellObj.userEnteredFormat = { textFormat: { bold: block.bold } };
+        }
+        return cellObj;
       }),
     }));
 
@@ -2367,7 +2671,9 @@ export async function batchUpdateCellsGrid(
           endColumnIndex: block.startCol0Based + colCount,
         },
         rows: gridRows,
-        fields: 'userEnteredValue',
+        fields: hasBoldFormat
+          ? 'userEnteredValue,userEnteredFormat.textFormat.bold'
+          : 'userEnteredValue',
       },
     };
   });

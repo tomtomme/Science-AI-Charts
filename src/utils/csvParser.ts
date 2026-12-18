@@ -5,13 +5,14 @@ import {
   getFaviconUrl,
   isDirectFaviconImageUrl,
 } from '../data/companies';
-import { AuthorHeadlineSegment, AuthorSocialLink, BenchmarkWeights, ComponentBreakdown, ModelRecord, RawBenchmarkScores, ScoreMode, CsvNotesMetadata, Row33Metadata, SheetAuthorMeta, SheetColumnLayout } from '../types';
+import { AuthorHeadlineSegment, AuthorSocialLink, BenchmarkArchiveColumn, BenchmarkArchiveGroupKey, BenchmarkWeights, ComponentBreakdown, ModelRecord, RawBenchmarkScores, ScoreMode, CsvNotesMetadata, Row33Metadata, SheetAuthorMeta, SheetColumnLayout } from '../types';
 import { computeWeightedBreakdown, isCustomWeighted } from './weighting';
 import {
   hasPaidChatPrice,
   isExplicitApiOrLegacyPriceMarker,
   isFreeStarterPriceValue,
   isNonFreeChatLinkOrText,
+  isPaidApiConsoleChatLink,
 } from './priceFormat';
 
 /**
@@ -713,6 +714,28 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
   let colValsV2: number | null = null;
   let colValsV21: number | null = null;
   let colValsV22: number | null = null;
+  const archiveColumns: Partial<Record<BenchmarkArchiveGroupKey, BenchmarkArchiveColumn[]>> = {};
+
+  const parseVersionSortOrder = (verTag: string): number => {
+    const clean = verTag.replace(/^v/i, '');
+    const parts = clean.split('.').map((p) => Number(p));
+    if (parts.length === 0 || !Number.isFinite(parts[0])) return 0;
+    const major = parts[0] || 0;
+    const minor = parts[1] || 0;
+    const patch = parts[2] || 0;
+    return major * 10000 + minor * 100 + patch;
+  };
+  const addArchiveCol = (key: BenchmarkArchiveGroupKey, colIndex: number, header: string, versionTag: string) => {
+    const list = archiveColumns[key] ?? [];
+    if (list.some((item) => item.colIndex === colIndex)) return;
+    list.push({
+      colIndex,
+      header: header.trim(),
+      versionTag: versionTag.toLowerCase(),
+      sortOrder: parseVersionSortOrder(versionTag),
+    });
+    archiveColumns[key] = list;
+  };
 
   let carriedRow0 = '';
   let carriedRow0Age = 0;
@@ -844,16 +867,49 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
     }
     if (colValsV2 === null && h1 === 'v2') {
       colValsV2 = c;
+      addArchiveCol('vals', c, norm(row1[c]), 'v2');
       continue;
     }
     if (colValsV21 === null && h1 === 'v2.1') {
       colValsV21 = c;
+      addArchiveCol('vals', c, norm(row1[c]), 'v2.1');
       continue;
     }
     if (colValsV22 === null && h1 === 'v2.2') {
       colValsV22 = c;
+      addArchiveCol('vals', c, norm(row1[c]), 'v2.2');
       continue;
     }
+    // Generic versioned archive column detection (supports future v2.3, v3.0, IQ v5.0, Non-Hallu v1.1, GDPx v1, etc.)
+    const rawH1 = norm(row1[c]);
+    const pureValsVer = rawH1.match(/^(?:vals\s+)?(v\d+(?:\.\d+)*)$/i);
+    if (pureValsVer && (h01.includes('vals') || /^v\d+(?:\.\d+)*$/i.test(rawH1))) {
+      addArchiveCol('vals', c, rawH1, pureValsVer[1]);
+      continue;
+    }
+    const archivePatterns: Array<[BenchmarkArchiveGroupKey, RegExp]> = [
+      ['iq', /^iq\s+(v\d+(?:\.\d+)*)$/i],
+      ['nonHallu', /^non[-\s]?hallu(?:cination(?:\s*rate)?)?\s+(v\d+(?:\.\d+)*)$/i],
+      ['science', /^sci(?:ence|entific)?(?:\s*know(?:ledge)?)?\s+(v\d+(?:\.\d+)*)$/i],
+      ['integrity', /^integrity(?:\s*&\s*honesty)?\s+(v\d+(?:\.\d+)*)$/i],
+      ['diagnostics', /^(?:diag(?:nostics)?|mlcr(?:[-\s]?aa)?)\s+(v\d+(?:\.\d+)*)$/i],
+      ['dataAnalysis', /^(?:data\s*analysis|excel(?:\s*agent)?|analyst)\s+(v\d+(?:\.\d+)*)$/i],
+      ['gdpx', /^(?:gdpx|exp(?:erimenting)?)\s+(v\d+(?:\.\d+)*)$/i],
+      ['trickQuestionsOld', /^(?:simple\s*bench|trick(?:\s*questions)?)\s+(v\d+(?:\.\d+)*)$/i],
+      ['plotReadingOld', /^(?:mmmu(?:\s*pro)?|plot(?:\s*reading)?)\s+(v\d+(?:\.\d+)*)$/i],
+    ];
+    for (const [archKey, pat] of archivePatterns) {
+      const m = rawH1.match(pat);
+      if (m?.[1]) {
+        addArchiveCol(archKey, c, rawH1, m[1]);
+        break;
+      }
+    }
+  }
+
+  // Sort every benchmark's archive columns newest-version-first (e.g. v2.3 -> v2.2 -> v2.1 -> v2)
+  for (const key of Object.keys(archiveColumns) as BenchmarkArchiveGroupKey[]) {
+    archiveColumns[key]?.sort((a, b) => b.sortOrder - a.sortOrder || b.colIndex - a.colIndex);
   }
 
   const hasUsPriceCol = colUsPrice !== null;
@@ -868,6 +924,7 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
   let colIntegrityRawHeader: number | null = null;
   let colIntegrityRawAny: number | null = null;
   let colAaModelName: number | null = null;
+  let colReasoning: number | null = null;
   let colApiModelName: number | null = null;
   let colApiModelSource: number | null = null;
   let colApiEndpointUrl: number | null = null;
@@ -906,6 +963,25 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
       }
     }
     if (colAaModelName !== null) break;
+  }
+
+  // Detect dedicated Reasoning flag column ("Reasoning" / "Is Reasoning" / "Reasoning Model"),
+  // explicitly ignoring "Model Name & Reasoning Level" (colAaModelName).
+  for (const hRow of [row1, row2, row0, histHeaderRow]) {
+    for (let c = 20; c < hRow.length; c++) {
+      if (c === colAaModelName) continue;
+      const cell = norm(hRow[c]).toLowerCase();
+      if (
+        cell === 'reasoning' ||
+        cell === 'is reasoning' ||
+        cell === 'reasoning model' ||
+        cell === 'reasoning?'
+      ) {
+        colReasoning = c;
+        break;
+      }
+    }
+    if (colReasoning !== null) break;
   }
 
   const isIntegrityHeaderMatch = (text: string) =>
@@ -1043,10 +1119,12 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
     ...(colValsV2 !== null ? { colValsV2 } : {}),
     ...(colValsV21 !== null ? { colValsV21 } : {}),
     ...(colValsV22 !== null ? { colValsV22 } : {}),
+    ...(Object.keys(archiveColumns).length > 0 ? { archiveColumns } : {}),
     colCompany,
     colDomain,
     colFlag,
     colAaModelName: colAaModelName ?? (34 + modelColShift),
+    ...(colReasoning !== null ? { colReasoning } : {}),
     colApiModelName: resolvedApiModelName,
     colApiModelSource: colApiModelSource ?? resolvedApiModelName + 1,
     colApiEndpointUrl: colApiEndpointUrl ?? resolvedApiModelName + 2,
@@ -2017,9 +2095,12 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
     const hasExplicitApiOrLegacyMarker =
       !isPaid && isExplicitApiOrLegacyPriceMarker(priceDeMonthly, priceUsMonthly);
     const hasNonFreeChatLink = isNonFreeChatLinkOrText(chatLinkRaw, parsedChatLink);
+    const hasPaidConsoleLink = isPaidApiConsoleChatLink(chatLinkRaw, parsedChatLink);
     const isApiOnlyOrArchived = isFuture
       ? !isPaid && !hasExplicitFreeStarterPrice && hasExplicitApiOrLegacyMarker
       : !isPaid && (hasExplicitApiOrLegacyMarker || hasNonFreeChatLink);
+    const isPaidApiOrConsoleOnly =
+      !isFuture && !isPaid && !isFreeApi && (hasExplicitApiOrLegacyMarker || hasPaidConsoleLink);
     const hasFreeChat = isFuture
       ? !isPaid && !isApiOnlyOrArchived && (!isFreeApi || hasExplicitFreeStarterPrice || Boolean(parsedChatLink))
       : !isPaid && !isApiOnlyOrArchived;
@@ -2077,6 +2158,7 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
       isFreeApi,
       hasFreeChat,
       isApiOnlyOrArchived,
+      isPaidApiOrConsoleOnly,
       isNew,
       isBlind,
       creator: rawCreatorCell,

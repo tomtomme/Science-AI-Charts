@@ -50,6 +50,18 @@ export interface OpenRouterCatalogRawModel {
   };
 }
 
+export interface ModelsDevEndpointAuditRecord {
+  providerId: string;
+  providerName: string;
+  apiModelId: string;
+  displayName: string;
+  apiBaseUrl: string;
+  docUrl: string;
+  isFree: boolean;
+  isDeprecated: boolean;
+  isStealthProvider: boolean;
+}
+
 export interface LiveFreeApiCatalogSnapshot {
   fetchedAt: string;
   nvidiaAllPreview: FreeApiCatalogEntry[];
@@ -57,6 +69,8 @@ export interface LiveFreeApiCatalogSnapshot {
   openRouterFreeChat: FreeApiCatalogEntry[];
   /** Combined chat-capable free endpoints prioritized: NVIDIA NIM first (by recency), then OpenRouter Free (by recency) */
   allChatFree: FreeApiCatalogEntry[];
+  /** Live models.dev records used to audit Stealth/OpenCode free endpoints for deprecation or paid GA replacements */
+  modelsDevRecords?: ModelsDevEndpointAuditRecord[];
 }
 
 let cachedSnapshot: { fetchedAtMs: number; data: LiveFreeApiCatalogSnapshot } | null = null;
@@ -403,6 +417,75 @@ async function fetchOpenRouterFreeChatEndpoints(
   }
 }
 
+const STEALTH_MODELS_DEV_PROVIDERS = new Set(['opencode', 'opencode-go', 'zen']);
+
+async function fetchModelsDevAuditRecords(): Promise<ModelsDevEndpointAuditRecord[]> {
+  try {
+    const res = await fetch('https://models.dev/api.json', {
+      headers: {
+        'User-Agent': 'Science-AI-Charts/1.0 (+https://github.com)',
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(9000),
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as Record<
+      string,
+      {
+        name?: string;
+        api?: string;
+        doc?: string;
+        models?: Record<
+          string,
+          {
+            name?: string;
+            status?: string;
+            cost?: { input?: number; output?: number };
+          }
+        >;
+      }
+    >;
+    if (!data || typeof data !== 'object') return [];
+
+    const records: ModelsDevEndpointAuditRecord[] = [];
+    for (const [providerId, prov] of Object.entries(data)) {
+      if (!prov || typeof prov !== 'object' || !prov.models) continue;
+      const provLow = providerId.toLowerCase();
+      const isStealthProvider = STEALTH_MODELS_DEV_PROVIDERS.has(provLow);
+      const providerName = String(prov.name || providerId).trim();
+      const apiBaseUrl = String(prov.api || '').trim();
+      const docUrl = String(prov.doc || '').trim();
+
+      for (const [modelId, m] of Object.entries(prov.models)) {
+        if (!m || typeof m !== 'object') continue;
+        const statusLow = String(m.status || '').trim().toLowerCase();
+        const isDeprecated = statusLow === 'deprecated' || statusLow === 'retired';
+        const costIn = typeof m.cost?.input === 'number' ? m.cost.input : null;
+        const costOut = typeof m.cost?.output === 'number' ? m.cost.output : null;
+        const isFree =
+          costIn !== null && costOut !== null
+            ? costIn === 0 && costOut === 0
+            : /(?:^|[-/:])free$/i.test(modelId);
+
+        records.push({
+          providerId,
+          providerName,
+          apiModelId: modelId,
+          displayName: String(m.name || modelId).trim(),
+          apiBaseUrl,
+          docUrl,
+          isFree,
+          isDeprecated,
+          isStealthProvider,
+        });
+      }
+    }
+    return records;
+  } catch {
+    return [];
+  }
+}
+
 export async function fetchLiveFreeApiCatalog(options?: {
   forceRefresh?: boolean;
   openRouterRawCatalog?: OpenRouterCatalogRawModel[];
@@ -415,9 +498,10 @@ export async function fetchLiveFreeApiCatalog(options?: {
     return cachedSnapshot.data;
   }
 
-  const [nvidiaAllPreview, openRouterFreeChat] = await Promise.all([
+  const [nvidiaAllPreview, openRouterFreeChat, modelsDevRecords] = await Promise.all([
     fetchNvidiaFreePreviewEndpoints(),
     fetchOpenRouterFreeChatEndpoints(options?.openRouterRawCatalog),
+    fetchModelsDevAuditRecords(),
   ]);
 
   const nvidiaChatFree = nvidiaAllPreview.filter((e) => e.isChatModel);
@@ -427,6 +511,7 @@ export async function fetchLiveFreeApiCatalog(options?: {
     nvidiaChatFree,
     openRouterFreeChat,
     allChatFree: [...nvidiaChatFree, ...openRouterFreeChat],
+    modelsDevRecords,
   };
 
   if (nvidiaAllPreview.length > 0 || openRouterFreeChat.length > 0) {
@@ -553,13 +638,11 @@ export function hasOfficialLabFreeApiTier(companyName: string, modelName: string
 } {
   const combined = `${companyName} ${modelName}`.toLowerCase();
   if (/\bgoogle\b|\bgemini\b|\bgemma\b/.test(combined)) {
-    return { hasFreeTier: true, apiLink: 'https://aistudio.google.com' };
+    return { hasFreeTier: true, apiLink: 'https://aistudio.google.com/app/api-keys' };
   }
-  if (/\bmistral\b|\bcodestral\b|\bdevstral\b|\bmagistral\b/.test(combined)) {
-    return { hasFreeTier: true, apiLink: 'https://console.mistral.ai' };
-  }
+  // Note: Mistral discontinued its official Free API tier on 2026-11-05 — do NOT mark Mistral as free API here.
   if (/\bcohere\b|\bcommand\b/.test(combined)) {
-    return { hasFreeTier: true, apiLink: 'https://dashboard.cohere.com' };
+    return { hasFreeTier: true, apiLink: 'https://dashboard.cohere.com/api-keys' };
   }
   if (/\bnvidia\b|\bnemotron\b/.test(combined)) {
     return { hasFreeTier: true, apiLink: NVIDIA_FREE_CATALOG_PAGE_URL };

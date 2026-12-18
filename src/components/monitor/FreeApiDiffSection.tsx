@@ -142,6 +142,10 @@ export const FreeApiDiffSection: React.FC<FreeApiDiffSectionProps> = React.memo(
         <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-lime-100 dark:bg-lime-900/50 text-lime-800 dark:text-lime-300 shrink-0">
           NVIDIA
         </span>
+      ) : provider === 'stealth_free' ? (
+        <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-100 dark:bg-cyan-900/50 text-cyan-800 dark:text-cyan-300 shrink-0">
+          Stealth
+        </span>
       ) : (
         <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-sky-100 dark:bg-sky-900/50 text-sky-800 dark:text-sky-300 shrink-0">
           OpenRouter

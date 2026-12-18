@@ -165,6 +165,17 @@ const PAID_CONSOLE_OR_ARCHIVE_HOSTS = new Set([
   'console.cloud.google.com',
   'portal.azure.com',
   'ai.azure.com',
+  'platform.deepseek.com',
+  'dashscope.console.aliyun.com',
+  'platform.moonshot.ai',
+  'open.bigmodel.cn',
+  'platform.minimax.io',
+  'platform.stepfun.com',
+  'platform.inceptionlabs.ai',
+  'console.volcengine.com',
+  'cloud.tencent.com',
+  'platform.reka.ai',
+  'dev.writer.com',
   'arxiv.org',
 ]);
 
@@ -223,5 +234,54 @@ export function isNonFreeChatLinkOrText(
 
   return false;
 }
+
+/**
+ * Returns true when the Chat-Link cell points specifically to a paid developer API console,
+ * paid OpenRouter model page, or explicit paid/API-only marker (excluding empty/"-" cells,
+ * Wikipedia, and arXiv). Used so former paid models outside the Top 30 (whose historical
+ * monthly price was cleared) still appear under "Bezahlmodelle" when "Vergangenheit" is enabled.
+ */
+export function isPaidApiConsoleChatLink(
+  chatLinkRaw?: string | null,
+  parsedChatLink?: string | null
+): boolean {
+  const raw = String(chatLinkRaw || '').trim();
+  if (!raw || raw === '-' || raw === '—') return false;
+  if (/\b(?:paid\s*only|api\s*only|nur\s*api)\b/i.test(raw)) {
+    return true;
+  }
+
+  const urlStr = String(parsedChatLink || '').trim();
+  if (!urlStr) return false;
+
+  try {
+    const parsed = new URL(urlStr);
+    const host = parsed.hostname.replace(/^www\./i, '').toLowerCase();
+    if (host === 'arxiv.org' || host.endsWith('.wikipedia.org') || host === 'wikipedia.org') {
+      return false;
+    }
+    if (PAID_CONSOLE_OR_ARCHIVE_HOSTS.has(host)) {
+      return true;
+    }
+    if (host === 'openrouter.ai') {
+      const fullPathAndQuery = decodeURIComponent(`${parsed.pathname}${parsed.search}`).toLowerCase();
+      const isExplicitFreeOpenRouter =
+        /:free(?:$|[&#,\s/])/.test(fullPathAndQuery) ||
+        /openrouter\/free(?:$|[&#,\s/])/.test(fullPathAndQuery);
+      return !isExplicitFreeOpenRouter;
+    }
+    if (
+      /\/api(?:[/?#]|$)/i.test(parsed.pathname) &&
+      !/(?:chat|playground|free)/i.test(`${parsed.pathname}${parsed.search}`)
+    ) {
+      return true;
+    }
+  } catch {
+    return false;
+  }
+
+  return false;
+}
+
 
 

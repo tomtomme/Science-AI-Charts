@@ -228,7 +228,7 @@ export function useBenchmarkFilters(
           : !m.isPaid || Boolean(m.isFreeApi);
       }
       if (priceFilter === 'paid') {
-        return Boolean(m.isPaid);
+        return Boolean(m.isPaid) || (m.era === 'past' && Boolean(m.isPaidApiOrConsoleOnly));
       }
       return true;
     },

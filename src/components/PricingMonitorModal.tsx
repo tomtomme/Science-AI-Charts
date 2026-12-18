@@ -55,7 +55,9 @@ import {
   ModelResearchRequest,
   NewModelRowDraft,
 } from '../types/aaMonitor';
-import { requestNewModelRowDraft } from '../services/aaMonitorService';
+import {
+  requestNewModelRowDraft,
+} from '../services/aaMonitorService';
 import { parseMonitorCellNumber } from '../services/monitorApiClient';
 import {
   DEFAULT_PRICING_SNAPSHOT_DATE,
@@ -92,6 +94,7 @@ import {
   ResolvedAaTarget,
 } from './monitor/ArtificialAnalysisDiffSection';
 import { UnifiedScoreDiffSection } from './monitor/UnifiedScoreDiffSection';
+import { BenchmarkVersionAndRemovedSection } from './monitor/BenchmarkVersionAndRemovedSection';
 import { NewModelRowDraftDialog } from './monitor/NewModelRowDraftDialog';
 import { SheetWriteConfirmDialog } from './monitor/SheetWriteConfirmDialog';
 import { MissingLabsSection } from './monitor/MissingLabsSection';
@@ -910,12 +913,16 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         return {
           sheetRowNumber: overrideRow,
           matchedDisplayName: sheetModel?.displayName || `Row ${overrideRow}`,
+          isFutureRow: Boolean(sheetModel?.isFuture),
           metricDiffs,
         };
       }
+      const defaultModel =
+        typeof item.sheetRowNumber === 'number' ? sheetRowByNumber.get(item.sheetRowNumber) : undefined;
       return {
         sheetRowNumber: item.sheetRowNumber,
         matchedDisplayName: item.matchedDisplayName,
+        isFutureRow: Boolean(defaultModel?.isFuture),
         metricDiffs: item.metricDiffs,
       };
     },
@@ -1805,6 +1812,8 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       }
     }
 
+    const pendingClearChanges: PendingSheetCellChange[] = [];
+
     const pushBenchmarkExistingChange = (params: {
       kind: PendingSheetCellChange['kind'];
       sourceId: string;
@@ -1816,10 +1825,14 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       defaultDecimals: number;
       scoreDecimals?: number;
       target: ResolvedBenchmarkTarget;
+      previousSheetRowNumber?: number | null;
+      hasSeparateRawCol?: boolean;
       itemMatchedModelId: string | null;
       isManualAssignment: boolean;
       applyBold?: boolean;
       graduationReleaseDate?: string;
+      graduationReleaseName?: string;
+      graduationAaModelName?: string;
     }) => {
       if (!params.target.sheetRowNumber || params.target.sheetRowNumber < minHistoryRow) return;
       const sheetModel = sheetRowByNumber.get(params.target.sheetRowNumber);
@@ -1873,6 +1886,12 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
               ...(params.graduationReleaseDate
                 ? { graduationReleaseDate: params.graduationReleaseDate }
                 : {}),
+              ...(params.graduationReleaseName
+                ? { graduationReleaseName: params.graduationReleaseName }
+                : {}),
+              ...(params.graduationAaModelName
+                ? { graduationAaModelName: params.graduationAaModelName }
+                : {}),
             }
           : {}),
         range: `${quoteSheetTitle(sheetTitle)}!${params.colLetter}${params.target.sheetRowNumber}`,
@@ -1886,6 +1905,48 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         matchedDisplayName: sheetModel?.displayName ?? params.target.matchedDisplayName ?? undefined,
         isManualAssignment: params.isManualAssignment,
       });
+
+      // When reassigning an already-matched benchmark entry to a different Sheet row,
+      // automatically offer to clear the stale value on the previous row so it is never duplicated.
+      const prevRow = params.previousSheetRowNumber;
+      if (
+        typeof prevRow === 'number' &&
+        prevRow >= minHistoryRow &&
+        prevRow !== params.target.sheetRowNumber
+      ) {
+        const prevModel = sheetRowByNumber.get(prevRow);
+        if (!prevModel?.isFuture) {
+          const prevCellVal = parseMonitorCellNumber(
+            loadedData.rawRows?.[prevRow - 1]?.[params.colIdx]
+          );
+          const prevIsBold = loadedData.boldMask?.[prevRow - 1]?.[params.colIdx] ?? null;
+          const canSafelyClear =
+            prevCellVal !== null &&
+            Number.isFinite(prevCellVal) &&
+            (params.hasSeparateRawCol !== false || prevIsBold === true);
+          if (canSafelyClear) {
+            const prevName = prevModel?.displayName || prevModel?.name || `Row ${prevRow}`;
+            pendingClearChanges.push({
+              cellRef: `${params.colLetter}${prevRow}`,
+              label:
+                lang === 'de'
+                  ? `${params.prefix}: ${prevName} (alte Zuordnung leeren)`
+                  : `${params.prefix}: ${prevName} (clear previous row)`,
+              before: formatExactScore(prevCellVal, lang, scoreDec),
+              beforeIsBold: prevIsBold,
+              after: lang === 'de' ? '(leer — umgehängt)' : '(empty — reassigned)',
+              range: `${quoteSheetTitle(sheetTitle)}!${params.colLetter}${prevRow}`,
+              value: '',
+              kind: params.kind,
+              sourceId: params.sourceId,
+              sheetRowNumber: prevRow,
+              col0Based: params.colIdx,
+              isManualAssignment: false,
+              isClearCell: true,
+            });
+          }
+        }
+      }
     };
 
     const releasedRowsSnapshot: SheetRowDateEntry[] = loadedData.allModels
@@ -1946,6 +2007,26 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
     };
 
     if (effectiveAaDiffReport) {
+      const aaHasSeparateRaw: Record<AaMetricKey, boolean> = {
+        iq:
+          typeof layout?.colActCodeReasonRaw === 'number' &&
+          layout.colActCodeReasonRaw !== layout.colActCodeReason,
+        nonHallucination:
+          typeof layout?.colNonHallucinationRaw === 'number' &&
+          layout.colNonHallucinationRaw !== layout.colNonHallucination,
+        accuracy:
+          typeof layout?.colScienceKnowledgeRaw === 'number' &&
+          layout.colScienceKnowledgeRaw !== layout.colScienceKnowledge,
+        mmmuPro:
+          typeof layout?.colMmmuProOldRaw === 'number' &&
+          layout.colMmmuProOldRaw !== layout.colMmmuProOld,
+        mlcr:
+          typeof layout?.colMedReasoningRaw === 'number' &&
+          layout.colMedReasoningRaw !== layout.colMedReasoning,
+        excelAgent:
+          typeof layout?.colExcelAgentRaw === 'number' &&
+          layout.colExcelAgentRaw !== layout.colExcelAgent,
+      };
       for (const { item, target, mDiff } of selectedAaCellEntries) {
         const colIdx = aaColByMetric[mDiff.metric];
         const colLetter = columnIndexToA1(colIdx);
@@ -1967,14 +2048,24 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
             currentScore: mDiff.currentScore,
             currentIsBold: mDiff.currentIsBold,
           },
+          previousSheetRowNumber: item.sheetRowNumber,
+          hasSeparateRawCol: aaHasSeparateRaw[mDiff.metric],
           itemMatchedModelId: item.matchedModelId,
           isManualAssignment: typeof aaManualOverrides[item.aaId] === 'number',
           applyBold: !isTextOnlyZero,
+          graduationReleaseName: (
+            item.releaseName ||
+            item.aaName.replace(/\s*\([^)]+\)\s*$/, '')
+          ).trim(),
+          graduationAaModelName: item.aaName.trim(),
         });
       }
     }
 
     if (effectiveGdpxDiffReport) {
+      const gdpxHasSeparateRaw =
+        typeof layout?.colTrickQuestionsRaw === 'number' &&
+        layout.colTrickQuestionsRaw !== layout.colTrickQuestions;
       for (const item of selectedGdpxItems) {
         const target = resolveGdpxTarget(item, gdpxSel.manualRowOverrides);
         pushBenchmarkExistingChange({
@@ -1988,16 +2079,84 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
           defaultDecimals: 1,
           scoreDecimals: item.scoreDecimals,
           target,
+          previousSheetRowNumber: item.sheetRowNumber,
+          hasSeparateRawCol: gdpxHasSeparateRaw,
           itemMatchedModelId: item.matchedModelId,
           isManualAssignment: typeof gdpxSel.manualRowOverrides[item.gdpxId] === 'number',
           applyBold: true,
+          graduationReleaseName: item.gdpxName.replace(/\s*\([^)]+\)\s*$/, '').trim(),
         });
       }
     }
 
     if (effectiveValsDiffReport) {
+      const valsPrefix = effectiveValsDiffReport.versionLabel
+        ? `Vals ${effectiveValsDiffReport.versionLabel}`
+        : 'Vals';
+      const valsHasSeparateRaw =
+        typeof layout?.colEconLegalRaw === 'number' &&
+        layout.colEconLegalRaw !== layout.colEconLegal;
+      const valsArchiveColsByVer = new Map<string, number>();
+      for (const ac of layout?.archiveColumns?.vals ?? []) {
+        const key = ac.versionTag.trim().toLowerCase().replace(/\.0$/, '');
+        if (key) valsArchiveColsByVer.set(key, ac.colIndex);
+      }
+
       for (const item of selectedValsItems) {
         const target = resolveValsTarget(item, valsSel.manualRowOverrides);
+        if (item.archiveOnlyVersion) {
+          const scoreEntries = Object.entries(
+            item.archiveScores && Object.keys(item.archiveScores).length > 0
+              ? item.archiveScores
+              : { [item.archiveOnlyVersion]: item.liveScore }
+          ).filter((e): e is [string, number] => typeof e[1] === 'number' && Number.isFinite(e[1]));
+
+          const primaryArchColIdx =
+            valsArchiveColsByVer.get(item.archiveOnlyVersion.toLowerCase().replace(/\.0$/, '')) ??
+            null;
+
+          if (target.isNewRowInsert) {
+            if (primaryArchColIdx !== null) {
+              pushBenchmarkNewRowInsert({
+                kind: 'vals',
+                sourceId: item.valsId,
+                sourceName: item.valsName,
+                companyRaw: item.company,
+                releaseDate: new Date().toISOString().slice(0, 10),
+                prefix: `Vals ${item.archiveOnlyVersion}`,
+                colIdx: primaryArchColIdx,
+                colLetter: columnIndexToA1(primaryArchColIdx),
+                liveScore: item.liveScore,
+                scoreDecimals: item.scoreDecimals,
+                defaultDecimals: 2,
+              });
+            }
+          } else {
+            for (const [ver, sc] of scoreEntries) {
+              const colIdx = valsArchiveColsByVer.get(ver.toLowerCase().replace(/\.0$/, ''));
+              if (colIdx === undefined) continue;
+              pushBenchmarkExistingChange({
+                kind: 'vals',
+                sourceId: item.valsId,
+                sourceName: item.valsName,
+                prefix: `Vals ${ver}`,
+                colIdx,
+                colLetter: columnIndexToA1(colIdx),
+                liveScore: sc,
+                defaultDecimals: 2,
+                scoreDecimals: 2,
+                target,
+                previousSheetRowNumber: item.sheetRowNumber,
+                hasSeparateRawCol: true,
+                itemMatchedModelId: item.matchedModelId,
+                isManualAssignment: typeof valsSel.manualRowOverrides[item.valsId] === 'number',
+                applyBold: true,
+              });
+            }
+          }
+          continue;
+        }
+
         if (target.isNewRowInsert) {
           pushBenchmarkNewRowInsert({
             kind: 'vals',
@@ -2005,7 +2164,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
             sourceName: item.valsName,
             companyRaw: item.company,
             releaseDate: new Date().toISOString().slice(0, 10),
-            prefix: 'Vals v2.2',
+            prefix: valsPrefix,
             colIdx: valsColIdx,
             colLetter: valsColLetter,
             liveScore: item.liveScore,
@@ -2017,22 +2176,28 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
             kind: 'vals',
             sourceId: item.valsId,
             sourceName: item.valsName,
-            prefix: 'Vals v2.2',
+            prefix: valsPrefix,
             colIdx: valsColIdx,
             colLetter: valsColLetter,
             liveScore: item.liveScore,
             defaultDecimals: 2,
             scoreDecimals: item.scoreDecimals,
             target,
+            previousSheetRowNumber: item.sheetRowNumber,
+            hasSeparateRawCol: valsHasSeparateRaw,
             itemMatchedModelId: item.matchedModelId,
             isManualAssignment: typeof valsSel.manualRowOverrides[item.valsId] === 'number',
             applyBold: true,
+            graduationReleaseName: item.valsName.replace(/\s*\([^)]+\)\s*$/, '').trim(),
           });
         }
       }
     }
 
     if (effectiveSimpleBenchDiffReport) {
+      const sbHasSeparateRaw =
+        typeof layout?.colTrickOldRaw === 'number' &&
+        layout.colTrickOldRaw !== layout.colTrickOld;
       for (const item of selectedSimpleBenchItems) {
         const target = resolveSimpleBenchTarget(item, sbSel.manualRowOverrides);
         if (target.isNewRowInsert) {
@@ -2065,6 +2230,8 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
             defaultDecimals: 1,
             scoreDecimals: item.scoreDecimals,
             target,
+            previousSheetRowNumber: item.sheetRowNumber,
+            hasSeparateRawCol: sbHasSeparateRaw,
             itemMatchedModelId: item.matchedModelId,
             isManualAssignment: typeof sbSel.manualRowOverrides[item.simpleBenchId] === 'number',
             applyBold: true,
@@ -2072,12 +2239,16 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
               item.dateAdded && /^\d{4}-\d{2}-\d{2}$/.test(item.dateAdded)
                 ? item.dateAdded
                 : undefined,
+            graduationReleaseName: item.simpleBenchName.replace(/\s*\([^)]+\)\s*$/, '').trim(),
           });
         }
       }
     }
 
     if (effectiveIntegrityDiffReport) {
+      const integrityHasSeparateRaw =
+        typeof layout?.colIntegrityRaw === 'number' &&
+        layout.colIntegrityRaw !== layout.colIntegrity;
       for (const item of selectedIntegrityItems) {
         const target = resolveIntegrityTarget(item, intSel.manualRowOverrides);
         pushBenchmarkExistingChange({
@@ -2091,9 +2262,12 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
           defaultDecimals: 1,
           scoreDecimals: item.scoreDecimals,
           target,
+          previousSheetRowNumber: item.sheetRowNumber,
+          hasSeparateRawCol: integrityHasSeparateRaw,
           itemMatchedModelId: item.matchedModelId,
           isManualAssignment: typeof intSel.manualRowOverrides[item.integrityId] === 'number',
           applyBold: true,
+          graduationReleaseName: item.integrityName.replace(/\s*\([^)]+\)\s*$/, '').trim(),
         });
       }
     }
@@ -2170,6 +2344,16 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       }
     }
 
+    if (pendingClearChanges.length > 0) {
+      const writtenRanges = new Set(changes.map((c) => c.range));
+      const seenClearRanges = new Set<string>();
+      for (const cc of pendingClearChanges) {
+        if (writtenRanges.has(cc.range) || seenClearRanges.has(cc.range)) continue;
+        seenClearRanges.add(cc.range);
+        changes.push(cc);
+      }
+    }
+
     if (changes.length === 0) {
       setWriteError(
         lang === 'de'
@@ -2182,8 +2366,9 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
     setPendingWrite(changes);
   };
 
-  const handleConfirmSheetWrite = async () => {
-    if (!pendingWrite || !accessToken) return;
+  const handleConfirmSheetWrite = async (overrideChanges?: PendingSheetCellChange[]) => {
+    const effectivePending = overrideChanges ?? pendingWrite;
+    if (!effectivePending || effectivePending.length === 0 || !accessToken) return;
     setIsWriting(true);
     setWriteError(null);
     setWriteSuccess(null);
@@ -2191,8 +2376,8 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
     let didMutateSheet = false;
     try {
       const targetSheetId = loadedData.activeSheetId ?? MAIN_SHEET_GID;
-      const existingUpdates = pendingWrite.filter((c) => !c.isNewRowInsert);
-      const newRowInserts = pendingWrite.filter((c) => c.isNewRowInsert && c.newRowSpec);
+      const existingUpdates = effectivePending.filter((c) => !c.isNewRowInsert);
+      const newRowInserts = effectivePending.filter((c) => c.isNewRowInsert && c.newRowSpec);
 
       const sheetRowByNumber = new Map<number, (typeof loadedData.allModels)[number]>();
       for (const m of loadedData.allModels) {
@@ -2213,6 +2398,8 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       const graduatingFutureRowSet = new Set<number>();
       for (const c of existingUpdates) {
         if (
+          !c.isClearCell &&
+          c.isForecastToActual === true &&
           typeof c.sheetRowNumber === 'number' &&
           BENCHMARK_GRADUATION_KINDS.has(c.kind) &&
           sheetRowByNumber.get(c.sheetRowNumber)?.isFuture
@@ -2256,6 +2443,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         const formatSpecs: CellBoldSpec[] = normalExistingUpdates
           .filter(
             (c) =>
+              !c.isClearCell &&
               (c.applyBold || c.numberFormatPattern || c.clearForecastTint) &&
               typeof c.sheetRowNumber === 'number' &&
               typeof c.col0Based === 'number'
@@ -2385,6 +2573,60 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       const todayIso = new Date().toISOString().slice(0, 10);
 
       // 2a. Graduate any 🔮 Future rows receiving real benchmarks into clean, chronologically sorted Released rows
+      const existingCompaniesForResearch: Array<{ name: string; flag: string; domain?: string }> = [];
+      if (graduatingFutureRows.length > 0) {
+        const seenComp = new Set<string>();
+        for (const m of loadedData.allModels) {
+          const cleanName = (m.companyName || '').trim();
+          if (!cleanName) continue;
+          const low = cleanName.toLowerCase();
+          if (seenComp.has(low)) continue;
+          seenComp.add(low);
+          existingCompaniesForResearch.push({
+            name: cleanName,
+            flag: m.flag || '',
+            domain: m.companyDomain || undefined,
+          });
+        }
+      }
+
+      const isStaleRumorOrStealthUrl = (url: string): boolean => {
+        const low = (url || '').trim().toLowerCase();
+        if (!low) return true;
+        return (
+          low.includes('models.dev') ||
+          low.includes('opencode.ai') ||
+          low.includes('huggingface.co') ||
+          low.includes('lmarena.ai') ||
+          low.includes('x.com/') ||
+          low.includes('twitter.com/') ||
+          low.includes('reddit.com/')
+        );
+      };
+
+      const isStaleStealthApiMeta = (source: string, endpoint: string): boolean => {
+        const srcLow = (source || '').trim().toLowerCase();
+        const epLow = (endpoint || '').trim().toLowerCase();
+        return srcLow.includes('stealth') || epLow.includes('opencode.ai');
+      };
+
+      const graduationBenchMappings: Array<{
+        key: keyof NewModelRowDraft['benchmarks'];
+        colIdx: number;
+        defaultDecimals: number;
+      }> = [
+        { key: 'iq', colIdx: aaColByMetric.iq, defaultDecimals: 1 },
+        { key: 'nonHallucination', colIdx: aaColByMetric.nonHallucination, defaultDecimals: 1 },
+        { key: 'accuracy', colIdx: aaColByMetric.accuracy, defaultDecimals: 1 },
+        { key: 'mmmuPro', colIdx: aaColByMetric.mmmuPro, defaultDecimals: 1 },
+        { key: 'mlcr', colIdx: aaColByMetric.mlcr, defaultDecimals: 1 },
+        { key: 'excelAgent', colIdx: aaColByMetric.excelAgent, defaultDecimals: 1 },
+        { key: 'gdpx', colIdx: gdpxColIdx, defaultDecimals: 1 },
+        { key: 'vals', colIdx: valsColIdx, defaultDecimals: 2 },
+        { key: 'simpleBench', colIdx: simpleBenchColIdx, defaultDecimals: 1 },
+        { key: 'integrity', colIdx: integrityColIdx, defaultDecimals: 1 },
+      ];
+
       for (const origFutureRow of graduatingFutureRows) {
         const rowChanges = existingUpdates.filter((c) => c.sheetRowNumber === origFutureRow);
         const sheetModel = sheetRowByNumber.get(origFutureRow);
@@ -2399,14 +2641,28 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
           .replace(/\s+/g, ' ')
           .trim();
         const companyName = rawCreator || 'Unknown';
-        const canonicalName = rawModelName || 'New Model';
+        const releaseNameHint =
+          rowChanges.map((c) => (c.graduationReleaseName || '').trim()).find(Boolean) ||
+          rawModelName ||
+          'New Model';
+        const graduationAaName =
+          rowChanges.map((c) => (c.graduationAaModelName || '').trim()).find(Boolean) || '';
 
         let liveRelDate =
           rowChanges
             .map((c) => (c.graduationReleaseDate || '').trim())
             .find((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= todayIso) || '';
 
-        // Research verified official release date + missing released metadata (API ID, links, pricing, storyline)
+        // Collect already-known live scores from rowChanges so research stays 100% consistent
+        const knownScoresForResearch: Partial<Record<keyof NewModelRowDraft['benchmarks'], number | null>> = {};
+        for (const ch of rowChanges) {
+          if (typeof ch.col0Based !== 'number' || typeof ch.value !== 'number') continue;
+          const matchedBm = graduationBenchMappings.find((bm) => bm.colIdx === ch.col0Based);
+          if (matchedBm) knownScoresForResearch[matchedBm.key] = ch.value;
+        }
+
+        // Research verified official release name, release date, live benchmarks & released metadata
+        // (chat/API links, pricing, API ID/provider/endpoint, storyline) using the official live source name
         let researchedDraft: NewModelRowDraft | null = null;
         try {
           const primaryChange = rowChanges.find(
@@ -2421,10 +2677,12 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
             primaryChange && primaryChange.kind !== 'price' ? primaryChange.kind : 'aa';
           researchedDraft = await requestNewModelRowDraft({
             sourceMonitor: srcMonitor,
-            sourceId: primaryChange?.sourceId || canonicalName,
-            modelName: canonicalName,
+            sourceId: primaryChange?.sourceId || releaseNameHint,
+            modelName: graduationAaName || releaseNameHint,
             creatorHint: companyName !== 'Unknown' ? companyName : undefined,
             releaseDateHint: liveRelDate || undefined,
+            knownScores: knownScoresForResearch,
+            existingCompanies: existingCompaniesForResearch,
           });
           if (
             !liveRelDate &&
@@ -2435,14 +2693,16 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
             liveRelDate = researchedDraft.releaseDate;
           }
         } catch {
-          // Safe fallback to todayIso if live research endpoint is temporarily unavailable
+          // Safe fallback if live research endpoint is temporarily unavailable
         }
         if (!liveRelDate) liveRelDate = todayIso;
 
+        // Adopt official release name (e.g. "Mistral 5 Flash" instead of old rumor "Mistral 5 Flash Preview")
+        const canonicalName =
+          researchedDraft?.canonicalName?.trim() || releaseNameHint || rawModelName || 'New Model';
         const finalCompanyName =
-          companyName !== 'Unknown'
-            ? companyName
-            : researchedDraft?.companyName?.trim() || 'Unknown';
+          researchedDraft?.companyName?.trim() ||
+          (companyName !== 'Unknown' ? companyName : 'Unknown');
         const colCValue = formatCreatorColC(finalCompanyName, liveRelDate);
 
         const placement = findChronologicalReleasedInsertRow({
@@ -2468,42 +2728,87 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         pushCell(colReleaseIdx, liveRelDate);
         pushCell(colCreatorIdx, finalCompanyName);
 
-        // Prefer researched released storyline over old [Prognose] stub; otherwise clean the existing storyline
+        // On graduation, ALWAYS prefer newly researched release metadata over stale Future rumor/stealth guesses!
         const oldStoryRaw = (rawRow[colStorylineIdx] || '').trim();
-        const wasPrognoseStory = /^\s*(?:\[prognose\]|\[forecast\]|\[rumor\]|🔮)/i.test(oldStoryRaw);
         const cleanedOldStory = oldStoryRaw
           .replace(/^\s*(?:\[prognose\]|\[forecast\]|\[rumor\]|🔮)\s*/i, '')
           .trim();
-        const finalStory =
-          (wasPrognoseStory || !cleanedOldStory) && researchedDraft?.storyline?.trim()
-            ? researchedDraft.storyline.trim()
-            : cleanedOldStory || researchedDraft?.storyline?.trim() || '';
+        const finalStory = researchedDraft?.storyline?.trim() || cleanedOldStory || '';
         if (finalStory) pushCell(colStorylineIdx, finalStory);
 
-        const preserveMetaCols: Array<{ col: number; fallback?: string }> = [
-          { col: colChatLinkIdx, fallback: researchedDraft?.chatLink },
-          { col: colApiLinkIdx, fallback: researchedDraft?.apiLink },
-          { col: colDeIdx, fallback: researchedDraft?.priceDeMonthly },
-          ...(colUsIdx !== null
-            ? [{ col: colUsIdx, fallback: researchedDraft?.priceUsMonthly }]
-            : []),
-          { col: colAaModelNameIdx, fallback: researchedDraft?.aaModelName },
-          { col: colApiModelNameIdx, fallback: researchedDraft?.apiModelId },
-          { col: colApiModelSourceIdx, fallback: researchedDraft?.apiModelIdSource },
-          { col: colApiEndpointUrlIdx, fallback: researchedDraft?.apiEndpointUrl },
-        ];
-        for (const { col: mCol, fallback } of preserveMetaCols) {
-          if (typeof mCol !== 'number' || mCol < 0 || writtenCols.has(mCol)) continue;
-          const val = (rawRow[mCol] || '').trim() || (fallback || '').trim();
-          if (val) pushCell(mCol, val);
+        const oldChatLink = (rawRow[colChatLinkIdx] || '').trim();
+        const rawDraftChat = (researchedDraft?.chatLink || '').trim();
+        const cleanDraftChat =
+          rawDraftChat &&
+          rawDraftChat.toLowerCase() !== 'paid' &&
+          !rawDraftChat.toLowerCase().includes('better version')
+            ? rawDraftChat
+            : '';
+        const finalChatLink =
+          cleanDraftChat || (!isStaleRumorOrStealthUrl(oldChatLink) ? oldChatLink : '');
+        if (finalChatLink) pushCell(colChatLinkIdx, finalChatLink);
+
+        const oldApiLink = (rawRow[colApiLinkIdx] || '').trim();
+        const finalApiLink =
+          (researchedDraft?.apiLink || '').trim() ||
+          (!isStaleRumorOrStealthUrl(oldApiLink) ? oldApiLink : '');
+        if (finalApiLink) pushCell(colApiLinkIdx, finalApiLink);
+
+        // Pricing: when live research succeeded, trust it authoritatively (even empty "" for free-chat models,
+        // so speculative rumor prices like "0-8€" / "$0-8" are never carried over onto free released models!)
+        const finalDePrice = researchedDraft
+          ? (researchedDraft.priceDeMonthly || '').trim()
+          : (rawRow[colDeIdx] || '').trim();
+        if (finalDePrice) pushCell(colDeIdx, finalDePrice);
+
+        if (colUsIdx !== null) {
+          const finalUsPrice = researchedDraft
+            ? (researchedDraft.priceUsMonthly || '').trim()
+            : (rawRow[colUsIdx] || '').trim();
+          if (finalUsPrice) pushCell(colUsIdx, finalUsPrice);
         }
 
-        // Write ONLY newly measured live benchmark & price changes (old forecast Raw scores are intentionally discarded!)
+        const finalAaName =
+          (researchedDraft?.aaModelName || '').trim() ||
+          graduationAaName ||
+          (rawRow[colAaModelNameIdx] || '').trim();
+        if (finalAaName) pushCell(colAaModelNameIdx, finalAaName);
+
+        if (typeof layout?.colReasoning === 'number' && layout.colReasoning >= 0) {
+          const finalReasoning =
+            typeof researchedDraft?.isReasoning === 'boolean'
+              ? researchedDraft.isReasoning
+                ? 'Yes'
+                : 'No'
+              : (rawRow[layout.colReasoning] || '').trim();
+          if (finalReasoning) pushCell(layout.colReasoning, finalReasoning);
+        }
+
+        const oldApiId = (rawRow[colApiModelNameIdx] || '').trim();
+        const oldApiSrc = (rawRow[colApiModelSourceIdx] || '').trim();
+        const oldApiEp = (rawRow[colApiEndpointUrlIdx] || '').trim();
+        const discardOldStealthApi = isStaleStealthApiMeta(oldApiSrc, oldApiEp);
+
+        const finalApiId =
+          (researchedDraft?.apiModelId || '').trim() || (!discardOldStealthApi ? oldApiId : '');
+        const finalApiSrc =
+          (researchedDraft?.apiModelIdSource || '').trim() ||
+          (!discardOldStealthApi ? oldApiSrc : '');
+        const finalApiEp =
+          (researchedDraft?.apiEndpointUrl || '').trim() ||
+          (!discardOldStealthApi ? oldApiEp : '');
+
+        if (finalApiId) pushCell(colApiModelNameIdx, finalApiId);
+        if (finalApiSrc) pushCell(colApiModelSourceIdx, finalApiSrc);
+        if (finalApiEp) pushCell(colApiEndpointUrlIdx, finalApiEp);
+
+        // Write ALL newly measured live benchmark & price changes from rowChanges FIRST
+        // (old forecast Raw scores are intentionally discarded!)
         const boldSpecs: CellBoldSpec[] = [];
         const measuredCols = new Set<number>();
         for (const ch of rowChanges) {
           if (typeof ch.col0Based !== 'number' || ch.col0Based < 0) continue;
-          const cellRange =`${quotedTitle}!${columnIndexToA1(ch.col0Based)}${insertRowNum}`;
+          const cellRange = `${quotedTitle}!${columnIndexToA1(ch.col0Based)}${insertRowNum}`;
           const existingIdx = sparseUpdates.findIndex((u) => u.range === cellRange);
           if (existingIdx >= 0) {
             sparseUpdates[existingIdx].value = ch.value;
@@ -2518,6 +2823,28 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
             ...(ch.numberFormatPattern ? { numberFormatPattern: ch.numberFormatPattern } : {}),
           });
         }
+
+        // Also backfill any additional official live benchmark scores returned by researchedDraft
+        if (researchedDraft?.benchmarks) {
+          for (const bm of graduationBenchMappings) {
+            if (measuredCols.has(bm.colIdx)) continue;
+            const cell = researchedDraft.benchmarks[bm.key];
+            if (cell && cell.isOfficial && cell.value !== null && Number.isFinite(cell.value)) {
+              const isZeroMmmu = bm.key === 'mmmuPro' && cell.value === 0;
+              pushCell(bm.colIdx, cell.value);
+              measuredCols.add(bm.colIdx);
+              boldSpecs.push({
+                row1Based: insertRowNum,
+                col0Based: bm.colIdx,
+                bold: !isZeroMmmu,
+                numberFormatPattern: isZeroMmmu
+                  ? '0'
+                  : decimalsToPattern(cell.value, bm.defaultDecimals),
+              });
+            }
+          }
+        }
+
         // Preserve previously measured BOLD benchmark cells on the old 🔮 row (e.g. AA scores already written
         // earlier) while STILL discarding all non-bold italic forecast Raw scores!
         const oldBoldRow = loadedData.boldMask?.[origFutureRow - 1];
@@ -2594,16 +2921,6 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         // Delete the old 🔮 Future row cleanly (net Sheet row-count change = 0!)
         const liveFutureRowToDelete =
           origFutureRow >= insertRowNum ? origFutureRow + 1 : origFutureRow;
-        const futureBlockAboveReleased = workingFutureRowNums.filter(
-          (r) => r < workingFirstReleasedRow
-        );
-        const isLastFutureInBlock =
-          futureBlockAboveReleased.length > 0 &&
-          liveFutureRowToDelete === futureBlockAboveReleased[futureBlockAboveReleased.length - 1];
-        const restoreBorderRow =
-          isLastFutureInBlock && futureBlockAboveReleased.length > 1
-            ? futureBlockAboveReleased[futureBlockAboveReleased.length - 2]
-            : undefined;
 
         await deleteWholeRowPreservingLookupTable({
           spreadsheetId: activeSpreadsheetId,
@@ -2615,7 +2932,6 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
               ? layout.colCompany
               : 56,
           accessToken,
-          restorePurpleBorderOnRow1Based: restoreBorderRow,
         });
         rowOps.push({ type: 'delete', row: liveFutureRowToDelete });
 
@@ -2729,7 +3045,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       const integrityMappings: Record<string, ManualRowMapping> = {};
       const freeApiMappings: Record<string, ManualRowMapping> = {};
       for (const c of existingUpdates) {
-        if (!c.isManualAssignment || !c.sourceId || !c.sheetRowNumber) continue;
+        if (c.isClearCell || !c.isManualAssignment || !c.sourceId || !c.sheetRowNumber) continue;
         const mappedRowNum = graduatedRowMap.get(c.sheetRowNumber) ?? c.sheetRowNumber;
         const mapping: ManualRowMapping = {
           sheetRowNumber: mappedRowNum,
@@ -2819,8 +3135,11 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
   };
 
   // --- Full-Row New Model Research & Insert (all used Sheet columns) ---
-  const handleResearchNewModel = async (req: Omit<ModelResearchRequest, 'existingCompanies'>) => {
-    const key =`${req.sourceMonitor}:${req.sourceId}`;
+  const handleResearchNewModel = async (
+    req: Omit<ModelResearchRequest, 'existingCompanies'>,
+    graduatingFutureRowNumber?: number
+  ) => {
+    const key = `${req.sourceMonitor}:${req.sourceId}`;
     setResearchingRowId(key);
     setWriteError(null);
     setWriteSuccess(null);
@@ -2843,7 +3162,21 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         ...req,
         existingCompanies,
       });
-      setActiveRowDraft(draft);
+      const gradFutureModel =
+        typeof graduatingFutureRowNumber === 'number'
+          ? loadedData.allModels.find(
+              (m) => m.isFuture && m.sheetRowNumber === graduatingFutureRowNumber
+            )
+          : undefined;
+      setActiveRowDraft(
+        gradFutureModel && typeof gradFutureModel.sheetRowNumber === 'number'
+          ? {
+              ...draft,
+              graduatingFutureRowNumber: gradFutureModel.sheetRowNumber,
+              graduatingFutureDisplayName: gradFutureModel.displayName || gradFutureModel.name,
+            }
+          : draft
+      );
     } catch (err) {
       setWriteError(
         err instanceof Error
@@ -2977,6 +3310,13 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       if (aaColNameVal) {
         pushCell(colAaModelNameIdx, aaColNameVal);
       }
+      if (
+        typeof layout?.colReasoning === 'number' &&
+        layout.colReasoning >= 0 &&
+        typeof draft.isReasoning === 'boolean'
+      ) {
+        pushCell(layout.colReasoning, draft.isReasoning ? 'Yes' : 'No');
+      }
       if (draft.releaseDate.trim()) pushCell(colReleaseIdx, draft.releaseDate.trim());
       if (draft.companyName.trim()) pushCell(colCreatorIdx, draft.companyName.trim());
       if (draft.storyline.trim()) pushCell(colStorylineIdx, draft.storyline.trim());
@@ -3038,6 +3378,28 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         }
       }
 
+      // Also write official historical Vals archive scores (v2.2, v2.1, v2, v1) in bold into
+      // any matching archive columns present in the Sheet (e.g. BD, BC, BB, BI).
+      if (draft.valsArchiveScores && layout?.archiveColumns?.vals?.length) {
+        for (const archCol of layout.archiveColumns.vals) {
+          const normTag = archCol.versionTag.trim().toLowerCase().replace(/\.0$/, '') as
+            | 'v2.2'
+            | 'v2.1'
+            | 'v2'
+            | 'v1';
+          const archVal = draft.valsArchiveScores[normTag];
+          if (typeof archVal === 'number' && Number.isFinite(archVal)) {
+            pushCell(archCol.colIndex, archVal);
+            boldSpecs.push({
+              row1Based: rowNum,
+              col0Based: archCol.colIndex,
+              bold: true,
+              numberFormatPattern: decimalsToPattern(archVal, 2),
+            });
+          }
+        }
+      }
+
       const formulaCopySpecs: FormulaCopySpec[] = [];
       for (const [colIdx, absRow] of templateFormulaAbsRow.entries()) {
         if (colIdx !== colOldScoreIdx && !explicitlyWrittenCols.has(colIdx)) {
@@ -3067,8 +3429,8 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         sheetTitle
       );
 
-      // If a matching 🔮 Future row already exists for this newly released model (e.g. GPT-6.3 Astra),
-      // automatically graduate & remove the old Future row while preserving BF:BH and the violet border.
+      // If migrating an explicit 🔮 Future row (or a matching Future row exists for this newly released model),
+      // automatically graduate & remove the old Future row while preserving BF:BH.
       const normFutureKey = (raw: string): string =>
         raw
           .replace(/[\uD83C][\uDDE6-\uDDFF][\uD83C][\uDDE6-\uDDFF]/g, ' ')
@@ -3079,34 +3441,39 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
           .toLowerCase()
           .replace(/[^a-z0-9]+/g, ' ')
           .trim();
-      const draftKeys = new Set(
-        [draft.canonicalName, draft.sourceName, draft.aaModelName || '']
-          .map(normFutureKey)
-          .filter((k) => k.length >= 4)
-      );
+      const stripFutureRumorSuffix = (norm: string): string =>
+        norm
+          .replace(/\b(?:preview|alpha|beta|stealth|rumor|free|experimental|early|dev)\b/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+      const draftKeys = new Set<string>();
+      for (const rawName of [draft.canonicalName, draft.sourceName, draft.aaModelName || '']) {
+        const k = normFutureKey(rawName);
+        if (k.length >= 4) draftKeys.add(k);
+        const ks = stripFutureRumorSuffix(k);
+        if (ks.length >= 4) draftKeys.add(ks);
+      }
       const futureRowsSorted = loadedData.allModels
         .filter((m) => m.isFuture && typeof m.sheetRowNumber === 'number')
         .sort((a, b) => (a.sheetRowNumber as number) - (b.sheetRowNumber as number));
-      const matchedFuture = futureRowsSorted.find((m) => {
-        const mKey = normFutureKey(m.displayName || m.name);
-        return mKey.length >= 4 && draftKeys.has(mKey);
-      });
+      const matchedFuture =
+        (typeof draft.graduatingFutureRowNumber === 'number'
+          ? futureRowsSorted.find((m) => m.sheetRowNumber === draft.graduatingFutureRowNumber)
+          : undefined) ??
+        futureRowsSorted.find((m) => {
+          const mKey = normFutureKey(m.displayName || m.name);
+          const mKeyStripped = stripFutureRumorSuffix(mKey);
+          return (
+            (mKey.length >= 4 && draftKeys.has(mKey)) ||
+            (mKeyStripped.length >= 4 && draftKeys.has(mKeyStripped))
+          );
+        });
 
       let finalInsertedRowNum = rowNum;
       let removedFutureRowNum: number | null = null;
       if (matchedFuture && typeof matchedFuture.sheetRowNumber === 'number') {
         const origFutureRow = matchedFuture.sheetRowNumber;
         const rowToDelete = origFutureRow >= rowNum ? origFutureRow + 1 : origFutureRow;
-        const futureBlockAbove = futureRowsSorted
-          .map((m) => m.sheetRowNumber as number)
-          .filter((r) => r < firstReleasedHistoryRow);
-        const isLastFutureInBlock =
-          futureBlockAbove.length > 0 &&
-          origFutureRow === futureBlockAbove[futureBlockAbove.length - 1];
-        const restoreBorderRow =
-          isLastFutureInBlock && futureBlockAbove.length > 1
-            ? futureBlockAbove[futureBlockAbove.length - 2]
-            : undefined;
 
         await deleteWholeRowPreservingLookupTable({
           spreadsheetId: activeSpreadsheetId,
@@ -3118,7 +3485,6 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
               ? layout.colCompany
               : 56,
           accessToken,
-          restorePurpleBorderOnRow1Based: restoreBorderRow,
         });
         removedFutureRowNum = origFutureRow;
         if (rowToDelete < rowNum) {
@@ -3294,23 +3660,306 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
     []
   );
   const stableResearchAaNewModel = useCallback(
-    (item: Parameters<typeof resolveAaTarget>[0]) =>
-      void helperFnsRef.current.handleResearchNewModel({
-        sourceMonitor: 'aa',
-        sourceId: item.aaId,
-        modelName: item.aaName,
-        creatorHint: item.creator || undefined,
-        isOpenWeightsHint: item.isOpenWeights,
-        knownScores: {
-          iq: item.liveScores.iq,
-          nonHallucination: item.liveScores.nonHallucination,
-          accuracy: item.liveScores.accuracy,
-          mmmuPro: item.liveScores.mmmuPro,
-          mlcr: item.liveScores.mlcr,
-          excelAgent: item.liveScores.excelAgent,
+    (item: Parameters<typeof resolveAaTarget>[0], graduatingFutureRowNumber?: number) =>
+      void helperFnsRef.current.handleResearchNewModel(
+        {
+          sourceMonitor: 'aa',
+          sourceId: item.aaId,
+          modelName: item.aaName,
+          creatorHint: item.creator || undefined,
+          isOpenWeightsHint: item.isOpenWeights,
+          knownScores: {
+            iq: item.liveScores.iq,
+            nonHallucination: item.liveScores.nonHallucination,
+            accuracy: item.liveScores.accuracy,
+            mmmuPro: item.liveScores.mmmuPro,
+            mlcr: item.liveScores.mlcr,
+            excelAgent: item.liveScores.excelAgent,
+          },
         },
-      }),
+        graduatingFutureRowNumber
+      ),
     []
+  );
+
+  const offerClearCellsAfterUnmapping = useCallback(
+    (params: {
+      kind: 'aa' | 'integrity' | 'gdpx' | 'vals' | 'simpleBench';
+      sourceId: string;
+      oldRow: number | undefined;
+      oldDisplayName?: string;
+      columns: Array<{
+        colIdx: number;
+        prefix: string;
+        hasSeparateRawCol: boolean;
+        decimals: number;
+      }>;
+    }) => {
+      if (!isSheetsConnected || !accessToken || !params.oldRow || params.oldRow < minHistoryRow) {
+        return;
+      }
+      const oldModel = loadedData.allModels.find((m) => m.sheetRowNumber === params.oldRow);
+      if (oldModel?.isFuture) return;
+      const rowLabel =
+        params.oldDisplayName || oldModel?.displayName || oldModel?.name || `Row ${params.oldRow}`;
+      const quotedTitle = quoteSheetTitle(sheetTitle);
+      const clearChanges: PendingSheetCellChange[] = [];
+
+      for (const col of params.columns) {
+        if (col.colIdx < 0) continue;
+        const num = parseMonitorCellNumber(
+          loadedData.rawRows?.[params.oldRow - 1]?.[col.colIdx]
+        );
+        const isBold = loadedData.boldMask?.[params.oldRow - 1]?.[col.colIdx] ?? null;
+        if (num === null || !Number.isFinite(num)) continue;
+        if (!col.hasSeparateRawCol && isBold !== true) continue;
+        const colLetter = columnIndexToA1(col.colIdx);
+        clearChanges.push({
+          cellRef: `${colLetter}${params.oldRow}`,
+          label:
+            lang === 'de'
+              ? `${col.prefix}: ${rowLabel} (aufgehobene Zuordnung leeren)`
+              : `${col.prefix}: ${rowLabel} (clear unmapped row)`,
+          before: formatExactScore(num, lang, col.decimals),
+          beforeIsBold: isBold,
+          after: lang === 'de' ? '(leer — Zuordnung aufgehoben)' : '(empty — unmapped)',
+          range: `${quotedTitle}!${colLetter}${params.oldRow}`,
+          value: '',
+          kind: params.kind,
+          sourceId: params.sourceId,
+          sheetRowNumber: params.oldRow,
+          col0Based: col.colIdx,
+          isManualAssignment: false,
+          isClearCell: true,
+        });
+      }
+
+      if (clearChanges.length > 0) {
+        setPendingWrite(clearChanges);
+      }
+    },
+    [
+      isSheetsConnected,
+      accessToken,
+      minHistoryRow,
+      loadedData.allModels,
+      loadedData.rawRows,
+      loadedData.boldMask,
+      sheetTitle,
+      lang,
+    ]
+  );
+
+  const handleRemoveIntegrityMappingWithClear = useCallback(
+    async (integrityId: string) => {
+      if (!onRemoveIntegrityMapping) return;
+      const mapped = (effectiveIntegrityDiffReport ?? integrityReport)?.manualMappings?.[
+        integrityId
+      ];
+      await onRemoveIntegrityMapping(integrityId);
+      offerClearCellsAfterUnmapping({
+        kind: 'integrity',
+        sourceId: integrityId,
+        oldRow: mapped?.sheetRowNumber,
+        oldDisplayName: mapped?.matchedDisplayName,
+        columns: [
+          {
+            colIdx: integrityColIdx,
+            prefix: 'Integrity',
+            hasSeparateRawCol:
+              typeof layout?.colIntegrityRaw === 'number' &&
+              layout.colIntegrityRaw !== layout.colIntegrity,
+            decimals: 1,
+          },
+        ],
+      });
+    },
+    [
+      onRemoveIntegrityMapping,
+      effectiveIntegrityDiffReport,
+      integrityReport,
+      offerClearCellsAfterUnmapping,
+      integrityColIdx,
+      layout,
+    ]
+  );
+
+  const handleRemoveGdpxMappingWithClear = useCallback(
+    async (gdpxId: string) => {
+      if (!onRemoveGdpxMapping) return;
+      const mapped = (effectiveGdpxDiffReport ?? gdpxReport)?.manualMappings?.[gdpxId];
+      await onRemoveGdpxMapping(gdpxId);
+      offerClearCellsAfterUnmapping({
+        kind: 'gdpx',
+        sourceId: gdpxId,
+        oldRow: mapped?.sheetRowNumber,
+        oldDisplayName: mapped?.matchedDisplayName,
+        columns: [
+          {
+            colIdx: gdpxColIdx,
+            prefix: 'GDPx',
+            hasSeparateRawCol:
+              typeof layout?.colTrickQuestionsRaw === 'number' &&
+              layout.colTrickQuestionsRaw !== layout.colTrickQuestions,
+            decimals: 1,
+          },
+        ],
+      });
+    },
+    [
+      onRemoveGdpxMapping,
+      effectiveGdpxDiffReport,
+      gdpxReport,
+      offerClearCellsAfterUnmapping,
+      gdpxColIdx,
+      layout,
+    ]
+  );
+
+  const handleRemoveValsMappingWithClear = useCallback(
+    async (valsId: string) => {
+      if (!onRemoveValsMapping) return;
+      const activeVals = effectiveValsDiffReport ?? valsReport;
+      const mapped = activeVals?.manualMappings?.[valsId];
+      await onRemoveValsMapping(valsId);
+      const valsCols = [
+        {
+          colIdx: valsColIdx,
+          prefix: activeVals?.versionLabel ? `Vals ${activeVals.versionLabel}` : 'Vals',
+          hasSeparateRawCol:
+            typeof layout?.colEconLegalRaw === 'number' &&
+            layout.colEconLegalRaw !== layout.colEconLegal,
+          decimals: 2,
+        },
+        ...(layout?.archiveColumns?.vals ?? []).map((ac) => ({
+          colIdx: ac.colIndex,
+          prefix: `Vals ${ac.versionTag}`,
+          hasSeparateRawCol: true,
+          decimals: 2,
+        })),
+      ];
+      offerClearCellsAfterUnmapping({
+        kind: 'vals',
+        sourceId: valsId,
+        oldRow: mapped?.sheetRowNumber,
+        oldDisplayName: mapped?.matchedDisplayName,
+        columns: valsCols,
+      });
+    },
+    [
+      onRemoveValsMapping,
+      effectiveValsDiffReport,
+      valsReport,
+      offerClearCellsAfterUnmapping,
+      valsColIdx,
+      layout,
+    ]
+  );
+
+  const handleRemoveSimpleBenchMappingWithClear = useCallback(
+    async (simpleBenchId: string) => {
+      if (!onRemoveSimpleBenchMapping) return;
+      const mapped = (effectiveSimpleBenchDiffReport ?? simpleBenchReport)?.manualMappings?.[
+        simpleBenchId
+      ];
+      await onRemoveSimpleBenchMapping(simpleBenchId);
+      offerClearCellsAfterUnmapping({
+        kind: 'simpleBench',
+        sourceId: simpleBenchId,
+        oldRow: mapped?.sheetRowNumber,
+        oldDisplayName: mapped?.matchedDisplayName,
+        columns: [
+          {
+            colIdx: simpleBenchColIdx,
+            prefix: 'SimpleBench',
+            hasSeparateRawCol:
+              typeof layout?.colTrickOldRaw === 'number' &&
+              layout.colTrickOldRaw !== layout.colTrickOld,
+            decimals: 1,
+          },
+        ],
+      });
+    },
+    [
+      onRemoveSimpleBenchMapping,
+      effectiveSimpleBenchDiffReport,
+      simpleBenchReport,
+      offerClearCellsAfterUnmapping,
+      simpleBenchColIdx,
+      layout,
+    ]
+  );
+
+  const handleRemoveAaMappingWithClear = useCallback(
+    async (aaId: string) => {
+      if (!onRemoveAaMapping) return;
+      const mapped = (effectiveAaDiffReport ?? aaReport)?.manualMappings?.[aaId];
+      await onRemoveAaMapping(aaId);
+      offerClearCellsAfterUnmapping({
+        kind: 'aa',
+        sourceId: aaId,
+        oldRow: mapped?.sheetRowNumber,
+        oldDisplayName: mapped?.matchedDisplayName,
+        columns: [
+          {
+            colIdx: aaColByMetric.iq,
+            prefix: `AA (${AA_METRIC_LABELS.iq.short})`,
+            hasSeparateRawCol:
+              typeof layout?.colActCodeReasonRaw === 'number' &&
+              layout.colActCodeReasonRaw !== layout.colActCodeReason,
+            decimals: 1,
+          },
+          {
+            colIdx: aaColByMetric.nonHallucination,
+            prefix: `AA (${AA_METRIC_LABELS.nonHallucination.short})`,
+            hasSeparateRawCol:
+              typeof layout?.colNonHallucinationRaw === 'number' &&
+              layout.colNonHallucinationRaw !== layout.colNonHallucination,
+            decimals: 1,
+          },
+          {
+            colIdx: aaColByMetric.accuracy,
+            prefix: `AA (${AA_METRIC_LABELS.accuracy.short})`,
+            hasSeparateRawCol:
+              typeof layout?.colScienceKnowledgeRaw === 'number' &&
+              layout.colScienceKnowledgeRaw !== layout.colScienceKnowledge,
+            decimals: 1,
+          },
+          {
+            colIdx: aaColByMetric.mmmuPro,
+            prefix: `AA (${AA_METRIC_LABELS.mmmuPro.short})`,
+            hasSeparateRawCol:
+              typeof layout?.colMmmuProOldRaw === 'number' &&
+              layout.colMmmuProOldRaw !== layout.colMmmuProOld,
+            decimals: 1,
+          },
+          {
+            colIdx: aaColByMetric.mlcr,
+            prefix: `AA (${AA_METRIC_LABELS.mlcr.short})`,
+            hasSeparateRawCol:
+              typeof layout?.colMedReasoningRaw === 'number' &&
+              layout.colMedReasoningRaw !== layout.colMedReasoning,
+            decimals: 1,
+          },
+          {
+            colIdx: aaColByMetric.excelAgent,
+            prefix: `AA (${AA_METRIC_LABELS.excelAgent.short})`,
+            hasSeparateRawCol:
+              typeof layout?.colExcelAgentRaw === 'number' &&
+              layout.colExcelAgentRaw !== layout.colExcelAgent,
+            decimals: 1,
+          },
+        ],
+      });
+    },
+    [
+      onRemoveAaMapping,
+      effectiveAaDiffReport,
+      aaReport,
+      offerClearCellsAfterUnmapping,
+      aaColByMetric,
+      layout,
+    ]
   );
 
   const integritySource = useMemo(
@@ -3338,7 +3987,9 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       onToggleAll: intSel.toggleAll,
       onAssignManualRow: (id: string, val: string) => intSel.assignManualRow(id, val, false),
       onRestoreModel: onRestoreIntegrityModel,
-      onRemoveManualMapping: onRemoveIntegrityMapping,
+      onRemoveManualMapping: onRemoveIntegrityMapping
+        ? handleRemoveIntegrityMappingWithClear
+        : undefined,
       resolveTarget: (row: (typeof integrityRows)[number]) =>
         helperFnsRef.current.resolveIntegrityTarget(row.raw, intSel.manualRowOverrides),
       getPickerOptionsForRow: (row: (typeof integrityRows)[number]) =>
@@ -3366,6 +4017,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       intSel.assignManualRow,
       onRestoreIntegrityModel,
       onRemoveIntegrityMapping,
+      handleRemoveIntegrityMappingWithClear,
     ]
   );
 
@@ -3394,7 +4046,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       onToggleAll: gdpxSel.toggleAll,
       onAssignManualRow: (id: string, val: string) => gdpxSel.assignManualRow(id, val, false),
       onRestoreModel: onRestoreGdpxModel,
-      onRemoveManualMapping: onRemoveGdpxMapping,
+      onRemoveManualMapping: onRemoveGdpxMapping ? handleRemoveGdpxMappingWithClear : undefined,
       resolveTarget: (row: (typeof gdpxRows)[number]) =>
         helperFnsRef.current.resolveGdpxTarget(row.raw, gdpxSel.manualRowOverrides),
       getPickerOptionsForRow: (row: (typeof gdpxRows)[number]) =>
@@ -3423,13 +4075,14 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       gdpxSel.assignManualRow,
       onRestoreGdpxModel,
       onRemoveGdpxMapping,
+      handleRemoveGdpxMappingWithClear,
     ]
   );
 
   const valsSource = useMemo(
     () => ({
       key: 'vals' as const,
-      shortLabel: `Vals ${valsReport?.versionLabel || 'v2.2'}`,
+      shortLabel: valsReport?.versionLabel ? `Vals ${valsReport.versionLabel}` : 'Vals',
       colHintDe: `Spalte ${valsColLetter}`,
       colHintEn: `Col ${valsColLetter}`,
       sourceUrl: 'https://www.vals.ai/benchmarks/vals_index',
@@ -3451,7 +4104,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       onToggleAll: valsSel.toggleAll,
       onAssignManualRow: (id: string, val: string) => valsSel.assignManualRow(id, val, true),
       onRestoreModel: onRestoreValsModel,
-      onRemoveManualMapping: onRemoveValsMapping,
+      onRemoveManualMapping: onRemoveValsMapping ? handleRemoveValsMappingWithClear : undefined,
       resolveTarget: (row: (typeof valsRows)[number]) =>
         helperFnsRef.current.resolveValsTarget(row.raw, valsSel.manualRowOverrides),
       getPickerOptionsForRow: (row: (typeof valsRows)[number]) =>
@@ -3462,7 +4115,15 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
           sourceId: row.id,
           modelName: row.name,
           creatorHint: row.raw.company || undefined,
-          knownScores: { vals: row.liveScore },
+          ...(row.raw.archiveOnlyVersion
+            ? {
+                valsArchiveScores:
+                  row.raw.archiveScores ?? { [row.raw.archiveOnlyVersion]: row.liveScore },
+              }
+            : {
+                knownScores: { vals: row.liveScore },
+                ...(row.raw.archiveScores ? { valsArchiveScores: row.raw.archiveScores } : {}),
+              }),
         }),
     }),
     [
@@ -3480,6 +4141,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       valsSel.assignManualRow,
       onRestoreValsModel,
       onRemoveValsMapping,
+      handleRemoveValsMappingWithClear,
     ]
   );
 
@@ -3508,7 +4170,9 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       onToggleAll: sbSel.toggleAll,
       onAssignManualRow: (id: string, val: string) => sbSel.assignManualRow(id, val, true),
       onRestoreModel: onRestoreSimpleBenchModel,
-      onRemoveManualMapping: onRemoveSimpleBenchMapping,
+      onRemoveManualMapping: onRemoveSimpleBenchMapping
+        ? handleRemoveSimpleBenchMappingWithClear
+        : undefined,
       resolveTarget: (row: (typeof simpleBenchRows)[number]) =>
         helperFnsRef.current.resolveSimpleBenchTarget(row.raw, sbSel.manualRowOverrides),
       getPickerOptionsForRow: (row: (typeof simpleBenchRows)[number]) =>
@@ -3538,6 +4202,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       sbSel.assignManualRow,
       onRestoreSimpleBenchModel,
       onRemoveSimpleBenchMapping,
+      handleRemoveSimpleBenchMappingWithClear,
     ]
   );
 
@@ -3761,6 +4426,29 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                 getPickerOptionsForRow={stableGetFreeApiPickerOptions}
               />
 
+              {/* Live Benchmark Versions, Version-Jump Migration Banner & Removed-Value Audit */}
+              <BenchmarkVersionAndRemovedSection
+                lang={lang}
+                models={loadedData.allModels}
+                rawRows={loadedData.rawRows}
+                layout={loadedData.columnLayout}
+                aaReport={effectiveAaDiffReport ?? aaReport}
+                valsReport={effectiveValsDiffReport ?? valsReport}
+                integrityReport={effectiveIntegrityDiffReport ?? integrityReport}
+                gdpxReport={effectiveGdpxDiffReport ?? gdpxReport}
+                simpleBenchReport={effectiveSimpleBenchDiffReport ?? simpleBenchReport}
+                minHistoryRow={minHistoryRow}
+                activeSpreadsheetId={activeSpreadsheetId}
+                activeSheetId={loadedData.activeSheetId}
+                activeSheetTitle={loadedData.activeSheetTitle}
+                accessToken={accessToken}
+                isSheetsConnected={isSheetsConnected}
+                onRefreshFromSheets={onRefreshFromSheets}
+                onSheetsAuthExpired={onSheetsAuthExpired}
+                onWriteSuccess={handleChildWriteSuccess}
+                onWriteError={handleChildWriteError}
+              />
+
               {/* Unified Score Checker — combines all 5 score sources (AA 6-col, Integrity, GDPx, Vals, SimpleBench)
                   into a single table with source filter pills while keeping per-source ignore & mapping lists separate */}
               <UnifiedScoreDiffSection
@@ -3781,7 +4469,9 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                 onToggleAaSectionAll={handleToggleAaSectionAll}
                 onAssignAaManualRow={handleAssignAaManualRow}
                 onRestoreAaModel={onRestoreAaModel}
-                onRemoveAaManualMapping={onRemoveAaMapping}
+                onRemoveAaManualMapping={
+                  onRemoveAaMapping ? handleRemoveAaMappingWithClear : undefined
+                }
                 onResearchAaNewModel={stableResearchAaNewModel}
                 resolveAaTarget={stableResolveAaTarget}
                 getAaPickerOptionsForRow={stableGetAaPickerOptions}

@@ -29,7 +29,7 @@ import {
 import { BenchmarkMappedRowSummary, BenchmarkPickerOption } from './BenchmarkDiffSection';
 
 export const AA_METRIC_LABELS: Record<AaMetricKey, { de: string; en: string; short: string }> = {
-  iq: { de: 'IQ (v5)', en: 'IQ (v5)', short: 'IQ' },
+  iq: { de: 'IQ', en: 'IQ', short: 'IQ' },
   nonHallucination: { de: 'Non-Hallu', en: 'Non-Hallu', short: 'NH' },
   accuracy: { de: 'Accuracy', en: 'Accuracy', short: 'Acc' },
   mmmuPro: { de: 'MMMU-Pro', en: 'MMMU-Pro', short: 'MMMU' },
@@ -40,6 +40,7 @@ export const AA_METRIC_LABELS: Record<AaMetricKey, { de: string; en: string; sho
 export interface ResolvedAaTarget {
   sheetRowNumber: number | null;
   matchedDisplayName: string | null;
+  isFutureRow?: boolean;
   metricDiffs: AaMetricDiffItem[];
 }
 
@@ -64,7 +65,7 @@ interface ArtificialAnalysisDiffSectionProps {
   onAssignManualRow: (aaId: string, rowValue: string) => void;
   onRestoreModel?: (aaId: string) => Promise<void>;
   onRemoveManualMapping?: (aaId: string) => Promise<void>;
-  onResearchNewModel?: (item: AaDiffItem) => void;
+  onResearchNewModel?: (item: AaDiffItem, graduatingFutureRowNumber?: number) => void;
   resolveTarget: (item: AaDiffItem) => ResolvedAaTarget;
   getPickerOptionsForRow: (item: AaDiffItem) => BenchmarkPickerOption[];
 }
@@ -516,6 +517,34 @@ export const ArtificialAnalysisDiffSection: React.FC<ArtificialAnalysisDiffSecti
                                   >
                                     {lang === 'de' ? 'Manuell' : 'Override'}
                                   </span>
+                                )}
+                                {target.isFutureRow && onResearchNewModel && target.sheetRowNumber && (
+                                  <button
+                                    type="button"
+                                    disabled={Boolean(researchingRowId)}
+                                    onClick={() => onResearchNewModel(item, target.sheetRowNumber!)}
+                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-violet-600 hover:bg-violet-700 disabled:bg-violet-400 text-white text-[11px] font-semibold cursor-pointer disabled:cursor-wait shrink-0"
+                                    title={
+                                      lang === 'de'
+                                        ? 'Zukunftsmodell als Release prüfen & migrieren (Name, alle Scores, Links, Preise, Storyline & API-Infos auf den Prüfstand)'
+                                        : 'Review & migrate Future model to Released (name, all scores, links, prices, storyline & API info)'
+                                    }
+                                  >
+                                    {isResearching ? (
+                                      <Loader2 className="w-3 h-3" />
+                                    ) : (
+                                      <Sparkles className="w-3 h-3" />
+                                    )}
+                                    <span>
+                                      {isResearching
+                                        ? lang === 'de'
+                                          ? 'Lädt…'
+                                          : 'Loading…'
+                                        : lang === 'de'
+                                        ? '🔮→🚀 Migrieren'
+                                        : '🔮→🚀 Migrate'}
+                                    </span>
+                                  </button>
                                 )}
                                 <button
                                   type="button"
