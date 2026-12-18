@@ -2,9 +2,9 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { DIRECT_EXPORT_CSV_URL, RAW_CSV_URL } from '../src/data/rawCsvFallback.ts';
-import type { LabPlanInfo } from '../src/types/pricingMonitor.ts';
+import type { ApiTokenPriceItem, GroundingSource, LabPlanInfo } from '../src/types/pricingMonitor.ts';
 import { fetchLabsGridFromPublishedHtml } from './labsGrid.ts';
-import { getPricingMonitorStatus } from './pricingMonitor.ts';
+import { fetchLivePricingSnapshot, getPricingMonitorStatus } from './pricingMonitor.ts';
 
 const CACHE_FILE_PATH = path.join(os.tmpdir(), 'science-iq-weekly-fallback-snapshots-v1.json');
 const WEEKLY_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -18,6 +18,9 @@ export interface WeeklyFallbackSnapshot {
   pricingSnapshot: {
     checkedAt: string;
     labs: LabPlanInfo[];
+    apiTokenPrices?: ApiTokenPriceItem[];
+    apiTokenPricesCheckedAt?: string;
+    sources?: GroundingSource[];
   } | null;
 }
 
@@ -117,13 +120,37 @@ export async function refreshWeeklyFallbackSnapshot(
 
       const pricingReport =
         pricingStatusRes.status === 'fulfilled' ? pricingStatusRes.value?.report : null;
-      const pricingSnapshot =
+      let pricingSnapshot =
         pricingReport?.labs?.length
           ? {
               checkedAt: pricingReport.checkedAt,
               labs: pricingReport.labs,
+              apiTokenPrices: pricingReport.apiTokenPrices,
+              apiTokenPricesCheckedAt: pricingReport.apiTokenPricesCheckedAt,
+              sources: pricingReport.sources,
             }
           : existing?.pricingSnapshot ?? null;
+
+      // If no live pricing monitor report is cached yet (or force-refreshing), run the shared live pricing snapshot directly
+      if (force || !pricingReport?.labs?.length) {
+        try {
+          const livePricing = await fetchLivePricingSnapshot({
+            prevApiTokenPrices: existing?.pricingSnapshot?.apiTokenPrices,
+            prevApiTokenCheckedAt: existing?.pricingSnapshot?.apiTokenPricesCheckedAt,
+          });
+          if (livePricing.labs.length > 0) {
+            pricingSnapshot = {
+              checkedAt: livePricing.checkedAt,
+              labs: livePricing.labs,
+              apiTokenPrices: livePricing.apiTokenPrices,
+              apiTokenPricesCheckedAt: livePricing.apiTokenPricesCheckedAt,
+              sources: livePricing.sources,
+            };
+          }
+        } catch {
+          // Keep existing pricing snapshot on transient network error
+        }
+      }
 
       if (!mainCsv && !labRows && !pricingSnapshot) {
         return existing;

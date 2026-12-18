@@ -11,7 +11,7 @@ import type {
   ResearchedBenchmarkCell,
 } from '../src/types/aaMonitor.ts';
 import { getCompanyMeta } from '../src/data/companies.ts';
-import { DEFAULT_LAB_PLANS } from '../src/data/pricingPlansFallback.ts';
+import { matchMonitoredLabKey } from '../src/data/pricingPlansFallback.ts';
 import {
   compareReleaseVariantRank,
   fetchAaModelModalityInfo,
@@ -24,7 +24,7 @@ import { getGdpxMonitorStatus } from './gdpxMonitor.ts';
 import { getValsMonitorStatus } from './valsMonitor.ts';
 import { getSimpleBenchMonitorStatus } from './simpleBenchMonitor.ts';
 import { getIntegrityMonitorStatus } from './integrityMonitor.ts';
-import { getPricingMonitorStatus } from './pricingMonitor.ts';
+import { getActiveLabPlans } from './pricingMonitor.ts';
 import {
   NVIDIA_CHAT_ENDPOINT_URL,
   OPENROUTER_CHAT_ENDPOINT_URL,
@@ -1742,14 +1742,14 @@ export async function researchNewModelRowDraft(
   const todayIso = new Date().toISOString().slice(0, 10);
 
   // Stage 1: Deterministic cross-monitor aggregation across AA, GDPx, Vals, SimpleBench, Integrity & Pricing
-  const [aaStatus, gdpxStatus, valsStatus, sbStatus, intStatus, pricingStatus] =
+  const [aaStatus, gdpxStatus, valsStatus, sbStatus, intStatus, allLabPlans] =
     await Promise.all([
       getAaMonitorStatus().catch(() => null),
       getGdpxMonitorStatus().catch(() => null),
       getValsMonitorStatus().catch(() => null),
       getSimpleBenchMonitorStatus().catch(() => null),
       getIntegrityMonitorStatus().catch(() => null),
-      getPricingMonitorStatus().catch(() => null),
+      getActiveLabPlans().catch(() => []),
     ]);
 
   let aaModels: AaLeaderboardModel[] = aaStatus?.report?.models ?? [];
@@ -1949,12 +1949,10 @@ export async function researchNewModelRowDraft(
     todayIso
   );
 
-  // Pull lab consumer pricing summary as context for Gemini (live report or fallback defaults)
-  const allLabPlans =
-    pricingStatus?.report?.labs && pricingStatus.report.labs.length > 0
-      ? pricingStatus.report.labs
-      : DEFAULT_LAB_PLANS;
+  // Pull canonical lab consumer pricing summary (live cached report merged with 12-lab defaults)
+  const matchedMonitoredLab = matchMonitoredLabKey(baseCompanyName);
   const matchingLabPlans = allLabPlans.filter((plan) => {
+    if (matchedMonitoredLab) return plan.lab === matchedMonitoredLab;
     const a = plan.lab.toLowerCase();
     const b = baseCompanyName.toLowerCase();
     return Boolean(b) && (a === b || a.includes(b) || b.includes(a));

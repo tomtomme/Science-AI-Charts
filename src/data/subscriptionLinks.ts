@@ -1,5 +1,6 @@
 import { LabEntry, ModelRecord } from '../types';
 import { LabPlanInfo } from '../types/pricingMonitor';
+import { MONITORED_LAB_META, matchMonitoredLabKey } from './pricingPlansFallback';
 
 /**
  * Resolves the official subscription / plan booking page URL for a lab, plan, or model.
@@ -35,34 +36,23 @@ export function getSubscriptionBookingUrl(params: {
     }
   }
 
-  if (combined.includes('openai') || combined.includes('chatgpt') || /\bgpt[-\s]?\d/i.test(combined)) {
-    return 'https://chatgpt.com/pricing';
-  }
-  if (combined.includes('anthropic') || combined.includes('claude')) {
-    return 'https://claude.com/pricing';
-  }
-  if (combined.includes('google') || combined.includes('gemini')) {
-    return lang === 'de'
-      ? 'https://gemini.google/de/subscriptions/?hl=de'
-      : 'https://gemini.google/us/subscriptions/?hl=en';
-  }
-  if (combined.includes('meta') || combined.includes('muse')) {
-    if (combined.includes('wonder full')) {
-      return 'https://dev.meta.ai/models/muse-wonder';
+  // Prefer canonical booking URLs from MONITORED_LAB_META for all 12 monitored labs
+  const monitoredLab = matchMonitoredLabKey(combined);
+  if (monitoredLab) {
+    if (monitoredLab === 'Meta') {
+      if (combined.includes('wonder full')) {
+        return 'https://dev.meta.ai/models/muse-wonder';
+      }
+      if (combined.includes('meta one') || combined.includes('meta ai')) {
+        return 'https://www.meta.ai/';
+      }
     }
-    if (combined.includes('meta one') || combined.includes('meta ai')) {
-      return 'https://www.meta.ai/';
-    }
-    return 'https://muse.ai/';
+    const meta = MONITORED_LAB_META[monitoredLab];
+    return lang === 'de' ? meta.bookingUrlDe : meta.bookingUrlEn;
   }
-  if (combined.includes('spacex') || combined.includes('xai') || combined.includes('grok')) {
-    return 'https://grok.com/plans';
-  }
+
   if (combined.includes('alibaba') || combined.includes('qwen')) {
     return 'https://chat.qwen.ai/';
-  }
-  if (combined.includes('moonshot') || combined.includes('kimi')) {
-    return 'https://www.kimi.com/membership/pricing';
   }
   if (combined.includes('zhipu') || combined.includes('z ai') || combined.includes('z.ai') || /\bglm\b/.test(combined)) {
     return 'https://z.ai/';
@@ -70,23 +60,14 @@ export function getSubscriptionBookingUrl(params: {
   if (combined.includes('deepseek')) {
     return 'https://platform.deepseek.com/';
   }
-  if (combined.includes('mistral')) {
-    return 'https://mistral.ai/pricing';
-  }
   if (combined.includes('cohere')) {
     return 'https://cohere.com/pricing';
-  }
-  if (combined.includes('perplexity')) {
-    return 'https://www.perplexity.ai/pro';
   }
   if (combined.includes('minimax')) {
     return 'https://platform.minimaxi.com/';
   }
   if (combined.includes('upstage') || combined.includes('solar')) {
     return 'https://console.upstage.ai/';
-  }
-  if (combined.includes('microsoft') || combined.includes('copilot')) {
-    return 'https://copilot.microsoft.com/';
   }
   if (combined.includes('amazon') || combined.includes('nova')) {
     return 'https://nova.amazon.com/';
@@ -209,6 +190,12 @@ export function getLabChatUrl(params: {
   }
   if (combined.includes('perplexity')) {
     return 'https://www.perplexity.ai/';
+  }
+  if (combined.includes('proton') || combined.includes('lumo')) {
+    return 'https://lumo.proton.me/';
+  }
+  if (combined.includes('kagi')) {
+    return 'https://kagi.com/assistant';
   }
   if (combined.includes('hugging face') || combined.includes('smollm')) {
     return 'https://huggingface.co/chat/';

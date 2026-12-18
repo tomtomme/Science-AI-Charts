@@ -1,9 +1,9 @@
-name: Weekly Sheet & Translation Sync
+name: Automated Sheet, Pricing & Translation Sync
 
 on:
   schedule:
-    # Runs every Monday at 04:00 UTC (weekly)
-    - cron: '0 4 * * 1'
+    # Runs daily at 04:00 UTC (commits & triggers GitHub Pages deploy only when actual data changed)
+    - cron: '0 4 * * *'
   workflow_dispatch:
 
 permissions:
@@ -24,7 +24,9 @@ jobs:
       - name: Install dependencies
         run: npm install --legacy-peer-deps
 
-      - name: Fetch Live Sheet & Sync Translations
+      - name: Fetch Live Sheet, 12-Lab Pricing, API Token Prices & Sync Translations
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: npx tsx scripts/updateTranslations.ts
 
       - name: Commit and push changes if any
@@ -33,8 +35,8 @@ jobs:
           git config --global user.email 'github-actions[bot]@users.noreply.github.com'
           git add -A
           if git diff --staged --quiet; then
-            echo "No changes detected in Google Sheet or translations."
+            echo "No changes detected in Google Sheet, pricing, or translations."
           else
-            git commit -m "chore(sync): automated weekly sheet & translation update"
+            git commit -m "chore(sync): automated sheet, pricing & translation update"
             git push
           fi

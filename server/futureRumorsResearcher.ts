@@ -2,12 +2,8 @@ import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { getGeminiApiKey, sanitizeHttpUrl } from './utils/geminiPolicy.ts';
 import { fetchWithTimeout as baseFetchWithTimeout } from '../src/utils/fetchWithTimeout.ts';
 import { TOP_LLM_RUMOR_SOURCES } from '../src/data/futureRumorSources.ts';
-import {
-  DEFAULT_LAB_PLANS,
-  matchMonitoredLabKey,
-  mergePricingPlansWithDefaults,
-} from '../src/data/pricingPlansFallback.ts';
-import { getPricingMonitorStatus } from './pricingMonitor.ts';
+import { matchMonitoredLabKey } from '../src/data/pricingPlansFallback.ts';
+import { getActiveLabPlans } from './pricingMonitor.ts';
 import { upgradeToDirectApiKeyUrl } from './modelRowResearcher.ts';
 import type {
   ExistingFutureRumorSnapshot,
@@ -1509,13 +1505,12 @@ export async function researchFutureRumoredModels(
   const todayIso = new Date().toISOString().slice(0, 10);
   const fourMonthHorizonIso = new Date(Date.now() + 125 * 86400_000).toISOString().slice(0, 10);
 
-  // Pull verified live/default consumer subscription plans (incl. Mistral, OpenAI, Anthropic, Google, Meta, SpaceXSI, Moonshot)
-  const cachedPricing = await getPricingMonitorStatus().catch(() => null);
-  const activeLabPlans = mergePricingPlansWithDefaults(cachedPricing?.report?.labs ?? DEFAULT_LAB_PLANS);
+  // Pull verified live/default consumer subscription plans from single canonical pricing engine
+  const activeLabPlans = await getActiveLabPlans();
   const officialLabPlansBlockText = (() => {
     const byLab = new Map<string, string[]>();
     for (const p of activeLabPlans) {
-      if (p.lab === 'Poe') continue;
+      if (p.lab === 'Poe' || p.lab === 'Kagi') continue;
       const arr = byLab.get(p.lab) || [];
       arr.push(`${p.planName}: DE ${p.deMonthly || '-'} / US ${p.usMonthly || '-'}`);
       byLab.set(p.lab, arr);

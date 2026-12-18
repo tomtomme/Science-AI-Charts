@@ -12,7 +12,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  */
 export const ACTIVE_SERVER_CACHE_FILES: Record<string, { maxAgeMs: number }> = {
   // Monitor caches (auto-expire after 7 days if untouched)
-  'science-iq-pricing-monitor-cache-v15.json': { maxAgeMs: 7 * DAY_MS },
+  'science-iq-pricing-monitor-cache-v18.json': { maxAgeMs: 7 * DAY_MS },
   'science-iq-gdpx-monitor-cache-v4.json': { maxAgeMs: 7 * DAY_MS },
   'science-iq-vals-monitor-cache-v2.json': { maxAgeMs: 7 * DAY_MS },
   'science-iq-integrity-monitor-cache-v3.json': { maxAgeMs: 7 * DAY_MS },

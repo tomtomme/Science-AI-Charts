@@ -61,6 +61,7 @@ import {
 import { parseMonitorCellNumber } from '../services/monitorApiClient';
 import {
   DEFAULT_PRICING_SNAPSHOT_DATE,
+  DEFAULT_PRICING_SOURCES,
   mergePricingPlansWithDefaults,
 } from '../data/pricingPlansFallback';
 import { Language } from '../utils/i18n';
@@ -101,6 +102,7 @@ import { MissingLabsSection } from './monitor/MissingLabsSection';
 import { FutureRumorsSection } from './monitor/FutureRumorsSection';
 import { ImputationSetupSection } from './monitor/ImputationSetupSection';
 import { SheetNotesDiffSection } from './monitor/SheetNotesDiffSection';
+import { HistoricalChatLinkAuditSection } from './monitor/HistoricalChatLinkAuditSection';
 import { FreeApiCheckReport, FreeApiDiffItem } from '../types/freeApiMonitor';
 import { resolveFreeApiSheetColumns } from '../services/freeApiMonitorService';
 import {
@@ -1541,7 +1543,8 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
     () => mergePricingPlansWithDefaults(report?.labs),
     [report]
   );
-  const displayedSources = report?.sources ?? [];
+  const displayedSources =
+    report?.sources && report.sources.length > 0 ? report.sources : DEFAULT_PRICING_SOURCES;
   const displayedTimestamp = report?.checkedAt || DEFAULT_PRICING_SNAPSHOT_DATE;
   const isUsingLiveReport = Boolean(report?.labs && report.labs.length > 0);
 
@@ -4537,6 +4540,22 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                 activeSheetTitle={loadedData.activeSheetTitle}
                 accessToken={accessToken}
                 isSheetsConnected={isSheetsConnected}
+                onRefreshFromSheets={onRefreshFromSheets}
+                onSheetsAuthExpired={onSheetsAuthExpired}
+                onWriteSuccess={handleChildWriteSuccess}
+                onWriteError={handleChildWriteError}
+              />
+
+              <HistoricalChatLinkAuditSection
+                lang={lang}
+                models={loadedData.allModels}
+                rawRows={loadedData.rawRows}
+                columnLayout={loadedData.columnLayout}
+                activeSpreadsheetId={activeSpreadsheetId}
+                activeSheetTitle={loadedData.activeSheetTitle}
+                accessToken={accessToken}
+                isSheetsConnected={isSheetsConnected}
+                apiAvailable={showBackendControls}
                 onRefreshFromSheets={onRefreshFromSheets}
                 onSheetsAuthExpired={onSheetsAuthExpired}
                 onWriteSuccess={handleChildWriteSuccess}

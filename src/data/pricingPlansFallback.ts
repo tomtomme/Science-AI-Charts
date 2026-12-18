@@ -1,348 +1,185 @@
-import { ApiTokenPriceItem, LabPlanInfo, MonitoredLab } from '../types/pricingMonitor';
+import type { LabPlanInfo, MonitoredLab } from '../types/pricingMonitor';
+import {
+  DEFAULT_API_TOKEN_PRICES,
+  DEFAULT_API_TOKEN_SNAPSHOT_DATE,
+  DEFAULT_LAB_PLANS,
+  DEFAULT_PRICING_SNAPSHOT_DATE,
+  DEFAULT_PRICING_SOURCES,
+} from './pricingSnapshotData';
 
-export const DEFAULT_PRICING_SNAPSHOT_DATE = "2026-12-08T11:44:00.000Z";
-export const DEFAULT_API_TOKEN_SNAPSHOT_DATE = "2026-12-08T11:44:00.000Z";
+export {
+  DEFAULT_API_TOKEN_PRICES,
+  DEFAULT_API_TOKEN_SNAPSHOT_DATE,
+  DEFAULT_LAB_PLANS,
+  DEFAULT_PRICING_SNAPSHOT_DATE,
+  DEFAULT_PRICING_SOURCES,
+};
 
-export const DEFAULT_LAB_PLANS: LabPlanInfo[] = [
-  {
-    "lab": "OpenAI",
-    "planName": "ChatGPT Go",
-    "tierKey": "standard",
-    "usMonthly": "$8",
-    "deMonthly": "8€",
-    "billingNotes": "Expanded limits, GPT-6 Luna",
-    "sourceUrl": "https://openai.com/index/introducing-chatgpt-go/"
-  },
-  {
-    "lab": "OpenAI",
-    "planName": "ChatGPT Plus",
-    "tierKey": "pro",
-    "usMonthly": "$20",
-    "deMonthly": "23€",
-    "billingNotes": "GPT-6 Astra, advanced reasoning, 5-hour limit",
-    "sourceUrl": "https://help.openai.com/en/articles/6950777-what-is-chatgpt-plus"
-  },
-  {
-    "lab": "OpenAI",
-    "planName": "ChatGPT Pro",
-    "tierKey": "ultra",
-    "usMonthly": "$100-500",
-    "deMonthly": "103-510€",
-    "billingNotes": "GPT-6 Pro, max memory/context, matching API credits",
-    "sourceUrl": "https://help.openai.com/en/articles/9793128-about-chatgpt-pro-tiers",
-    "includesApiKey": true,
-    "apiAccessKind": "credits",
-    "apiKeyNoteDe": "Inkl. monatliches API-Guthaben in Abo-Höhe (100–500 USD/Mo., ab Tag 7 per Verknüpfung aktivierbar, verfällt am Monatsende)",
-    "apiKeyNoteEn": "Includes matching monthly API credits (100–500 USD/mo after 7 active days via billing link, non-rollover)"
-  },
-  {
-    "lab": "Anthropic",
-    "planName": "Claude Pro",
-    "tierKey": "pro",
-    "usMonthly": "$17-20",
-    "deMonthly": "18-21€",
-    "billingNotes": "Opus 5.5, Claude Code, priority access",
-    "sourceUrl": "https://claude.com/pricing"
-  },
-  {
-    "lab": "Anthropic",
-    "planName": "Claude Max",
-    "tierKey": "ultra",
-    "usMonthly": "$100",
-    "deMonthly": "107€",
-    "billingNotes": "Fable 5.2, 5x Pro limits, 100 USD/mo general Claude API credits",
-    "sourceUrl": "https://support.claude.com/en/articles/11049741-what-is-the-max-plan",
-    "includesApiKey": true,
-    "apiAccessKind": "credits",
-    "apiKeyNoteDe": "Inkl. 100 USD/Mo. allgemeine Claude-Platform-API-Credits (manuell per Console-Verknüpfung aktivierbar, verfallen am Monatsende; interaktives Claude Code läuft übers Abo-Limit)",
-    "apiKeyNoteEn": "Includes 100 USD/mo general Claude Platform API credits (claim & link to Console org, expires monthly; interactive Claude Code uses subscription limits)"
-  },
-  {
-    "lab": "Anthropic",
-    "planName": "Claude Ultra",
-    "tierKey": "ultra",
-    "usMonthly": "$200",
-    "deMonthly": "214€",
-    "billingNotes": "Fable 5.2, 10x Pro limits, 200 USD/mo general Claude API credits",
-    "sourceUrl": "https://support.claude.com/en/articles/11049741-what-is-the-max-plan",
-    "includesApiKey": true,
-    "apiAccessKind": "credits",
-    "apiKeyNoteDe": "Inkl. 200 USD/Mo. allgemeine Claude-Platform-API-Credits (manuell per Console-Verknüpfung aktivierbar, verfallen am Monatsende; interaktives Claude Code läuft übers Abo-Limit)",
-    "apiKeyNoteEn": "Includes 200 USD/mo general Claude Platform API credits (claim & link to Console org, expires monthly; interactive Claude Code uses subscription limits)"
-  },
-  {
-    "lab": "Google",
-    "planName": "Google AI Plus",
-    "tierKey": "standard",
-    "usMonthly": "$5",
-    "deMonthly": "5€",
-    "billingNotes": "Gemini 4 Hydrogen, 400GB storage",
-    "sourceUrl": "https://gemini.google/us/subscriptions/"
-  },
-  {
-    "lab": "Google",
-    "planName": "Google AI Pro",
-    "tierKey": "pro",
-    "usMonthly": "$17-20",
-    "deMonthly": "14-22€",
-    "billingNotes": "Gemini 4 Neon/Argon, 5TB storage, 10 USD/mo API credits",
-    "sourceUrl": "https://gemini.google/us/subscriptions/",
-    "includesApiKey": true,
-    "apiAccessKind": "credits",
-    "apiKeyNoteDe": "Inkl. 10 USD/Mo. Gemini-API-Guthaben (12 Mo. gültig; manuell im Google AI Studio unter „Claim API credits“ aktivieren & Cloud-Abrechnung verknüpfen, nur persönl. Hauptkonto)",
-    "apiKeyNoteEn": "Includes 10 USD/mo Gemini API credits (valid 12 mo.; manually claim in Google AI Studio & link Cloud billing, personal primary subscriber only)"
-  },
-  {
-    "lab": "Google",
-    "planName": "Google AI Ultra",
-    "tierKey": "ultra",
-    "usMonthly": "$100-200",
-    "deMonthly": "100-220€",
-    "billingNotes": "Gemini 4 Carbon, 20TB, 40-100 USD/mo API credits",
-    "sourceUrl": "https://gemini.google/us/subscriptions/",
-    "includesApiKey": true,
-    "apiAccessKind": "credits",
-    "apiKeyNoteDe": "Inkl. 40–100 USD/Mo. Gemini-API-Guthaben (12 Mo. gültig; manuell im Google AI Studio aktivieren & Cloud-Abrechnung verknüpfen, nur persönl. Hauptkonto)",
-    "apiKeyNoteEn": "Includes 40–100 USD/mo Gemini API credits (valid 12 mo.; manually claim in Google AI Studio & link Cloud billing, personal primary subscriber only)"
-  },
-  {
-    "lab": "Meta",
-    "planName": "Meta One Core",
-    "tierKey": "standard",
-    "usMonthly": "$8",
-    "deMonthly": "8€",
-    "billingNotes": "App Plus bundle + expanded Meta AI media limits (no Muse Wonder)",
-    "sourceUrl": "https://about.fb.com/news/2026/09/introducing-meta-one-subscription-service-more-features-ai/"
-  },
-  {
-    "lab": "Meta",
-    "planName": "Meta One Premium",
-    "tierKey": "pro",
-    "usMonthly": "$20",
-    "deMonthly": "23€",
-    "billingNotes": "Highest consumer Meta AI media & assistant limits across Meta apps (no Muse Wonder)",
-    "sourceUrl": "https://about.fb.com/news/2026/09/introducing-meta-one-subscription-service-more-features-ai/"
-  },
-  {
-    "lab": "Meta",
-    "planName": "Muse Power",
-    "tierKey": "pro",
-    "usMonthly": "$20",
-    "deMonthly": "17-21€",
-    "billingNotes": "muse.ai agent (DE/EU seit 12/2026), browser & app, 500M tok/wk",
-    "sourceUrl": "https://about.fb.com/news/2026/09/introducing-muse-personal-ai-agent/"
-  },
-  {
-    "lab": "Meta",
-    "planName": "Muse Maximum",
-    "tierKey": "ultra",
-    "usMonthly": "$100",
-    "deMonthly": "100€",
-    "billingNotes": "muse.ai highest limits (DE/EU seit 12/2026), Muse Wonder Full",
-    "sourceUrl": "https://en.wikipedia.org/wiki/Meta_Muse"
-  },
-  {
-    "lab": "SpaceXSI",
-    "planName": "Grok Plus",
-    "tierKey": "standard",
-    "usMonthly": "$7-8",
-    "deMonthly": "7-8€",
-    "billingNotes": "Grok apps, base usage pool, X checkmark",
-    "sourceUrl": "https://grok.com/plans"
-  },
-  {
-    "lab": "SpaceXSI",
-    "planName": "Grok Premium",
-    "tierKey": "pro",
-    "usMonthly": "$25-30",
-    "deMonthly": "25-30€",
-    "billingNotes": "4x Plus, latest Grok models & Grok Bot",
-    "sourceUrl": "https://grok.com/plans"
-  },
-  {
-    "lab": "SpaceXSI",
-    "planName": "Grok Super",
-    "tierKey": "ultra",
-    "usMonthly": "$84-100",
-    "deMonthly": "84-100€",
-    "billingNotes": "15x Plus, high limits, 1080p video, priority",
-    "sourceUrl": "https://grok.com/plans"
-  },
-  {
-    "lab": "SpaceXSI",
-    "planName": "Grok Ultra",
-    "tierKey": "ultra",
-    "usMonthly": "$167-200",
-    "deMonthly": "167-200€",
-    "billingNotes": "50x Plus, max limits, earliest flagships",
-    "sourceUrl": "https://grok.com/plans"
-  },
-  {
-    "lab": "Moonshot",
-    "planName": "Kimi Plus",
-    "tierKey": "standard",
-    "usMonthly": "$15-19",
-    "deMonthly": "18-22€",
-    "billingNotes": "Deep Research, Agent Swarm, Kimi Code API key",
-    "sourceUrl": "https://www.kimi.com/membership/pricing",
-    "includesApiKey": true,
-    "apiAccessKind": "coding-key",
-    "apiKeyNoteDe": "Inkl. Kimi-Code-API-Schlüssel für Coding-/CLI-Tools im Abo-Kontingent (allgemeine API separat)",
-    "apiKeyNoteEn": "Includes Kimi Code API key for coding/CLI tools within plan quota (general API billed separately)"
-  },
-  {
-    "lab": "Moonshot",
-    "planName": "Kimi Pro",
-    "tierKey": "pro",
-    "usMonthly": "$31-39",
-    "deMonthly": "36-45€",
-    "billingNotes": "2x agent credits, Goal Mode, Kimi Code API key",
-    "sourceUrl": "https://www.kimi.com/membership/pricing",
-    "includesApiKey": true,
-    "apiAccessKind": "coding-key",
-    "apiKeyNoteDe": "Inkl. Kimi-Code-API-Schlüssel für Coding-/CLI-Tools im Abo-Kontingent (allgemeine API separat)",
-    "apiKeyNoteEn": "Includes Kimi Code API key for coding/CLI tools within plan quota (general API billed separately)"
-  },
-  {
-    "lab": "Moonshot",
-    "planName": "Kimi Max",
-    "tierKey": "ultra",
-    "usMonthly": "$79-100",
-    "deMonthly": "80-100€",
-    "billingNotes": "5x credits, 4 parallel tasks, K3 1M context",
-    "sourceUrl": "https://www.kimi.com/membership/pricing",
-    "includesApiKey": true,
-    "apiAccessKind": "coding-key",
-    "apiKeyNoteDe": "Inkl. Kimi-Code-API-Schlüssel für Coding-/CLI-Tools im Abo-Kontingent (allgemeine API separat)",
-    "apiKeyNoteEn": "Includes Kimi Code API key for coding/CLI tools within plan quota (general API billed separately)"
-  },
-  {
-    "lab": "Moonshot",
-    "planName": "Kimi Ultra",
-    "tierKey": "ultra",
-    "usMonthly": "$159-200",
-    "deMonthly": "183-229€",
-    "billingNotes": "10x credits, 50GB storage, max quotas",
-    "sourceUrl": "https://www.kimi.com/membership/pricing",
-    "includesApiKey": true,
-    "apiAccessKind": "coding-key",
-    "apiKeyNoteDe": "Inkl. Kimi-Code-API-Schlüssel für Coding-/CLI-Tools im Abo-Kontingent (allgemeine API separat)",
-    "apiKeyNoteEn": "Includes Kimi Code API key for coding/CLI tools within plan quota (general API billed separately)"
-  },
-  {
-    "lab": "Mistral",
-    "planName": "Mistral Pro",
-    "tierKey": "pro",
-    "usMonthly": "$15",
-    "deMonthly": "15€",
-    "billingNotes": "Vibe (Le Chat), 6x limits, Vibe CLI/IDE (Student ~6€)",
-    "sourceUrl": "https://mistral.ai/pricing"
-  },
-  {
-    "lab": "Mistral",
-    "planName": "Mistral Team",
-    "tierKey": "ultra",
-    "usMonthly": "$25",
-    "deMonthly": "25€",
-    "billingNotes": "Higher limits, 30GB/user, team workspace",
-    "sourceUrl": "https://mistral.ai/pricing"
-  },
-  {
-    "lab": "Perplexity",
-    "planName": "Perplexity Pro",
-    "tierKey": "pro",
-    "usMonthly": "$17-20",
-    "deMonthly": "17-20€",
-    "billingNotes": "Multi-model search & chat, Deep Research, Computer",
-    "sourceUrl": "https://www.perplexity.ai/hub/pricing"
-  },
-  {
-    "lab": "Perplexity",
-    "planName": "Perplexity Max",
-    "tierKey": "ultra",
-    "usMonthly": "$167-200",
-    "deMonthly": "167-200€",
-    "billingNotes": "10k Computer credits/mo, Model Council, max limits",
-    "sourceUrl": "https://www.perplexity.ai/hub/pricing"
-  },
-  {
-    "lab": "Poe",
-    "planName": "Poe Entry",
-    "tierKey": "standard",
-    "usMonthly": "$5",
-    "deMonthly": "5€",
-    "billingNotes": "10k pts/day, multi-model chat & OpenAI-compat API",
-    "sourceUrl": "https://poe.com/subscriptions",
-    "includesApiKey": true,
-    "apiAccessKind": "key",
-    "apiKeyNoteDe": "Direkter OpenAI-kompatibler API-Schlüssel (api.poe.com/v1) aus demselben Punkte-Kontingent über dutzende Modelle",
-    "apiKeyNoteEn": "Direct OpenAI-compatible API key (api.poe.com/v1) sharing the same compute-points pool across dozens of models"
-  },
-  {
-    "lab": "Poe",
-    "planName": "Poe Premium",
-    "tierKey": "pro",
-    "usMonthly": "$20",
-    "deMonthly": "20€",
-    "billingNotes": "660k pts/mo, multi-model chat & API key",
-    "sourceUrl": "https://poe.com/subscriptions",
-    "includesApiKey": true,
-    "apiAccessKind": "key",
-    "apiKeyNoteDe": "Direkter OpenAI-kompatibler API-Schlüssel (api.poe.com/v1) aus demselben Punkte-Kontingent über dutzende Modelle",
-    "apiKeyNoteEn": "Direct OpenAI-compatible API key (api.poe.com/v1) sharing the same compute-points pool across dozens of models"
-  },
-  {
-    "lab": "Poe",
-    "planName": "Poe Premium Plus",
-    "tierKey": "pro",
-    "usMonthly": "$50",
-    "deMonthly": "50€",
-    "billingNotes": "1.65M pts/mo, multi-model chat & API key",
-    "sourceUrl": "https://poe.com/subscriptions",
-    "includesApiKey": true,
-    "apiAccessKind": "key",
-    "apiKeyNoteDe": "Direkter OpenAI-kompatibler API-Schlüssel (api.poe.com/v1) aus demselben Punkte-Kontingent über dutzende Modelle",
-    "apiKeyNoteEn": "Direct OpenAI-compatible API key (api.poe.com/v1) sharing the same compute-points pool across dozens of models"
-  },
-  {
-    "lab": "Poe",
-    "planName": "Poe Pro",
-    "tierKey": "ultra",
-    "usMonthly": "$100",
-    "deMonthly": "100€",
-    "billingNotes": "3.3M pts/mo, multi-model chat & API key",
-    "sourceUrl": "https://poe.com/subscriptions",
-    "includesApiKey": true,
-    "apiAccessKind": "key",
-    "apiKeyNoteDe": "Direkter OpenAI-kompatibler API-Schlüssel (api.poe.com/v1) aus demselben Punkte-Kontingent über dutzende Modelle",
-    "apiKeyNoteEn": "Direct OpenAI-compatible API key (api.poe.com/v1) sharing the same compute-points pool across dozens of models"
-  },
-  {
-    "lab": "Poe",
-    "planName": "Poe Pro Max",
-    "tierKey": "ultra",
-    "usMonthly": "$250",
-    "deMonthly": "250€",
-    "billingNotes": "8.25M+ pts/mo, multi-model chat & API key",
-    "sourceUrl": "https://poe.com/subscriptions",
-    "includesApiKey": true,
-    "apiAccessKind": "key",
-    "apiKeyNoteDe": "Direkter OpenAI-kompatibler API-Schlüssel (api.poe.com/v1) aus demselben Punkte-Kontingent über dutzende Modelle",
-    "apiKeyNoteEn": "Direct OpenAI-compatible API key (api.poe.com/v1) sharing the same compute-points pool across dozens of models"
-  }
+export const MONITORED_LAB_ORDER: MonitoredLab[] = [
+  'OpenAI',
+  'Anthropic',
+  'Google',
+  'Meta',
+  'SpaceXSI',
+  'Moonshot',
+  'Mistral',
+  'Microsoft',
+  'Proton',
+  'Perplexity',
+  'Poe',
+  'Kagi',
 ];
+
+export interface MonitoredLabMeta {
+  displayLabelDe: string;
+  displayLabelEn: string;
+  accentClass: string;
+  badgeClass: string;
+  bookingUrlDe: string;
+  bookingUrlEn: string;
+}
+
+export const MONITORED_LAB_META: Record<MonitoredLab, MonitoredLabMeta> = {
+  OpenAI: {
+    displayLabelDe: 'OpenAI - ChatGPT',
+    displayLabelEn: 'OpenAI - ChatGPT',
+    accentClass:
+      'border-emerald-200 dark:border-emerald-900/70 bg-emerald-50/60 dark:bg-emerald-950/20',
+    badgeClass: 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300',
+    bookingUrlDe: 'https://chatgpt.com/pricing',
+    bookingUrlEn: 'https://chatgpt.com/pricing',
+  },
+  Anthropic: {
+    displayLabelDe: 'Anthropic - Claude',
+    displayLabelEn: 'Anthropic - Claude',
+    accentClass: 'border-amber-200 dark:border-amber-900/70 bg-amber-50/60 dark:bg-amber-950/20',
+    badgeClass: 'bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300',
+    bookingUrlDe: 'https://claude.com/pricing',
+    bookingUrlEn: 'https://claude.com/pricing',
+  },
+  Google: {
+    displayLabelDe: 'Google - Gemini',
+    displayLabelEn: 'Google - Gemini',
+    accentClass: 'border-blue-200 dark:border-blue-900/70 bg-blue-50/60 dark:bg-blue-950/20',
+    badgeClass: 'bg-blue-100 dark:bg-blue-900/60 text-blue-800 dark:text-blue-300',
+    bookingUrlDe: 'https://gemini.google/de/subscriptions/?hl=de',
+    bookingUrlEn: 'https://gemini.google/us/subscriptions/?hl=en',
+  },
+  Meta: {
+    displayLabelDe: 'Meta - Muse',
+    displayLabelEn: 'Meta - Muse',
+    accentClass:
+      'border-indigo-200 dark:border-indigo-900/70 bg-indigo-50/60 dark:bg-indigo-950/20',
+    badgeClass: 'bg-indigo-100 dark:bg-indigo-900/60 text-indigo-800 dark:text-indigo-300',
+    bookingUrlDe: 'https://muse.ai/',
+    bookingUrlEn: 'https://muse.ai/',
+  },
+  SpaceXSI: {
+    displayLabelDe: 'SpaceXSI - Grok',
+    displayLabelEn: 'SpaceXSI - Grok',
+    accentClass: 'border-slate-300 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-800/40',
+    badgeClass: 'bg-slate-200 dark:bg-slate-700 text-slate-900 dark:text-slate-100',
+    bookingUrlDe: 'https://grok.com/plans',
+    bookingUrlEn: 'https://grok.com/plans',
+  },
+  Moonshot: {
+    displayLabelDe: 'Moonshot - Kimi',
+    displayLabelEn: 'Moonshot - Kimi',
+    accentClass: 'border-cyan-200 dark:border-cyan-900/70 bg-cyan-50/60 dark:bg-cyan-950/20',
+    badgeClass: 'bg-cyan-100 dark:bg-cyan-900/60 text-cyan-800 dark:text-cyan-300',
+    bookingUrlDe: 'https://www.kimi.com/membership/pricing',
+    bookingUrlEn: 'https://www.kimi.com/membership/pricing',
+  },
+  Mistral: {
+    displayLabelDe: 'Mistral - Vibe (Le Chat)',
+    displayLabelEn: 'Mistral - Vibe (Le Chat)',
+    accentClass:
+      'border-orange-200 dark:border-orange-900/70 bg-orange-50/60 dark:bg-orange-950/20',
+    badgeClass: 'bg-orange-100 dark:bg-orange-900/60 text-orange-800 dark:text-orange-300',
+    bookingUrlDe: 'https://mistral.ai/pricing',
+    bookingUrlEn: 'https://mistral.ai/pricing',
+  },
+  Microsoft: {
+    displayLabelDe: 'Microsoft - Copilot (M365)',
+    displayLabelEn: 'Microsoft - Copilot (M365)',
+    accentClass: 'border-sky-200 dark:border-sky-900/70 bg-sky-50/60 dark:bg-sky-950/20',
+    badgeClass: 'bg-sky-100 dark:bg-sky-900/60 text-sky-800 dark:text-sky-300',
+    bookingUrlDe: 'https://www.microsoft.com/de-de/copilot/pricing/individuals',
+    bookingUrlEn: 'https://www.microsoft.com/en-us/copilot/pricing/individuals',
+  },
+  Proton: {
+    displayLabelDe: 'Proton - Lumo (Privat)',
+    displayLabelEn: 'Proton - Lumo (Private)',
+    accentClass:
+      'border-purple-200 dark:border-purple-900/70 bg-purple-50/60 dark:bg-purple-950/20',
+    badgeClass: 'bg-purple-100 dark:bg-purple-900/60 text-purple-800 dark:text-purple-300',
+    bookingUrlDe: 'https://proton.me/de/lumo/pricing',
+    bookingUrlEn: 'https://proton.me/lumo/pricing',
+  },
+  Perplexity: {
+    displayLabelDe: 'Perplexity (Multi-Modell)',
+    displayLabelEn: 'Perplexity (Multi-Model)',
+    accentClass: 'border-teal-200 dark:border-teal-900/70 bg-teal-50/60 dark:bg-teal-950/20',
+    badgeClass: 'bg-teal-100 dark:bg-teal-900/60 text-teal-800 dark:text-teal-300',
+    bookingUrlDe: 'https://www.perplexity.ai/hub/pricing',
+    bookingUrlEn: 'https://www.perplexity.ai/hub/pricing',
+  },
+  Poe: {
+    displayLabelDe: 'Poe - Quora (Multi-Modell)',
+    displayLabelEn: 'Poe - Quora (Multi-Model)',
+    accentClass:
+      'border-violet-200 dark:border-violet-900/70 bg-violet-50/60 dark:bg-violet-950/20',
+    badgeClass: 'bg-violet-100 dark:bg-violet-900/60 text-violet-800 dark:text-violet-300',
+    bookingUrlDe: 'https://poe.com/subscriptions',
+    bookingUrlEn: 'https://poe.com/subscriptions',
+  },
+  Kagi: {
+    displayLabelDe: 'Kagi - Assistant (Multi-Modell)',
+    displayLabelEn: 'Kagi - Assistant (Multi-Model)',
+    accentClass: 'border-rose-200 dark:border-rose-900/70 bg-rose-50/60 dark:bg-rose-950/20',
+    badgeClass: 'bg-rose-100 dark:bg-rose-900/60 text-rose-800 dark:text-rose-300',
+    bookingUrlDe: 'https://help.kagi.com/kagi/plans/plan-types.html',
+    bookingUrlEn: 'https://help.kagi.com/kagi/plans/plan-types.html',
+  },
+};
+
+export const LAB_ACCENT: Record<MonitoredLab, string> = MONITORED_LAB_ORDER.reduce(
+  (acc, lab) => {
+    acc[lab] = MONITORED_LAB_META[lab].accentClass;
+    return acc;
+  },
+  {} as Record<MonitoredLab, string>
+);
+
+export const LAB_BADGE: Record<MonitoredLab, string> = MONITORED_LAB_ORDER.reduce(
+  (acc, lab) => {
+    acc[lab] = MONITORED_LAB_META[lab].badgeClass;
+    return acc;
+  },
+  {} as Record<MonitoredLab, string>
+);
+
+export function getMonitoredLabDisplayLabel(lab: MonitoredLab, lang: 'de' | 'en'): string {
+  const meta = MONITORED_LAB_META[lab];
+  if (!meta) return lab;
+  return lang === 'de' ? meta.displayLabelDe : meta.displayLabelEn;
+}
 
 export function matchMonitoredLabKey(creatorOrId: string): MonitoredLab | null {
   const low = (creatorOrId || '').toLowerCase();
-  if (low.includes('openai')) return 'OpenAI';
-  if (low.includes('anthropic')) return 'Anthropic';
-  if (low.includes('google')) return 'Google';
-  if (low.includes('meta')) return 'Meta';
+  if (!low) return null;
+  if (low.includes('openai') || low.includes('chatgpt')) return 'OpenAI';
+  if (low.includes('anthropic') || low.includes('claude')) return 'Anthropic';
+  if (low.includes('google') || low.includes('gemini')) return 'Google';
+  if (low.includes('meta') || low.includes('muse')) return 'Meta';
   if (low.includes('xai') || low.includes('spacex') || low.includes('grok')) return 'SpaceXSI';
   if (low.includes('moonshot') || low.includes('kimi')) return 'Moonshot';
   if (low.includes('mistral')) return 'Mistral';
+  if (low.includes('microsoft') || low.includes('copilot') || low.includes('m365')) return 'Microsoft';
+  if (low.includes('proton') || low.includes('lumo')) return 'Proton';
   if (low.includes('perplexity')) return 'Perplexity';
   if (low === 'poe' || low.includes('quora') || /\bpoe\b/.test(low)) return 'Poe';
+  if (low.includes('kagi')) return 'Kagi';
   return null;
 }
 
@@ -350,12 +187,141 @@ export function normalizeMonitoredLab(rawLab: string): MonitoredLab {
   return matchMonitoredLabKey(rawLab) || (rawLab as MonitoredLab);
 }
 
+/**
+ * Single shared consumer plan label formatter across Checker, Ökosystem, and Rangliste.
+ */
+export function formatShortPlanLabel(planName: string): string {
+  return (planName || '')
+    .replace(
+      /^(ChatGPT|Claude|Google AI|Grok|Kimi|Mistral|Microsoft 365|Lumo|Perplexity|Poe|Kagi)\s+/i,
+      ''
+    )
+    .trim();
+}
+
+interface PlanApiAccessMeta {
+  includesApiKey: true;
+  apiAccessKind: 'credits' | 'key' | 'coding-key';
+  apiKeyNoteDe: string;
+  apiKeyNoteEn: string;
+}
+
+const KIMI_CODE_API_META: PlanApiAccessMeta = {
+  includesApiKey: true,
+  apiAccessKind: 'coding-key',
+  apiKeyNoteDe:
+    'Inkl. Kimi-Code-API-Schlüssel für Coding-/CLI-Tools im Abo-Kontingent (allgemeine API separat)',
+  apiKeyNoteEn:
+    'Includes Kimi Code API key for coding/CLI tools within plan quota (general API billed separately)',
+};
+
+const POE_API_META: PlanApiAccessMeta = {
+  includesApiKey: true,
+  apiAccessKind: 'key',
+  apiKeyNoteDe:
+    'Direkter OpenAI-kompatibler API-Schlüssel (api.poe.com/v1) aus demselben Punkte-Kontingent über dutzende Modelle',
+  apiKeyNoteEn:
+    'Direct OpenAI-compatible API key (api.poe.com/v1) sharing the same compute-points pool across dozens of models',
+};
+
+/**
+ * Authoritative API-access/credits metadata per consumer plan.
+ * Kept outside auto-generated pricingSnapshotData.ts so automated live syncs always preserve it.
+ */
+export const PLAN_API_ACCESS_DEFAULTS: Record<string, PlanApiAccessMeta> = {
+  'OpenAI|chatgpt pro': {
+    includesApiKey: true,
+    apiAccessKind: 'credits',
+    apiKeyNoteDe:
+      'Inkl. monatliches API-Guthaben in Abo-Höhe (100–500 USD/Mo., ab Tag 7 per Verknüpfung aktivierbar, verfällt am Monatsende)',
+    apiKeyNoteEn:
+      'Includes matching monthly API credits (100–500 USD/mo after 7 active days via billing link, non-rollover)',
+  },
+  'Anthropic|claude max': {
+    includesApiKey: true,
+    apiAccessKind: 'credits',
+    apiKeyNoteDe:
+      'Inkl. 100 USD/Mo. allgemeine Claude-Platform-API-Credits (manuell per Console-Verknüpfung aktivierbar, verfallen am Monatsende; interaktives Claude Code läuft übers Abo-Limit)',
+    apiKeyNoteEn:
+      'Includes 100 USD/mo general Claude Platform API credits (claim & link to Console org, expires monthly; interactive Claude Code uses subscription limits)',
+  },
+  'Anthropic|claude ultra': {
+    includesApiKey: true,
+    apiAccessKind: 'credits',
+    apiKeyNoteDe:
+      'Inkl. 200 USD/Mo. allgemeine Claude-Platform-API-Credits (manuell per Console-Verknüpfung aktivierbar, verfallen am Monatsende; interaktives Claude Code läuft übers Abo-Limit)',
+    apiKeyNoteEn:
+      'Includes 200 USD/mo general Claude Platform API credits (claim & link to Console org, expires monthly; interactive Claude Code uses subscription limits)',
+  },
+  'Google|google ai pro': {
+    includesApiKey: true,
+    apiAccessKind: 'credits',
+    apiKeyNoteDe:
+      'Inkl. 10 USD/Mo. Gemini-API-Guthaben (12 Mo. gültig; manuell im Google AI Studio unter „Claim API credits“ aktivieren & Cloud-Abrechnung verknüpfen, nur persönl. Hauptkonto)',
+    apiKeyNoteEn:
+      'Includes 10 USD/mo Gemini API credits (valid 12 mo.; manually claim in Google AI Studio & link Cloud billing, personal primary subscriber only)',
+  },
+  'Google|google ai ultra': {
+    includesApiKey: true,
+    apiAccessKind: 'credits',
+    apiKeyNoteDe:
+      'Inkl. 40–100 USD/Mo. Gemini-API-Guthaben (12 Mo. gültig; manuell im Google AI Studio aktivieren & Cloud-Abrechnung verknüpfen, nur persönl. Hauptkonto)',
+    apiKeyNoteEn:
+      'Includes 40–100 USD/mo Gemini API credits (valid 12 mo.; manually claim in Google AI Studio & link Cloud billing, personal primary subscriber only)',
+  },
+  'Moonshot|kimi plus': KIMI_CODE_API_META,
+  'Moonshot|kimi pro': KIMI_CODE_API_META,
+  'Moonshot|kimi max': KIMI_CODE_API_META,
+  'Moonshot|kimi ultra': KIMI_CODE_API_META,
+  'Proton|lumo ultra': {
+    includesApiKey: true,
+    apiAccessKind: 'credits',
+    apiKeyNoteDe:
+      'Inkl. 50 USD/Mo. API-Zugang / Guthaben für Lumo API im Ultra-Abo',
+    apiKeyNoteEn:
+      'Includes 50 USD/mo API access/credits in the Lumo Ultra subscription',
+  },
+  'Poe|poe entry': POE_API_META,
+  'Poe|poe premium': POE_API_META,
+  'Poe|poe premium plus': POE_API_META,
+  'Poe|poe pro': POE_API_META,
+  'Poe|poe pro max': POE_API_META,
+};
+
+export function applyPlanApiAccessDefaults(plans: LabPlanInfo[]): LabPlanInfo[] {
+  return plans.map((plan) => {
+    const lab = normalizeMonitoredLab(plan.lab);
+    const key = `${lab}|${(plan.planName || '').trim().toLowerCase()}`;
+    const meta = PLAN_API_ACCESS_DEFAULTS[key];
+    if (!meta) {
+      return lab === plan.lab ? plan : { ...plan, lab };
+    }
+    return {
+      ...plan,
+      lab,
+      includesApiKey: plan.includesApiKey ?? meta.includesApiKey,
+      apiAccessKind: plan.apiAccessKind ?? meta.apiAccessKind,
+      apiKeyNoteDe: plan.apiKeyNoteDe ?? meta.apiKeyNoteDe,
+      apiKeyNoteEn: plan.apiKeyNoteEn ?? meta.apiKeyNoteEn,
+    };
+  });
+}
+
 const DEFAULT_PLAN_BY_KEY = new Map<string, LabPlanInfo>(
-  DEFAULT_LAB_PLANS.map((p) => [`${p.lab}|${p.planName.trim().toLowerCase()}`, p])
+  applyPlanApiAccessDefaults(DEFAULT_LAB_PLANS).map((p) => [
+    `${p.lab}|${p.planName.trim().toLowerCase()}`,
+    p,
+  ])
+);
+
+const LAB_ORDER_INDEX = new Map<MonitoredLab, number>(
+  MONITORED_LAB_ORDER.map((lab, idx) => [lab, idx])
 );
 
 export function mergePricingPlansWithDefaults(livePlans?: LabPlanInfo[] | null): LabPlanInfo[] {
-  if (!livePlans || livePlans.length === 0) return DEFAULT_LAB_PLANS;
+  const canonicalDefaults = applyPlanApiAccessDefaults(DEFAULT_LAB_PLANS);
+  if (!livePlans || livePlans.length === 0) return canonicalDefaults;
+
   const seen = new Set<string>();
   const normalizedLive: LabPlanInfo[] = [];
   for (const plan of livePlans) {
@@ -364,560 +330,24 @@ export function mergePricingPlansWithDefaults(livePlans?: LabPlanInfo[] | null):
     if (seen.has(dedupeKey)) continue;
     seen.add(dedupeKey);
     const fallbackMeta = DEFAULT_PLAN_BY_KEY.get(dedupeKey);
-    const merged: LabPlanInfo = {
+    const apiMeta = PLAN_API_ACCESS_DEFAULTS[dedupeKey];
+    normalizedLive.push({
       ...plan,
       lab,
-      includesApiKey: plan.includesApiKey ?? fallbackMeta?.includesApiKey,
-      apiAccessKind: plan.apiAccessKind ?? fallbackMeta?.apiAccessKind,
-      apiKeyNoteDe: plan.apiKeyNoteDe ?? fallbackMeta?.apiKeyNoteDe,
-      apiKeyNoteEn: plan.apiKeyNoteEn ?? fallbackMeta?.apiKeyNoteEn,
-    };
-    normalizedLive.push(merged);
+      includesApiKey: plan.includesApiKey ?? apiMeta?.includesApiKey ?? fallbackMeta?.includesApiKey,
+      apiAccessKind: plan.apiAccessKind ?? apiMeta?.apiAccessKind ?? fallbackMeta?.apiAccessKind,
+      apiKeyNoteDe: plan.apiKeyNoteDe ?? apiMeta?.apiKeyNoteDe ?? fallbackMeta?.apiKeyNoteDe,
+      apiKeyNoteEn: plan.apiKeyNoteEn ?? apiMeta?.apiKeyNoteEn ?? fallbackMeta?.apiKeyNoteEn,
+    });
   }
+
   const presentLabs = new Set(normalizedLive.map((p) => p.lab));
-  const missingDefaults = DEFAULT_LAB_PLANS.filter((p) => !presentLabs.has(p.lab));
-  return missingDefaults.length > 0 ? [...normalizedLive, ...missingDefaults] : normalizedLive;
+  const missingDefaults = canonicalDefaults.filter((p) => !presentLabs.has(p.lab));
+  const combined = missingDefaults.length > 0 ? [...normalizedLive, ...missingDefaults] : normalizedLive;
+
+  return combined.sort((a, b) => {
+    const ia = LAB_ORDER_INDEX.get(a.lab) ?? 999;
+    const ib = LAB_ORDER_INDEX.get(b.lab) ?? 999;
+    return ia - ib;
+  });
 }
-
-export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
-  {
-    id: 'openai:openai/gpt-6.2-astra',
-    openRouterId: 'openai/gpt-6.2-astra',
-    lab: 'OpenAI',
-    labDisplay: 'OpenAI',
-    group: 'core6',
-    modelName: 'GPT-6.2 Astra',
-    tier: 'flagship',
-    inputPer1M: 8,
-    outputPer1M: 40,
-    blendedPer1M: 16,
-    costPerTaskUsd: 3.998,
-    costPerTaskRangeUsd: [0.662, 3.998],
-    costPerTaskEffort: 'Max',
-    aaIntelligenceIndex: 62.2,
-    timePerTaskSec: 1076,
-    contextLength: 1000000,
-    consoleUrl: 'https://openai.com/api/pricing/',
-    releasedAt: '2026-11-18',
-  },
-  {
-    id: 'openai:openai/gpt-6.2-sol',
-    openRouterId: 'openai/gpt-6.2-sol',
-    lab: 'OpenAI',
-    labDisplay: 'OpenAI',
-    group: 'core6',
-    modelName: 'GPT-6.2 Sol',
-    tier: 'balanced',
-    inputPer1M: 2,
-    outputPer1M: 10,
-    blendedPer1M: 4,
-    costPerTaskUsd: 1.014,
-    costPerTaskRangeUsd: [0.184, 1.014],
-    costPerTaskEffort: 'Max',
-    aaIntelligenceIndex: 57.3,
-    timePerTaskSec: 643,
-    contextLength: 1000000,
-    consoleUrl: 'https://openai.com/api/pricing/',
-    releasedAt: '2026-11-18',
-  },
-  {
-    id: 'openai:openai/gpt-6-luna',
-    openRouterId: 'openai/gpt-6-luna',
-    lab: 'OpenAI',
-    labDisplay: 'OpenAI',
-    group: 'core6',
-    modelName: 'GPT-6 Luna',
-    tier: 'fast',
-    inputPer1M: 0.1,
-    outputPer1M: 0.5,
-    blendedPer1M: 0.2,
-    costPerTaskUsd: 0.152,
-    costPerTaskRangeUsd: [0.005, 0.152],
-    costPerTaskEffort: 'Max',
-    aaIntelligenceIndex: 27.9,
-    timePerTaskSec: 479,
-    contextLength: 1000000,
-    consoleUrl: 'https://openai.com/api/pricing/',
-    releasedAt: '2026-08-26',
-  },
-  {
-    id: 'anthropic:anthropic/claude-fable-5.2',
-    openRouterId: 'anthropic/claude-fable-5.2',
-    lab: 'Anthropic',
-    labDisplay: 'Anthropic',
-    group: 'core6',
-    modelName: 'Claude Fable 5.2',
-    tier: 'flagship',
-    inputPer1M: 8,
-    outputPer1M: 40,
-    blendedPer1M: 16,
-    costPerTaskUsd: 26.539,
-    costPerTaskRangeUsd: [3.097, 26.539],
-    costPerTaskEffort: 'Max',
-    aaIntelligenceIndex: 64.8,
-    timePerTaskSec: 2475,
-    contextLength: 1000000,
-    consoleUrl: 'https://www.anthropic.com/pricing#api',
-    releasedAt: '2026-11-10',
-  },
-  {
-    id: 'anthropic:anthropic/claude-sonnet-5.5',
-    openRouterId: 'anthropic/claude-sonnet-5.5',
-    lab: 'Anthropic',
-    labDisplay: 'Anthropic',
-    group: 'core6',
-    modelName: 'Claude Sonnet 5.5',
-    tier: 'balanced',
-    inputPer1M: 2,
-    outputPer1M: 10,
-    blendedPer1M: 4,
-    costPerTaskUsd: 10.021,
-    costPerTaskRangeUsd: [0.511, 10.021],
-    costPerTaskEffort: 'Max',
-    aaIntelligenceIndex: 54.7,
-    timePerTaskSec: 2037,
-    contextLength: 1000000,
-    consoleUrl: 'https://www.anthropic.com/pricing#api',
-    releasedAt: '2026-09-28',
-  },
-  {
-    id: 'anthropic:anthropic/claude-haiku-5.5',
-    openRouterId: 'anthropic/claude-haiku-5.5',
-    lab: 'Anthropic',
-    labDisplay: 'Anthropic',
-    group: 'core6',
-    modelName: 'Claude Haiku 5.5',
-    tier: 'fast',
-    inputPer1M: 0.1,
-    outputPer1M: 0.5,
-    blendedPer1M: 0.2,
-    costPerTaskUsd: 0.411,
-    costPerTaskRangeUsd: [0.044, 0.411],
-    costPerTaskEffort: 'Max',
-    aaIntelligenceIndex: 36.5,
-    timePerTaskSec: 881,
-    contextLength: 1000000,
-    consoleUrl: 'https://www.anthropic.com/pricing#api',
-    releasedAt: '2026-10-07',
-  },
-  {
-    id: 'google:google/gemini-4-carbon',
-    openRouterId: 'google/gemini-4-carbon',
-    lab: 'Google',
-    labDisplay: 'Google',
-    group: 'core6',
-    modelName: 'Gemini 4 Carbon',
-    tier: 'flagship',
-    inputPer1M: 4,
-    outputPer1M: 20,
-    blendedPer1M: 8,
-    costPerTaskUsd: 7.756,
-    costPerTaskRangeUsd: [6.586, 7.756],
-    costPerTaskEffort: 'High',
-    aaIntelligenceIndex: 60.1,
-    timePerTaskSec: 1880,
-    contextLength: 1048576,
-    consoleUrl: 'https://ai.google.dev/gemini-api/docs/pricing',
-    releasedAt: '2026-11-18',
-  },
-  {
-    id: 'google:google/gemini-4-neon',
-    openRouterId: 'google/gemini-4-neon',
-    lab: 'Google',
-    labDisplay: 'Google',
-    group: 'core6',
-    modelName: 'Gemini 4 Neon',
-    tier: 'balanced',
-    inputPer1M: 3,
-    outputPer1M: 15,
-    blendedPer1M: 6,
-    costPerTaskUsd: 6.445,
-    costPerTaskRangeUsd: [0.882, 6.445],
-    costPerTaskEffort: 'Xhigh',
-    aaIntelligenceIndex: 61.5,
-    timePerTaskSec: 1499,
-    contextLength: 1048576,
-    consoleUrl: 'https://ai.google.dev/gemini-api/docs/pricing',
-    releasedAt: '2026-10-14',
-  },
-  {
-    id: 'google:google/gemini-4-hydrogen',
-    openRouterId: 'google/gemini-4-hydrogen',
-    lab: 'Google',
-    labDisplay: 'Google',
-    group: 'core6',
-    modelName: 'Gemini 4 Hydrogen',
-    tier: 'fast',
-    inputPer1M: 1.5,
-    outputPer1M: 7.5,
-    blendedPer1M: 3,
-    costPerTaskUsd: 3.16,
-    costPerTaskRangeUsd: [0.367, 3.16],
-    costPerTaskEffort: 'Xhigh',
-    aaIntelligenceIndex: 54.1,
-    timePerTaskSec: 851,
-    contextLength: 1048576,
-    consoleUrl: 'https://ai.google.dev/gemini-api/docs/pricing',
-    releasedAt: '2026-09-22',
-  },
-  {
-    id: 'meta:meta/muse-wonder',
-    openRouterId: 'meta/muse-wonder',
-    lab: 'Meta',
-    labDisplay: 'Meta (Muse / Llama)',
-    group: 'core6',
-    modelName: 'Muse Wonder',
-    tier: 'flagship',
-    inputPer1M: 4,
-    outputPer1M: 20,
-    blendedPer1M: 8,
-    costPerTaskUsd: 6.952,
-    costPerTaskRangeUsd: [4.561, 6.952],
-    costPerTaskEffort: 'Max',
-    aaIntelligenceIndex: 43.7,
-    timePerTaskSec: 1117,
-    contextLength: 1048576,
-    consoleUrl: 'https://dev.meta.ai/',
-    releasedAt: '2026-10-12',
-  },
-  {
-    id: 'meta:meta/muse-spark-open',
-    openRouterId: 'meta/muse-spark-open',
-    lab: 'Meta',
-    labDisplay: 'Meta (Muse / Llama)',
-    group: 'core6',
-    modelName: 'Muse Spark Open',
-    tier: 'balanced',
-    inputPer1M: 1.25,
-    outputPer1M: 4.25,
-    blendedPer1M: 2,
-    costPerTaskUsd: 1.766,
-    costPerTaskEffort: 'Xhigh',
-    aaIntelligenceIndex: 24.9,
-    timePerTaskSec: 321,
-    contextLength: 1048576,
-    consoleUrl: 'https://dev.meta.ai/',
-    releasedAt: '2026-10-15',
-  },
-  {
-    id: 'meta:meta/muse-ember',
-    openRouterId: 'meta/muse-ember',
-    lab: 'Meta',
-    labDisplay: 'Meta (Muse / Llama)',
-    group: 'core6',
-    modelName: 'Muse Ember',
-    tier: 'fast',
-    inputPer1M: 0.1,
-    outputPer1M: 0.5,
-    blendedPer1M: 0.2,
-    costPerTaskUsd: 0.077,
-    costPerTaskEffort: 'Max',
-    aaIntelligenceIndex: 40.8,
-    timePerTaskSec: 281,
-    contextLength: 1048576,
-    consoleUrl: 'https://dev.meta.ai/',
-    releasedAt: '2026-11-09',
-  },
-  {
-    id: 'spacexsi:x-ai/grok-4.7',
-    openRouterId: 'x-ai/grok-4.7',
-    lab: 'SpaceXSI',
-    labDisplay: 'SpaceXSI (Grok)',
-    group: 'core6',
-    modelName: 'Grok 4.7',
-    tier: 'flagship',
-    inputPer1M: 2,
-    outputPer1M: 6,
-    blendedPer1M: 3,
-    costPerTaskUsd: 7.772,
-    costPerTaskRangeUsd: [2.922, 7.772],
-    costPerTaskEffort: 'Xhigh',
-    aaIntelligenceIndex: 35.4,
-    timePerTaskSec: 1141,
-    contextLength: 500000,
-    consoleUrl: 'https://docs.x.ai/docs/models',
-    releasedAt: '2026-09-21',
-  },
-  {
-    id: 'spacexsi:x-ai/grok-4.3',
-    openRouterId: 'x-ai/grok-4.3',
-    lab: 'SpaceXSI',
-    labDisplay: 'SpaceXSI (Grok)',
-    group: 'core6',
-    modelName: 'Grok 4.3',
-    tier: 'balanced',
-    inputPer1M: 1.25,
-    outputPer1M: 2.5,
-    blendedPer1M: 1.56,
-    costPerTaskUsd: null,
-    aaIntelligenceIndex: null,
-    contextLength: 1000000,
-    consoleUrl: 'https://docs.x.ai/docs/models',
-    releasedAt: '2026-04-30',
-  },
-  {
-    id: 'moonshot:moonshotai/kimi-k3',
-    openRouterId: 'moonshotai/kimi-k3',
-    lab: 'Moonshot',
-    labDisplay: 'Moonshot (Kimi)',
-    group: 'core6',
-    modelName: 'Kimi K3',
-    tier: 'flagship',
-    inputPer1M: 0.192,
-    outputPer1M: 15.9,
-    blendedPer1M: 4.12,
-    costPerTaskUsd: null,
-    aaIntelligenceIndex: null,
-    contextLength: 1048576,
-    consoleUrl: 'https://platform.moonshot.ai/docs/pricing/chat',
-    releasedAt: '2026-07-16',
-  },
-  {
-    id: 'moonshot:moonshotai/kimi-k3.1-pro',
-    openRouterId: 'moonshotai/kimi-k3.1-pro',
-    lab: 'Moonshot',
-    labDisplay: 'Moonshot (Kimi)',
-    group: 'core6',
-    modelName: 'Kimi K3.1 Pro',
-    tier: 'balanced',
-    inputPer1M: 0.253,
-    outputPer1M: 8.1,
-    blendedPer1M: 2.21,
-    costPerTaskUsd: 3.681,
-    aaIntelligenceIndex: 46.6,
-    timePerTaskSec: 2130,
-    contextLength: 1048576,
-    consoleUrl: 'https://platform.moonshot.ai/docs/pricing/chat',
-    releasedAt: '2026-10-23',
-  },
-  {
-    id: 'alibaba:qwen/qwen4-max',
-    openRouterId: 'qwen/qwen4-max',
-    lab: 'Alibaba',
-    labDisplay: 'Alibaba (Qwen)',
-    group: 'extended',
-    modelName: 'Qwen4 Max',
-    tier: 'flagship',
-    inputPer1M: 1.42,
-    outputPer1M: 4.27,
-    blendedPer1M: 2.13,
-    costPerTaskUsd: 3.268,
-    aaIntelligenceIndex: 42.8,
-    timePerTaskSec: 1163,
-    contextLength: 1000000,
-    consoleUrl: 'https://www.alibabacloud.com/help/en/model-studio/models',
-    releasedAt: '2026-11-16',
-  },
-  {
-    id: 'alibaba:qwen/qwen4-35b-a3b',
-    openRouterId: 'qwen/qwen4-35b-a3b',
-    lab: 'Alibaba',
-    labDisplay: 'Alibaba (Qwen)',
-    group: 'extended',
-    modelName: 'Qwen4 35B A3B',
-    tier: 'fast',
-    inputPer1M: 0.06,
-    outputPer1M: 0.36,
-    blendedPer1M: 0.135,
-    costPerTaskUsd: 0.552,
-    costPerTaskEffort: 'Xhigh',
-    aaIntelligenceIndex: 24.7,
-    timePerTaskSec: 1140,
-    contextLength: 1048576,
-    consoleUrl: 'https://www.alibabacloud.com/help/en/model-studio/models',
-    releasedAt: '2026-12-04',
-  },
-  {
-    id: 'deepseek:deepseek/deepseek-v4-pro-0813',
-    openRouterId: 'deepseek/deepseek-v4-pro-0813',
-    lab: 'DeepSeek',
-    labDisplay: 'DeepSeek',
-    group: 'extended',
-    modelName: 'DeepSeek V4 Pro',
-    tier: 'flagship',
-    inputPer1M: 0.3,
-    outputPer1M: 4.4,
-    blendedPer1M: 1.33,
-    costPerTaskUsd: 1.769,
-    costPerTaskRangeUsd: [0.849, 1.769],
-    costPerTaskEffort: 'Max',
-    aaIntelligenceIndex: 23.1,
-    timePerTaskSec: 971,
-    contextLength: 1048576,
-    consoleUrl: 'https://api-docs.deepseek.com/quick_start/pricing',
-    releasedAt: '2026-08-12',
-  },
-  {
-    id: 'deepseek:deepseek/deepseek-v4.1-flash-1017',
-    openRouterId: 'deepseek/deepseek-v4.1-flash-1017',
-    lab: 'DeepSeek',
-    labDisplay: 'DeepSeek',
-    group: 'extended',
-    modelName: 'DeepSeek V4.1 Flash',
-    tier: 'fast',
-    inputPer1M: 0.02,
-    outputPer1M: 0.2,
-    blendedPer1M: 0.065,
-    costPerTaskUsd: 0.602,
-    costPerTaskRangeUsd: [0.425, 0.602],
-    costPerTaskEffort: 'Max',
-    aaIntelligenceIndex: 32.4,
-    timePerTaskSec: 640,
-    contextLength: 1048576,
-    consoleUrl: 'https://api-docs.deepseek.com/quick_start/pricing',
-    releasedAt: '2026-10-17',
-  },
-  {
-    id: 'z.ai:z-ai/glm-5.4',
-    openRouterId: 'z-ai/glm-5.4',
-    lab: 'Z.ai',
-    labDisplay: 'Z.ai (GLM)',
-    group: 'extended',
-    modelName: 'GLM 5.4',
-    tier: 'flagship',
-    inputPer1M: 1.4,
-    outputPer1M: 4.4,
-    blendedPer1M: 2.15,
-    costPerTaskUsd: 5.082,
-    costPerTaskRangeUsd: [2.714, 5.082],
-    costPerTaskEffort: 'Max',
-    aaIntelligenceIndex: 41.7,
-    timePerTaskSec: 814,
-    contextLength: 1048576,
-    consoleUrl: 'https://docs.z.ai/guides/overview/pricing',
-    releasedAt: '2026-12-02',
-  },
-  {
-    id: 'z.ai:z-ai/glm-5.3-flash',
-    openRouterId: 'z-ai/glm-5.3-flash',
-    lab: 'Z.ai',
-    labDisplay: 'Z.ai (GLM)',
-    group: 'extended',
-    modelName: 'GLM 5.3 Flash',
-    tier: 'fast',
-    inputPer1M: 0.04,
-    outputPer1M: 0.078,
-    blendedPer1M: 0.05,
-    costPerTaskUsd: 0.583,
-    costPerTaskEffort: 'Max',
-    aaIntelligenceIndex: 27.7,
-    timePerTaskSec: 2264,
-    contextLength: 1048576,
-    consoleUrl: 'https://docs.z.ai/guides/overview/pricing',
-    releasedAt: '2026-08-26',
-  },
-  {
-    id: 'minimax:minimax/minimax-m4',
-    openRouterId: 'minimax/minimax-m4',
-    lab: 'MiniMax',
-    labDisplay: 'MiniMax',
-    group: 'extended',
-    modelName: 'MiniMax M4',
-    tier: 'flagship',
-    inputPer1M: 0.8,
-    outputPer1M: 3.1,
-    blendedPer1M: 1.38,
-    costPerTaskUsd: 1.737,
-    costPerTaskEffort: 'Max',
-    aaIntelligenceIndex: 46.7,
-    timePerTaskSec: 1290,
-    contextLength: 1000000,
-    consoleUrl: 'https://www.minimax.io/platform',
-    releasedAt: '2026-12-03',
-  },
-  {
-    id: 'minimax:minimax/minimax-m3.1-flash',
-    openRouterId: 'minimax/minimax-m3.1-flash',
-    lab: 'MiniMax',
-    labDisplay: 'MiniMax',
-    group: 'extended',
-    modelName: 'MiniMax M3.1 Flash',
-    tier: 'fast',
-    inputPer1M: 0.15,
-    outputPer1M: 0.6,
-    blendedPer1M: 0.262,
-    costPerTaskUsd: 0.492,
-    aaIntelligenceIndex: 29.1,
-    timePerTaskSec: 1023,
-    contextLength: 1048576,
-    consoleUrl: 'https://www.minimax.io/platform',
-    releasedAt: '2026-10-19',
-  },
-  {
-    id: 'mistral:mistralai/mistral-large-4-0',
-    openRouterId: 'mistralai/mistral-large-4-0',
-    lab: 'Mistral',
-    labDisplay: 'Mistral AI',
-    group: 'extended',
-    modelName: 'Mistral Large 4',
-    tier: 'flagship',
-    inputPer1M: 0.7,
-    outputPer1M: 2.1,
-    blendedPer1M: 1.05,
-    costPerTaskUsd: 2.062,
-    costPerTaskRangeUsd: [1.412, 2.062],
-    costPerTaskEffort: 'High',
-    aaIntelligenceIndex: 26.1,
-    timePerTaskSec: 915,
-    contextLength: 1048576,
-    consoleUrl: 'https://mistral.ai/pricing#api-pricing',
-    releasedAt: '2026-10-06',
-  },
-  {
-    id: 'mistral:mistralai/mistral-small-2603',
-    openRouterId: 'mistralai/mistral-small-2603',
-    lab: 'Mistral',
-    labDisplay: 'Mistral AI',
-    group: 'extended',
-    modelName: 'Mistral Small 4',
-    tier: 'fast',
-    inputPer1M: 0.15,
-    outputPer1M: 0.6,
-    blendedPer1M: 0.262,
-    costPerTaskUsd: 0.04,
-    costPerTaskEffort: 'Reasoning',
-    aaIntelligenceIndex: 4.3,
-    timePerTaskSec: 109,
-    contextLength: 262144,
-    consoleUrl: 'https://mistral.ai/pricing#api-pricing',
-    releasedAt: '2026-03-16',
-  },
-  {
-    id: 'xiaomi:xiaomi/mimo-v2.6-pro',
-    openRouterId: 'xiaomi/mimo-v2.6-pro',
-    lab: 'Xiaomi',
-    labDisplay: 'Xiaomi (MiMo)',
-    group: 'extended',
-    modelName: 'MiMo-V2.6-Pro',
-    tier: 'flagship',
-    inputPer1M: 0.435,
-    outputPer1M: 0.87,
-    blendedPer1M: 0.544,
-    costPerTaskUsd: 0.257,
-    aaIntelligenceIndex: 29.9,
-    timePerTaskSec: 2266,
-    contextLength: 1048576,
-    consoleUrl: 'https://openrouter.ai/xiaomi',
-    releasedAt: '2026-09-21',
-  },
-  {
-    id: 'xiaomi:xiaomi/mimo-v2.6-flash',
-    openRouterId: 'xiaomi/mimo-v2.6-flash',
-    lab: 'Xiaomi',
-    labDisplay: 'Xiaomi (MiMo)',
-    group: 'extended',
-    modelName: 'MiMo-V2.6-Flash',
-    tier: 'fast',
-    inputPer1M: 0.14,
-    outputPer1M: 0.28,
-    blendedPer1M: 0.175,
-    costPerTaskUsd: 0.129,
-    aaIntelligenceIndex: 26.8,
-    timePerTaskSec: 3545,
-    contextLength: 1048576,
-    consoleUrl: 'https://openrouter.ai/xiaomi',
-    releasedAt: '2026-09-21',
-  },
-];
-
-

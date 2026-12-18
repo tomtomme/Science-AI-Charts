@@ -1,6 +1,6 @@
 import { LabEntry, ModelRecord } from '../types';
 import { LabPlanInfo } from '../types/pricingMonitor';
-import { matchMonitoredLabKey } from '../data/pricingPlansFallback';
+import { formatShortPlanLabel, matchMonitoredLabKey } from '../data/pricingPlansFallback';
 import { roundCurrencyString, roundCurrencyTokensInText } from './priceFormat';
 import {
   findStarterPlanForLab,
@@ -121,9 +121,7 @@ export interface ModelStarterPriceInfo {
 }
 
 function cleanConsumerPlanLabel(planName: string): string {
-  return planName
-    .replace(/^(ChatGPT|Claude|Google AI|Grok|Kimi)\s+/i, '')
-    .trim();
+  return formatShortPlanLabel(planName);
 }
 
 function pickRegionalPlanPrice(plan: LabPlanInfo | undefined, lang: 'de' | 'en'): string {
@@ -748,8 +746,7 @@ export function resolveLabPricingSummary(
     const planNames = Array.from(
       new Set(
         consumerPlans.map((p) =>
-          p.planName
-            .replace(/^(ChatGPT|Claude|Google AI)\s+/i, '')
+          formatShortPlanLabel(p.planName)
             .replace(/\s+\d+$/, '')
             .trim()
         )

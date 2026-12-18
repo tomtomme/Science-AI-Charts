@@ -63,7 +63,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
       "massive": "Hydrogen",
       "colossal": "Neon",
       "planetary": "Argon",
-      "singularity": "Carbon",
+      "singularity": "Carbon/Titanium",
       "godTier": ""
     },
     "subscriptionTiers": "Free, Plus, Pro, Ultra | kostenloser API Schlüssel für Hydrogen; separat ab AI Pro API Guthaben über Cloud-Billing-Konto",
@@ -215,7 +215,6 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
       "tiny": true,
       "small": true,
       "medium": true,
-      "large": true,
       "massive": true,
       "colossal": true,
       "planetary": false
@@ -223,9 +222,9 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "parameterSizes": {
       "tiny": "2-4B",
       "small": "9-27B",
-      "medium": "35B",
-      "large": "Flash",
-      "massive": "Plus",
+      "medium": "Flash (=35B)",
+      "large": "",
+      "massive": "Plus (= 397B)",
       "colossal": "Max",
       "planetary": "4 Max",
       "singularity": "",
@@ -787,14 +786,15 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
       "small": true,
       "medium": true,
       "large": true,
+      "massive": true,
       "colossal": true
     },
     "parameterSizes": {
       "tiny": "Ministral 3-8B",
       "small": "Ministral 14B",
-      "medium": "Small",
+      "medium": "Nano / Small",
       "large": "Medium",
-      "massive": "",
+      "massive": "Flash",
       "colossal": "Large",
       "planetary": ""
     },
@@ -1494,6 +1494,29 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
   {
     "id": "small-9",
     "group": "small",
+    "country": "America (US)",
+    "countryFlag": "🇺🇸",
+    "creator": "Allen Institute for AI",
+    "engineName": "Molmo",
+    "famousFor": "Multimodal research foundation models for scientific discovery",
+    "notesLabel": "Notes",
+    "weightsType": "open",
+    "openWeights": {
+      "tiny": true
+    },
+    "parameterSizes": {
+      "micro": "",
+      "mini": "",
+      "tiny": "2",
+      "small": "",
+      "medium": "",
+      "large": ""
+    },
+    "specialties": "Multimodal research foundation models for scientific discovery"
+  },
+  {
+    "id": "small-10",
+    "group": "small",
     "country": "China",
     "countryFlag": "🇨🇳",
     "creator": "01.AI",
@@ -1517,7 +1540,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": ""
   },
   {
-    "id": "small-10",
+    "id": "small-11",
     "group": "small",
     "country": "China",
     "countryFlag": "🇨🇳",
@@ -1541,7 +1564,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": ""
   },
   {
-    "id": "small-11",
+    "id": "small-12",
     "group": "small",
     "country": "China",
     "countryFlag": "🇨🇳",
@@ -1566,7 +1589,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": "known for TikTok"
   },
   {
-    "id": "small-12",
+    "id": "small-13",
     "group": "small",
     "country": "China",
     "countryFlag": "🇨🇳",
@@ -1589,7 +1612,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": ""
   },
   {
-    "id": "small-13",
+    "id": "small-14",
     "group": "small",
     "country": "China",
     "countryFlag": "🇨🇳",
@@ -1615,7 +1638,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": ""
   },
   {
-    "id": "small-14",
+    "id": "small-15",
     "group": "small",
     "country": "China",
     "countryFlag": "🇨🇳",
@@ -1639,7 +1662,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": ""
   },
   {
-    "id": "small-15",
+    "id": "small-16",
     "group": "small",
     "country": "China",
     "countryFlag": "🇨🇳",
@@ -1665,7 +1688,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": "GLM 5.2 re-spin Atria Dawn"
   },
   {
-    "id": "small-16",
+    "id": "small-17",
     "group": "small",
     "country": "India",
     "countryFlag": "🇮🇳",
@@ -1689,7 +1712,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": ""
   },
   {
-    "id": "small-17",
+    "id": "small-18",
     "group": "small",
     "country": "South Korea",
     "countryFlag": "🇰🇷",
@@ -1714,7 +1737,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": "AI for GalaxyPhones"
   },
   {
-    "id": "small-18",
+    "id": "small-19",
     "group": "small",
     "country": "Germany",
     "countryFlag": "🇩🇪",

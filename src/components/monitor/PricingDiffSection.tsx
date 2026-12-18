@@ -3,7 +3,7 @@ import { AlertTriangle, ArrowRight, EyeOff, RotateCcw, ShieldCheck } from 'lucid
 import { PricingCheckReport, PricingDiffItem } from '../../types/pricingMonitor';
 import { Language } from '../../utils/i18n';
 import { roundCurrencyString, roundCurrencyTokensInText } from '../../utils/priceFormat';
-import { LAB_BADGE } from './PlansOverviewGrid';
+import { LAB_BADGE } from '../../data/pricingPlansFallback';
 
 interface PricingDiffSectionProps {
   lang: Language;

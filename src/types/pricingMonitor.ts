@@ -6,8 +6,11 @@ export type MonitoredLab =
   | 'SpaceXSI'
   | 'Moonshot'
   | 'Mistral'
+  | 'Microsoft'
+  | 'Proton'
   | 'Perplexity'
-  | 'Poe';
+  | 'Poe'
+  | 'Kagi';
 
 export type PriceDiffStatus = 'changed' | 'missing' | 'unchanged';
 

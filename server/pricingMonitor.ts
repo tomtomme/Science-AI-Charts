@@ -1,6 +1,5 @@
 import os from 'node:os';
 import path from 'node:path';
-import { ThinkingLevel } from '@google/genai';
 import {
   extractJsonObject as extractJsonObjectShared,
   getOptionalGeminiClient,
@@ -11,6 +10,8 @@ import {
   writeJsonCacheFile,
 } from './utils/monitorBase.ts';
 import type {
+  ApiTokenPriceItem,
+  GroundingSource,
   LabPlanInfo,
   ModelPricingSnapshot,
   MonitoredLab,
@@ -19,10 +20,15 @@ import type {
   PricingDiffItem,
   PricingMonitorStatusResponse,
 } from '../src/types/pricingMonitor.ts';
+import type { AaLeaderboardModel } from '../src/types/aaMonitor.ts';
 import {
   DEFAULT_API_TOKEN_PRICES,
   DEFAULT_API_TOKEN_SNAPSHOT_DATE,
   DEFAULT_LAB_PLANS,
+  MONITORED_LAB_ORDER,
+  applyPlanApiAccessDefaults,
+  matchMonitoredLabKey,
+  mergePricingPlansWithDefaults,
 } from '../src/data/pricingPlansFallback.ts';
 import {
   fetchLiveApiTokenPricesFromOpenRouter,
@@ -38,7 +44,7 @@ import {
 import { enrichApiPricesWithEmpiricalTaskCost } from '../src/utils/apiTaskCostEnrichment.ts';
 import { getAaMonitorStatus } from './aaMonitor.ts';
 
-const CACHE_FILE_PATH = path.join(os.tmpdir(), 'science-iq-pricing-monitor-cache-v17.json');
+const CACHE_FILE_PATH = path.join(os.tmpdir(), 'science-iq-pricing-monitor-cache-v18.json');
 const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const GEMINI_OVERLOAD_COOLDOWN_MS = 30 * 60 * 1000; // 30 min on 503
 const GEMINI_QUOTA_COOLDOWN_MS = 6 * 60 * 60 * 1000; // 6 h on 429 / free-tier search restriction
@@ -132,18 +138,13 @@ export async function getPricingMonitorStatus(): Promise<PricingMonitorStatusRes
   };
 }
 
+export async function getActiveLabPlans(): Promise<LabPlanInfo[]> {
+  const cache = await readCache();
+  return mergePricingPlansWithDefaults(cache.report?.labs);
+}
+
 function normalizeLab(raw: string): MonitoredLab | null {
-  const low = raw.toLowerCase();
-  if (low.includes('openai')) return 'OpenAI';
-  if (low.includes('anthropic')) return 'Anthropic';
-  if (low.includes('google')) return 'Google';
-  if (low.includes('meta')) return 'Meta';
-  if (low.includes('xai') || low.includes('spacex') || low.includes('grok')) return 'SpaceXSI';
-  if (low.includes('moonshot') || low.includes('kimi')) return 'Moonshot';
-  if (low.includes('mistral')) return 'Mistral';
-  if (low.includes('perplexity')) return 'Perplexity';
-  if (low === 'poe' || low.includes('quora') || /\bpoe\b/.test(low)) return 'Poe';
-  return null;
+  return matchMonitoredLabKey(raw);
 }
 
 function normalizePriceForComparison(val: string | undefined | null): string {
@@ -268,10 +269,11 @@ function stripHtml(html: string): string {
     .replace(/<nav[\s\S]*?<\/nav>/gi, ' ')
     .replace(/<footer[\s\S]*?<\/footer>/gi, ' ')
     .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/gi, ' ')
+    .replace(/&nbsp;|&#xA0;|&#160;/gi, ' ')
     .replace(/&amp;/gi, '&')
     .replace(/&euro;/gi, '€')
-    .replace(/&#x27;/gi, "'")
+    .replace(/&#x27;|&#39;/gi, "'")
+    .replace(/&quot;|&#34;/gi, '"')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -365,6 +367,24 @@ async function fetchOfficialPricingPages(): Promise<OfficialPageFetchResult[]> {
       url: 'https://mistral.ai/pricing',
     },
     {
+      key: 'microsoft_us',
+      lab: 'Microsoft',
+      title: 'Microsoft Copilot / M365 Pricing (US)',
+      url: 'https://www.microsoft.com/en-us/copilot/pricing/individuals',
+    },
+    {
+      key: 'microsoft_de',
+      lab: 'Microsoft',
+      title: 'Microsoft Copilot / M365 Pricing (DE)',
+      url: 'https://www.microsoft.com/de-de/copilot/pricing/individuals',
+    },
+    {
+      key: 'proton_lumo',
+      lab: 'Proton',
+      title: 'Proton Lumo Pricing',
+      url: 'https://proton.me/lumo/pricing',
+    },
+    {
       key: 'perplexity_pricing',
       lab: 'Perplexity',
       title: 'Perplexity Pricing',
@@ -376,23 +396,31 @@ async function fetchOfficialPricingPages(): Promise<OfficialPageFetchResult[]> {
       title: 'Poe Subscriptions',
       url: 'https://poe.com/subscriptions',
     },
+    {
+      key: 'kagi_plans',
+      lab: 'Kagi',
+      title: 'Kagi Plan Types & Assistant',
+      url: 'https://help.kagi.com/kagi/plans/plan-types.html',
+    },
   ];
 
   const results = await Promise.all(
     targets.map(async (target) => {
       try {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 5500);
+        const timer = setTimeout(() => controller.abort(), 8000);
         const isWikipedia = target.url.includes('wikipedia.org');
         const res = await fetch(target.url, {
           signal: controller.signal,
           headers: {
             'User-Agent': isWikipedia
               ? 'ScienceIQPricingMonitor/1.0 (https://ai-charts.app)'
-              : 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+              : 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
             Accept: 'text/html,application/xhtml+xml',
             'Accept-Language':
-              target.key === 'google_de' ? 'de-DE,de;q=0.9,en;q=0.8' : 'en-US,en;q=0.9,de;q=0.8',
+              target.key === 'google_de' || target.key === 'microsoft_de'
+                ? 'de-DE,de;q=0.9,en;q=0.8'
+                : 'en-US,en;q=0.9,de;q=0.8',
           },
         });
         clearTimeout(timer);
@@ -782,7 +810,198 @@ function buildLiveLabPlansFromPages(pages: OfficialPageFetchResult[]): {
     }
   );
 
-  // --- 8. Perplexity ---
+  // --- 8. Microsoft (Copilot / Microsoft 365 Individuals) ---
+  const msUsText = byKey.get('microsoft_us')?.text || '';
+  const msDeText = byKey.get('microsoft_de')?.text || '';
+
+  const msPersonalUsMonthly = extractFirstNumber(msUsText, [
+    /Microsoft\s+365\s+Personal\s+Originally\s+starting\s+from\s+\$(\d+(?:\.\d{1,2})?)/i,
+    /Microsoft\s+365\s+Personal\s+\$(\d+(?:\.\d{1,2})?)/i,
+  ]);
+  const msPersonalUsYearlyRaw = (() => {
+    const m = msUsText.match(
+      /Microsoft\s+365\s+Personal\s+Originally\s+starting\s+from\s+\$(\d{2,3}(?:\.\d{1,2})?)/gi
+    );
+    if (!m) return null;
+    for (const hit of m) {
+      const n = parseLocalizedNumber(hit.match(/\$(\d+(?:\.\d{1,2})?)/)?.[1]);
+      if (n !== null && n >= 50 && n <= 200) return Math.round(n / 12);
+    }
+    return null;
+  })();
+  const msPremiumUsMonthly = extractFirstNumber(msUsText, [
+    /Microsoft\s+365\s+Premium\s+Originally\s+starting\s+from\s+\$(\d+(?:\.\d{1,2})?)/i,
+    /Microsoft\s+365\s+Premium,?\s+now\s+\$(\d+(?:\.\d{1,2})?)/i,
+  ]);
+  const msPremiumUsYearlyRaw = (() => {
+    const m = msUsText.match(
+      /Microsoft\s+365\s+Premium\s+Originally\s+starting\s+from\s+\$(\d{2,3}(?:\.\d{1,2})?)/gi
+    );
+    if (!m) return null;
+    for (const hit of m) {
+      const n = parseLocalizedNumber(hit.match(/\$(\d+(?:\.\d{1,2})?)/)?.[1]);
+      if (n !== null && n >= 100 && n <= 400) return Math.round(n / 12);
+    }
+    return null;
+  })();
+  const msProUsMonthly = extractFirstNumber(msUsText, [
+    /Microsoft\s+365\s+Pro\s+\$(\d+(?:\.\d{1,2})?)/i,
+  ]);
+
+  const msSingleDeMonthly = extractFirstNumber(msDeText, [
+    /Microsoft\s+365\s+Single\s+Originally\s+starting\s+from\s+(\d+(?:[.,]\d{1,2})?)\s*€/i,
+    /Microsoft\s+365\s+Single\s+(\d+(?:[.,]\d{1,2})?)\s*€/i,
+  ]);
+  const msSingleDeYearlyRaw = (() => {
+    const m = msDeText.match(
+      /Microsoft\s+365\s+Single\s+(?:Originally\s+starting\s+from\s+)?(\d{2,3}(?:[.,]\d{1,2})?)\s*€/gi
+    );
+    if (!m) return null;
+    for (const hit of m) {
+      const n = parseLocalizedNumber(hit.match(/(\d+(?:[.,]\d{1,2})?)\s*€/)?.[1]);
+      if (n !== null && n >= 50 && n <= 200) return Math.round(n / 12);
+    }
+    return null;
+  })();
+  const msPremiumDeMonthly = extractFirstNumber(msDeText, [
+    /Microsoft\s+365\s+Premium\s+Originally\s+starting\s+from\s+(\d+(?:[.,]\d{1,2})?)\s*€/i,
+    /Microsoft\s+365\s+Premium\s+(?:jetzt|–\s*jetzt\s+für)\s+(\d+(?:[.,]\d{1,2})?)\s*€/i,
+  ]);
+  const msPremiumDeYearlyRaw = (() => {
+    const m = msDeText.match(
+      /Microsoft\s+365\s+Premium\s+(?:Originally\s+starting\s+from\s+)?(\d{2,3}(?:[.,]\d{1,2})?)\s*€/gi
+    );
+    if (!m) return null;
+    for (const hit of m) {
+      const n = parseLocalizedNumber(hit.match(/(\d+(?:[.,]\d{1,2})?)\s*€/)?.[1]);
+      if (n !== null && n >= 100 && n <= 400) return Math.round(n / 12);
+    }
+    return null;
+  })();
+  const msProDeMonthly = extractFirstNumber(msDeText, [
+    /Microsoft\s+365\s+Pro\s+(\d+(?:[.,]\d{1,2})?)\s*€/i,
+  ]);
+
+  if (
+    (msPersonalUsMonthly || msSingleDeMonthly) &&
+    (msPremiumUsMonthly || msPremiumDeMonthly)
+  ) {
+    directVerifiedLabs.add('Microsoft');
+  }
+
+  const finalMsPersonalUsHigh = msPersonalUsMonthly ?? 10;
+  const finalMsPersonalUsLow = msPersonalUsYearlyRaw ?? 8;
+  const finalMsPersonalDeHigh = msSingleDeMonthly ?? 10;
+  const finalMsPersonalDeLow = msSingleDeYearlyRaw ?? 8;
+  const finalMsPremiumUsHigh = msPremiumUsMonthly ?? 20;
+  const finalMsPremiumUsLow = msPremiumUsYearlyRaw ?? 17;
+  const finalMsPremiumDeHigh = msPremiumDeMonthly ?? 22;
+  const finalMsPremiumDeLow = msPremiumDeYearlyRaw ?? 18;
+  const finalMsProUs = msProUsMonthly ?? 100;
+
+  labs.push(
+    {
+      lab: 'Microsoft',
+      planName: 'Microsoft 365 Personal',
+      tierKey: 'standard',
+      usMonthly:
+        finalMsPersonalUsLow < finalMsPersonalUsHigh
+          ? `$${finalMsPersonalUsLow}-${finalMsPersonalUsHigh}`
+          : `$${finalMsPersonalUsHigh}`,
+      deMonthly:
+        finalMsPersonalDeLow < finalMsPersonalDeHigh
+          ? `${finalMsPersonalDeLow}-${finalMsPersonalDeHigh}€`
+          : `${finalMsPersonalDeHigh}€`,
+      billingNotes: 'Copilot in Office apps + advanced chat, 1TB storage (DE: Single)',
+      sourceUrl: 'https://www.microsoft.com/en-us/copilot/pricing/individuals',
+    },
+    {
+      lab: 'Microsoft',
+      planName: 'Microsoft 365 Premium',
+      tierKey: 'pro',
+      usMonthly:
+        finalMsPremiumUsLow < finalMsPremiumUsHigh
+          ? `$${finalMsPremiumUsLow}-${finalMsPremiumUsHigh}`
+          : `$${finalMsPremiumUsHigh}`,
+      deMonthly:
+        finalMsPremiumDeLow < finalMsPremiumDeHigh
+          ? `${finalMsPremiumDeLow}-${finalMsPremiumDeHigh}€`
+          : `${finalMsPremiumDeHigh}€`,
+      billingNotes: 'Extensive Copilot AI usage, exclusive features, 2TB storage',
+      sourceUrl: 'https://www.microsoft.com/en-us/copilot/pricing/individuals',
+    },
+    {
+      lab: 'Microsoft',
+      planName: 'Microsoft 365 Pro',
+      tierKey: 'ultra',
+      usMonthly: `$${finalMsProUs}`,
+      deMonthly: msProDeMonthly ? `${msProDeMonthly}€` : 'US only',
+      billingNotes: 'Highest consumer Copilot limits & agent features',
+      sourceUrl: 'https://www.microsoft.com/en-us/copilot/pricing/individuals',
+    }
+  );
+
+  // --- 9. Proton (Lumo — Private AI Chat) ---
+  const protonText = byKey.get('proton_lumo')?.text || '';
+  const protonBasicPair = protonText.match(
+    /\bBasic\s+For\s+everyday\s+chats\s+\$(\d+(?:\.\d{1,2})?)\s+\$(\d+(?:\.\d{1,2})?)/i
+  );
+  const protonPlusPair = protonText.match(
+    /\bLumo\s+Plus\s*\$(\d+(?:\.\d{1,2})?)\s+\$(\d+(?:\.\d{1,2})?)/i
+  );
+  const protonUltraPair = protonText.match(
+    /\bUltra\s+For\s+coding\s+and\s+building\s+\$(\d+(?:\.\d{1,2})?)\s+\$(\d+(?:\.\d{1,2})?)/i
+  );
+
+  const lumoBasicHigh = protonBasicPair ? roundWholePrice(parseFloat(protonBasicPair[1])) : null;
+  const lumoBasicLow = protonBasicPair ? roundWholePrice(parseFloat(protonBasicPair[2])) : null;
+  const lumoPlusHigh = protonPlusPair ? roundWholePrice(parseFloat(protonPlusPair[1])) : null;
+  const lumoPlusLow = protonPlusPair ? roundWholePrice(parseFloat(protonPlusPair[2])) : null;
+  const lumoUltraHigh = protonUltraPair ? roundWholePrice(parseFloat(protonUltraPair[1])) : null;
+  const lumoUltraLow = protonUltraPair ? roundWholePrice(parseFloat(protonUltraPair[2])) : null;
+
+  if (lumoBasicLow && lumoPlusLow && lumoUltraLow) {
+    directVerifiedLabs.add('Proton');
+  }
+
+  const finalLumoBasicLow = lumoBasicLow ?? 10;
+  const finalLumoBasicHigh = lumoBasicHigh ?? 13;
+  const finalLumoPlusLow = lumoPlusLow ?? 20;
+  const finalLumoPlusHigh = lumoPlusHigh ?? 25;
+  const finalLumoUltraLow = lumoUltraLow ?? 40;
+  const finalLumoUltraHigh = lumoUltraHigh ?? 50;
+
+  labs.push(
+    {
+      lab: 'Proton',
+      planName: 'Lumo Basic',
+      tierKey: 'standard',
+      usMonthly: `$${finalLumoBasicLow}-${finalLumoBasicHigh}`,
+      deMonthly: `${finalLumoBasicLow}-${finalLumoBasicHigh}€`,
+      billingNotes: 'Zero-access encrypted private AI chat (yearly-monthly)',
+      sourceUrl: 'https://proton.me/lumo/pricing',
+    },
+    {
+      lab: 'Proton',
+      planName: 'Lumo Plus',
+      tierKey: 'pro',
+      usMonthly: `$${finalLumoPlusLow}-${finalLumoPlusHigh}`,
+      deMonthly: `${finalLumoPlusLow}-${finalLumoPlusHigh}€`,
+      billingNotes: 'Extended image gen, skills & projects, zero-access encryption',
+      sourceUrl: 'https://proton.me/lumo/pricing',
+    },
+    {
+      lab: 'Proton',
+      planName: 'Lumo Ultra',
+      tierKey: 'ultra',
+      usMonthly: `$${finalLumoUltraLow}-${finalLumoUltraHigh}`,
+      deMonthly: `${finalLumoUltraLow}-${finalLumoUltraHigh}€`,
+      billingNotes: '5x Plus limits, max image gen, 50 USD/mo API credits',
+      sourceUrl: 'https://proton.me/lumo/pricing',
+    }
+  );
+
+  // --- 10. Perplexity ---
   const perplexityText = byKey.get('perplexity_pricing')?.text || '';
   const pplxProAnnual = extractFirstNumber(perplexityText, [
     /Popular[\s\S]{0,160}?\$(\d+(?:\.\d{1,2})?)\s*\/\s*month\s+when\s+billed\s+annually/i,
@@ -820,37 +1039,64 @@ function buildLiveLabPlansFromPages(pages: OfficialPageFetchResult[]): {
     }
   );
 
-  // --- 9. Poe (Quora, Multi-Model Chat + API) ---
+  // --- 11. Poe (Quora, Multi-Model Chat + API) ---
   labs.push(...DEFAULT_LAB_PLANS.filter((p) => p.lab === 'Poe'));
 
-  // Attach verified includesApiKey metadata from defaults onto all direct-parsed plans
-  const defaultByKey = new Map(
-    DEFAULT_LAB_PLANS.map((p) => [`${p.lab}|${p.planName.trim().toLowerCase()}`, p])
-  );
-  const enrichedLabs = labs.map((p) => {
-    const meta = defaultByKey.get(`${p.lab}|${p.planName.trim().toLowerCase()}`);
-    if (!meta?.includesApiKey) return p;
-    return {
-      ...p,
-      includesApiKey: true,
-      apiAccessKind: meta.apiAccessKind,
-      apiKeyNoteDe: meta.apiKeyNoteDe,
-      apiKeyNoteEn: meta.apiKeyNoteEn,
-    };
-  });
+  // --- 12. Kagi (Multi-Model Assistant + Search) ---
+  const kagiText = byKey.get('kagi_plans')?.text || '';
+  const kagiStarterUsd = extractFirstNumber(kagiText, [
+    /Starter\s+plan\s+is\s+(?:USD\s*)?\$(\d+(?:\.\d{1,2})?)/i,
+  ]);
+  const kagiProUsd = extractFirstNumber(kagiText, [
+    /Professional\s+plan\.?\s+This\s+plan\s+is\s+priced\s+at\s+(?:USD\s*)?\$(\d+(?:\.\d{1,2})?)/i,
+    /Professional[^$]{0,60}\$(\d+(?:\.\d{1,2})?)\s*per\s*month/i,
+  ]);
+  const kagiUltimateUsd = extractFirstNumber(kagiText, [
+    /expanded\s+usage\s+limits\s+for\s+(?:USD\s*)?\$(\d+(?:\.\d{1,2})?)/i,
+    /Ultimate\s+Plan[\s\S]{0,260}?(?:USD\s*)\$(\d+(?:\.\d{1,2})?)/i,
+  ]);
 
-  const allLabs: MonitoredLab[] = [
-    'OpenAI',
-    'Anthropic',
-    'Google',
-    'Meta',
-    'SpaceXSI',
-    'Moonshot',
-    'Mistral',
-    'Perplexity',
-    'Poe',
-  ];
-  const unresolvedLabs = allLabs.filter((lab) => !directVerifiedLabs.has(lab));
+  if (kagiStarterUsd && kagiProUsd && kagiUltimateUsd) {
+    directVerifiedLabs.add('Kagi');
+  }
+
+  const finalKagiStarter = kagiStarterUsd ?? 5;
+  const finalKagiPro = kagiProUsd ?? 10;
+  const finalKagiUltimate = kagiUltimateUsd ?? 25;
+
+  labs.push(
+    {
+      lab: 'Kagi',
+      planName: 'Kagi Starter',
+      tierKey: 'standard',
+      usMonthly: `$${finalKagiStarter}`,
+      deMonthly: `${finalKagiStarter}€`,
+      billingNotes: '300 searches & AI interactions/mo (ad-free)',
+      sourceUrl: 'https://help.kagi.com/kagi/plans/plan-types.html',
+    },
+    {
+      lab: 'Kagi',
+      planName: 'Kagi Professional',
+      tierKey: 'pro',
+      usMonthly: `$${finalKagiPro}`,
+      deMonthly: `${finalKagiPro}€`,
+      billingNotes: 'Unlimited search + Kagi Assistant standard models',
+      sourceUrl: 'https://help.kagi.com/kagi/plans/plan-types.html',
+    },
+    {
+      lab: 'Kagi',
+      planName: 'Kagi Ultimate',
+      tierKey: 'ultra',
+      usMonthly: `$${finalKagiUltimate}`,
+      deMonthly: `${finalKagiUltimate}€`,
+      billingNotes: 'Unlimited search + frontier multi-model Kagi Assistant',
+      sourceUrl: 'https://help.kagi.com/kagi/plans/plan-types.html',
+    }
+  );
+
+  // Attach authoritative includesApiKey metadata from canonical registry onto all direct-parsed plans
+  const enrichedLabs = applyPlanApiAccessDefaults(labs);
+  const unresolvedLabs = MONITORED_LAB_ORDER.filter((lab) => !directVerifiedLabs.has(lab));
 
   return { labs: enrichedLabs, directVerifiedLabs, unresolvedLabs };
 }
@@ -1018,14 +1264,14 @@ async function fetchUnresolvedLabsViaGeminiFallback(
 
     const freeTierAttempts: Array<{
       model: string;
-      thinkingLevel?: ThinkingLevel;
+      thinkingLevel?: 'low' | 'minimal';
       timeoutMs: number;
       delayBeforeMs?: number;
     }> = [
-      { model: 'gemini-3.1-flash-lite', timeoutMs: 15000 },
+      { model: 'gemini-3.5-flash-lite', timeoutMs: 15000 },
       {
         model: 'gemini-4-hydrogen',
-        thinkingLevel: ThinkingLevel.LOW,
+        thinkingLevel: 'low',
         timeoutMs: 18000,
         delayBeforeMs: 800,
       },
@@ -1054,27 +1300,26 @@ async function fetchUnresolvedLabsViaGeminiFallback(
         );
       });
       try {
-        const response = await Promise.race([
-          ai.models.generateContent({
+        const interaction = await Promise.race([
+          ai.interactions.create({
             model: attempt.model,
-            contents: htmlPrompt,
-            config: {
-              responseMimeType: 'application/json',
-              ...(attempt.thinkingLevel
-                ? { thinkingConfig: { thinkingLevel: attempt.thinkingLevel } }
-                : {}),
-            },
+            input: htmlPrompt,
+            store: false,
+            response_format: { type: 'text', mime_type: 'application/json' },
+            ...(attempt.thinkingLevel
+              ? { generation_config: { thinking_level: attempt.thinkingLevel } }
+              : {}),
           }),
           timeoutPromise,
         ]);
 
-        const rawText = response.text ?? '';
+        const rawText = interaction.output_text || '';
         if (!rawText.trim()) continue;
 
         const parsedMap = parseValidatedPlansFromGeminiJson(rawText, htmlLabSet);
         for (const [lab, plans] of parsedMap.entries()) {
           if (plans.length > 0) {
-            result.plansByLab.set(lab, plans);
+            result.plansByLab.set(lab, applyPlanApiAccessDefaults(plans));
             result.htmlLlmVerifiedLabs.add(lab);
             remainingLabs.delete(lab);
           }
@@ -1257,6 +1502,36 @@ function matchPaidModelToPlan(
     };
   }
 
+  if (lab === 'Microsoft') {
+    const plan = /\bpro\b/i.test(nameLow)
+      ? findPlan('Microsoft', /\bpro\b/i)
+      : /\bpersonal\b|\bsingle\b/i.test(nameLow)
+      ? findPlan('Microsoft', /\bpersonal\b/i)
+      : findPlan('Microsoft', /\bpremium\b/i);
+    return {
+      planName: plan?.planName || 'Microsoft 365 Premium',
+      liveDe: plan?.deMonthly || '18-22€',
+      liveUs: plan?.usMonthly || '$17-20',
+      reason: `${plan?.planName || 'Microsoft 365 Premium'} (microsoft.com/copilot/pricing)`,
+      sourceUrl: plan?.sourceUrl,
+    };
+  }
+
+  if (lab === 'Proton') {
+    const plan = /\bultra\b/i.test(nameLow)
+      ? findPlan('Proton', /\bultra\b/i)
+      : /\bbasic\b/i.test(nameLow)
+      ? findPlan('Proton', /\bbasic\b/i)
+      : findPlan('Proton', /\bplus\b/i);
+    return {
+      planName: plan?.planName || 'Lumo Plus',
+      liveDe: plan?.deMonthly || '20-25€',
+      liveUs: plan?.usMonthly || '$20-25',
+      reason: `${plan?.planName || 'Lumo Plus'} (proton.me/lumo/pricing)`,
+      sourceUrl: plan?.sourceUrl,
+    };
+  }
+
   if (lab === 'Poe') {
     const plan = findPlan('Poe', /\bpremium\b/i);
     return {
@@ -1264,6 +1539,21 @@ function matchPaidModelToPlan(
       liveDe: plan?.deMonthly || '20€',
       liveUs: plan?.usMonthly || '$20',
       reason: `${plan?.planName || 'Poe Premium'} (poe.com/subscriptions)`,
+      sourceUrl: plan?.sourceUrl,
+    };
+  }
+
+  if (lab === 'Kagi') {
+    const plan = /\bstarter\b/i.test(nameLow)
+      ? findPlan('Kagi', /\bstarter\b/i)
+      : /\bprofessional\b|\bpro\b/i.test(nameLow)
+      ? findPlan('Kagi', /\bprofessional\b/i)
+      : findPlan('Kagi', /\bultimate\b/i);
+    return {
+      planName: plan?.planName || 'Kagi Ultimate',
+      liveDe: plan?.deMonthly || '25€',
+      liveUs: plan?.usMonthly || '$25',
+      reason: `${plan?.planName || 'Kagi Ultimate'} (help.kagi.com)`,
       sourceUrl: plan?.sourceUrl,
     };
   }
@@ -1386,6 +1676,130 @@ function compareSuccessionPriority(a: ModelPricingSnapshot, b: ModelPricingSnaps
   return a.sheetRowNumber - b.sheetRowNumber;
 }
 
+export interface LivePricingSnapshot {
+  checkedAt: string;
+  labs: LabPlanInfo[];
+  apiTokenPrices: ApiTokenPriceItem[];
+  apiTokenPricesCheckedAt: string;
+  sources: GroundingSource[];
+  directVerifiedLabs: MonitoredLab[];
+  htmlLlmVerifiedLabs: MonitoredLab[];
+  nextSearchCooldownUntil: string | null;
+  nextHtmlLlmCooldownUntil: string | null;
+}
+
+/**
+ * Single canonical live pricing fetcher used by:
+ * - Pricing Checker (`runPricingCheck`)
+ * - Server weekly fallback snapshot (`server/weeklySnapshot.ts`)
+ * - GitHub Actions / CLI static snapshot sync (`scripts/updateTranslations.ts`) for GitHub Pages
+ */
+export async function fetchLivePricingSnapshot(options?: {
+  prevApiTokenPrices?: ApiTokenPriceItem[];
+  prevApiTokenCheckedAt?: string;
+  aaModels?: AaLeaderboardModel[];
+  prevSearchCooldownUntil?: string | null;
+  prevHtmlLlmCooldownUntil?: string | null;
+}): Promise<LivePricingSnapshot> {
+  // Stage 1: Direct HTTP scrape & deterministic extraction + live API token pricing (instant, free, zero LLM)
+  const [directFetchedPages, liveTokenPricing] = await Promise.all([
+    fetchOfficialPricingPages(),
+    fetchLiveApiTokenPricesFromOpenRouter(7500).catch(() => null),
+  ]);
+  const {
+    labs: directLabs,
+    directVerifiedLabs,
+    unresolvedLabs,
+  } = buildLiveLabPlansFromPages(directFetchedPages);
+
+  // Stage 2: Optional non-blocking free-tier Gemini HTML-LLM fallback ONLY for unresolved labs with live HTML
+  let finalLabs = directLabs;
+  let htmlLlmVerifiedLabs = new Set<MonitoredLab>();
+  let fallbackSources: GroundingSource[] = [];
+  let nextSearchCooldownUntil = options?.prevSearchCooldownUntil ?? null;
+  let nextHtmlLlmCooldownUntil = options?.prevHtmlLlmCooldownUntil ?? null;
+
+  if (unresolvedLabs.length > 0) {
+    const fb = await fetchUnresolvedLabsViaGeminiFallback(
+      unresolvedLabs,
+      directFetchedPages,
+      directLabs,
+      nextSearchCooldownUntil,
+      nextHtmlLlmCooldownUntil
+    );
+    fallbackSources = fb.sources;
+    nextSearchCooldownUntil = fb.nextSearchCooldownUntil;
+    nextHtmlLlmCooldownUntil = fb.nextHtmlLlmCooldownUntil;
+    htmlLlmVerifiedLabs = fb.htmlLlmVerifiedLabs;
+
+    if (fb.plansByLab.size > 0) {
+      const rebuilt: LabPlanInfo[] = [];
+      for (const lab of MONITORED_LAB_ORDER) {
+        const llmPlans = fb.plansByLab.get(lab);
+        if (llmPlans && llmPlans.length > 0) {
+          rebuilt.push(...llmPlans);
+        } else {
+          rebuilt.push(...directLabs.filter((p) => p.lab === lab));
+        }
+      }
+      finalLabs = applyPlanApiAccessDefaults(rebuilt);
+    }
+  }
+
+  const seenSourceUris = new Set<string>();
+  const sources: GroundingSource[] = [];
+  for (const page of directFetchedPages) {
+    if (page.url && !seenSourceUris.has(page.url)) {
+      seenSourceUris.add(page.url);
+      sources.push({ title: `${page.lab}: ${page.title}`, uri: page.url });
+    }
+  }
+  for (const s of fallbackSources) {
+    if (s.uri && !seenSourceUris.has(s.uri)) {
+      seenSourceUris.add(s.uri);
+      sources.push(s);
+    }
+  }
+  if (liveTokenPricing && !seenSourceUris.has('https://openrouter.ai/models')) {
+    seenSourceUris.add('https://openrouter.ai/models');
+    sources.push({
+      title: 'OpenRouter: Live API Token Pricing Catalog',
+      uri: 'https://openrouter.ai/models',
+    });
+  }
+
+  const rawApiTokenPrices =
+    liveTokenPricing?.items && liveTokenPricing.items.length > 0
+      ? liveTokenPricing.items
+      : options?.prevApiTokenPrices && options.prevApiTokenPrices.length > 0
+      ? options.prevApiTokenPrices
+      : DEFAULT_API_TOKEN_PRICES;
+
+  const apiTokenPrices = enrichApiPricesWithEmpiricalTaskCost(
+    rawApiTokenPrices,
+    options?.aaModels,
+    DEFAULT_API_TOKEN_PRICES
+  );
+
+  const nowIso = new Date().toISOString();
+  const apiTokenPricesCheckedAt =
+    liveTokenPricing?.checkedAt ||
+    options?.prevApiTokenCheckedAt ||
+    DEFAULT_API_TOKEN_SNAPSHOT_DATE;
+
+  return {
+    checkedAt: nowIso,
+    labs: finalLabs,
+    apiTokenPrices,
+    apiTokenPricesCheckedAt,
+    sources,
+    directVerifiedLabs: Array.from(directVerifiedLabs),
+    htmlLlmVerifiedLabs: Array.from(htmlLlmVerifiedLabs),
+    nextSearchCooldownUntil,
+    nextHtmlLlmCooldownUntil,
+  };
+}
+
 export async function runPricingCheck(options?: {
   models?: ModelPricingSnapshot[];
   trigger?: 'manual' | 'daily_auto';
@@ -1481,66 +1895,31 @@ export async function runPricingCheck(options?: {
       });
 
       const cacheBefore = await readCache();
-
-      // Stage 1: Direct HTTP scrape & deterministic extraction + live Top-12 API token pricing (instant, free, zero LLM)
-      const [directFetchedPages, liveTokenPricing] = await Promise.all([
-        fetchOfficialPricingPages(),
-        fetchLiveApiTokenPricesFromOpenRouter(7500).catch(() => null),
-      ]);
-      const {
-        labs: directLabs,
-        directVerifiedLabs,
-        unresolvedLabs,
-      } = buildLiveLabPlansFromPages(directFetchedPages);
-
-      // Stage 2: Optional non-blocking Gemini fallback ONLY for unresolved labs
-      // - Tier 2a: Google Search Grounding (SPAs like xAI/Moonshot + redesigned pages)
-      // - Tier 2b: Free-Tier Gemini WITHOUT Search Grounding (parses live fetched HTML if a pricing page was redesigned)
-      let finalLabs = directLabs;
-      let searchVerifiedLabs = new Set<MonitoredLab>();
-      let htmlLlmVerifiedLabs = new Set<MonitoredLab>();
-      let fallbackSources: Array<{ title: string; uri: string }> = [];
-      let nextSearchCooldownUntil = cacheBefore.searchGroundingCooldownUntil ?? null;
-      let nextHtmlLlmCooldownUntil = cacheBefore.htmlLlmCooldownUntil ?? null;
-
-      if (unresolvedLabs.length > 0) {
-        const fb = await fetchUnresolvedLabsViaGeminiFallback(
-          unresolvedLabs,
-          directFetchedPages,
-          directLabs,
-          nextSearchCooldownUntil,
-          nextHtmlLlmCooldownUntil
-        );
-        fallbackSources = fb.sources;
-        nextSearchCooldownUntil = fb.nextSearchCooldownUntil;
-        nextHtmlLlmCooldownUntil = fb.nextHtmlLlmCooldownUntil;
-        searchVerifiedLabs = fb.searchVerifiedLabs;
-        htmlLlmVerifiedLabs = fb.htmlLlmVerifiedLabs;
-
-        if (fb.plansByLab.size > 0) {
-          const rebuilt: LabPlanInfo[] = [];
-          const allOrder: MonitoredLab[] = [
-            'OpenAI',
-            'Anthropic',
-            'Google',
-            'Meta',
-            'SpaceXSI',
-            'Moonshot',
-            'Mistral',
-            'Perplexity',
-            'Poe',
-          ];
-          for (const lab of allOrder) {
-            const llmPlans = fb.plansByLab.get(lab);
-            if (llmPlans && llmPlans.length > 0) {
-              rebuilt.push(...llmPlans);
-            } else {
-              rebuilt.push(...directLabs.filter((p) => p.lab === lab));
-            }
-          }
-          finalLabs = rebuilt;
-        }
+      let cachedAaModels: AaLeaderboardModel[] | undefined;
+      try {
+        const aaStatus = await getAaMonitorStatus();
+        cachedAaModels = aaStatus.report?.models;
+      } catch {
+        // Non-fatal: fallback snapshot empirical task costs will be used
       }
+
+      const liveSnapshot = await fetchLivePricingSnapshot({
+        prevApiTokenPrices: cacheBefore.report?.apiTokenPrices,
+        prevApiTokenCheckedAt: cacheBefore.report?.apiTokenPricesCheckedAt,
+        aaModels: cachedAaModels,
+        prevSearchCooldownUntil: cacheBefore.searchGroundingCooldownUntil ?? null,
+        prevHtmlLlmCooldownUntil: cacheBefore.htmlLlmCooldownUntil ?? null,
+      });
+
+      const finalLabs = liveSnapshot.labs;
+      const directVerifiedLabs = new Set<MonitoredLab>(liveSnapshot.directVerifiedLabs);
+      const searchVerifiedLabs = new Set<MonitoredLab>();
+      const htmlLlmVerifiedLabs = new Set<MonitoredLab>(liveSnapshot.htmlLlmVerifiedLabs);
+      const combinedSources = liveSnapshot.sources;
+      const nextSearchCooldownUntil = liveSnapshot.nextSearchCooldownUntil;
+      const nextHtmlLlmCooldownUntil = liveSnapshot.nextHtmlLlmCooldownUntil;
+      const apiTokenPrices = liveSnapshot.apiTokenPrices;
+      const apiTokenPricesCheckedAt = liveSnapshot.apiTokenPricesCheckedAt;
 
       // Stage 3: Deterministic model-to-plan & succession-transfer diff calculation
       const diffs: PricingDiffItem[] = monitoredModels.map((m) => {
@@ -1639,28 +2018,6 @@ export async function runPricingCheck(options?: {
       ).length;
       const unchangedCount = diffs.length - changedCount - missingCount;
 
-      const seenSourceUris = new Set<string>();
-      const combinedSources: Array<{ title: string; uri: string }> = [];
-      for (const page of directFetchedPages) {
-        if (page.url && !seenSourceUris.has(page.url)) {
-          seenSourceUris.add(page.url);
-          combinedSources.push({ title: `${page.lab}: ${page.title}`, uri: page.url });
-        }
-      }
-      for (const s of fallbackSources) {
-        if (s.uri && !seenSourceUris.has(s.uri)) {
-          seenSourceUris.add(s.uri);
-          combinedSources.push(s);
-        }
-      }
-      if (liveTokenPricing && !seenSourceUris.has('https://openrouter.ai/models')) {
-        seenSourceUris.add('https://openrouter.ai/models');
-        combinedSources.push({
-          title: 'OpenRouter: Live API Token Pricing Catalog',
-          uri: 'https://openrouter.ai/models',
-        });
-      }
-
       const directCount = directVerifiedLabs.size;
       const searchCount = searchVerifiedLabs.size;
       const htmlLlmCount = htmlLlmVerifiedLabs.size;
@@ -1702,31 +2059,9 @@ export async function runPricingCheck(options?: {
           : `All prices up to date (${sourceNoteEn}).`;
 
       const now = new Date();
-      const rawApiTokenPrices =
-        liveTokenPricing?.items && liveTokenPricing.items.length > 0
-          ? liveTokenPricing.items
-          : cacheBefore.report?.apiTokenPrices && cacheBefore.report.apiTokenPrices.length > 0
-          ? cacheBefore.report.apiTokenPrices
-          : DEFAULT_API_TOKEN_PRICES;
-      let cachedAaModels: import('../src/types/aaMonitor.ts').AaLeaderboardModel[] | undefined;
-      try {
-        const aaStatus = await getAaMonitorStatus();
-        cachedAaModels = aaStatus.report?.models;
-      } catch {
-        // Non-fatal: fallback snapshot empirical task costs will be used
-      }
-      const apiTokenPrices = enrichApiPricesWithEmpiricalTaskCost(
-        rawApiTokenPrices,
-        cachedAaModels,
-        DEFAULT_API_TOKEN_PRICES
-      );
-      const apiTokenPricesCheckedAt =
-        liveTokenPricing?.checkedAt ||
-        cacheBefore.report?.apiTokenPricesCheckedAt ||
-        DEFAULT_API_TOKEN_SNAPSHOT_DATE;
 
       const report: PricingCheckReport = {
-        checkedAt: now.toISOString(),
+        checkedAt: liveSnapshot.checkedAt || now.toISOString(),
         nextCheckDueAt: new Date(now.getTime() + CHECK_INTERVAL_MS).toISOString(),
         trigger,
         labs: finalLabs,
