@@ -121,7 +121,7 @@ export const PricingDiffSection: React.FC<PricingDiffSectionProps> = React.memo(
           </span>
         </div>
 
-        <div className="flex items-center gap-1 font-mono tabular-nums text-[11px] shrink-0">
+        <div className="flex items-center gap-1 font-mono tabular-nums text-[11px] shrink-0 flex-wrap">
           {visibleChangedCount > 0 && (
             <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 font-bold">
               {visibleChangedCount} {lang === 'de' ? 'geändert' : 'changed'}
@@ -178,7 +178,7 @@ export const PricingDiffSection: React.FC<PricingDiffSectionProps> = React.memo(
 
       {actionableDiffs.length > 0 && (
         <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
-          <div className="overflow-x-auto max-h-[340px] overflow-y-auto">
+          <div className="overflow-x-auto max-h-[50dvh] sm:max-h-[340px] overflow-y-auto overscroll-contain">
             <table className="w-full text-left border-collapse text-xs">
               <thead className="sticky top-0 z-10">
                 <tr className="bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 font-mono text-[11px] text-slate-600 dark:text-slate-400">

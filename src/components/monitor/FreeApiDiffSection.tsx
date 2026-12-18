@@ -402,7 +402,7 @@ export const FreeApiDiffSection: React.FC<FreeApiDiffSectionProps> = React.memo(
 
             {actionableRows.length > 0 && (
               <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
-                <div className="overflow-x-auto max-h-[420px] overflow-y-auto">
+                <div className="overflow-x-auto max-h-[55dvh] sm:max-h-[420px] overflow-y-auto overscroll-contain">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead className="sticky top-0 z-10">
                       <tr className="bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 font-mono text-[11px] text-slate-700 dark:text-slate-300">

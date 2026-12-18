@@ -103,6 +103,7 @@ import { FutureRumorsSection } from './monitor/FutureRumorsSection';
 import { ImputationSetupSection } from './monitor/ImputationSetupSection';
 import { SheetNotesDiffSection } from './monitor/SheetNotesDiffSection';
 import { HistoricalChatLinkAuditSection } from './monitor/HistoricalChatLinkAuditSection';
+import { OpenWeightsAuditSection } from './monitor/OpenWeightsAuditSection';
 import { FreeApiCheckReport, FreeApiDiffItem } from '../types/freeApiMonitor';
 import { resolveFreeApiSheetColumns } from '../services/freeApiMonitorService';
 import {
@@ -2787,6 +2788,16 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
           if (finalReasoning) pushCell(layout.colReasoning, finalReasoning);
         }
 
+        if (typeof layout?.colOpenWeights === 'number' && layout.colOpenWeights >= 0) {
+          const finalOpenWeights =
+            typeof researchedDraft?.isOpenWeights === 'boolean'
+              ? researchedDraft.isOpenWeights
+                ? 'Open'
+                : 'Closed'
+              : (rawRow[layout.colOpenWeights] || '').trim();
+          if (finalOpenWeights) pushCell(layout.colOpenWeights, finalOpenWeights);
+        }
+
         const oldApiId = (rawRow[colApiModelNameIdx] || '').trim();
         const oldApiSrc = (rawRow[colApiModelSourceIdx] || '').trim();
         const oldApiEp = (rawRow[colApiEndpointUrlIdx] || '').trim();
@@ -3319,6 +3330,13 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         typeof draft.isReasoning === 'boolean'
       ) {
         pushCell(layout.colReasoning, draft.isReasoning ? 'Yes' : 'No');
+      }
+      if (
+        typeof layout?.colOpenWeights === 'number' &&
+        layout.colOpenWeights >= 0 &&
+        typeof draft.isOpenWeights === 'boolean'
+      ) {
+        pushCell(layout.colOpenWeights, draft.isOpenWeights ? 'Open' : 'Closed');
       }
       if (draft.releaseDate.trim()) pushCell(colReleaseIdx, draft.releaseDate.trim());
       if (draft.companyName.trim()) pushCell(colCreatorIdx, draft.companyName.trim());
@@ -4211,7 +4229,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-2 sm:p-3"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/70 p-0 sm:p-3"
       onClick={(e) => {
         if (e.target === e.currentTarget && !isWriting && !isWritingFullRow) {
           onClose();
@@ -4224,38 +4242,50 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby="pricing-monitor-modal-title"
-        className="relative w-full max-w-[1440px] max-h-[94vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl flex flex-col overflow-hidden outline-none [contain:layout_paint]"
+        className="relative w-full max-w-[1440px] h-[100dvh] sm:h-auto sm:max-h-[94dvh] bg-white dark:bg-slate-900 border-0 sm:border border-slate-200 dark:border-slate-800 rounded-none sm:rounded-2xl flex flex-col overflow-hidden outline-none"
       >
-        {/* Compact Single-Line Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/95 shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <div
-              className={`p-1 rounded-md shrink-0 ${
-                totalBadgeAlerts > 0
-                  ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400'
-                  : 'bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400'
-              }`}
-            >
-              <Bell className="w-3.5 h-3.5" />
+        {/* Compact Responsive Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 px-3 sm:px-3.5 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/95 shrink-0">
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0 flex-wrap">
+              <div
+                className={`p-1 rounded-md shrink-0 ${
+                  totalBadgeAlerts > 0
+                    ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400'
+                    : 'bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400'
+                }`}
+              >
+                <Bell className="w-3.5 h-3.5" />
+              </div>
+              <h2
+                id="pricing-monitor-modal-title"
+                className="text-sm font-bold text-slate-900 dark:text-white leading-tight truncate"
+              >
+                {showBackendControls
+                  ? lang === 'de'
+                    ? 'Preise / Kosten & Prüfer'
+                    : 'Prices / Costs & Checker'
+                  : lang === 'de'
+                  ? 'Preise / Kosten'
+                  : 'Prices / Costs'}
+              </h2>
+              <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                · {formatMonitorTimestamp(displayedTimestamp, lang)}
+              </span>
             </div>
-            <h2
-              id="pricing-monitor-modal-title"
-              className="text-sm font-bold text-slate-900 dark:text-white whitespace-nowrap"
+
+            {/* Mobile top-right close button */}
+            <button
+              type="button"
+              onClick={onClose}
+              className="sm:hidden p-2 -mr-1 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer shrink-0"
+              aria-label={lang === 'de' ? 'Schließen' : 'Close'}
             >
-              {showBackendControls
-                ? lang === 'de'
-                  ? 'Preise / Kosten & Prüfer'
-                  : 'Prices / Costs & Checker'
-                : lang === 'de'
-                ? 'Preise / Kosten'
-                : 'Prices / Costs'}
-            </h2>
-            <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
-              · {formatMonitorTimestamp(displayedTimestamp, lang)}
-            </span>
+              <X className="w-4 h-4" />
+            </button>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {showBackendControls && (
               <>
                 <label className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer select-none">
@@ -4335,7 +4365,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer"
+              className="hidden sm:inline-flex p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer"
               aria-label={lang === 'de' ? 'Schließen' : 'Close'}
             >
               <X className="w-4 h-4" />
@@ -4344,7 +4374,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2.5 sm:p-3 space-y-2.5">
           {errorBanners.map((msg, idx) => (
             <div
               key={idx}
@@ -4562,6 +4592,22 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                 onWriteError={handleChildWriteError}
               />
 
+              <OpenWeightsAuditSection
+                lang={lang}
+                models={loadedData.allModels}
+                rawRows={loadedData.rawRows}
+                columnLayout={loadedData.columnLayout}
+                activeSpreadsheetId={activeSpreadsheetId}
+                activeSheetTitle={loadedData.activeSheetTitle}
+                accessToken={accessToken}
+                isSheetsConnected={isSheetsConnected}
+                apiAvailable={showBackendControls}
+                onRefreshFromSheets={onRefreshFromSheets}
+                onSheetsAuthExpired={onSheetsAuthExpired}
+                onWriteSuccess={handleChildWriteSuccess}
+                onWriteError={handleChildWriteError}
+              />
+
               <SheetNotesDiffSection
                 lang={lang}
                 rawRows={loadedData.rawRows}
@@ -4580,7 +4626,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
 
         {/* Sticky Sheet Update Action Footer */}
         {showBackendControls && isSheetsConnected && hasAnyActionable && accessToken && (
-          <div className="flex items-center justify-between gap-3 px-3.5 py-2 border-t border-slate-200 dark:border-slate-800 bg-slate-50/95 dark:bg-slate-900/95 shrink-0">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-3.5 py-2 border-t border-slate-200 dark:border-slate-800 bg-slate-50/95 dark:bg-slate-900/95 shrink-0">
             <span className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400">
               {totalSelectedCount}{' '}
               {lang === 'de' ? 'ausgewählt' : 'selected'}
@@ -4590,7 +4636,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
               type="button"
               disabled={totalSelectedCount === 0 || isWriting}
               onClick={handlePrepareSheetUpdates}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:bg-slate-300 dark:disabled:bg-slate-700 disabled:text-slate-500 dark:disabled:text-slate-400 disabled:cursor-not-allowed"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:bg-slate-300 dark:disabled:bg-slate-700 disabled:text-slate-500 dark:disabled:text-slate-400 disabled:cursor-not-allowed"
             >
               <Save className="w-3.5 h-3.5" />
               <span>

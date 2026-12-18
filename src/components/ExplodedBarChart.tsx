@@ -18,7 +18,7 @@ import { Language, TRANSLATIONS } from '../utils/i18n';
 import { matchesSearchQuery } from '../utils/searchUtils';
 import { createModelBreakdown } from '../utils/csvParser';
 import { translateStoryline, useStorylineTranslations } from '../utils/storylineHelper';
-import { Calendar, Check, Columns2, ExternalLink, EyeOff, Globe, Plug, Plus } from 'lucide-react';
+import { Calendar, Check, Columns2, ExternalLink, EyeOff, Globe, Lock, LockOpen, Plug, Plus } from 'lucide-react';
 import { Tooltip } from './Tooltip';
 import { ChartExportMenu } from './ChartExportMenu';
 import { ChartSvgDefs } from './chart/ChartSvgDefs';
@@ -3056,6 +3056,36 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                       aria-label={lang === 'de' ? 'Kein Bild-Input' : 'No image input'}
                     >
                       <EyeOff className="w-3.5 h-3.5" />
+                    </span>
+                  </Tooltip>
+                )}
+
+                {typeof displayedModel.openWeights === 'boolean' && (
+                  <Tooltip
+                    content={
+                      displayedModel.openWeights
+                        ? lang === 'de'
+                          ? 'Open Weights (offen): Modellgewichte sind frei verfügbar und können lokal oder auf eigenen Servern betrieben werden.'
+                          : 'Open Weights: Model weights are publicly available and can be self-hosted or run locally.'
+                        : lang === 'de'
+                        ? 'Closed Weights (geschlossen): Proprietäres Modell, nur über Cloud-Chat oder API des Anbieters nutzbar.'
+                        : 'Closed Weights: Proprietary model accessible only via the provider’s hosted chat or API.'
+                    }
+                    position="top"
+                  >
+                    <span
+                      className={`inline-flex items-center gap-1 px-1.5 py-0 rounded border font-mono text-[10px] font-semibold leading-4 shrink-0 cursor-help ${
+                        displayedModel.openWeights
+                          ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-50/90 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/70'
+                          : 'text-slate-600 dark:text-slate-300 bg-slate-100/90 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      {displayedModel.openWeights ? (
+                        <LockOpen className="w-2.5 h-2.5 shrink-0" />
+                      ) : (
+                        <Lock className="w-2.5 h-2.5 shrink-0" />
+                      )}
+                      <span>{displayedModel.openWeights ? 'Open Weights' : 'Closed Weights'}</span>
                     </span>
                   </Tooltip>
                 )}

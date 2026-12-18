@@ -291,7 +291,7 @@ const FutureDiffRowCard: React.FC<FutureDiffRowCardProps> = React.memo(
               upd.changedFields.includes('usPrice') ||
               upd.proposedDePrice ||
               upd.proposedUsPrice) && (
-              <div className="grid grid-cols-2 gap-1.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                 <label className="flex flex-col gap-0.5">
                   <span className="text-[10px] text-slate-500 dark:text-slate-400 inline-flex items-center gap-1">
                     <span>{isDe ? 'Preis DE:' : 'DE Price:'}</span>
@@ -484,7 +484,7 @@ const FutureNewModelCard: React.FC<FutureNewModelCardProps> = React.memo(
             </div>
 
             {/* Core anchors (bold Raw) + live-imputed dependent scores (italic Imp, manually overridable) */}
-            <div className="grid grid-cols-4 sm:grid-cols-8 gap-1 pt-0.5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-1 pt-0.5">
               {FORECAST_BENCH_FIELDS.map((bf) => {
                 const val = item.estimatedScores?.[bf.key];
                 const isCoreAnchor = CORE_ANCHOR_SET.has(bf.key);
@@ -1331,7 +1331,7 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
                       : `No additional new future models found beyond the ${existingFutureModels.length} already in the Sheet.`}
                   </div>
                 ) : (
-                  <div className="space-y-2 max-h-[420px] overflow-y-auto pr-0.5">
+                  <div className="space-y-2 max-h-[55dvh] sm:max-h-[420px] overflow-y-auto overscroll-contain pr-0.5">
                     {editableModels.map((item, idx) => (
                       <FutureNewModelCard
                         key={item.id}

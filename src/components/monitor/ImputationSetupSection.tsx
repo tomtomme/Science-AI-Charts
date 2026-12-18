@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   ArrowRightLeft,
@@ -647,7 +648,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
           <button
             type="button"
             onClick={() => setIsExpanded((v) => !v)}
-            className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer"
+            className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1 text-left cursor-pointer"
           >
             {isExpanded ? (
               <ChevronDown className="w-3.5 h-3.5 text-slate-500 shrink-0" />
@@ -661,12 +662,12 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
             ) : (
               <Columns className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
             )}
-            <h3 className="text-xs font-bold text-slate-900 dark:text-white whitespace-nowrap">
+            <h3 className="text-xs font-bold text-slate-900 dark:text-white leading-snug sm:whitespace-nowrap">
               {lang === 'de'
                 ? 'Imputations- & Final-Formeln'
                 : 'Imputation & Final Formulas'}
             </h3>
-            <span className="text-[11px] font-mono text-slate-600 dark:text-slate-400 truncate">
+            <span className="text-[11px] font-mono text-slate-600 dark:text-slate-400">
               · {existingReadyCount}/{IMPUTATION_VARIABLE_SPECS.length}{' '}
               {lang === 'de' ? 'aktiv' : 'active'}
             </span>
@@ -1049,9 +1050,10 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
         )}
 
         {/* Mandatory Explicit Confirmation Modal before mutating Google Sheets */}
-        {showConfirmDialog && (
+        {showConfirmDialog && (() => {
+          const dialogNode = (
           <div
-            className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/80 p-2 sm:p-4"
+            className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-slate-950/80 p-2 sm:p-4"
             onClick={(e) => {
               if (e.target === e.currentTarget && !isExecuting) setShowConfirmDialog(false);
             }}
@@ -1062,14 +1064,14 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
               role="dialog"
               aria-modal="true"
               aria-labelledby="imp-setup-confirm-title"
-              className="w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl overflow-hidden flex flex-col max-h-[90vh] outline-none"
+              className="w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl overflow-hidden flex flex-col max-h-[92dvh] outline-none"
             >
-              <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-amber-50/80 dark:bg-amber-950/30 flex items-start gap-3 shrink-0">
+              <div className="px-4 sm:px-5 py-3 sm:py-3.5 border-b border-slate-200 dark:border-slate-800 bg-amber-50/80 dark:bg-amber-950/30 flex items-start gap-2.5 sm:gap-3 shrink-0">
                 <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                <div>
+                <div className="min-w-0">
                   <h3
                     id="imp-setup-confirm-title"
-                    className="text-sm font-bold text-slate-900 dark:text-white"
+                    className="text-sm font-bold text-slate-900 dark:text-white leading-snug"
                   >
                     {plan.totalNewColumns > 0
                       ? lang === 'de'
@@ -1082,7 +1084,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                 </div>
               </div>
 
-              <div className="flex-1 min-h-0 p-4 overflow-y-auto space-y-2.5 text-xs">
+              <div className="flex-1 min-h-0 p-3.5 sm:p-4 overflow-y-auto overscroll-contain space-y-2.5 text-xs">
                 <div className="grid grid-cols-3 gap-2 font-mono">
                   <div className="p-2.5 rounded-lg border border-indigo-200 dark:border-indigo-900 bg-indigo-50/60 dark:bg-indigo-950/30">
                     <div className="text-[10px] text-slate-600 dark:text-slate-400">
@@ -1162,12 +1164,12 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                 </div>
               </div>
 
-              <div className="px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 flex items-center justify-end gap-2.5 shrink-0">
+              <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 shrink-0">
                 <button
                   type="button"
                   disabled={isExecuting}
                   onClick={() => setShowConfirmDialog(false)}
-                  className="px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer disabled:opacity-50"
+                  className="w-full sm:w-auto px-3.5 py-2 sm:py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer disabled:opacity-50"
                 >
                   {lang === 'de' ? 'Abbrechen' : 'Cancel'}
                 </button>
@@ -1175,10 +1177,10 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                   type="button"
                   disabled={isExecuting}
                   onClick={() => void handleConfirmExecute()}
-                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 sm:py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                 >
                   {isExecuting ? (
-                    <Loader2 className="w-3.5 h-3.5" />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   ) : (
                     <CheckCircle2 className="w-3.5 h-3.5" />
                   )}
@@ -1195,12 +1197,15 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
               </div>
             </div>
           </div>
-        )}
+          );
+          return typeof document !== 'undefined' ? createPortal(dialogNode, document.body) : dialogNode;
+        })()}
 
         {/* Dedicated Confirmation Modal for 1-Click Test (Imp) → Live Promotion */}
-        {showPromoteConfirmDialog && (
+        {showPromoteConfirmDialog && (() => {
+          const dialogNode = (
           <div
-            className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/80 p-2 sm:p-4"
+            className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-slate-950/80 p-2 sm:p-4"
             onClick={(e) => {
               if (e.target === e.currentTarget && !isPromotingLive) {
                 setShowPromoteConfirmDialog(false);
@@ -1213,14 +1218,14 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
               role="dialog"
               aria-modal="true"
               aria-labelledby="imp-promote-live-title"
-              className="w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl overflow-hidden flex flex-col max-h-[90vh] outline-none"
+              className="w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl overflow-hidden flex flex-col max-h-[92dvh] outline-none"
             >
-              <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-emerald-50/80 dark:bg-emerald-950/35 flex items-start gap-3 shrink-0">
+              <div className="px-4 sm:px-5 py-3 sm:py-3.5 border-b border-slate-200 dark:border-slate-800 bg-emerald-50/80 dark:bg-emerald-950/35 flex items-start gap-2.5 sm:gap-3 shrink-0">
                 <ArrowRightLeft className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                <div>
+                <div className="min-w-0">
                   <h3
                     id="imp-promote-live-title"
-                    className="text-sm font-bold text-slate-900 dark:text-white"
+                    className="text-sm font-bold text-slate-900 dark:text-white leading-snug"
                   >
                     {lang === 'de'
                       ? `${selectedPromoKeys.length} Imp-Formel(n) live schalten? `
@@ -1229,7 +1234,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                 </div>
               </div>
 
-              <div className="flex-1 min-h-0 p-4 overflow-y-auto space-y-2.5 text-xs">
+              <div className="flex-1 min-h-0 p-3.5 sm:p-4 overflow-y-auto overscroll-contain space-y-2.5 text-xs">
                 <div className="space-y-1.5">
                   {promotablePreviews.map((item) => {
                     const checked = Boolean(livePromoSelection[item.spec.key]);
@@ -1278,12 +1283,12 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                 </div>
               </div>
 
-              <div className="px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 flex items-center justify-end gap-2.5 shrink-0">
+              <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 shrink-0">
                 <button
                   type="button"
                   disabled={isPromotingLive}
                   onClick={() => setShowPromoteConfirmDialog(false)}
-                  className="px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer disabled:opacity-50"
+                  className="w-full sm:w-auto px-3.5 py-2 sm:py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer disabled:opacity-50"
                 >
                   {lang === 'de' ? 'Abbrechen' : 'Cancel'}
                 </button>
@@ -1291,10 +1296,10 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                   type="button"
                   disabled={isPromotingLive || selectedPromoKeys.length === 0}
                   onClick={() => void handleConfirmPromoteLive()}
-                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 sm:py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                 >
                   {isPromotingLive ? (
-                    <Loader2 className="w-3.5 h-3.5" />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   ) : (
                     <CheckCircle2 className="w-3.5 h-3.5" />
                   )}
@@ -1311,7 +1316,9 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
               </div>
             </div>
           </div>
-        )}
+          );
+          return typeof document !== 'undefined' ? createPortal(dialogNode, document.body) : dialogNode;
+        })()}
       </div>
     );
   }

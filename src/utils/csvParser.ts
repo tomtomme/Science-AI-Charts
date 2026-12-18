@@ -925,6 +925,7 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
   let colIntegrityRawAny: number | null = null;
   let colAaModelName: number | null = null;
   let colReasoning: number | null = null;
+  let colOpenWeights: number | null = null;
   let colApiModelName: number | null = null;
   let colApiModelSource: number | null = null;
   let colApiEndpointUrl: number | null = null;
@@ -982,6 +983,28 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
       }
     }
     if (colReasoning !== null) break;
+  }
+
+  // Detect dedicated Open/Closed Weights column ("Weights" / "Open Weights" / "Open/Closed Weights" / "Model Weights")
+  for (const hRow of [row1, row2, row0, histHeaderRow]) {
+    for (let c = 10; c < hRow.length; c++) {
+      if (c === colAaModelName || c === colReasoning) continue;
+      const cell = norm(hRow[c]).toLowerCase();
+      if (
+        cell === 'weights' ||
+        cell === 'open weights' ||
+        cell === 'open_weights' ||
+        cell === 'open-weights' ||
+        cell === 'open/closed weights' ||
+        cell === 'model weights' ||
+        cell === 'weights status' ||
+        cell === 'open weights?'
+      ) {
+        colOpenWeights = c;
+        break;
+      }
+    }
+    if (colOpenWeights !== null) break;
   }
 
   const isIntegrityHeaderMatch = (text: string) =>
@@ -1125,10 +1148,63 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
     colFlag,
     colAaModelName: colAaModelName ?? (34 + modelColShift),
     ...(colReasoning !== null ? { colReasoning } : {}),
+    ...(colOpenWeights !== null ? { colOpenWeights } : {}),
     colApiModelName: resolvedApiModelName,
     colApiModelSource: colApiModelSource ?? resolvedApiModelName + 1,
     colApiEndpointUrl: colApiEndpointUrl ?? resolvedApiModelName + 2,
   };
+}
+
+/**
+ * Finds the best existing empty column strictly BETWEEN existing Sheet columns (never appending far-right
+ * and never touching the Lookup Table boundary BE:BH or the Final Score / Storyline visual spacer AD).
+ * In the standard sheet layout this resolves directly to Col AH (index 33, between AG API Link and AI Model Name).
+ */
+export function resolveTargetOpenWeightsColumn(
+  rows: string[][],
+  layout?: SheetColumnLayout
+): { colIndex: number; alreadyHasHeader: boolean } {
+  if (typeof layout?.colOpenWeights === 'number' && layout.colOpenWeights >= 0) {
+    return { colIndex: layout.colOpenWeights, alreadyHasHeader: true };
+  }
+
+  const isColCompletelyEmpty = (colIdx: number): boolean => {
+    if (colIdx < 0) return false;
+    for (let r = 0; r < rows.length; r++) {
+      const val = (rows[r]?.[colIdx] || '').trim();
+      if (val) return false;
+    }
+    return true;
+  };
+
+  // Preferred interior slot: directly after Col AG (Link to API key) and strictly before Col AI (Model Name)
+  const preferredCol =
+    typeof layout?.colApiLink === 'number' ? layout.colApiLink + 1 : 33;
+  const modelNameCol =
+    typeof layout?.colModelName === 'number' ? layout.colModelName : 34;
+  if (preferredCol < modelNameCol && isColCompletelyEmpty(preferredCol)) {
+    return { colIndex: preferredCol, alreadyHasHeader: false };
+  }
+
+  // Fallback scan: any completely empty interior column between Storyline and (colCompany - 2)
+  // Explicitly skips (colCompany - 1) which is the Lookup Table counter-shift buffer (BE) and (colNewScore + 1) spacer (AD).
+  const minScan = typeof layout?.colStoryline === 'number' ? layout.colStoryline + 1 : 31;
+  const maxScan =
+    typeof layout?.colCompany === 'number' ? layout.colCompany - 2 : 55;
+  const scoreSpacerCol = typeof layout?.colNewScore === 'number' ? layout.colNewScore + 1 : 29;
+  for (let c = minScan; c <= maxScan; c++) {
+    if (c === scoreSpacerCol) continue;
+    if (isColCompletelyEmpty(c)) {
+      return { colIndex: c, alreadyHasHeader: false };
+    }
+  }
+
+  // Last resort: check scoreSpacerCol if no other interior empty column exists
+  if (isColCompletelyEmpty(scoreSpacerCol)) {
+    return { colIndex: scoreSpacerCol, alreadyHasHeader: false };
+  }
+
+  return { colIndex: preferredCol, alreadyHasHeader: false };
 }
 
 /**
@@ -2148,6 +2224,19 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
     seenModelIds.set(baseId, dupIdx + 1);
     const stableId = dupIdx === 0 ? baseId : `${baseId}__${dupIdx + 1}`;
 
+    const rawOpenWeightsCell =
+      typeof layout.colOpenWeights === 'number' && layout.colOpenWeights >= 0
+        ? (row[layout.colOpenWeights] || '').trim().toLowerCase()
+        : '';
+    const parsedOpenWeights: boolean | undefined =
+      /^(open|yes|true|ja|1|open[\s-]*weights?|offen)$/i.test(rawOpenWeightsCell)
+        ? true
+        : /^(closed|no|false|nein|0|closed[\s-]*weights?|proprietary|geschlossen)$/i.test(
+            rawOpenWeightsCell
+          )
+        ? false
+        : undefined;
+
     allModels.push({
       id: stableId,
       rank: 0,
@@ -2161,6 +2250,7 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
       isPaidApiOrConsoleOnly,
       isNew,
       isBlind,
+      ...(typeof parsedOpenWeights === 'boolean' ? { openWeights: parsedOpenWeights } : {}),
       creator: rawCreatorCell,
       creatorClean: cleanedCreator,
       companyName: company.name,

@@ -69,22 +69,22 @@ export const PlansOverviewGrid: React.FC<PlansOverviewGridProps> = React.memo(({
       <button
         type="button"
         onClick={() => setIsExpanded((prev) => !prev)}
-        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/70 hover:bg-slate-100/80 dark:hover:bg-slate-800/80 flex items-center justify-between gap-2 text-xs cursor-pointer"
+        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/70 hover:bg-slate-100/80 dark:hover:bg-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-left text-xs cursor-pointer"
       >
-        <span className="inline-flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-100">
+        <span className="inline-flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-100 min-w-0">
           {isExpanded ? (
-            <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
+            <ChevronDown className="w-3.5 h-3.5 text-slate-500 shrink-0" />
           ) : (
-            <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
+            <ChevronRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
           )}
-          <CreditCard className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-          <span>
+          <CreditCard className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+          <span className="leading-snug">
             {lang === 'de'
               ? 'Chat-Tarif-Übersicht (DE · Täglich / 24 Std.)'
               : 'Chat Plan Overview (US · Daily / 24h)'}
           </span>
         </span>
-        <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+        <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
           {MONITORED_LAB_ORDER.length} {lang === 'de' ? 'Labore' : 'Labs'} · {displayedLabs.length}{' '}
           {lang === 'de' ? 'Tarife' : 'Plans'}
         </span>

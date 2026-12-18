@@ -295,7 +295,7 @@ export const ApiTokenPricingSection: React.FC<ApiTokenPricingSectionProps> = Rea
 
             {/* Filter & Meta Bar */}
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-              <div className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900 p-0.5">
+              <div className="flex flex-wrap items-center gap-0.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900 p-0.5">
                 {(
                   [
                     {
@@ -347,7 +347,7 @@ export const ApiTokenPricingSection: React.FC<ApiTokenPricingSectionProps> = Rea
 
             {/* Clean Tabular Cost-per-Task Grid */}
             <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
-              <div className="overflow-x-auto max-h-[380px] overflow-y-auto">
+              <div className="overflow-x-auto max-h-[52dvh] sm:max-h-[380px] overflow-y-auto overscroll-contain">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800">
                     <tr className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">

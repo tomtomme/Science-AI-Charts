@@ -66,6 +66,7 @@ export interface ModelRecord {
   isPaidApiOrConsoleOnly?: boolean;
   isNew: boolean;
   isBlind?: boolean;
+  openWeights?: boolean; // true = Open Weights, false = Closed Weights (undefined if column empty/absent)
   creator: string;
   creatorClean: string;
   companyName: string;
@@ -166,6 +167,7 @@ export interface SheetColumnLayout {
   colFlag: number;
   colAaModelName?: number; // default 33/34 (exact Artificial Analysis model name)
   colReasoning?: number; // Reasoning flag column ("Yes" / "No") populated by AA Checker
+  colOpenWeights?: number; // Open/Closed Weights column ("Open" / "Closed", placed in interior empty col e.g. AH)
   colApiModelName?: number; // Col AO: API model name / identifier
   colApiModelSource?: number; // Col AP: API provider / source
   colApiEndpointUrl?: number; // Col AQ: API endpoint URL

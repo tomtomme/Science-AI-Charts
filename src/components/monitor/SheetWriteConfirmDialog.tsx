@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle, CheckCircle2, Trash2 } from 'lucide-react';
 import { useModalDialog } from '../../hooks/useModalDialog';
 import { Language } from '../../utils/i18n';
@@ -48,9 +49,9 @@ export const SheetWriteConfirmDialog: React.FC<SheetWriteConfirmDialogProps> = (
     });
   };
 
-  return (
+  const dialogNode = (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/80 p-2 sm:p-4"
+      className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-slate-950/80 p-2 sm:p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget && !isWriting) onCancel();
       }}
@@ -61,12 +62,12 @@ export const SheetWriteConfirmDialog: React.FC<SheetWriteConfirmDialogProps> = (
         role="dialog"
         aria-modal="true"
         aria-labelledby="sheet-write-confirm-title"
-        className="w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl overflow-hidden flex flex-col max-h-[90vh] outline-none"
+        className="w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl overflow-hidden flex flex-col max-h-[92dvh] outline-none"
       >
-        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-amber-50/80 dark:bg-amber-950/30 flex items-start gap-3 shrink-0">
+        <div className="px-4 sm:px-5 py-3 sm:py-3.5 border-b border-slate-200 dark:border-slate-800 bg-amber-50/80 dark:bg-amber-950/30 flex items-start gap-2.5 sm:gap-3 shrink-0">
           <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-          <div>
-            <h3 id="sheet-write-confirm-title" className="text-sm font-bold text-slate-900 dark:text-white">
+          <div className="min-w-0">
+            <h3 id="sheet-write-confirm-title" className="text-sm font-bold text-slate-900 dark:text-white leading-snug">
               {lang === 'de'
                 ? `${activeChanges.length} Änderung(en) in Google Sheets schreiben?`
                 : `Write ${activeChanges.length} change(s) to Google Sheets?`}
@@ -81,7 +82,7 @@ export const SheetWriteConfirmDialog: React.FC<SheetWriteConfirmDialogProps> = (
           </div>
         </div>
 
-        <div className="flex-1 min-h-0 p-4 overflow-y-auto space-y-2">
+        <div className="flex-1 min-h-0 p-3 sm:p-4 overflow-y-auto overscroll-contain space-y-2">
           {pendingWrite.map((c, idx) => {
             const isExcluded = excludedIndices.has(idx);
             return (
@@ -117,7 +118,7 @@ export const SheetWriteConfirmDialog: React.FC<SheetWriteConfirmDialogProps> = (
                     {c.cellRef}
                   </span>
                 </div>
-                <div className="grid grid-cols-2 gap-2 font-mono text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 sm:gap-2 font-mono text-xs">
                   <div
                     className={`px-2 py-1 rounded bg-rose-50 dark:bg-rose-950/30 text-rose-800 dark:text-rose-300 break-words ${
                       c.beforeIsBold ? 'font-bold' : 'font-normal'
@@ -146,12 +147,12 @@ export const SheetWriteConfirmDialog: React.FC<SheetWriteConfirmDialogProps> = (
           })}
         </div>
 
-        <div className="px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 flex items-center justify-end gap-2.5 shrink-0">
+        <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 shrink-0">
           <button
             type="button"
             disabled={isWriting}
             onClick={onCancel}
-            className="px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer disabled:opacity-50"
+            className="w-full sm:w-auto px-3.5 py-2 sm:py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer disabled:opacity-50"
           >
             {lang === 'de' ? 'Abbrechen' : 'Cancel'}
           </button>
@@ -159,7 +160,7 @@ export const SheetWriteConfirmDialog: React.FC<SheetWriteConfirmDialogProps> = (
             type="button"
             disabled={isWriting || activeChanges.length === 0}
             onClick={() => void onConfirm(activeChanges)}
-            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 sm:py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
           >
             <CheckCircle2 className="w-3.5 h-3.5" />
             <span>
@@ -176,5 +177,7 @@ export const SheetWriteConfirmDialog: React.FC<SheetWriteConfirmDialogProps> = (
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(dialogNode, document.body) : dialogNode;
 };
 

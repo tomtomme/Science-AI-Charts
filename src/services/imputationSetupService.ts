@@ -4318,6 +4318,7 @@ export async function executeImputationColumnsSetup(params: {
     colFlag: shiftIndex(preLayout.colFlag)!,
     colAaModelName: shiftIndex(preLayout.colAaModelName),
     colReasoning: shiftIndex(preLayout.colReasoning),
+    colOpenWeights: shiftIndex(preLayout.colOpenWeights),
     colApiModelName: shiftIndex(preLayout.colApiModelName),
     colApiModelSource: shiftIndex(preLayout.colApiModelSource),
     colApiEndpointUrl: shiftIndex(preLayout.colApiEndpointUrl),

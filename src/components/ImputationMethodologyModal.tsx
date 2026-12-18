@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowRight,
   BookOpen,
@@ -418,9 +419,9 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
     };
   };
 
-  return (
+  const modalContent = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/60 backdrop-blur-xs"
+      className="fixed inset-0 z-[75] flex items-end sm:items-center justify-center p-0 sm:p-5 bg-slate-950/60 backdrop-blur-xs"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -431,10 +432,10 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
         aria-modal="true"
         aria-labelledby="imputation-methodology-title"
         tabIndex={-1}
-        className="w-full max-w-4xl max-h-[90vh] flex flex-col bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden outline-hidden"
+        className="w-full max-w-4xl h-[96dvh] sm:h-auto sm:max-h-[92dvh] flex flex-col bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-xl border-t sm:border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden outline-hidden"
       >
         {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-4 shrink-0">
+        <div className="px-3.5 sm:px-5 py-3 sm:py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3 sm:gap-4 shrink-0">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <Sigma className="w-4.5 h-4.5 text-blue-600 dark:text-blue-400 shrink-0" />
@@ -468,27 +469,27 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
         </div>
 
         {/* Reading-Level Mode Switcher */}
-        <div className="px-5 py-2.5 bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div className="px-3.5 sm:px-5 py-2.5 bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 shrink-0">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
             {isDe ? 'Erklärstil wählen' : 'Explanation level'}
           </span>
           <div
             role="radiogroup"
             aria-label={isDe ? 'Erklärstil' : 'Explanation level'}
-            className="inline-flex p-0.5 rounded-lg bg-slate-200/80 dark:bg-slate-800 border border-slate-300/60 dark:border-slate-700"
+            className="flex flex-wrap sm:inline-flex w-full sm:w-auto gap-0.5 p-0.5 rounded-lg bg-slate-200/80 dark:bg-slate-800 border border-slate-300/60 dark:border-slate-700"
           >
             <button
               type="button"
               role="radio"
               aria-checked={readingMode === 'simple'}
               onClick={() => setReadingMode('simple')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+              className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
                 readingMode === 'simple'
                   ? 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-300 shadow-2xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
-              <GraduationCap className="w-3.5 h-3.5" />
+              <GraduationCap className="w-3.5 h-3.5 shrink-0" />
               <span>{isDe ? 'Psychologie 1. Semester' : 'Psych 101 (Simple)'}</span>
             </button>
             <button
@@ -496,13 +497,13 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
               role="radio"
               aria-checked={readingMode === 'advanced'}
               onClick={() => setReadingMode('advanced')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+              className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
                 readingMode === 'advanced'
                   ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
-              <Microscope className="w-3.5 h-3.5" />
+              <Microscope className="w-3.5 h-3.5 shrink-0" />
               <span>{isDe ? 'Wissenschaft & Datenanalyse' : 'Scientists & Analysts'}</span>
             </button>
           </div>
@@ -553,7 +554,7 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
         )}
 
         {/* Scrollable Body */}
-        <div className="p-5 overflow-y-auto space-y-5 text-xs sm:text-[13px] leading-relaxed text-slate-700 dark:text-slate-300">
+        <div className="flex-1 min-h-0 p-3.5 sm:p-5 overflow-y-auto overscroll-contain space-y-5 text-xs sm:text-[13px] leading-relaxed text-slate-700 dark:text-slate-300">
           {/* ================================================================= */}
           {/* MODE A: PSYCHOLOGY 1ST SEMESTER (VISUAL, METAPHORICAL, ZERO JARGON) */}
           {/* ================================================================= */}
@@ -1077,7 +1078,7 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 flex items-center justify-between gap-3 shrink-0">
+        <div className="px-3.5 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 sm:gap-3 shrink-0">
           <span className="text-[11px] text-slate-500 dark:text-slate-400">
             {isDe
               ? 'Alle Formeln lassen sich unter „Preise / Kosten“ → Imputations-Prüfer direkt mit dem Google Sheet abgleichen.'
@@ -1086,7 +1087,7 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
           <button
             type="button"
             onClick={onClose}
-            className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white text-white dark:text-slate-900 transition-colors cursor-pointer shrink-0"
+            className="w-full sm:w-auto px-3.5 py-2 sm:py-1.5 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white text-white dark:text-slate-900 transition-colors cursor-pointer shrink-0"
           >
             {isDe ? 'Schließen' : 'Close'}
           </button>
@@ -1094,4 +1095,6 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 };

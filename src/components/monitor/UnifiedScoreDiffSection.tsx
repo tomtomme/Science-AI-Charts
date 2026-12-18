@@ -434,7 +434,7 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
               ) : (
                 <Trophy className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
               )}
-              <h3 className="text-xs font-bold text-slate-900 dark:text-white whitespace-nowrap">
+              <h3 className="text-xs font-bold text-slate-900 dark:text-white leading-snug sm:whitespace-nowrap">
                 {lang === 'de' ? 'Benchmark-Scores' : 'Benchmark Scores'}
               </h3>
               {isAnyScoreChecking && (
@@ -667,7 +667,7 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
         {/* Unified Actionable Diffs Table across all active score sources */}
         {hasAnyEffectiveReport && filteredStats.actionable > 0 && (
           <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
-            <div className="overflow-x-auto max-h-[540px] overflow-y-auto">
+            <div className="overflow-x-auto max-h-[58dvh] sm:max-h-[540px] overflow-y-auto overscroll-contain">
               <table className="w-full text-left border-collapse text-xs">
                 <thead className="sticky top-0 z-10">
                   <tr className="bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 font-mono text-[11px] text-slate-700 dark:text-slate-300">

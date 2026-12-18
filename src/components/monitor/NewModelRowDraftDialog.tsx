@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   CheckCircle2,
   ExternalLink,
@@ -126,9 +127,9 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = Rea
       ? 'Nur aktuelle Daten (ohne LLM)'
       : 'Live Data only (no LLM)';
 
-  return (
+  const dialogNode = (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/80 p-2 sm:p-4"
+      className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-slate-950/80 p-0 sm:p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget && !isWriting) onCancel();
       }}
@@ -139,16 +140,16 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = Rea
         role="dialog"
         aria-modal="true"
         aria-labelledby="new-model-row-draft-title"
-        className="w-full max-w-4xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl overflow-hidden flex flex-col max-h-[92vh] outline-none [contain:layout_paint]"
+        className="w-full max-w-4xl h-[96dvh] sm:h-auto sm:max-h-[92dvh] bg-white dark:bg-slate-900 border-t sm:border border-slate-300 dark:border-slate-700 rounded-t-2xl sm:rounded-2xl overflow-hidden flex flex-col outline-none"
       >
         {/* Header */}
-        <div className="px-4 sm:px-5 py-3 border-b border-slate-200 dark:border-slate-800 bg-violet-50/80 dark:bg-violet-950/30 flex items-start justify-between gap-3 shrink-0">
-          <div className="flex items-start gap-2.5 min-w-0">
+        <div className="px-3.5 sm:px-5 py-3 border-b border-slate-200 dark:border-slate-800 bg-violet-50/80 dark:bg-violet-950/30 flex items-start justify-between gap-2.5 shrink-0">
+          <div className="flex items-start gap-2 min-w-0">
             <div className="p-1.5 rounded-lg bg-violet-100 dark:bg-violet-900/60 text-violet-700 dark:text-violet-300 shrink-0 mt-0.5">
               <Sparkles className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h3 id="new-model-row-draft-title" className="text-sm font-bold text-slate-900 dark:text-white leading-tight">
+              <h3 id="new-model-row-draft-title" className="text-sm font-bold text-slate-900 dark:text-white leading-tight break-words">
                 {form.graduatingFutureRowNumber
                   ? lang === 'de'
                     ? `Zukunftsmodell „${form.graduatingFutureDisplayName || form.canonicalName}“ als Release migrieren (Zeile ${effectiveInsertRow})`
@@ -166,14 +167,14 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = Rea
             type="button"
             disabled={isWriting}
             onClick={onCancel}
-            className="p-1 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer shrink-0"
+            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="flex-1 min-h-0 p-4 sm:p-5 overflow-y-auto space-y-4 text-xs">
+        <div className="flex-1 min-h-0 p-3.5 sm:p-5 overflow-y-auto overscroll-contain space-y-4 text-xs">
           {form.graduatingFutureRowNumber && (
             <div className="px-3 py-2 rounded-lg border border-violet-300 dark:border-violet-700 bg-violet-50/80 dark:bg-violet-950/40 text-violet-900 dark:text-violet-200">
               {lang === 'de'
@@ -568,12 +569,12 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = Rea
         </div>
 
         {/* Footer */}
-        <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 flex items-center justify-end gap-2.5 shrink-0">
+        <div className="px-3.5 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 shrink-0">
           <button
             type="button"
             disabled={isWriting}
             onClick={onCancel}
-            className="px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer disabled:opacity-50"
+            className="w-full sm:w-auto px-3.5 py-2 sm:py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer disabled:opacity-50"
           >
             {lang === 'de' ? 'Abbrechen' : 'Cancel'}
           </button>
@@ -581,10 +582,10 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = Rea
             type="button"
             disabled={isWriting || !form.canonicalName.trim()}
             onClick={() => void onConfirmWrite(form)}
-            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 sm:py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
           >
             {isWriting ? (
-              <Loader2 className="w-3.5 h-3.5" />
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
             ) : (
               <CheckCircle2 className="w-3.5 h-3.5" />
             )}
@@ -610,6 +611,8 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = Rea
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(dialogNode, document.body) : dialogNode;
 });
 
 NewModelRowDraftDialog.displayName = 'NewModelRowDraftDialog';

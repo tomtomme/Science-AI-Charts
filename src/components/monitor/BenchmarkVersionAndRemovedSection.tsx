@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   Archive,
@@ -635,7 +636,7 @@ export const BenchmarkVersionAndRemovedSection: React.FC<BenchmarkVersionAndRemo
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                 {isSheetsConnected && accessToken && (
                   <button
                     type="button"
@@ -740,7 +741,7 @@ export const BenchmarkVersionAndRemovedSection: React.FC<BenchmarkVersionAndRemo
               </div>
 
               {showRemovedDrawer && (
-                <div className="divide-y divide-slate-100 dark:divide-slate-800/80 max-h-64 overflow-y-auto">
+                <div className="divide-y divide-slate-100 dark:divide-slate-800/80 max-h-[45dvh] sm:max-h-64 overflow-y-auto overscroll-contain">
                   {visibleRemoved.map((item) => (
                     <div
                       key={item.key}
@@ -851,132 +852,139 @@ export const BenchmarkVersionAndRemovedSection: React.FC<BenchmarkVersionAndRemo
           )}
 
           {/* 1-Click Version Archive & Migration Preview Dialog */}
-          {activeMigrationAlert && migrationPlan && (
-            <div
-              className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
-              onClick={(e) => {
-                if (e.target === e.currentTarget && !isMigrating) {
-                  setActiveMigrationAlert(null);
-                }
-              }}
-            >
-              <div className="w-full max-w-xl rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden">
-                <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Archive className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                      {lang === 'de'
-                        ? `${activeMigrationAlert.labelDe} auf ${activeMigrationAlert.liveVersion} umstellen`
-                        : `Migrate ${activeMigrationAlert.labelEn} to ${activeMigrationAlert.liveVersion}`}
-                    </h3>
+          {activeMigrationAlert && migrationPlan && (() => {
+            const dialogNode = (
+              <div
+                className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-slate-950/75 p-2 sm:p-4"
+                onClick={(e) => {
+                  if (e.target === e.currentTarget && !isMigrating) {
+                    setActiveMigrationAlert(null);
+                  }
+                }}
+              >
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  className="w-full max-w-xl max-h-[92dvh] flex flex-col rounded-2xl sm:rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden"
+                >
+                  <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-2 shrink-0">
+                    <div className="flex items-start gap-2 min-w-0">
+                      <Archive className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-white leading-snug">
+                        {lang === 'de'
+                          ? `${activeMigrationAlert.labelDe} auf ${activeMigrationAlert.liveVersion} umstellen`
+                          : `Migrate ${activeMigrationAlert.labelEn} to ${activeMigrationAlert.liveVersion}`}
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveMigrationAlert(null)}
+                      disabled={isMigrating}
+                      className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 cursor-pointer shrink-0"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setActiveMigrationAlert(null)}
-                    disabled={isMigrating}
-                    className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
 
-                <div className="p-4 space-y-3 text-xs text-slate-700 dark:text-slate-300">
-                  <p>{lang === 'de' ? activeMigrationAlert.summaryDe : activeMigrationAlert.summaryEn}</p>
+                  <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 sm:p-4 space-y-3 text-xs text-slate-700 dark:text-slate-300">
+                    <p>{lang === 'de' ? activeMigrationAlert.summaryDe : activeMigrationAlert.summaryEn}</p>
 
-                  <div className="space-y-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 p-3">
-                    <label className="flex items-start gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={migrationArchiveOld}
-                        onChange={(e) => setMigrationArchiveOld(e.target.checked)}
-                        className="mt-0.5 rounded border-slate-300 text-amber-600 cursor-pointer"
-                      />
-                      <div>
-                        <div className="font-semibold text-slate-900 dark:text-white">
-                          {migrationPlan.existingArchiveColIndex !== null
-                            ? lang === 'de'
-                              ? `Fehlende Werte in bestehende Archivspalte ${migrationPlan.insertAtColLetter} („${migrationPlan.archiveHeader}“) ergänzen (${migrationPlan.rowsToCopyToArchive.length} Zellen)`
-                              : `Fill missing cells in existing archive column ${migrationPlan.insertAtColLetter} ("${migrationPlan.archiveHeader}") (${migrationPlan.rowsToCopyToArchive.length} cells)`
-                            : lang === 'de'
-                            ? `Neue Archivspalte ${migrationPlan.insertAtColLetter} („${migrationPlan.archiveHeader}“) einfügen & ${migrationPlan.rowsToCopyToArchive.length} Raw-Werte sichern`
-                            : `Insert new archive column ${migrationPlan.insertAtColLetter} ("${migrationPlan.archiveHeader}") & archive ${migrationPlan.rowsToCopyToArchive.length} Raw values`}
-                        </div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                          {lang === 'de'
-                            ? 'Bereits archivierte Zellen werden niemals überschrieben. Die Imputation bindet die Archivspalte anschließend automatisch ein.'
-                            : 'Already archived cells are never overwritten. Imputation automatically uses the archive column afterwards.'}
-                        </div>
-                      </div>
-                    </label>
-
-                    {activeMigrationAlert.staleRowCount > 0 && (
-                      <label className="flex items-start gap-2 cursor-pointer pt-1 border-t border-slate-200 dark:border-slate-800">
+                    <div className="space-y-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 p-3">
+                      <label className="flex items-start gap-2 cursor-pointer">
                         <input
                           type="checkbox"
-                          checked={migrationClearStale}
-                          onChange={(e) => setMigrationClearStale(e.target.checked)}
-                          className="mt-0.5 rounded border-slate-300 text-rose-600 cursor-pointer"
+                          checked={migrationArchiveOld}
+                          onChange={(e) => setMigrationArchiveOld(e.target.checked)}
+                          className="mt-0.5 rounded border-slate-300 text-amber-600 cursor-pointer shrink-0"
                         />
-                        <div>
+                        <div className="min-w-0">
                           <div className="font-semibold text-slate-900 dark:text-white">
-                            {lang === 'de'
-                              ? `${migrationPlan.staleRawRowsToClear.length} nicht mehr in ${activeMigrationAlert.liveVersion} enthaltene Werte aus ${migrationPlan.rawColLetter} (Raw) leeren`
-                              : `Clear ${migrationPlan.staleRawRowsToClear.length} values from ${migrationPlan.rawColLetter} (Raw) no longer in ${activeMigrationAlert.liveVersion}`}
+                            {migrationPlan.existingArchiveColIndex !== null
+                              ? lang === 'de'
+                                ? `Fehlende Werte in bestehende Archivspalte ${migrationPlan.insertAtColLetter} („${migrationPlan.archiveHeader}“) ergänzen (${migrationPlan.rowsToCopyToArchive.length} Zellen)`
+                                : `Fill missing cells in existing archive column ${migrationPlan.insertAtColLetter} ("${migrationPlan.archiveHeader}") (${migrationPlan.rowsToCopyToArchive.length} cells)`
+                              : lang === 'de'
+                              ? `Neue Archivspalte ${migrationPlan.insertAtColLetter} („${migrationPlan.archiveHeader}“) einfügen & ${migrationPlan.rowsToCopyToArchive.length} Raw-Werte sichern`
+                              : `Insert new archive column ${migrationPlan.insertAtColLetter} ("${migrationPlan.archiveHeader}") & archive ${migrationPlan.rowsToCopyToArchive.length} Raw values`}
                           </div>
                           <div className="text-[11px] text-slate-500 dark:text-slate-400">
                             {lang === 'de'
-                              ? 'Unveröffentlichte 🔮-Modelle bleiben unberührt.'
-                              : 'Unreleased 🔮 rumor rows are untouched.'}
+                              ? 'Bereits archivierte Zellen werden niemals überschrieben. Die Imputation bindet die Archivspalte anschließend automatisch ein.'
+                              : 'Already archived cells are never overwritten. Imputation automatically uses the archive column afterwards.'}
                           </div>
                         </div>
                       </label>
+
+                      {activeMigrationAlert.staleRowCount > 0 && (
+                        <label className="flex items-start gap-2 cursor-pointer pt-1 border-t border-slate-200 dark:border-slate-800">
+                          <input
+                            type="checkbox"
+                            checked={migrationClearStale}
+                            onChange={(e) => setMigrationClearStale(e.target.checked)}
+                            className="mt-0.5 rounded border-slate-300 text-rose-600 cursor-pointer shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <div className="font-semibold text-slate-900 dark:text-white">
+                              {lang === 'de'
+                                ? `${migrationPlan.staleRawRowsToClear.length} nicht mehr in ${activeMigrationAlert.liveVersion} enthaltene Werte aus ${migrationPlan.rawColLetter} (Raw) leeren`
+                                : `Clear ${migrationPlan.staleRawRowsToClear.length} values from ${migrationPlan.rawColLetter} (Raw) no longer in ${activeMigrationAlert.liveVersion}`}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                              {lang === 'de'
+                                ? 'Unveröffentlichte 🔮-Modelle bleiben unberührt.'
+                                : 'Unreleased 🔮 rumor rows are untouched.'}
+                            </div>
+                          </div>
+                        </label>
+                      )}
+                    </div>
+
+                    {migrationClearStale && migrationPlan.staleRawRowsToClear.length > 0 && (
+                      <div className="max-h-40 overflow-y-auto overscroll-contain rounded border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 text-[11px]">
+                        {migrationPlan.staleRawRowsToClear.map((row) => (
+                          <div
+                            key={row.sheetRowNumber}
+                            className="px-2.5 py-1 flex items-center justify-between gap-2"
+                          >
+                            <span className="truncate min-w-0">
+                              {migrationPlan.rawColLetter}
+                              {row.sheetRowNumber} · {row.displayName}
+                            </span>
+                            <span className="font-mono text-rose-600 dark:text-rose-400 shrink-0">
+                              {row.value} → ∅
+                            </span>
+                          </div>
+                        ))}
+                      </div>
                     )}
                   </div>
 
-                  {migrationClearStale && migrationPlan.staleRawRowsToClear.length > 0 && (
-                    <div className="max-h-36 overflow-y-auto rounded border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 text-[11px]">
-                      {migrationPlan.staleRawRowsToClear.map((row) => (
-                        <div
-                          key={row.sheetRowNumber}
-                          className="px-2.5 py-1 flex items-center justify-between"
-                        >
-                          <span className="truncate">
-                            {migrationPlan.rawColLetter}
-                            {row.sheetRowNumber} · {row.displayName}
-                          </span>
-                          <span className="font-mono text-rose-600 dark:text-rose-400">
-                            {row.value} → ∅
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/90 flex items-center justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setActiveMigrationAlert(null)}
-                    disabled={isMigrating}
-                    className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer"
-                  >
-                    {lang === 'de' ? 'Abbrechen' : 'Cancel'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleExecuteMigration()}
-                    disabled={isMigrating}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
-                  >
-                    {isMigrating && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                    <span>
-                      {lang === 'de' ? 'Jetzt im Sheet ausführen' : 'Apply to Sheet now'}
-                    </span>
-                  </button>
+                  <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/90 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setActiveMigrationAlert(null)}
+                      disabled={isMigrating}
+                      className="w-full sm:w-auto px-3 py-2 sm:py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer"
+                    >
+                      {lang === 'de' ? 'Abbrechen' : 'Cancel'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleExecuteMigration()}
+                      disabled={isMigrating}
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                    >
+                      {isMigrating && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      <span>
+                        {lang === 'de' ? 'Jetzt im Sheet ausführen' : 'Apply to Sheet now'}
+                      </span>
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            );
+            return typeof document !== 'undefined' ? createPortal(dialogNode, document.body) : dialogNode;
+          })()}
 
         </div>
       );
