@@ -2,8 +2,8 @@
 // Do not edit manually; update lab metadata in src/data/pricingPlansFallback.ts.
 import type { ApiTokenPriceItem, GroundingSource, LabPlanInfo } from '../types/pricingMonitor';
 
-export const DEFAULT_PRICING_SNAPSHOT_DATE = "2026-12-18T14:17:49.330Z";
-export const DEFAULT_API_TOKEN_SNAPSHOT_DATE = "2026-12-18T14:17:26.425Z";
+export const DEFAULT_PRICING_SNAPSHOT_DATE = "2026-12-19T09:56:28.688Z";
+export const DEFAULT_API_TOKEN_SNAPSHOT_DATE = "2026-12-19T09:56:25.516Z";
 
 export const DEFAULT_LAB_PLANS: LabPlanInfo[] = [
   {
@@ -516,7 +516,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     ],
     "costPerTaskEffort": "Max",
     "aaIntelligenceIndex": 61.5,
-    "timePerTaskSec": 908
+    "timePerTaskSec": 977
   },
   {
     "id": "openai:openai/gpt-6.2-sol",
@@ -539,7 +539,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     ],
     "costPerTaskEffort": "Max",
     "aaIntelligenceIndex": 53.8,
-    "timePerTaskSec": 716
+    "timePerTaskSec": 718
   },
   {
     "id": "openai:openai/gpt-6-luna",
@@ -562,7 +562,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     ],
     "costPerTaskEffort": "Max",
     "aaIntelligenceIndex": 24.4,
-    "timePerTaskSec": 636
+    "timePerTaskSec": 634
   },
   {
     "id": "anthropic:anthropic/claude-fable-5.2",
@@ -585,7 +585,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     ],
     "costPerTaskEffort": "Max",
     "aaIntelligenceIndex": 61.6,
-    "timePerTaskSec": 3064
+    "timePerTaskSec": 3074
   },
   {
     "id": "anthropic:anthropic/claude-sonnet-5.5",
@@ -608,7 +608,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     ],
     "costPerTaskEffort": "Max",
     "aaIntelligenceIndex": 52,
-    "timePerTaskSec": 2330
+    "timePerTaskSec": 2333
   },
   {
     "id": "anthropic:anthropic/claude-haiku-5.5",
@@ -631,7 +631,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     ],
     "costPerTaskEffort": "Max",
     "aaIntelligenceIndex": 34.1,
-    "timePerTaskSec": 1082
+    "timePerTaskSec": 1092
   },
   {
     "id": "google:google/gemini-4-carbon",
@@ -654,7 +654,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     ],
     "costPerTaskEffort": "High",
     "aaIntelligenceIndex": 55.1,
-    "timePerTaskSec": 1643
+    "timePerTaskSec": 1550
   },
   {
     "id": "google:google/gemini-4-neon",
@@ -677,42 +677,45 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     ],
     "costPerTaskEffort": "Xhigh",
     "aaIntelligenceIndex": 59.1,
-    "timePerTaskSec": 1295
+    "timePerTaskSec": 1255
   },
   {
-    "id": "google:google/gemini-nano-banana-3",
-    "openRouterId": "google/gemini-nano-banana-3",
+    "id": "google:google/gemini-helium",
+    "openRouterId": "google/gemini-helium",
     "lab": "Google",
     "labDisplay": "Google (Gemini)",
     "group": "core6",
-    "modelName": "Nano Banana 3",
-    "tier": "fast",
+    "modelName": "Gemini Helium",
+    "tier": "balanced",
     "inputPer1M": 1.5,
     "outputPer1M": 7.5,
     "blendedPer1M": 3,
-    "contextLength": 131072,
+    "contextLength": 1048576,
     "consoleUrl": "https://ai.google.dev/gemini-api/docs/pricing",
-    "releasedAt": "2026-12-08"
+    "releasedAt": "2026-12-18",
+    "costPerTaskUsd": 3.8,
+    "costPerTaskRangeUsd": [
+      0.15,
+      3.8
+    ],
+    "costPerTaskEffort": "Xhigh",
+    "aaIntelligenceIndex": 54.8,
+    "timePerTaskSec": 649
   },
   {
-    "id": "meta:meta/muse-spark-open",
-    "openRouterId": "meta/muse-spark-open",
+    "id": "meta:meta/muse-glimmer-1.5",
+    "openRouterId": "meta/muse-glimmer-1.5",
     "lab": "Meta",
     "labDisplay": "Meta (Muse / Llama)",
     "group": "core6",
-    "modelName": "Muse Spark Open",
+    "modelName": "Muse Glimmer 1.5",
     "tier": "flagship",
-    "inputPer1M": 1.25,
-    "outputPer1M": 4.25,
-    "blendedPer1M": 2,
+    "inputPer1M": 0.3,
+    "outputPer1M": 1.2,
+    "blendedPer1M": 0.525,
     "contextLength": 1048576,
     "consoleUrl": "https://dev.meta.ai/",
-    "releasedAt": "2026-10-15",
-    "costPerTaskUsd": 1.766,
-    "costPerTaskRangeUsd": null,
-    "costPerTaskEffort": "Xhigh",
-    "aaIntelligenceIndex": 24.9,
-    "timePerTaskSec": 321
+    "releasedAt": "2026-12-18"
   },
   {
     "id": "meta:meta/muse-ember",
@@ -732,7 +735,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     "costPerTaskRangeUsd": null,
     "costPerTaskEffort": "Max",
     "aaIntelligenceIndex": 37.1,
-    "timePerTaskSec": 496
+    "timePerTaskSec": 443
   },
   {
     "id": "meta:meta/muse-ember-1.1",
@@ -752,7 +755,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     "costPerTaskRangeUsd": null,
     "costPerTaskEffort": "Max",
     "aaIntelligenceIndex": 37.1,
-    "timePerTaskSec": 496
+    "timePerTaskSec": 443
   },
   {
     "id": "spacexsi:x-ai/grok-4.7",
@@ -775,7 +778,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     ],
     "costPerTaskEffort": "Xhigh",
     "aaIntelligenceIndex": 34,
-    "timePerTaskSec": 1229
+    "timePerTaskSec": 1226
   },
   {
     "id": "spacexsi:x-ai/grok-4.3",
@@ -809,7 +812,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     "costPerTaskUsd": 4.594,
     "costPerTaskRangeUsd": null,
     "aaIntelligenceIndex": 43.1,
-    "timePerTaskSec": 2267
+    "timePerTaskSec": 2293
   },
   {
     "id": "moonshot:moonshotai/kimi-k3.1-pro",
@@ -828,7 +831,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     "costPerTaskUsd": 4.594,
     "costPerTaskRangeUsd": null,
     "aaIntelligenceIndex": 43.1,
-    "timePerTaskSec": 2267
+    "timePerTaskSec": 2293
   },
   {
     "id": "alibaba:qwen/qwen4-max",
@@ -847,7 +850,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     "costPerTaskUsd": 3.715,
     "costPerTaskRangeUsd": null,
     "aaIntelligenceIndex": 39.2,
-    "timePerTaskSec": 1395
+    "timePerTaskSec": 1424
   },
   {
     "id": "alibaba:qwen/qwen4-35b-a3b",
@@ -857,9 +860,9 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     "group": "extended",
     "modelName": "Qwen4 35B A3B",
     "tier": "fast",
-    "inputPer1M": 0.06,
-    "outputPer1M": 0.36,
-    "blendedPer1M": 0.135,
+    "inputPer1M": 0.02,
+    "outputPer1M": 0.15,
+    "blendedPer1M": 0.053,
     "contextLength": 1048576,
     "consoleUrl": "https://www.alibabacloud.com/help/en/model-studio/models",
     "releasedAt": "2026-12-04",
@@ -870,7 +873,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     ],
     "costPerTaskEffort": "Xhigh",
     "aaIntelligenceIndex": 23.9,
-    "timePerTaskSec": 2742
+    "timePerTaskSec": 2824
   },
   {
     "id": "deepseek:deepseek/deepseek-v4-pro-0813",
@@ -903,17 +906,20 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     "group": "extended",
     "modelName": "DeepSeek V4.1 Flash",
     "tier": "fast",
-    "inputPer1M": 0.034,
+    "inputPer1M": 0.15,
     "outputPer1M": 0.6,
-    "blendedPer1M": 0.176,
+    "blendedPer1M": 0.262,
     "contextLength": 1048576,
     "consoleUrl": "https://api-docs.deepseek.com/quick_start/pricing",
     "releasedAt": "2026-12-14",
     "costPerTaskUsd": 0.975,
-    "costPerTaskRangeUsd": null,
+    "costPerTaskRangeUsd": [
+      0.959,
+      0.975
+    ],
     "costPerTaskEffort": "Max",
     "aaIntelligenceIndex": 37.7,
-    "timePerTaskSec": 1003
+    "timePerTaskSec": 1010
   },
   {
     "id": "z.ai:z-ai/glm-5.4",
@@ -936,7 +942,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     ],
     "costPerTaskEffort": "Max",
     "aaIntelligenceIndex": 37.2,
-    "timePerTaskSec": 929
+    "timePerTaskSec": 913
   },
   {
     "id": "z.ai:z-ai/glm-5.3-flash",
@@ -956,7 +962,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     "costPerTaskRangeUsd": null,
     "costPerTaskEffort": "Max",
     "aaIntelligenceIndex": 25.9,
-    "timePerTaskSec": 2140
+    "timePerTaskSec": 2154
   },
   {
     "id": "minimax:minimax/minimax-m4",
@@ -979,7 +985,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     ],
     "costPerTaskEffort": "Max",
     "aaIntelligenceIndex": 42.7,
-    "timePerTaskSec": 2120
+    "timePerTaskSec": 2187
   },
   {
     "id": "minimax:minimax/minimax-m3.1-flash",
@@ -1018,7 +1024,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     "costPerTaskRangeUsd": null,
     "costPerTaskEffort": "High",
     "aaIntelligenceIndex": 24.4,
-    "timePerTaskSec": 975
+    "timePerTaskSec": 932
   },
   {
     "id": "mistral:mistralai/mistral-5-flash",
@@ -1034,11 +1040,11 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     "contextLength": 1048576,
     "consoleUrl": "https://mistral.ai/pricing#api-pricing",
     "releasedAt": "2026-12-17",
-    "costPerTaskUsd": 0.983,
+    "costPerTaskUsd": 0.991,
     "costPerTaskRangeUsd": null,
     "costPerTaskEffort": "Max",
     "aaIntelligenceIndex": 36.7,
-    "timePerTaskSec": 568
+    "timePerTaskSec": 634
   },
   {
     "id": "xiaomi:xiaomi/mimo-v2.6-pro",
@@ -1057,7 +1063,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     "costPerTaskUsd": 0.323,
     "costPerTaskRangeUsd": null,
     "aaIntelligenceIndex": 27.4,
-    "timePerTaskSec": 3067
+    "timePerTaskSec": 3142
   },
   {
     "id": "xiaomi:xiaomi/mimo-v2.6-flash",

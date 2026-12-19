@@ -61,8 +61,8 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
       "medium": "Flash-Lite",
       "large": "Flash",
       "massive": "Hydrogen",
-      "colossal": "Neon",
-      "planetary": "Argon",
+      "colossal": "Helium",
+      "planetary": "Neon",
       "singularity": "Carbon/Titanium",
       "godTier": ""
     },
