@@ -234,9 +234,43 @@ function auditSubtitleText(current: string): {
  * Strictly preserves `---` section dividers and `- Heading:` structure so both
  * Google Sheets formatting and CsvNotesSection app colors/anchors stay 100% intact.
  */
+interface ActiveNotesBenchmarkVersions {
+  aaIq?: string;
+  vals?: string;
+}
+
+function extractActiveBenchmarkVersionsFromNotesRow(
+  rawRows: string[][],
+  colStoryline: number
+): ActiveNotesBenchmarkVersions {
+  const out: ActiveNotesBenchmarkVersions = {};
+  const maxCol = Math.max(10, Math.min(colStoryline, 40));
+  const candidateRows = [32, 31, 33, 1, 0];
+  for (const rIdx of candidateRows) {
+    const row = rawRows[rIdx];
+    if (!row) continue;
+    for (let c = 0; c < Math.min(row.length, maxCol); c++) {
+      const cell = String(row[c] || '').replace(/\s+/g, ' ').trim();
+      if (!cell) continue;
+      const low = cell.toLowerCase();
+      if (!out.aaIq && (low.includes('intel') || low.includes('aa-ii') || /\biq\b/.test(low))) {
+        const m = cell.match(/\bv(\d+(?:\.\d+)*)\b/i);
+        if (m?.[1]) out.aaIq = `v${m[1]}`;
+      }
+      if (!out.vals && low.includes('vals')) {
+        const m = cell.match(/\bv(\d+(?:\.\d+)*)\b/i);
+        if (m?.[1]) out.vals = `v${m[1]}`;
+      }
+    }
+    if (out.aaIq && out.vals) break;
+  }
+  return out;
+}
+
 function auditHowToReadText(
   current: string,
-  storylineColLetter: string
+  storylineColLetter: string,
+  activeVersions: ActiveNotesBenchmarkVersions = {}
 ): {
   proposed: string;
   reasons: SheetNoteChangeReason[];
@@ -284,12 +318,14 @@ function auditHowToReadText(
   }
 
   // 3. Final Score (formerly NEW) weighting: update outdated 8-benchmark or 13.1% description to 9 benchmarks (0.5x IQ, Excel & Vals + MMMU-Pro²/100 -> /7.5)
+  const targetAaVer = activeVersions.aaIq || 'v5.1';
+  const targetValsVer = activeVersions.vals || 'v2.3';
   const oldNewPattern =
     /- NEW: Averages all benchmarks detailed above except SimpleBench and MMMU-Pro, as those two are saturated\.([^\n]*?)The non-hallucination-rate weight is 13\.1%\./;
   if (oldNewPattern.test(next)) {
     next = next.replace(
       oldNewPattern,
-      '- Final Score: Weighted average of all 9 active benchmarks above (excluding SimpleBench). IQ (AA-II v5), Data Analysis (Excel) and Economic & Legal Work (Vals v2.2) each carry 0.5× weight to avoid double-counting overlapping measures, while the other 6 domain benchmarks carry 1.0× each (with MMMU-Pro power-stretched via x²/100; total weight = 7.5).$1The direct non-hallucination-rate weight is 13.3% (1/7.5), and together with Integrity & Honesty (1/7.5), truthfulness accounts for 26.7%.'
+      `- Final Score: Weighted average of all 9 active benchmarks above (excluding SimpleBench). IQ (AA-II ${targetAaVer}), Data Analysis (Excel) and Economic & Legal Work (Vals ${targetValsVer}) each carry 0.5× weight to avoid double-counting overlapping measures, while the other 6 domain benchmarks carry 1.0× each (with MMMU-Pro power-stretched via x²/100; total weight = 7.5).$1The direct non-hallucination-rate weight is 13.3% (1/7.5), and together with Integrity & Honesty (1/7.5), truthfulness accounts for 26.7%.`
     );
     reasons.push({
       id: 'how-new-weights',
@@ -306,6 +342,41 @@ function auditHowToReadText(
       labelDe: 'Bezeichnung „NEW“ → „Final Score“ angepasst',
       labelEn: 'Rename "NEW" label to "Final Score"',
     });
+  }
+
+  // 4. Sync AA-II and Vals version tags inside the "- Final Score:" line against the active Sheet headers
+  const finalScoreLineRe = /^(- Final Score:[^\n]*)$/m;
+  const finalLineMatch = next.match(finalScoreLineRe);
+  if (finalLineMatch) {
+    let updatedLine = finalLineMatch[1];
+    const verUpdatesDe: string[] = [];
+    const verUpdatesEn: string[] = [];
+    if (activeVersions.aaIq) {
+      const aaTagRe = /\(AA-II\s+v\d+(?:\.\d+)*\)/i;
+      const m = updatedLine.match(aaTagRe);
+      if (m && m[0].toLowerCase() !== `(aa-ii ${activeVersions.aaIq.toLowerCase()})`) {
+        updatedLine = updatedLine.replace(aaTagRe, `(AA-II ${activeVersions.aaIq})`);
+        verUpdatesDe.push(`AA-II → ${activeVersions.aaIq}`);
+        verUpdatesEn.push(`AA-II → ${activeVersions.aaIq}`);
+      }
+    }
+    if (activeVersions.vals) {
+      const valsTagRe = /\(Vals\s+v\d+(?:\.\d+)*\)/i;
+      const m = updatedLine.match(valsTagRe);
+      if (m && m[0].toLowerCase() !== `(vals ${activeVersions.vals.toLowerCase()})`) {
+        updatedLine = updatedLine.replace(valsTagRe, `(Vals ${activeVersions.vals})`);
+        verUpdatesDe.push(`Vals → ${activeVersions.vals}`);
+        verUpdatesEn.push(`Vals → ${activeVersions.vals}`);
+      }
+    }
+    if (updatedLine !== finalLineMatch[1]) {
+      next = next.replace(finalLineMatch[1], updatedLine);
+      reasons.push({
+        id: 'how-final-score-versions',
+        labelDe: `Versionsangaben im Final Score aktualisiert (${verUpdatesDe.join(', ')})`,
+        labelEn: `Update benchmark versions in Final Score (${verUpdatesEn.join(', ')})`,
+      });
+    }
   }
 
   // 5. Storyline column letter: fix outdated "column O" -> dynamic actual column (e.g. "column AE")
@@ -406,9 +477,11 @@ export function buildSheetNotesAuditReport(
   // 2. How to read this (C34)
   if (located.notesRowNumber && located.section1Text) {
     const colLetter = columnIndexToLetter(located.section1Col);
+    const activeVersions = extractActiveBenchmarkVersionsFromNotesRow(rawRows, layout.colStoryline);
     const { proposed, reasons } = auditHowToReadText(
       located.section1Text,
-      storylineColLetter
+      storylineColLetter,
+      activeVersions
     );
     const hasChanges = proposed !== located.section1Text;
     items.push({

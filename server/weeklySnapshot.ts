@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { writeFileAtomic } from './utils/atomicFileWrite.ts';
 import { DIRECT_EXPORT_CSV_URL, RAW_CSV_URL } from '../src/data/rawCsvFallback.ts';
 import type { ApiTokenPriceItem, GroundingSource, LabPlanInfo } from '../src/types/pricingMonitor.ts';
 import { fetchLabsGridFromPublishedHtml } from './labsGrid.ts';
@@ -46,7 +47,7 @@ async function readCachedSnapshot(): Promise<WeeklyFallbackSnapshot | null> {
 async function writeCachedSnapshot(snapshot: WeeklyFallbackSnapshot): Promise<void> {
   inMemorySnapshot = snapshot;
   try {
-    await fs.writeFile(CACHE_FILE_PATH, JSON.stringify(snapshot), 'utf-8');
+    await writeFileAtomic(CACHE_FILE_PATH, JSON.stringify(snapshot));
   } catch (err) {
     console.warn('Could not persist weekly fallback snapshot:', err);
   }

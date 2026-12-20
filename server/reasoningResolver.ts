@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { writeFileAtomic } from './utils/atomicFileWrite.ts';
 import type {
   AaLeaderboardModel,
   ReasoningLevel,
@@ -301,7 +302,7 @@ async function loadAaPageCache(): Promise<Record<string, AaPageReasoningCacheEnt
 
 async function saveAaPageCache(cache: Record<string, AaPageReasoningCacheEntry>): Promise<void> {
   try {
-    await fs.writeFile(AA_PAGE_CACHE_PATH, JSON.stringify(cache), 'utf8');
+    await writeFileAtomic(AA_PAGE_CACHE_PATH, JSON.stringify(cache));
   } catch {
     // non-fatal disk cache write
   }

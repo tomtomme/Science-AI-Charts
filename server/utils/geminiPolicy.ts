@@ -15,15 +15,18 @@ import { GoogleGenAI } from '@google/genai';
  *    context to free-tier Gemini models when LLM extraction/synthesis is needed.
  *
  * 3. Preferred free-tier Gemini model order (no paid grounding tools):
- *    - Primary fast JSON/text extraction: `gemini-3.1-flash-lite`
+ *    - Primary fast JSON/text extraction: `gemini-helium`
  *    - Secondary fallback:                `gemini-4-hydrogen`
+ *    - Tertiary fast-lite fallbacks:      `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`
  */
 
 export const GOOGLE_SEARCH_GROUNDING_ENABLED = false as const;
 
 export const FREE_TIER_GEMINI_MODELS = [
-  'gemini-3.1-flash-lite',
+  'gemini-helium',
   'gemini-4-hydrogen',
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
 ] as const;
 
 export type FreeTierGeminiModel = (typeof FREE_TIER_GEMINI_MODELS)[number];

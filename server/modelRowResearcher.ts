@@ -151,28 +151,34 @@ export function upgradeToDirectApiKeyUrl(rawUrl: string): string {
 }
 
 const PRIVATE_OR_LOCAL_HOST_RE =
-  /^(?:localhost|127(?:\.\d{1,3}){3}|10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}|0\.0\.0\.0|\[?::1\]?|.*\.local|.*\.internal)$/i;
+  /^(?:localhost|127(?:\.\d{1,3}){3}|10(?:\.\d{1,3}){3}|169\.254(?:\.\d{1,3}){2}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])(?:\.\d{1,3}){2}|0\.0\.0\.0|\[?::1\]?|\[?::\]?|\[?fe[89ab][0-9a-f]:.*|\[?f[cd][0-9a-f]{2}:.*|\[?::ffff:.*|metadata\.google\.internal|.*\.local|.*\.internal)$/i;
+
+function isSafePublicProbeUrl(rawUrl: string): URL | null {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    if (!parsed.hostname || PRIVATE_OR_LOCAL_HOST_RE.test(parsed.hostname)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
 
 /**
- * Verifies that an LLM-suggested HTTP(S) URL points to a live, reachable host/page
- * (rejecting 404/410/5xx, DNS failures, timeouts, and private/localhost targets).
+ * Verifies that an LLM-suggested HTTP(S) URL points to a live, reachable public host/page
+ * (rejecting 404/410/5xx, DNS failures, timeouts, private/link-local/metadata targets, and
+ * redirects pointing to internal addresses).
  * Status 2xx/3xx and bot/auth gates (401/403/405/429) count as reachable.
  */
 async function verifyHttpUrlReachable(rawUrl: string): Promise<string> {
   const clean = sanitizeHttpUrl(rawUrl);
   if (!clean) return '';
 
-  let parsed: URL;
-  try {
-    parsed = new URL(clean);
-  } catch {
-    return '';
-  }
-  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return '';
-  if (!parsed.hostname || PRIVATE_OR_LOCAL_HOST_RE.test(parsed.hostname)) return '';
+  const initialParsed = isSafePublicProbeUrl(clean);
+  if (!initialParsed) return '';
 
   const isStatusReachable = (status: number): boolean =>
-    (status >= 200 && status < 400) ||
+    (status >= 200 && status < 300) ||
     status === 401 ||
     status === 403 ||
     status === 405 ||
@@ -184,29 +190,44 @@ async function verifyHttpUrlReachable(rawUrl: string): Promise<string> {
     Accept: 'text/html,application/xhtml+xml,application/json,*/*;q=0.8',
   };
 
+  const probeWithSafeRedirects = async (method: 'HEAD' | 'GET'): Promise<number | null> => {
+    let currentUrl = initialParsed.href;
+    for (let hop = 0; hop < 4; hop++) {
+      const res = await fetch(currentUrl, {
+        method,
+        redirect: 'manual',
+        headers,
+        signal: AbortSignal.timeout(3500),
+      });
+      if (method === 'GET') {
+        await res.body?.cancel().catch(() => {});
+      }
+      if (res.status >= 300 && res.status < 400) {
+        const loc = res.headers.get('location');
+        if (!loc) return res.status;
+        const nextUrl = isSafePublicProbeUrl(new URL(loc, currentUrl).href);
+        if (!nextUrl) return null;
+        currentUrl = nextUrl.href;
+        continue;
+      }
+      return res.status;
+    }
+    return null;
+  };
+
   try {
-    const headRes = await fetch(clean, {
-      method: 'HEAD',
-      redirect: 'follow',
-      headers,
-      signal: AbortSignal.timeout(3500),
-    });
-    if (isStatusReachable(headRes.status)) return clean;
-    if (headRes.status === 404 || headRes.status === 410) return '';
+    const headStatus = await probeWithSafeRedirects('HEAD');
+    if (headStatus !== null) {
+      if (isStatusReachable(headStatus)) return clean;
+      if (headStatus === 404 || headStatus === 410) return '';
+    }
   } catch {
     // Fall through to lightweight GET probe (some hosts drop HEAD connections)
   }
 
   try {
-    const getRes = await fetch(clean, {
-      method: 'GET',
-      redirect: 'follow',
-      headers,
-      signal: AbortSignal.timeout(3500),
-    });
-    // Cancel body immediately so we don't download large pages
-    await getRes.body?.cancel().catch(() => {});
-    return isStatusReachable(getRes.status) ? clean : '';
+    const getStatus = await probeWithSafeRedirects('GET');
+    return getStatus !== null && isStatusReachable(getStatus) ? clean : '';
   } catch {
     return '';
   }
@@ -2070,13 +2091,13 @@ Context:
 ${contextLines}`;
 
     let lastErrMsg = '';
-    for (const model of ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'] as const) {
+    for (const model of ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'] as const) {
       try {
         const res = await ai.models.generateContent({
           model,
           contents: promptText,
           config: {
-            ...(model === 'gemini-4-hydrogen' ? { seed: 42 } : { temperature: 0 }),
+            ...(model === 'gemini-helium' || model === 'gemini-4-hydrogen' ? { seed: 42 } : { temperature: 0 }),
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,

@@ -20,8 +20,9 @@ import {
  * Strictly NO Google Search Grounding (project policy).
  */
 const AUDIT_GEMINI_MODELS = [
-  'gemini-3.5-flash-lite',
+  'gemini-helium',
   'gemini-4-hydrogen',
+  'gemini-3.5-flash-lite',
 ] as const;
 
 interface RuleMatch {
@@ -51,16 +52,13 @@ async function fetchOpenRouterCatalog(): Promise<OpenRouterCatalogEntry[]> {
   }
 
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 10_000);
     const res = await fetch('https://openrouter.ai/api/v1/models', {
-      signal: controller.signal,
+      signal: AbortSignal.timeout(10_000),
       headers: {
         Accept: 'application/json',
         'User-Agent': 'Science-AI-Charts/1.0',
       },
     });
-    clearTimeout(timer);
     if (!res.ok) return [];
     const json = (await res.json()) as { data?: Array<Record<string, unknown>> };
     const entries: OpenRouterCatalogEntry[] = (json.data || [])
@@ -260,6 +258,15 @@ function evaluateDeterministicRule(row: ChatLinkAuditInputRow): RuleMatch | null
         confidence: 'high',
         reasonDe: 'Gemini Ultra sowie Gemini 4 Argon/Neon/Carbon sind kostenpflichtige Pro-/Ultra- bzw. API-Stufen (kein Free-Chat).',
         reasonEn: 'Gemini Ultra and Gemini 4 Argon/Neon/Carbon are paid Pro/Ultra or API-only tiers.',
+      };
+    }
+    if (/\bhelium\b/i.test(nameLow)) {
+      return {
+        verdict: 'switch_to_free_chat',
+        proposedChatUrl: 'https://aistudio.google.com',
+        confidence: 'high',
+        reasonDe: 'Gemini Helium ist ohne Abo kostenlos in Google AI Studio nutzbar.',
+        reasonEn: 'Gemini Helium is available for free without a subscription in Google AI Studio.',
       };
     }
     if (/\b(?:flash|hydrogen)\b/i.test(nameLow)) {

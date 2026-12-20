@@ -237,8 +237,8 @@ export interface NewModelRowDraft {
     simpleBench: ResearchedBenchmarkCell;
     integrity: ResearchedBenchmarkCell;
   };
-  /** Official historical Vals archive scores (v2.2, v2.1, v2, v1) to write in bold into archive columns on insert. */
-  valsArchiveScores?: Partial<Record<'v2.2' | 'v2.1' | 'v2' | 'v1', number>>;
+  /** Official historical Vals archive scores (e.g. v2.3, v2.2, v2.1, v2, v1) to write in bold into archive columns on insert. */
+  valsArchiveScores?: Record<string, number>;
   researchTier: 'gemini_grounded' | 'gemini_free' | 'deterministic';
   researchNote?: string;
   sources: Array<{ title: string; uri: string }>;
@@ -255,8 +255,8 @@ export interface ModelResearchRequest {
   releaseDateHint?: string;
   isOpenWeightsHint?: boolean;
   knownScores?: Partial<Record<keyof NewModelRowDraft['benchmarks'], number | null>>;
-  /** Optional historical Vals archive scores (v2.2..v1) when creating a row from an archive-only Vals model. */
-  valsArchiveScores?: Partial<Record<'v2.2' | 'v2.1' | 'v2' | 'v1', number>>;
+  /** Optional historical Vals archive scores (e.g. v2.3..v1) when creating a row from an archive-only Vals model. */
+  valsArchiveScores?: Record<string, number>;
   existingCompanies?: Array<{ name: string; flag: string; domain?: string }>;
 }
 

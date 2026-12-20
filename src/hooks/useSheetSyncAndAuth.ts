@@ -308,7 +308,15 @@ export function useSheetSyncAndAuth(onSignedOut?: () => void, shouldLoadLabs = f
             : 'Google-Anmeldung fehlgeschlagen. Bitte erneut versuchen.'
         );
       }
-      console.error('Google sign-in failed:', err);
+      const isExpectedPopupOutcome =
+        code === 'auth/popup-blocked' ||
+        code === 'auth/popup-closed-by-user' ||
+        code === 'auth/cancelled-popup-request';
+      if (isExpectedPopupOutcome) {
+        console.warn('Google sign-in popup interrupted:', code);
+      } else {
+        console.error('Google sign-in failed:', err);
+      }
     } finally {
       setIsSigningIn(false);
     }

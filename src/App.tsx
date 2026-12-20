@@ -1487,6 +1487,7 @@ export default function App() {
               isOpen={isImputationModalOpen}
               onClose={handleCloseImputationMethodology}
               lang={lang}
+              loadedData={syncAuth.loadedData}
             />
           </Suspense>
         </AppErrorBoundary>

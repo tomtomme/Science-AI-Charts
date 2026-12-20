@@ -130,12 +130,57 @@ export const initGoogleAuth = (
   };
 };
 
+let popupResolverWarmPromise: Promise<void> | null = null;
+let popupResolverWarmed = false;
+
+export function isGoogleAuthReady(): boolean {
+  return Boolean(loadedRuntime && popupResolverWarmed);
+}
+
+/**
+ * Preloads the Firebase Auth SDK and proactively initializes Firebase's hidden popup
+ * redirect iframe (`_popupRedirectResolver._initialize`).
+ *
+ * Firebase only runs proactive iframe initialization on Safari/iOS/mobile, NOT on Firefox
+ * desktop. If `signInWithPopup` has to dynamically import Firebase Auth or load the hidden
+ * auth iframe *after* the user clicks the button, Firefox expires the transient user-gesture
+ * activation and blocks `window.open()` with `auth/popup-blocked`.
+ */
+export async function preloadGoogleAuth(): Promise<void> {
+  if (loadedRuntime && popupResolverWarmed) return;
+  if (!popupResolverWarmPromise) {
+    popupResolverWarmPromise = (async () => {
+      const { auth } = await getFirebaseAuthRuntime();
+      await auth.authStateReady();
+      const resolver = (
+        auth as unknown as {
+          _popupRedirectResolver?: { _initialize?: (authInstance: Auth) => Promise<unknown> };
+        }
+      )._popupRedirectResolver;
+      if (resolver && typeof resolver._initialize === 'function') {
+        try {
+          await resolver._initialize(auth);
+        } catch {
+          // Non-fatal: signInWithPopup will still attempt initialization on click
+        }
+      }
+      popupResolverWarmed = true;
+    })().catch((err) => {
+      popupResolverWarmPromise = null;
+      throw err;
+    });
+  }
+  await popupResolverWarmPromise;
+}
+
 export const googleSignIn = async (): Promise<{ user: User; accessToken: string } | null> => {
   try {
     isSigningIn = true;
-    const { auth, provider, authSdk } = await getFirebaseAuthRuntime();
-    const result = await authSdk.signInWithPopup(auth, provider);
-    const credential = authSdk.GoogleAuthProvider.credentialFromResult(result);
+    // CRITICAL: When preloaded, avoid any `await` before calling `signInWithPopup` so
+    // browsers (especially Firefox & Safari) preserve the synchronous click user gesture.
+    const runtime = loadedRuntime ?? (await getFirebaseAuthRuntime());
+    const result = await runtime.authSdk.signInWithPopup(runtime.auth, runtime.provider);
+    const credential = runtime.authSdk.GoogleAuthProvider.credentialFromResult(result);
     if (!credential?.accessToken) {
       throw new Error('Failed to obtain Google Workspace OAuth access token from sign-in.');
     }

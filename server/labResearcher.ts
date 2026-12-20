@@ -349,13 +349,20 @@ ${labsListText}`;
     timeoutMs: number;
     delayMs: number;
   }> = [
-    { model: 'gemini-3.1-flash-lite', timeoutMs: 20000, delayMs: 0 },
+    {
+      model: 'gemini-helium',
+      thinkingLevel: ThinkingLevel.LOW,
+      timeoutMs: 25000,
+      delayMs: 0,
+    },
     {
       model: 'gemini-4-hydrogen',
       thinkingLevel: ThinkingLevel.LOW,
       timeoutMs: 25000,
       delayMs: 1200,
     },
+    { model: 'gemini-3.5-flash-lite', timeoutMs: 20000, delayMs: 1200 },
+    { model: 'gemini-3.1-flash-lite', timeoutMs: 20000, delayMs: 1200 },
   ];
 
   let parsed: { drafts?: Array<Partial<ResearchedLabDraft>> } | null = null;

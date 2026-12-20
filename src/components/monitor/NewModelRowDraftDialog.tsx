@@ -441,10 +441,18 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = Rea
                     ? 'Vals-Archivspalten (wird fett eingetragen):'
                     : 'Vals archive columns (written in bold):'}
                 </span>
-                {(['v2.2', 'v2.1', 'v2', 'v1'] as const)
-                  .filter((v) => typeof form.valsArchiveScores?.[v] === 'number')
-                  .map((v) => {
-                    const val = form.valsArchiveScores?.[v] as number;
+                {Object.entries(form.valsArchiveScores)
+                  .filter(([, val]) => typeof val === 'number' && Number.isFinite(val))
+                  .sort(([a], [b]) => {
+                    const pa = a.replace(/^v/i, '').split('.').map(Number);
+                    const pb = b.replace(/^v/i, '').split('.').map(Number);
+                    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+                      const diff = (pb[i] ?? 0) - (pa[i] ?? 0);
+                      if (diff !== 0) return diff;
+                    }
+                    return b.localeCompare(a);
+                  })
+                  .map(([v, val]) => {
                     const fmt = lang === 'de' ? val.toFixed(2).replace('.', ',') : val.toFixed(2);
                     return (
                       <span

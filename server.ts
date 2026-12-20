@@ -231,10 +231,18 @@ async function createAppServer() {
     }
   });
 
+  const MAX_MONITOR_MODELS = 800;
+  const MAX_PREF_IDS = 500;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const boundModels = (raw: unknown): any[] | undefined =>
+    Array.isArray(raw) ? raw.slice(0, MAX_MONITOR_MODELS) : undefined;
+  const boundIds = (raw: unknown): string[] | undefined =>
+    Array.isArray(raw) ? raw.slice(0, MAX_PREF_IDS).map((s) => String(s || '')) : undefined;
+
   app.post('/api/pricing-monitor/check', requireAuthenticatedUser, aiEndpointLimiter, async (req, res) => {
     try {
       const { runPricingCheck } = await import('./server/pricingMonitor.ts');
-      const models = Array.isArray(req.body?.models) ? req.body.models : undefined;
+      const models = boundModels(req.body?.models);
       const trigger = req.body?.trigger === 'daily_auto' ? 'daily_auto' : 'manual';
       const report = await runPricingCheck({ models, trigger });
       res.json({ report });
@@ -264,10 +272,10 @@ async function createAppServer() {
   app.post('/api/gdpx-monitor/check', requireAuthenticatedUser, monitorCheckLimiter, async (req, res) => {
     try {
       const { runGdpxCheck } = await import('./server/gdpxMonitor.ts');
-      const models = Array.isArray(req.body?.models) ? req.body.models : undefined;
+      const models = boundModels(req.body?.models);
       const trigger = req.body?.trigger === 'daily_auto' ? 'daily_auto' : 'manual';
       const replaceAll = req.body?.replaceAll === true;
-      const ignoredIds = replaceAll && Array.isArray(req.body?.ignoredIds) ? req.body.ignoredIds : undefined;
+      const ignoredIds = replaceAll ? boundIds(req.body?.ignoredIds) : undefined;
       const manualMappings =
         replaceAll && req.body?.manualMappings && typeof req.body.manualMappings === 'object'
           ? req.body.manualMappings
@@ -285,15 +293,15 @@ async function createAppServer() {
       const { updateGdpxPreferences } = await import('./server/gdpxMonitor.ts');
       const report = await updateGdpxPreferences({
         replaceAll: req.body?.replaceAll === true,
-        ignoredIds: Array.isArray(req.body?.ignoredIds) ? req.body.ignoredIds : undefined,
-        ignoreIds: Array.isArray(req.body?.ignoreIds) ? req.body.ignoreIds : undefined,
-        unignoreIds: Array.isArray(req.body?.unignoreIds) ? req.body.unignoreIds : undefined,
+        ignoredIds: boundIds(req.body?.ignoredIds),
+        ignoreIds: boundIds(req.body?.ignoreIds),
+        unignoreIds: boundIds(req.body?.unignoreIds),
         manualMappings:
           req.body?.manualMappings && typeof req.body.manualMappings === 'object'
             ? req.body.manualMappings
             : undefined,
-        unmapIds: Array.isArray(req.body?.unmapIds) ? req.body.unmapIds : undefined,
-        models: Array.isArray(req.body?.models) ? req.body.models : undefined,
+        unmapIds: boundIds(req.body?.unmapIds),
+        models: boundModels(req.body?.models),
       });
       res.json({ report });
     } catch (err) {
@@ -317,10 +325,10 @@ async function createAppServer() {
   app.post('/api/integrity-monitor/check', requireAuthenticatedUser, monitorCheckLimiter, async (req, res) => {
     try {
       const { runIntegrityCheck } = await import('./server/integrityMonitor.ts');
-      const models = Array.isArray(req.body?.models) ? req.body.models : undefined;
+      const models = boundModels(req.body?.models);
       const trigger = req.body?.trigger === 'daily_auto' ? 'daily_auto' : 'manual';
       const replaceAll = req.body?.replaceAll === true;
-      const ignoredIds = replaceAll && Array.isArray(req.body?.ignoredIds) ? req.body.ignoredIds : undefined;
+      const ignoredIds = replaceAll ? boundIds(req.body?.ignoredIds) : undefined;
       const manualMappings =
         replaceAll && req.body?.manualMappings && typeof req.body.manualMappings === 'object'
           ? req.body.manualMappings
@@ -338,15 +346,15 @@ async function createAppServer() {
       const { updateIntegrityPreferences } = await import('./server/integrityMonitor.ts');
       const report = await updateIntegrityPreferences({
         replaceAll: req.body?.replaceAll === true,
-        ignoredIds: Array.isArray(req.body?.ignoredIds) ? req.body.ignoredIds : undefined,
-        ignoreIds: Array.isArray(req.body?.ignoreIds) ? req.body.ignoreIds : undefined,
-        unignoreIds: Array.isArray(req.body?.unignoreIds) ? req.body.unignoreIds : undefined,
+        ignoredIds: boundIds(req.body?.ignoredIds),
+        ignoreIds: boundIds(req.body?.ignoreIds),
+        unignoreIds: boundIds(req.body?.unignoreIds),
         manualMappings:
           req.body?.manualMappings && typeof req.body.manualMappings === 'object'
             ? req.body.manualMappings
             : undefined,
-        unmapIds: Array.isArray(req.body?.unmapIds) ? req.body.unmapIds : undefined,
-        models: Array.isArray(req.body?.models) ? req.body.models : undefined,
+        unmapIds: boundIds(req.body?.unmapIds),
+        models: boundModels(req.body?.models),
       });
       res.json({ report });
     } catch (err) {
@@ -371,10 +379,10 @@ async function createAppServer() {
   app.post('/api/vals-monitor/check', requireAuthenticatedUser, monitorCheckLimiter, async (req, res) => {
     try {
       const { runValsCheck } = await import('./server/valsMonitor.ts');
-      const models = Array.isArray(req.body?.models) ? req.body.models : undefined;
+      const models = boundModels(req.body?.models);
       const trigger = req.body?.trigger === 'daily_auto' ? 'daily_auto' : 'manual';
       const replaceAll = req.body?.replaceAll === true;
-      const ignoredIds = replaceAll && Array.isArray(req.body?.ignoredIds) ? req.body.ignoredIds : undefined;
+      const ignoredIds = replaceAll ? boundIds(req.body?.ignoredIds) : undefined;
       const manualMappings =
         replaceAll && req.body?.manualMappings && typeof req.body.manualMappings === 'object'
           ? req.body.manualMappings
@@ -392,15 +400,15 @@ async function createAppServer() {
       const { updateValsPreferences } = await import('./server/valsMonitor.ts');
       const report = await updateValsPreferences({
         replaceAll: req.body?.replaceAll === true,
-        ignoredIds: Array.isArray(req.body?.ignoredIds) ? req.body.ignoredIds : undefined,
-        ignoreIds: Array.isArray(req.body?.ignoreIds) ? req.body.ignoreIds : undefined,
-        unignoreIds: Array.isArray(req.body?.unignoreIds) ? req.body.unignoreIds : undefined,
+        ignoredIds: boundIds(req.body?.ignoredIds),
+        ignoreIds: boundIds(req.body?.ignoreIds),
+        unignoreIds: boundIds(req.body?.unignoreIds),
         manualMappings:
           req.body?.manualMappings && typeof req.body.manualMappings === 'object'
             ? req.body.manualMappings
             : undefined,
-        unmapIds: Array.isArray(req.body?.unmapIds) ? req.body.unmapIds : undefined,
-        models: Array.isArray(req.body?.models) ? req.body.models : undefined,
+        unmapIds: boundIds(req.body?.unmapIds),
+        models: boundModels(req.body?.models),
       });
       res.json({ report });
     } catch (err) {
@@ -413,7 +421,7 @@ async function createAppServer() {
   app.post('/api/vals-monitor/archive-backfill', requireAuthenticatedUser, monitorCheckLimiter, async (req, res) => {
     try {
       const { fetchValsArchiveBackfill } = await import('./server/valsMonitor.ts');
-      const models = Array.isArray(req.body?.models) ? req.body.models : [];
+      const models = boundModels(req.body?.models) ?? [];
       const manualMappings =
         req.body?.manualMappings && typeof req.body.manualMappings === 'object'
           ? req.body.manualMappings
@@ -442,10 +450,10 @@ async function createAppServer() {
   app.post('/api/simplebench-monitor/check', requireAuthenticatedUser, monitorCheckLimiter, async (req, res) => {
     try {
       const { runSimpleBenchCheck } = await import('./server/simpleBenchMonitor.ts');
-      const models = Array.isArray(req.body?.models) ? req.body.models : undefined;
+      const models = boundModels(req.body?.models);
       const trigger = req.body?.trigger === 'daily_auto' ? 'daily_auto' : 'manual';
       const replaceAll = req.body?.replaceAll === true;
-      const ignoredIds = replaceAll && Array.isArray(req.body?.ignoredIds) ? req.body.ignoredIds : undefined;
+      const ignoredIds = replaceAll ? boundIds(req.body?.ignoredIds) : undefined;
       const manualMappings =
         replaceAll && req.body?.manualMappings && typeof req.body.manualMappings === 'object'
           ? req.body.manualMappings
@@ -463,15 +471,15 @@ async function createAppServer() {
       const { updateSimpleBenchPreferences } = await import('./server/simpleBenchMonitor.ts');
       const report = await updateSimpleBenchPreferences({
         replaceAll: req.body?.replaceAll === true,
-        ignoredIds: Array.isArray(req.body?.ignoredIds) ? req.body.ignoredIds : undefined,
-        ignoreIds: Array.isArray(req.body?.ignoreIds) ? req.body.ignoreIds : undefined,
-        unignoreIds: Array.isArray(req.body?.unignoreIds) ? req.body.unignoreIds : undefined,
+        ignoredIds: boundIds(req.body?.ignoredIds),
+        ignoreIds: boundIds(req.body?.ignoreIds),
+        unignoreIds: boundIds(req.body?.unignoreIds),
         manualMappings:
           req.body?.manualMappings && typeof req.body.manualMappings === 'object'
             ? req.body.manualMappings
             : undefined,
-        unmapIds: Array.isArray(req.body?.unmapIds) ? req.body.unmapIds : undefined,
-        models: Array.isArray(req.body?.models) ? req.body.models : undefined,
+        unmapIds: boundIds(req.body?.unmapIds),
+        models: boundModels(req.body?.models),
       });
       res.json({ report });
     } catch (err) {
@@ -496,10 +504,10 @@ async function createAppServer() {
   app.post('/api/aa-monitor/check', requireAuthenticatedUser, monitorCheckLimiter, async (req, res) => {
     try {
       const { runAaCheck } = await import('./server/aaMonitor.ts');
-      const models = Array.isArray(req.body?.models) ? req.body.models : undefined;
+      const models = boundModels(req.body?.models);
       const trigger = req.body?.trigger === 'daily_auto' ? 'daily_auto' : 'manual';
       const replaceAll = req.body?.replaceAll === true;
-      const ignoredIds = replaceAll && Array.isArray(req.body?.ignoredIds) ? req.body.ignoredIds : undefined;
+      const ignoredIds = replaceAll ? boundIds(req.body?.ignoredIds) : undefined;
       const manualMappings =
         replaceAll && req.body?.manualMappings && typeof req.body.manualMappings === 'object'
           ? req.body.manualMappings
@@ -517,15 +525,15 @@ async function createAppServer() {
       const { updateAaPreferences } = await import('./server/aaMonitor.ts');
       const report = await updateAaPreferences({
         replaceAll: req.body?.replaceAll === true,
-        ignoredIds: Array.isArray(req.body?.ignoredIds) ? req.body.ignoredIds : undefined,
-        ignoreIds: Array.isArray(req.body?.ignoreIds) ? req.body.ignoreIds : undefined,
-        unignoreIds: Array.isArray(req.body?.unignoreIds) ? req.body.unignoreIds : undefined,
+        ignoredIds: boundIds(req.body?.ignoredIds),
+        ignoreIds: boundIds(req.body?.ignoreIds),
+        unignoreIds: boundIds(req.body?.unignoreIds),
         manualMappings:
           req.body?.manualMappings && typeof req.body.manualMappings === 'object'
             ? req.body.manualMappings
             : undefined,
-        unmapIds: Array.isArray(req.body?.unmapIds) ? req.body.unmapIds : undefined,
-        models: Array.isArray(req.body?.models) ? req.body.models : undefined,
+        unmapIds: boundIds(req.body?.unmapIds),
+        models: boundModels(req.body?.models),
       });
       res.json({ report });
     } catch (err) {
@@ -840,6 +848,7 @@ async function createAppServer() {
           allowedHosts: true,
           hmr: isHmrDisabled ? false : { server: httpServer },
           ws: isHmrDisabled ? (false as const) : undefined,
+          watch: isHmrDisabled ? null : undefined,
         },
         appType: 'spa',
       })
@@ -890,16 +899,18 @@ async function createAppServer() {
 
   httpServer.listen(port, '0.0.0.0', () => {
     console.log(`Server listening on http://0.0.0.0:${port}`);
-    // Automatically purge orphaned/expired/corrupt tmpdir caches on startup and every 12h
-    import('./server/utils/cacheMaintenance.ts')
-      .then(({ startServerCacheMaintenance }) => startServerCacheMaintenance())
-      .catch((err) => console.warn('Could not start cache maintenance:', err));
-    // Defer importing weeklySnapshot (and rawCsvFallback) until after startup settles
+    // Defer background cache & snapshot maintenance until initial dev server startup has settled
+    const cacheTimer = setTimeout(() => {
+      import('./server/utils/cacheMaintenance.ts')
+        .then(({ startServerCacheMaintenance }) => startServerCacheMaintenance())
+        .catch((err) => console.warn('Could not start cache maintenance:', err));
+    }, 3_000);
+    cacheTimer.unref();
     const initTimer = setTimeout(() => {
       import('./server/weeklySnapshot.ts')
         .then(({ startWeeklySnapshotMaintenance }) => startWeeklySnapshotMaintenance())
         .catch((err) => console.warn('Could not start weekly snapshot maintenance:', err));
-    }, 5_000);
+    }, 15_000);
     initTimer.unref();
   });
 }

@@ -1185,6 +1185,8 @@ export interface ValsArchiveColumnCleanupPlan {
   targetColIndex: number;
   targetColLetter: string;
   isNewColumn: boolean;
+  requiresColumnInsert?: boolean;
+  writeGroupHeader?: boolean;
   officialCellsToWrite: Array<
     ValsArchiveMatchedRow & {
       currentValue: number | null;
@@ -1209,9 +1211,9 @@ export interface ValsArchiveCleanupPlan {
 }
 
 /**
- * Builds a complete preview plan for cleaning up Vals archive columns (BB=v2, BC=v2.1, BD=v2.2)
+ * Builds a complete preview plan for cleaning up Vals archive columns
  * by replacing all non-bold hand estimates with official bold vals.ai scores and optionally
- * appending a shift-free `v1` archive column at the far right edge (`BI`, after `BH`).
+ * placing any missing archive version column neatly inside "Vals Index (Archiv)" (before the Lookup Table).
  */
 export function planValsArchiveCleanup(params: {
   backfill: ValsArchiveBackfillResponse;
@@ -1221,7 +1223,8 @@ export function planValsArchiveCleanup(params: {
 }): ValsArchiveCleanupPlan {
   const { backfill, rawRows, layout, includeV1 } = params;
   const existingArchives = layout.archiveColumns?.vals ?? [];
-  let nextAppendCol = findRightmostFreeColIndex(rawRows, layout);
+  const baseInsertTarget = findArchiveInsertColIndex(rawRows, layout, 'vals');
+  let newColOffset = 0;
 
   const columns: ValsArchiveColumnCleanupPlan[] = [];
   const minRow = Math.max(3, layout.historyStartRow);
@@ -1233,8 +1236,13 @@ export function planValsArchiveCleanup(params: {
       (c) => normalizeVer(c.versionTag) === normalizeVer(verPlan.version)
     );
     const isNewColumn = !existing;
-    const targetColIndex = existing ? existing.colIndex : nextAppendCol++;
+    const targetColIndex = existing
+      ? existing.colIndex
+      : baseInsertTarget.colIndex + newColOffset++;
     const targetColLetter = columnIndexToA1(targetColIndex);
+    const requiresColumnInsert = isNewColumn ? baseInsertTarget.requiresColumnInsert : false;
+    const writeGroupHeader =
+      isNewColumn && newColOffset === 1 ? baseInsertTarget.writeGroupHeader : false;
 
     const matchedRowSet = new Set<number>();
     const officialCellsToWrite: ValsArchiveColumnCleanupPlan['officialCellsToWrite'] = [];
@@ -1282,6 +1290,8 @@ export function planValsArchiveCleanup(params: {
       targetColIndex,
       targetColLetter,
       isNewColumn,
+      requiresColumnInsert,
+      writeGroupHeader,
       officialCellsToWrite,
       changedOrNewCount,
       estimateCellsToClear,
@@ -1322,15 +1332,26 @@ export async function executeValsArchiveCleanup(params: {
     includeV1,
   });
 
-  const maxTargetCol = plan.columns.reduce((m, c) => Math.max(m, c.targetColIndex), -1);
-  if (maxTargetCol >= tab.columnCount) {
-    await appendColumnsIfNeeded(
+  const newInsertCols = plan.columns.filter((c) => c.isNewColumn && c.requiresColumnInsert);
+  if (newInsertCols.length > 0) {
+    const firstInsertCol = Math.min(...newInsertCols.map((c) => c.targetColIndex));
+    await insertColumnsBatch(
       spreadsheetId,
       tab.sheetId,
-      tab.columnCount,
-      maxTargetCol + 1,
+      [{ insertAtCol0Based: firstInsertCol, count: newInsertCols.length }],
       accessToken
     );
+  } else {
+    const maxTargetCol = plan.columns.reduce((m, c) => Math.max(m, c.targetColIndex), -1);
+    if (maxTargetCol >= tab.columnCount) {
+      await appendColumnsIfNeeded(
+        spreadsheetId,
+        tab.sheetId,
+        tab.columnCount,
+        maxTargetCol + 1,
+        accessToken
+      );
+    }
   }
 
   const blocks: GridRangeCellBlock[] = [];
@@ -1339,12 +1360,21 @@ export async function executeValsArchiveCleanup(params: {
   for (const colPlan of plan.columns) {
     if (colPlan.isNewColumn) {
       createdColumns.push({ version: colPlan.version, colLetter: colPlan.targetColLetter });
-      blocks.push({
-        startRow0Based: 0, // Row 1 group label + Row 2 version header
-        startCol0Based: colPlan.targetColIndex,
-        rows: [['Vals Index (Archiv)'], [colPlan.version]],
-        bold: true,
-      });
+      if (colPlan.writeGroupHeader) {
+        blocks.push({
+          startRow0Based: 0, // Row 1 group label + Row 2 version header
+          startCol0Based: colPlan.targetColIndex,
+          rows: [['Vals Index (Archiv)'], [colPlan.version]],
+          bold: true,
+        });
+      } else {
+        blocks.push({
+          startRow0Based: 1, // Row 2 version header (group label already spans from leftmost Vals archive col)
+          startCol0Based: colPlan.targetColIndex,
+          rows: [[colPlan.version]],
+          bold: true,
+        });
+      }
     }
 
     for (const cell of colPlan.officialCellsToWrite) {

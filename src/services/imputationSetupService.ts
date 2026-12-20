@@ -62,8 +62,8 @@ export const IMPUTATION_VARIABLE_SPECS: ImputationVariableSpec[] = [
     sourceLabelRaw: 'AA-Intelligence-Index (Raw)',
     numberFormatPattern: '0.0',
     decimals: 1,
-    loocvSummaryDe: 'LOOCV R²=0,94 · MAE 2,8 (Archiv / IQ old quadratisch)',
-    loocvSummaryEn: 'LOOCV R²=0.94 · MAE 2.8 (Archive / IQ old quadratic)',
+    loocvSummaryDe: 'Archivbrücken v5.0 (R²=0,997) & v4.3→v5.0 quadratisch (R²=0,944) · zirkelfrei',
+    loocvSummaryEn: 'Archive bridges v5.0 (R²=0.997) & v4.3→v5.0 quadratic (R²=0.944) · acyclic',
     qualityTier: 'excellent',
     defaultWriteFormula: true,
     getPrimaryCol: (l) => l.colActCodeReason,
@@ -80,9 +80,9 @@ export const IMPUTATION_VARIABLE_SPECS: ImputationVariableSpec[] = [
     sourceLabelRaw: 'AA-Omniscience (Raw)',
     numberFormatPattern: '0.0',
     decimals: 1,
-    loocvSummaryDe: 'LOOCV R²=0,95 · MAE 3,9 (Archiv / Non-Hallu old)',
-    loocvSummaryEn: 'LOOCV R²=0.95 · MAE 3.9 (Archive / Non-Hallu old)',
-    qualityTier: 'excellent',
+    loocvSummaryDe: 'Archivbrücke v1 → v1.1 (R²=0,80 · MAE 5,3 · ohne Fremdprädiktoren)',
+    loocvSummaryEn: 'Archive bridge v1 → v1.1 (R²=0.80 · MAE 5.3 · no cross-predictors)',
+    qualityTier: 'good',
     defaultWriteFormula: true,
     getPrimaryCol: (l) => l.colNonHallucination,
     getImpCol: (l) => l.colNonHallucinationImp,
@@ -98,8 +98,8 @@ export const IMPUTATION_VARIABLE_SPECS: ImputationVariableSpec[] = [
     sourceLabelRaw: 'AA-Omniscience Accuracy (Raw)',
     numberFormatPattern: '0.0',
     decimals: 1,
-    loocvSummaryDe: 'LOOCV R²=0,92 (Archiv) · Fallback IQ + Labor-EB: R²=0,77 · MAE 6,1',
-    loocvSummaryEn: 'LOOCV R²=0.92 (Archive) · Fallback IQ + Lab EB: R²=0.77 · MAE 6.1',
+    loocvSummaryDe: 'Archivbrücke v1 → v1.1 (R²=0,88 · MAE 3,0) · Fallback IQ + Labor-EB k=3',
+    loocvSummaryEn: 'Archive bridge v1 → v1.1 (R²=0.88 · MAE 3.0) · Fallback IQ + Lab EB k=3',
     qualityTier: 'excellent',
     defaultWriteFormula: true,
     getPrimaryCol: (l) => l.colScienceKnowledge,
@@ -116,8 +116,8 @@ export const IMPUTATION_VARIABLE_SPECS: ImputationVariableSpec[] = [
     sourceLabelRaw: 'Integrity-Bench.com (Raw -300..+100)',
     numberFormatPattern: '0.0',
     decimals: 1,
-    loocvSummaryDe: 'n=49 · LOOCV R²=0,87 · MAE 4,4 (Era + rel. IQ + Blind + GDPx Raw + Labor-EB k=2)',
-    loocvSummaryEn: 'n=49 · LOOCV R²=0.87 · MAE 4.4 (Era + rel. IQ + Blind + GDPx Raw + Lab EB k=2)',
+    loocvSummaryDe: 'Archiv + Era (<2025-04-15) + rel. IQ + Blind + LN(GDPx Raw/Archiv) + Labor-EB k=2',
+    loocvSummaryEn: 'Archive + Era (<2025-04-15) + rel. IQ + Blind + LN(GDPx Raw/Archive) + Lab EB k=2',
     qualityTier: 'good',
     defaultWriteFormula: true,
     getPrimaryCol: (l) => l.colIntegrity,
@@ -134,8 +134,8 @@ export const IMPUTATION_VARIABLE_SPECS: ImputationVariableSpec[] = [
     sourceLabelRaw: 'AA-MLCR (Raw)',
     numberFormatPattern: '0.0',
     decimals: 1,
-    loocvSummaryDe: 'n=74 · LOOCV R²=0,68 · MAE 5,0 (IQ + Sci + Labor-EB k=3)',
-    loocvSummaryEn: 'n=74 · LOOCV R²=0.68 · MAE 5.0 (IQ + Sci + Lab EB k=3)',
+    loocvSummaryDe: 'Archiv + IQ + Sci (Raw/Archiv) + Labor-EB k=3',
+    loocvSummaryEn: 'Archive + IQ + Sci (Raw/Archive) + Lab EB k=3',
     qualityTier: 'good',
     defaultWriteFormula: true,
     getPrimaryCol: (l) => l.colMedReasoning,
@@ -152,8 +152,8 @@ export const IMPUTATION_VARIABLE_SPECS: ImputationVariableSpec[] = [
     sourceLabelRaw: 'AA-AnalystAgent (Raw)',
     numberFormatPattern: '0.0',
     decimals: 1,
-    loocvSummaryDe: 'n=34 · LOOCV R²=0,79 · MAE 6,0 (LN(IQ) + Labor-EB k=4)',
-    loocvSummaryEn: 'n=34 · LOOCV R²=0.79 · MAE 6.0 (LN(IQ) + Lab EB k=4)',
+    loocvSummaryDe: 'Archiv + LN(IQ) + Labor-EB k=4',
+    loocvSummaryEn: 'Archive + LN(IQ) + Lab EB k=4',
     qualityTier: 'good',
     defaultWriteFormula: true,
     getPrimaryCol: (l) => l.colExcelAgent,
@@ -170,8 +170,8 @@ export const IMPUTATION_VARIABLE_SPECS: ImputationVariableSpec[] = [
     sourceLabelRaw: 'SemiAnalysis GDPx v1 (Raw)',
     numberFormatPattern: '0.0',
     decimals: 1,
-    loocvSummaryDe: 'n=27 · LOOCV R²=0,66 · MAE 1,8 (Log-linear EXP: IQ + Sci + Labor-EB, Huber-robust)',
-    loocvSummaryEn: 'n=27 · LOOCV R²=0.66 · MAE 1.8 (Log-linear EXP: IQ + Sci + Lab EB, Huber-robust)',
+    loocvSummaryDe: 'Archiv + Log-linear EXP(IQ + Sci Raw/Archiv + Labor-EB k=3, Huber-robust)',
+    loocvSummaryEn: 'Archive + Log-linear EXP(IQ + Sci Raw/Archive + Lab EB k=3, Huber-robust)',
     qualityTier: 'good',
     defaultWriteFormula: true,
     getPrimaryCol: (l) => l.colTrickQuestions,
@@ -188,8 +188,8 @@ export const IMPUTATION_VARIABLE_SPECS: ImputationVariableSpec[] = [
     sourceLabelRaw: 'Vals AI Index (Raw)',
     numberFormatPattern: '0.00',
     decimals: 2,
-    loocvSummaryDe: 'Archivbrücken v2.2–v1 + Fallback LN(IQ)+Sci+Labor-EB (n=62, R²=0,97 · MAE 2,3)',
-    loocvSummaryEn: 'Archive bridges v2.2–v1 + Fallback LN(IQ)+Sci+Lab EB (n=62, R²=0.97 · MAE 2.3)',
+    loocvSummaryDe: 'Archivbrücken v2.2–v1 (R²=0,90–1,00) + Fallback LN(IQ) + Sci (Raw/Archiv) + Labor-EB k=3',
+    loocvSummaryEn: 'Archive bridges v2.2–v1 (R²=0.90–1.00) + Fallback LN(IQ) + Sci (Raw/Archive) + Lab EB k=3',
     qualityTier: 'excellent',
     defaultWriteFormula: true,
     getPrimaryCol: (l) => l.colEconLegal,
@@ -206,8 +206,8 @@ export const IMPUTATION_VARIABLE_SPECS: ImputationVariableSpec[] = [
     sourceLabelRaw: 'SimpleBench.com (Raw)',
     numberFormatPattern: '0.0',
     decimals: 1,
-    loocvSummaryDe: 'n=30/92 · LOOCV R²=0,87 · MAE 5,0 (Logit: IQ+Sci + Labor-EB k=3)',
-    loocvSummaryEn: 'n=30/92 · LOOCV R²=0.87 · MAE 5.0 (Logit: IQ+Sci + Lab EB k=3)',
+    loocvSummaryDe: 'Archiv + Logit(IQ + Sci Raw/Archiv + Labor-EB k=3)',
+    loocvSummaryEn: 'Archive + Logit(IQ + Sci Raw/Archive + Lab EB k=3)',
     qualityTier: 'good',
     defaultWriteFormula: true,
     getPrimaryCol: (l) => l.colTrickOld,
@@ -224,8 +224,8 @@ export const IMPUTATION_VARIABLE_SPECS: ImputationVariableSpec[] = [
     sourceLabelRaw: 'AA-MMMU-Pro (Raw)',
     numberFormatPattern: '0.0',
     decimals: 1,
-    loocvSummaryDe: 'n=46/102 · LOOCV R²=0,79–0,90 · MAE 2,8 (Logit: LN(IQ)+Sci + Labor-EB k=3)',
-    loocvSummaryEn: 'n=46/102 · LOOCV R²=0.79–0.90 · MAE 2.8 (Logit: LN(IQ)+Sci + Lab EB k=3)',
+    loocvSummaryDe: 'Archiv + Logit(LN(IQ) + Sci + DA Raw/Archiv + Labor-EB k=3 · Blind=0)',
+    loocvSummaryEn: 'Archive + Logit(LN(IQ) + Sci + DA Raw/Archive + Lab EB k=3 · Blind=0)',
     qualityTier: 'excellent',
     defaultWriteFormula: true,
     getPrimaryCol: (l) => l.colMmmuProOld,
@@ -3933,9 +3933,9 @@ function parseIntegrityFormulaSignature(normFormula: string): ParsedIntegrityFor
     skeleton = skeleton.replace(blindMatch[0], `${blindMatch[1]}__BBLIND__${blindMatch[3]}`);
   }
 
-  // 4. Optional centered log(GDPx Raw) term
+  // 4. Optional centered log(GDPx Raw / Effective) term
   const gdpxMatch =
-    /(X_GDPX>0\),)(-?\d+(?:\.\d+)?)(\*\(LN\(MAX\(0\.5,X_GDPX\)\)-)(-?\d+(?:\.\d+)?)(\),0\))/.exec(
+    /(X_GDPX(?:_EFF)?>0\),)(-?\d+(?:\.\d+)?)(\*\(LN\(MAX\(0\.5,X_GDPX(?:_EFF)?\)\)-)(-?\d+(?:\.\d+)?)(\),0\))/.exec(
       skeleton
     );
   if (gdpxMatch) {
@@ -4085,9 +4085,11 @@ function decomposeLiveFittedFormula(normFormula: string): {
   work = work.replace(/"(?:""|[^"])*"/g, (s) => hold(s));
   // Cell references & ranges (e.g. AI35:AI310, D35)
   work = work.replace(/\b[A-Z]{1,3}\d+\b/g, (s) => hold(s));
-  // Structural calls & constants: DATE(...), MAX(0.5,, (X_RAW+300)/4, clamp bounds, guards, ROUND(...,d)
+  // Structural calls & constants: DATE(...), MAX(0.5,, (X_RAW+300)/4, logit 100/(1+EXP(-, ^2 exponents, clamp bounds, guards, ROUND(...,d)
   work = work.replace(/DATE\(\d+,\d+,\d+\)/g, (s) => hold(s));
   work = work.replace(/\((?:X_RAW|X_AR\d+)\+300\)\/4/g, (s) => hold(s));
+  work = work.replace(/100\/\(1\+EXP\(-/g, (s) => hold(s));
+  work = work.replace(/\^2\b/g, (s) => hold(s));
   work = work.replace(/X_I=1/g, (s) => hold(s));
   work = work.replace(/X_DT\+0,(?:0|999999)\)/g, (s) => hold(s));
   work = work.replace(/,0\.75\)/g, (s) => hold(s));

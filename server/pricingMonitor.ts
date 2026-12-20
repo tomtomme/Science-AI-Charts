@@ -1226,7 +1226,7 @@ Return ONLY valid JSON (no markdown fences or commentary):
 /**
  * Non-blocking free-tier Gemini HTML parser for redesigned official pricing pages.
  * Policy: NEVER uses Google Search Grounding (no paid Search Grounding subscription).
- * Uses `gemini-3.1-flash-lite` -> `gemini-4-hydrogen` with JSON output strictly over
+ * Uses `gemini-helium` -> `gemini-4-hydrogen` -> `gemini-3.5-flash-lite` with JSON output strictly over
  * live fetched HTML text. Never throws or blocks on 503/429/missing key.
  */
 async function fetchUnresolvedLabsViaGeminiFallback(
@@ -1279,13 +1279,14 @@ async function fetchUnresolvedLabsViaGeminiFallback(
       timeoutMs: number;
       delayBeforeMs?: number;
     }> = [
-      { model: 'gemini-3.5-flash-lite', timeoutMs: 15000 },
+      { model: 'gemini-helium', thinkingLevel: 'low', timeoutMs: 18000 },
       {
         model: 'gemini-4-hydrogen',
         thinkingLevel: 'low',
         timeoutMs: 18000,
         delayBeforeMs: 800,
       },
+      { model: 'gemini-3.5-flash-lite', timeoutMs: 15000, delayBeforeMs: 800 },
     ];
 
     let htmlSucceeded = false;

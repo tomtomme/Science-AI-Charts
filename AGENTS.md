@@ -5,7 +5,7 @@
 
 ## 2. Gemini API Policy
 - **Never enable Google Search Grounding** (`tools: [{ googleSearch: {} }]`). The project owner does not have a paid Search Grounding subscription (see `server/utils/geminiPolicy.ts`).
-- Fetch external web data via direct server-side HTTP requests and pass plain text to free-tier Gemini models (`gemini-3.1-flash-lite` -> `gemini-4-hydrogen`).
+- Fetch external web data via direct server-side HTTP requests and pass plain text to free-tier Gemini models (`gemini-helium` -> `gemini-4-hydrogen` -> `gemini-3.5-flash-lite`).
 
 ## 3. Communication & Formatting
 - Keep replies concise and in German unless asked otherwise.

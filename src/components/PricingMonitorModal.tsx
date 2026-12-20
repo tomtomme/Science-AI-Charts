@@ -12,6 +12,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
+import { isGoogleAuthReady, preloadGoogleAuth } from '../services/googleAuthService';
 import { useModalDialog } from '../hooks/useModalDialog';
 import { LabEntry } from '../types';
 import { LoadedDatasets } from '../services/dataService';
@@ -470,6 +471,24 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
   const isGitHubPages = isGitHubPagesHost();
   const isStaticPublicView = isGitHubPages || !apiAvailable;
   const showBackendControls = apiAvailable && !isGitHubPages;
+  const [authWarmReady, setAuthWarmReady] = useState<boolean>(() => isGoogleAuthReady());
+
+  // Warm up Firebase Auth + hidden popup resolver iframe while the modal is open
+  // so clicking "Mit Google anmelden" opens the popup synchronously without Firefox blocking it.
+  useEffect(() => {
+    if (!showBackendControls || accessToken || authWarmReady) return;
+    let cancelled = false;
+    void preloadGoogleAuth()
+      .catch(() => {
+        // Release button even if preload fails so user can retry and see the error banner
+      })
+      .finally(() => {
+        if (!cancelled) setAuthWarmReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [showBackendControls, accessToken, authWarmReady]);
 
   const effectiveDiffReport =
     showBackendControls && isSheetsConnected && isDiffValid && report ? report : null;
@@ -2519,16 +2538,8 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
           const lookupBoundaryCol =
             typeof layout?.colCompany === 'number' && layout.colCompany > 40
               ? layout.colCompany - 1
-              : 55;
-          const maxInspectCol = Math.min(
-            lookupBoundaryCol,
-            Math.max(
-              colCreatorIdx,
-              integrityColIdx,
-              layout?.colWorstCaseScore ?? 13,
-              45
-            )
-          );
+              : 58;
+          const maxInspectCol = lookupBoundaryCol;
           const templateEndRow = Math.min(initialLastReleasedRow, firstReleasedHistoryRow + 14);
           const templateRows = await fetchMultiRowFormulas(
             activeSpreadsheetId,
@@ -3271,17 +3282,8 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       const templateFormulaAbsRow = new Map<number, number>();
       try {
         const lookupBoundaryCol =
-          layout?.colCompany && layout.colCompany > 40 ? layout.colCompany - 1 : 55;
-        const maxInspectCol = Math.min(
-          lookupBoundaryCol,
-          Math.max(
-            colCreatorIdx,
-            integrityColIdx,
-            colApiEndpointUrlIdx,
-            layout?.colWorstCaseScore ?? 13,
-            45
-          )
-        );
+          layout?.colCompany && layout.colCompany > 40 ? layout.colCompany - 1 : 58;
+        const maxInspectCol = lookupBoundaryCol;
         const inspectStartRow = chronology.isAppendingAtBottom
           ? Math.max(firstReleasedHistoryRow, chronology.lastReleasedRow1Based - 14)
           : chronology.templateAnchorRow1Based;
@@ -3407,16 +3409,14 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         }
       }
 
-      // Also write official historical Vals archive scores (v2.2, v2.1, v2, v1) in bold into
-      // any matching archive columns present in the Sheet (e.g. BD, BC, BB, BI).
+      // Also write official historical Vals archive scores (e.g. v2.3, v2.2, v2.1, v2, v1) in bold into
+      // any matching archive columns present in the Sheet.
       if (draft.valsArchiveScores && layout?.archiveColumns?.vals?.length) {
         for (const archCol of layout.archiveColumns.vals) {
-          const normTag = archCol.versionTag.trim().toLowerCase().replace(/\.0$/, '') as
-            | 'v2.2'
-            | 'v2.1'
-            | 'v2'
-            | 'v1';
-          const archVal = draft.valsArchiveScores[normTag];
+          const normTag = archCol.versionTag.trim().toLowerCase().replace(/\.0$/, '');
+          const archVal =
+            draft.valsArchiveScores[normTag] ??
+            draft.valsArchiveScores[archCol.versionTag.trim().toLowerCase()];
           if (typeof archVal === 'number' && Number.isFinite(archVal)) {
             pushCell(archCol.colIndex, archVal);
             boldSpecs.push({
@@ -4335,7 +4335,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                   <button
                     type="button"
                     onClick={() => void onSignIn()}
-                    disabled={isSigningIn}
+                    disabled={isSigningIn || !authWarmReady}
                     className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-800 dark:text-white text-xs font-semibold cursor-pointer disabled:opacity-55 shrink-0"
                   >
                     <svg className="w-3.5 h-3.5 block shrink-0" viewBox="0 0 48 48" aria-hidden="true">
@@ -4349,6 +4349,10 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                         ? lang === 'de'
                           ? 'Verbinde…'
                           : 'Signing in…'
+                        : !authWarmReady
+                        ? lang === 'de'
+                          ? 'Lade Login…'
+                          : 'Loading sign-in…'
                         : lang === 'de'
                         ? 'Mit Google anmelden'
                         : 'Sign in with Google'}

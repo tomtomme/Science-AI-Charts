@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { writeFileAtomic } from './utils/atomicFileWrite.ts';
 import { applyKnownModelAliases } from './utils/modelAliases.ts';
 import type {
   AaCheckReport,
@@ -67,7 +68,7 @@ async function flushModalityCache(): Promise<void> {
   if (!modalityCacheDirty || !modalityCacheMem) return;
   modalityCacheDirty = false;
   try {
-    await fs.writeFile(MODALITY_CACHE_PATH, JSON.stringify(modalityCacheMem), 'utf8');
+    await writeFileAtomic(MODALITY_CACHE_PATH, JSON.stringify(modalityCacheMem));
   } catch {
     // Non-fatal disk cache write failure
   }

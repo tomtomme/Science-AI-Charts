@@ -22,7 +22,7 @@ const MODELS_DEV_URL = 'https://models.dev/api.json';
 const OPENROUTER_MODELS_URL = 'https://openrouter.ai/api/v1/models';
 const CATALOG_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
 const GEMINI_BATCH_SIZE = 35;
-const AUDIT_GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-4-hydrogen'] as const;
+const AUDIT_GEMINI_MODELS = ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.5-flash-lite'] as const;
 
 const OFFICIAL_PROVIDER_HINTS = new Set([
   'openai',
