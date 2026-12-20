@@ -35,6 +35,27 @@ export interface AaMetricBoldMask {
   excelAgent: boolean | null;
 }
 
+export type ReasoningLevel =
+  | 'None'
+  | 'Minimal'
+  | 'Low'
+  | 'Medium'
+  | 'High'
+  | 'Xhigh'
+  | 'Max'
+  | 'Reasoning';
+
+export const REASONING_LEVEL_OPTIONS: ReasoningLevel[] = [
+  'None',
+  'Reasoning',
+  'Minimal',
+  'Low',
+  'Medium',
+  'High',
+  'Xhigh',
+  'Max',
+];
+
 export interface AaLeaderboardModel {
   id: string;
   name: string;
@@ -45,6 +66,7 @@ export interface AaLeaderboardModel {
   creator: string;
   deprecated: boolean;
   isReasoning: boolean;
+  reasoningLevel?: ReasoningLevel;
   isOpenWeights: boolean;
   contextWindowTokens: number | null;
   price1mInputTokens: number | null;
@@ -61,11 +83,12 @@ export interface AaSheetModelSnapshot {
   id: string;
   name: string;
   displayName: string;
-  aaModelName?: string; // Exact Artificial Analysis model name from Column AH (if present)
+  aaModelName?: string; // Exact Artificial Analysis model name from Column AH/AW (if present)
   companyName: string;
   releaseDate: string;
   sheetRowNumber: number;
   isReasoning?: boolean | null;
+  reasoningLevel?: ReasoningLevel | null;
   scores: AaMetricValues;
   boldMask: AaMetricBoldMask;
 }
@@ -101,7 +124,9 @@ export interface AaDiffItem {
   suffix: string;
   creator: string;
   isReasoning?: boolean;
+  reasoningLevel?: ReasoningLevel;
   sheetIsReasoning?: boolean | null;
+  sheetReasoningLevel?: ReasoningLevel | null;
   reasoningNeedsUpdate?: boolean;
   isOpenWeights: boolean;
   hasImageInput?: boolean | null;
@@ -194,6 +219,7 @@ export interface NewModelRowDraft {
   hasFreeApi: boolean;
   isOpenWeights: boolean;
   isReasoning?: boolean | null;
+  reasoningLevel?: ReasoningLevel | null;
   storyline: string;
   chatLink: string;
   apiLink: string;
@@ -241,25 +267,32 @@ export interface ReasoningResolveRowInput {
   aaModelName?: string;
   companyName?: string;
   releaseDate?: string;
+  currentReasoningCell?: string;
 }
 
 export type ReasoningResolveSource =
   | 'aa_leaderboard'
+  | 'sheet_aa_tag'
   | 'aa_page'
+  | 'gdpx'
   | 'models_dev'
   | 'openrouter'
   | 'litellm'
-  | 'gdpx'
-  | 'pre_o1_era';
+  | 'pre_o1_era'
+  | 'sheet_fallback';
 
 export interface ReasoningResolveHit {
   sheetRowNumber: number;
   displayName: string;
   isReasoning: boolean;
+  reasoningLevel: ReasoningLevel;
   source: ReasoningResolveSource;
   sourceLabelDe: string;
   sourceLabelEn: string;
   evidence: string;
+  currentAaModelName?: string;
+  suggestedAaModelName?: string;
+  aaNameNeedsUpdate?: boolean;
 }
 
 export interface ReasoningResolveResponse {

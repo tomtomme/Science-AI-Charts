@@ -5,6 +5,7 @@ import {
   AaSheetModelSnapshot,
   ModelResearchRequest,
   NewModelRowDraft,
+  ReasoningLevel,
   ReasoningResolveResponse,
   ReasoningResolveRowInput,
 } from '../types/aaMonitor';
@@ -78,11 +79,31 @@ export function extractAaSheetSnapshots(
         typeof layout?.colReasoning === 'number' && layout.colReasoning >= 0
           ? String(rawRows?.[rowIdx]?.[layout.colReasoning] ?? '').trim().toLowerCase()
           : '';
+      const sheetReasoningLevel: ReasoningLevel | null =
+        rawReasoningCell === 'none' || rawReasoningCell === 'non-reasoning'
+          ? 'None'
+          : rawReasoningCell === 'minimal' || rawReasoningCell === 'min'
+          ? 'Minimal'
+          : rawReasoningCell === 'low'
+          ? 'Low'
+          : rawReasoningCell === 'medium' || rawReasoningCell === 'med'
+          ? 'Medium'
+          : rawReasoningCell === 'high'
+          ? 'High'
+          : rawReasoningCell === 'xhigh' || rawReasoningCell === 'extra high' || rawReasoningCell === 'extra-high'
+          ? 'Xhigh'
+          : rawReasoningCell === 'max' || rawReasoningCell === 'maximum'
+          ? 'Max'
+          : rawReasoningCell === 'reasoning' || rawReasoningCell === 'thinking'
+          ? 'Reasoning'
+          : null;
       const sheetIsReasoning: boolean | null =
-        rawReasoningCell === 'yes' ||
-        rawReasoningCell === 'ja' ||
-        rawReasoningCell === 'true' ||
-        rawReasoningCell === '1'
+        sheetReasoningLevel !== null
+          ? sheetReasoningLevel !== 'None'
+          : rawReasoningCell === 'yes' ||
+            rawReasoningCell === 'ja' ||
+            rawReasoningCell === 'true' ||
+            rawReasoningCell === '1'
           ? true
           : rawReasoningCell === 'no' ||
             rawReasoningCell === 'nein' ||
@@ -100,6 +121,7 @@ export function extractAaSheetSnapshots(
         releaseDate: m.releaseDate,
         sheetRowNumber: rowNum,
         isReasoning: sheetIsReasoning,
+        reasoningLevel: sheetReasoningLevel,
         scores: {
           iq: readMetric(hasSeparateIqRaw, colIq, s.actCodeReason),
           nonHallucination: readMetric(hasSeparateNonHalluRaw, colNonHallu, s.nonHallucination),

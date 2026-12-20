@@ -1,3 +1,5 @@
+import type { ReasoningLevel } from './types/aaMonitor';
+
 export interface BenchmarkComponent {
   id: string;
   key: keyof RawBenchmarkScores;
@@ -5,6 +7,7 @@ export interface BenchmarkComponent {
   nameEn: string;
   sourceName: string;
   sourceUrl?: string;
+  leaderboardUrl?: string;
   color: string;
   darkColor: string;
   lightBg: string;
@@ -67,6 +70,7 @@ export interface ModelRecord {
   isNew: boolean;
   isBlind?: boolean;
   openWeights?: boolean; // true = Open Weights, false = Closed Weights (undefined if column empty/absent)
+  reasoningLevel?: ReasoningLevel; // Parsed from colReasoning (e.g. Col AX): None, Minimal, Low, Medium, High, Xhigh, Max, Reasoning
   creator: string;
   creatorClean: string;
   companyName: string;
@@ -166,7 +170,7 @@ export interface SheetColumnLayout {
   colDomain: number;
   colFlag: number;
   colAaModelName?: number; // default 33/34 (exact Artificial Analysis model name)
-  colReasoning?: number; // Reasoning flag column ("Yes" / "No") populated by AA Checker
+  colReasoning?: number; // Reasoning Level column ("None" / "Minimal" / "Low" / "Medium" / "High" / "Xhigh" / "Max" / "Reasoning", legacy "Yes"/"No")
   colOpenWeights?: number; // Open/Closed Weights column ("Open" / "Closed", placed in interior empty col e.g. AH)
   colApiModelName?: number; // Col AO: API model name / identifier
   colApiModelSource?: number; // Col AP: API provider / source

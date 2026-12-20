@@ -1,4 +1,5 @@
-import { BenchmarkComponent } from '../types';
+import { BenchmarkComponent, Row33Metadata } from '../types';
+import { toSafeHttpUrl } from '../utils/urlSafety';
 
 /**
  * Benchmark components sorted in the active order of the Final Score (total weight = 7.5):
@@ -29,6 +30,7 @@ export const BENCHMARK_COMPONENTS: BenchmarkComponent[] = [
     nameEn: 'IQ Score',
     sourceName: 'AA-II v5.x',
     sourceUrl: 'https://artificialanalysis.ai/methodology/intelligence-benchmarking',
+    leaderboardUrl: 'https://artificialanalysis.ai/#intelligence',
     color: '#8B5CF6', // Purple
     darkColor: '#7C3AED',
     lightBg: 'bg-purple-500/10 text-purple-400 border-purple-500/30',
@@ -45,6 +47,7 @@ export const BENCHMARK_COMPONENTS: BenchmarkComponent[] = [
     nameEn: 'Non-Hallucination-Rate',
     sourceName: 'Non-Hallu-Rate',
     sourceUrl: 'https://artificialanalysis.ai/evaluations/omniscience#aa-omniscience-hallucination-rate',
+    leaderboardUrl: 'https://artificialanalysis.ai/evaluations/omniscience#aa-omniscience-hallucination-rate',
     color: '#10B981', // Emerald
     darkColor: '#059669',
     lightBg: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30',
@@ -61,6 +64,7 @@ export const BENCHMARK_COMPONENTS: BenchmarkComponent[] = [
     nameEn: 'Scientific Knowledge',
     sourceName: 'AA-Omniscience',
     sourceUrl: 'https://artificialanalysis.ai/evaluations/omniscience',
+    leaderboardUrl: 'https://artificialanalysis.ai/evaluations/omniscience',
     color: '#3B82F6', // Blue
     darkColor: '#2563EB',
     lightBg: 'bg-blue-500/10 text-blue-400 border-blue-500/30',
@@ -77,6 +81,7 @@ export const BENCHMARK_COMPONENTS: BenchmarkComponent[] = [
     nameEn: 'Integrity & Honesty',
     sourceName: 'Integrity-Bench',
     sourceUrl: 'https://integrity-bench.com',
+    leaderboardUrl: 'https://integrity-bench.com',
     color: '#F59E0B', // Amber
     darkColor: '#D97706',
     lightBg: 'bg-amber-500/10 text-amber-400 border-amber-500/30',
@@ -93,6 +98,7 @@ export const BENCHMARK_COMPONENTS: BenchmarkComponent[] = [
     nameEn: 'Diagnostics',
     sourceName: 'MLCR-AA',
     sourceUrl: 'https://artificialanalysis.ai/evaluations/mlcr-aa',
+    leaderboardUrl: 'https://artificialanalysis.ai/evaluations/mlcr-aa',
     color: '#F43F5E', // Rose
     darkColor: '#E11D48',
     lightBg: 'bg-rose-500/10 text-rose-400 border-rose-500/30',
@@ -109,6 +115,7 @@ export const BENCHMARK_COMPONENTS: BenchmarkComponent[] = [
     nameEn: 'Data Analysis',
     sourceName: 'ExcelAgent',
     sourceUrl: 'https://artificialanalysis.ai/evaluations/aa-analyst-agent',
+    leaderboardUrl: 'https://artificialanalysis.ai/evaluations/aa-analyst-agent',
     color: '#06B6D4', // Cyan
     darkColor: '#0891B2',
     lightBg: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/30',
@@ -125,6 +132,7 @@ export const BENCHMARK_COMPONENTS: BenchmarkComponent[] = [
     nameEn: 'Experimenting & Engineering',
     sourceName: 'GDPx',
     sourceUrl: 'https://gdpx.semianalysis.com',
+    leaderboardUrl: 'https://gdpx.semianalysis.com',
     color: '#6366F1', // Indigo
     darkColor: '#4F46E5',
     lightBg: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/30',
@@ -139,8 +147,9 @@ export const BENCHMARK_COMPONENTS: BenchmarkComponent[] = [
     key: 'econLegal',
     nameDe: 'Wirtschaft & Recht',
     nameEn: 'Economic & Legal Work',
-    sourceName: 'Vals v2.2',
+    sourceName: 'Vals v2.3',
     sourceUrl: 'https://www.vals.ai',
+    leaderboardUrl: 'https://www.vals.ai/benchmarks',
     color: '#EA580C', // Orange
     darkColor: '#C2410C',
     lightBg: 'bg-orange-500/10 text-orange-400 border-orange-500/30',
@@ -157,6 +166,7 @@ export const BENCHMARK_COMPONENTS: BenchmarkComponent[] = [
     nameEn: 'Plot Reading',
     sourceName: 'MMMU-Pro',
     sourceUrl: 'https://artificialanalysis.ai/evaluations/mmmu-pro',
+    leaderboardUrl: 'https://artificialanalysis.ai/evaluations/mmmu-pro',
     color: '#EC4899', // Pink / Magenta
     darkColor: '#DB2777',
     lightBg: 'bg-pink-500/10 text-pink-400 border-pink-500/30',
@@ -183,6 +193,7 @@ export const RETIRED_TIMELINE_BENCHMARKS: BenchmarkComponent[] = [
     nameEn: 'SimpleBench',
     sourceName: 'SimpleBench',
     sourceUrl: 'https://simple-bench.com',
+    leaderboardUrl: 'https://simple-bench.com',
     color: '#6366F1',
     darkColor: '#4F46E5',
     lightBg: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/30',
@@ -311,4 +322,62 @@ export function getCompositeScoreLabel(
   }
 
   return raw;
+}
+
+export interface BenchmarkSourceMeta {
+  label: string;
+  url?: string;
+}
+
+/**
+ * Resolves the display label and sanitized external http(s) source URL for a benchmark,
+ * preferring live Google Sheet Row 33 metadata over built-in defaults.
+ */
+export function resolveBenchmarkSourceMeta(
+  comp: BenchmarkComponent,
+  row33Meta?: Row33Metadata
+): BenchmarkSourceMeta {
+  let syncedItem: { text: string; sourceUrl?: string } | undefined;
+  if (row33Meta) {
+    const id = comp.id;
+    if (id in row33Meta.benchmarks) {
+      syncedItem = row33Meta.benchmarks[id as keyof typeof row33Meta.benchmarks];
+    } else if (id in row33Meta.retiredBenchmarks) {
+      syncedItem = row33Meta.retiredBenchmarks[id as keyof typeof row33Meta.retiredBenchmarks];
+    }
+  }
+
+  const label = (syncedItem?.text || comp.sourceName || 'Benchmark').trim();
+  const safeSyncedUrl = toSafeHttpUrl(syncedItem?.sourceUrl);
+  const safeDefaultUrl = toSafeHttpUrl(comp.sourceUrl);
+  return {
+    label,
+    url: safeSyncedUrl || safeDefaultUrl,
+  };
+}
+
+/**
+ * Returns a compact hostname label (without leading "www.") for inline source links.
+ */
+export function formatSourceLinkHost(url: string, fallback = 'Source'): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./i, '') || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+/**
+ * Resolves the direct leaderboard URL (distinct from methodology explanations) for a benchmark.
+ */
+export function resolveBenchmarkLeaderboardMeta(
+  comp: BenchmarkComponent,
+  row33Meta?: Row33Metadata
+): BenchmarkSourceMeta {
+  const sourceMeta = resolveBenchmarkSourceMeta(comp, row33Meta);
+  const leaderboardUrl = toSafeHttpUrl(comp.leaderboardUrl);
+  return {
+    label: sourceMeta.label,
+    url: leaderboardUrl || sourceMeta.url,
+  };
 }

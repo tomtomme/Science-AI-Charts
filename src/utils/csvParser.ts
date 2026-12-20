@@ -6,6 +6,7 @@ import {
   isDirectFaviconImageUrl,
 } from '../data/companies';
 import { AuthorHeadlineSegment, AuthorSocialLink, BenchmarkArchiveColumn, BenchmarkArchiveGroupKey, BenchmarkWeights, ComponentBreakdown, ModelRecord, RawBenchmarkScores, ScoreMode, CsvNotesMetadata, Row33Metadata, SheetAuthorMeta, SheetColumnLayout } from '../types';
+import type { ReasoningLevel } from '../types/aaMonitor';
 import { computeWeightedBreakdown, isCustomWeighted } from './weighting';
 import {
   hasPaidChatPrice,
@@ -784,19 +785,37 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
       continue;
     }
 
+    const rawHeaderCell = norm(row1[c]);
+    const iqVerMatch = rawHeaderCell.match(/^iq\s+(v\d+(?:\.\d+)*)$/i);
     if (
       colIqOld === null &&
-      (h1 === 'iq' || h1 === 'iq old' || (h01.includes('old score') && h01.includes('iq')) || hAll.includes('aa-int-index in % v4'))
+      (h1 === 'iq' ||
+        h1 === 'iq old' ||
+        /^iq\s+v4(?:\.\d+)*$/i.test(h1) ||
+        (h01.includes('old score') && h01.includes('iq')) ||
+        hAll.includes('aa-int-index in % v4') ||
+        /aa-intel+igence-index\s+v4/i.test(hAll))
     ) {
       colIqOld = c;
+      if (iqVerMatch?.[1]) {
+        addArchiveCol('iq', c, rawHeaderCell, iqVerMatch[1]);
+      }
       continue;
     }
+    const nhVerMatch = rawHeaderCell.match(/^non[-\s]?hallu(?:cination(?:[-\s]?rate)?)?\s+(v\d+(?:\.\d+)*)$/i);
     if (colNonHalluOld === null && (h01.includes('non-hallu') || hAll.includes('non-hallu-rate v1 in %'))) {
       colNonHalluOld = c;
+      if (nhVerMatch?.[1]) {
+        addArchiveCol('nonHallu', c, rawHeaderCell, nhVerMatch[1]);
+      }
       continue;
     }
+    const sciVerMatch = rawHeaderCell.match(/^sci(?:ence|entific)?(?:\s*know(?:ledge)?)?\s+(v\d+(?:\.\d+)*)$/i);
     if (colScienceOld === null && (h01.includes('science knowledge') || hAll.includes('omniscience v1 in pts'))) {
       colScienceOld = c;
+      if (sciVerMatch?.[1]) {
+        addArchiveCol('science', c, rawHeaderCell, sciVerMatch[1]);
+      }
       continue;
     }
     const isRawBenchCol = /\braw\b/i.test(h1) || /\braw\b/i.test(h01);
@@ -889,14 +908,14 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
     }
     const archivePatterns: Array<[BenchmarkArchiveGroupKey, RegExp]> = [
       ['iq', /^iq\s+(v\d+(?:\.\d+)*)$/i],
-      ['nonHallu', /^non[-\s]?hallu(?:cination(?:\s*rate)?)?\s+(v\d+(?:\.\d+)*)$/i],
-      ['science', /^sci(?:ence|entific)?(?:\s*know(?:ledge)?)?\s+(v\d+(?:\.\d+)*)$/i],
-      ['integrity', /^integrity(?:\s*&\s*honesty)?\s+(v\d+(?:\.\d+)*)$/i],
+      ['nonHallu', /^non[-\s]?hallu(?:cination(?:[-\s]*rate)?)?\s+(v\d+(?:\.\d+)*)$/i],
+      ['science', /^sci(?:ence|entific)?(?:[-\s]*know(?:ledge)?)?\s+(v\d+(?:\.\d+)*)$/i],
+      ['integrity', /^integrity(?:[-\s]*(?:&[-\s]*honesty|bench))?\s+(v\d+(?:\.\d+)*)$/i],
       ['diagnostics', /^(?:diag(?:nostics)?|mlcr(?:[-\s]?aa)?)\s+(v\d+(?:\.\d+)*)$/i],
-      ['dataAnalysis', /^(?:data\s*analysis|excel(?:\s*agent)?|analyst)\s+(v\d+(?:\.\d+)*)$/i],
+      ['dataAnalysis', /^(?:data[-\s]*analysis|excel(?:[-\s]*agent)?|analyst(?:[-\s]*agent)?)\s+(v\d+(?:\.\d+)*)$/i],
       ['gdpx', /^(?:gdpx|exp(?:erimenting)?)\s+(v\d+(?:\.\d+)*)$/i],
-      ['trickQuestionsOld', /^(?:simple\s*bench|trick(?:\s*questions)?)\s+(v\d+(?:\.\d+)*)$/i],
-      ['plotReadingOld', /^(?:mmmu(?:\s*pro)?|plot(?:\s*reading)?)\s+(v\d+(?:\.\d+)*)$/i],
+      ['trickQuestionsOld', /^(?:simple[-\s]*bench|trick(?:[-\s]*questions)?)\s+(v\d+(?:\.\d+)*)$/i],
+      ['plotReadingOld', /^(?:mmmu(?:[-\s]*pro)?|plot(?:[-\s]*reading)?)\s+(v\d+(?:\.\d+)*)$/i],
     ];
     for (const [archKey, pat] of archivePatterns) {
       const m = rawH1.match(pat);
@@ -966,13 +985,16 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
     if (colAaModelName !== null) break;
   }
 
-  // Detect dedicated Reasoning flag column ("Reasoning" / "Is Reasoning" / "Reasoning Model"),
+  // Detect dedicated Reasoning / Reasoning Level column ("Reasoning Level" / "Reasoning" / "Is Reasoning"),
   // explicitly ignoring "Model Name & Reasoning Level" (colAaModelName).
   for (const hRow of [row1, row2, row0, histHeaderRow]) {
     for (let c = 20; c < hRow.length; c++) {
       if (c === colAaModelName) continue;
       const cell = norm(hRow[c]).toLowerCase();
       if (
+        cell === 'reasoning level' ||
+        cell === 'reasoning_level' ||
+        cell === 'reasoning effort' ||
         cell === 'reasoning' ||
         cell === 'is reasoning' ||
         cell === 'reasoning model' ||
@@ -1128,9 +1150,18 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
     hasUsPriceCol,
     colDePrice: resolvedDePrice,
     colUsPrice,
-    colIqOld: colIqOld ?? (resolvedDePrice + 1 + priceShift),
-    colNonHalluOld: colNonHalluOld ?? (resolvedDePrice + 2 + priceShift),
-    colScienceOld: colScienceOld ?? (resolvedDePrice + 3 + priceShift),
+    colIqOld:
+      colIqOld ??
+      archiveColumns.iq?.[archiveColumns.iq.length - 1]?.colIndex ??
+      (resolvedDePrice + 1 + priceShift),
+    colNonHalluOld:
+      colNonHalluOld ??
+      archiveColumns.nonHallu?.[archiveColumns.nonHallu.length - 1]?.colIndex ??
+      (resolvedDePrice + 2 + priceShift),
+    colScienceOld:
+      colScienceOld ??
+      archiveColumns.science?.[archiveColumns.science.length - 1]?.colIndex ??
+      (resolvedDePrice + 3 + priceShift),
     colTrickOld: resolvedTrickOld,
     ...(colTrickOldImp !== null ? { colTrickOldImp } : {}),
     colTrickOldRaw: resolvedTrickOldRaw,
@@ -2237,6 +2268,29 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
         ? false
         : undefined;
 
+    const rawReasoningCell =
+      typeof layout.colReasoning === 'number' && layout.colReasoning >= 0
+        ? (row[layout.colReasoning] || '').trim().toLowerCase()
+        : '';
+    const parsedReasoningLevel: ReasoningLevel | undefined =
+      rawReasoningCell === 'none' || rawReasoningCell === 'non-reasoning' || rawReasoningCell === 'no' || rawReasoningCell === 'nein' || rawReasoningCell === 'false' || rawReasoningCell === '0'
+        ? 'None'
+        : rawReasoningCell === 'minimal' || rawReasoningCell === 'min'
+        ? 'Minimal'
+        : rawReasoningCell === 'low'
+        ? 'Low'
+        : rawReasoningCell === 'medium' || rawReasoningCell === 'med'
+        ? 'Medium'
+        : rawReasoningCell === 'high'
+        ? 'High'
+        : rawReasoningCell === 'xhigh' || rawReasoningCell === 'extra high' || rawReasoningCell === 'extra-high'
+        ? 'Xhigh'
+        : rawReasoningCell === 'max' || rawReasoningCell === 'maximum'
+        ? 'Max'
+        : rawReasoningCell === 'reasoning' || rawReasoningCell === 'thinking' || rawReasoningCell === 'yes' || rawReasoningCell === 'ja' || rawReasoningCell === 'true' || rawReasoningCell === '1'
+        ? 'Reasoning'
+        : undefined;
+
     allModels.push({
       id: stableId,
       rank: 0,
@@ -2251,6 +2305,7 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
       isNew,
       isBlind,
       ...(typeof parsedOpenWeights === 'boolean' ? { openWeights: parsedOpenWeights } : {}),
+      ...(parsedReasoningLevel ? { reasoningLevel: parsedReasoningLevel } : {}),
       creator: rawCreatorCell,
       creatorClean: cleanedCreator,
       companyName: company.name,

@@ -2,14 +2,19 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type {
+  AaLeaderboardModel,
+  ReasoningLevel,
   ReasoningResolveHit,
   ReasoningResolveResponse,
   ReasoningResolveRowInput,
   ReasoningResolveSource,
 } from '../src/types/aaMonitor.ts';
 import {
+  extractReasoningLevelFromParentheses,
   fetchLiveAaLeaderboard,
   getAaMonitorStatus,
+  parseEffortTierToken,
+  resolveCanonicalReasoningLevel,
   selectHighestReasoningVariantPerRelease,
 } from './aaMonitor.ts';
 import { getGdpxMonitorStatus } from './gdpxMonitor.ts';
@@ -23,7 +28,7 @@ const LITELLM_MODELS_URL =
 
 const CATALOG_CACHE_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 const AA_PAGE_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
-const AA_PAGE_CACHE_PATH = path.join(os.tmpdir(), 'science-iq-aa-reasoning-pages-v1.json');
+const AA_PAGE_CACHE_PATH = path.join(os.tmpdir(), 'science-iq-aa-reasoning-pages-v2.json');
 
 // OpenAI released o1-preview on 2024-09-12 (first reasoning LLM).
 // Any model released strictly before this date is objectively non-reasoning.
@@ -75,6 +80,7 @@ let catalogFetchPromise: Promise<CatalogCacheState> | null = null;
 
 interface AaPageReasoningCacheEntry {
   isReasoning: boolean | null;
+  reasoningLevel: ReasoningLevel | null;
   fetchedAt: number;
 }
 let aaPageCacheMem: Record<string, AaPageReasoningCacheEntry> | null = null;
@@ -95,6 +101,19 @@ function normalizeForKey(raw: string): string {
   return s.replace(/[^a-z0-9]/g, '');
 }
 
+function normalizeCompactFullWithParens(raw: string): string {
+  let s = stripEmojiAndFlags(raw).toLowerCase().trim();
+  s = s.replace(/\bchatgpt[-\s]*/g, 'gpt ');
+  s = s.replace(/\bdeepseek\s+v(?=\d)/g, 'deepseek ');
+  s = s.replace(/\bqwen(?=\d)/g, 'qwen ');
+  s = applyKnownModelAliases(s);
+  s = s.replace(/\bminimax[-\s]*/g, 'minimax ');
+  s = s.replace(/\bprev\b/g, 'preview');
+  s = s.replace(/\bmed\b/g, 'medium');
+  s = s.replace(/\b(\d+)\.0\b/g, '$1');
+  return s.replace(/[^a-z0-9]/g, '');
+}
+
 /**
  * Generates strict, safe lookup keys for a model name.
  * Never strips version numbers or variant tokens (mini, flash, pro, max, air, lite, etc.),
@@ -108,7 +127,7 @@ function buildLookupKeys(names: Array<string | undefined>): string[] {
     const base = normalizeForKey(cleaned);
     if (base.length >= 2) keys.add(base);
 
-    // Strip standalone trailing "preview" / "prev" / "beta" / "alpha" suffix
+    // Strip standalone trailing "preview" / "prev" suffix
     const withoutPreview = cleaned.replace(/\b(?:preview|prev)\b/gi, ' ').trim();
     const kNoPrev = normalizeForKey(withoutPreview);
     if (kNoPrev.length >= 3) keys.add(kNoPrev);
@@ -190,7 +209,9 @@ async function loadExternalCatalogs(): Promise<CatalogCacheState> {
 
     const modelsDevByKey = new Map<string, ModelsDevVote>();
     if (mdRaw && typeof mdRaw === 'object') {
-      for (const [prov, obj] of Object.entries(mdRaw as Record<string, { models?: Record<string, { name?: string; reasoning?: unknown }> }>)) {
+      for (const [prov, obj] of Object.entries(
+        mdRaw as Record<string, { models?: Record<string, { name?: string; reasoning?: unknown }> }>
+      )) {
         const provModels = obj?.models;
         if (!provModels || typeof provModels !== 'object') continue;
         for (const [id, m] of Object.entries(provModels)) {
@@ -302,7 +323,6 @@ function toAaSlugCandidates(names: Array<string | undefined>): string[] {
     const noParens = raw.replace(/\([^)]*\)/g, ' ').trim();
     const s2 = slugify(noParens);
     if (s2.length >= 3) slugs.add(s2);
-    // e.g. "Grok 2 (Dec '24)" -> grok-2-dec-24, grok-2-1212
     if (/grok\s*2/i.test(raw) && /dec/i.test(raw)) {
       slugs.add('grok-2-1212');
     }
@@ -313,11 +333,14 @@ function toAaSlugCandidates(names: Array<string | undefined>): string[] {
 async function fetchAaModelPageReasoning(
   slug: string,
   cache: Record<string, AaPageReasoningCacheEntry>
-): Promise<boolean | null> {
+): Promise<{ isReasoning: boolean; reasoningLevel: ReasoningLevel } | null> {
   if (!/^[a-z0-9-]+$/.test(slug)) return null;
   const cached = cache[slug];
   if (cached && Date.now() - cached.fetchedAt < AA_PAGE_CACHE_TTL_MS) {
-    return cached.isReasoning;
+    if (typeof cached.isReasoning === 'boolean' && cached.reasoningLevel) {
+      return { isReasoning: cached.isReasoning, reasoningLevel: cached.reasoningLevel };
+    }
+    return null;
   }
   try {
     const url = `https://artificialanalysis.ai/models/${slug}`;
@@ -329,23 +352,88 @@ async function fetchAaModelPageReasoning(
     );
     const unescaped = html.replace(/\\"/g, '"');
     const match = unescaped.match(/"isReasoning":(true|false)/);
-    const result = match ? match[1] === 'true' : null;
-    cache[slug] = { isReasoning: result, fetchedAt: Date.now() };
-    return result;
+    if (!match) {
+      cache[slug] = { isReasoning: null, reasoningLevel: null, fetchedAt: Date.now() };
+      return null;
+    }
+    const isReasoning = match[1] === 'true';
+    let effortSlug: string | null = null;
+    const effortMatch = unescaped.match(/"effort":\{"slug":"([a-z0-9_-]+)"/i);
+    if (effortMatch) {
+      effortSlug = effortMatch[1];
+    }
+    const reasoningLevel = resolveCanonicalReasoningLevel({
+      isReasoning,
+      effort: effortSlug ? { slug: effortSlug } : null,
+    });
+    cache[slug] = { isReasoning, reasoningLevel, fetchedAt: Date.now() };
+    return { isReasoning, reasoningLevel };
   } catch {
-    cache[slug] = { isReasoning: null, fetchedAt: Date.now() };
+    cache[slug] = { isReasoning: null, reasoningLevel: null, fetchedAt: Date.now() };
     return null;
   }
 }
 
+function parseGdpxReasoningLevel(raw: string): ReasoningLevel | null {
+  const s = (raw || '').trim().toLowerCase();
+  if (!s) return null;
+  const tier = parseEffortTierToken(s);
+  if (tier === 'max') return 'Max';
+  if (tier === 'xhigh') return 'Xhigh';
+  if (tier === 'high') return 'High';
+  if (tier === 'medium') return 'Medium';
+  if (tier === 'low') return 'Low';
+  if (tier === 'minimal') return 'Minimal';
+  if (tier === 'nonreasoning') return 'None';
+  if (tier === 'reasoning') return 'Reasoning';
+  if (/^(yes|true|ja)$/.test(s)) return 'Reasoning';
+  if (/^(no|false|nein)$/.test(s)) return 'None';
+  return null;
+}
+
+function parseExistingSheetReasoningFallback(raw: string | undefined): ReasoningLevel | null {
+  const s = String(raw || '').trim().toLowerCase();
+  if (!s) return null;
+  if (s === 'none' || s === 'no' || s === 'nein' || s === 'false' || s === '0' || s === 'non-reasoning') {
+    return 'None';
+  }
+  if (s === 'minimal' || s === 'min') return 'Minimal';
+  if (s === 'low') return 'Low';
+  if (s === 'medium' || s === 'med') return 'Medium';
+  if (s === 'high') return 'High';
+  if (s === 'xhigh' || s === 'extra high' || s === 'extra-high') return 'Xhigh';
+  if (s === 'max' || s === 'maximum') return 'Max';
+  if (s === 'reasoning' || s === 'yes' || s === 'ja' || s === 'true' || s === '1') {
+    return 'Reasoning';
+  }
+  return null;
+}
+
+function getAaModelLevel(m: AaLeaderboardModel): ReasoningLevel {
+  return (
+    m.reasoningLevel ??
+    resolveCanonicalReasoningLevel({
+      isReasoning: m.isReasoning,
+      suffix: m.suffix,
+      name: m.name,
+    })
+  );
+}
+
+function isLowEffortOrNonReasoning(level: ReasoningLevel): boolean {
+  return level === 'None' || level === 'Minimal' || level === 'Low' || level === 'Medium';
+}
+
 const SOURCE_LABELS: Record<ReasoningResolveSource, { de: string; en: string }> = {
   aa_leaderboard: { de: 'AA Leaderboard', en: 'AA Leaderboard' },
+  sheet_aa_tag: { de: 'AA-Spalte (Level-Tag)', en: 'AA Column (Level Tag)' },
   aa_page: { de: 'AA Modellseite', en: 'AA Model Page' },
+  gdpx: { de: 'GDPx', en: 'GDPx' },
   models_dev: { de: 'models.dev', en: 'models.dev' },
   openrouter: { de: 'OpenRouter', en: 'OpenRouter' },
   litellm: { de: 'LiteLLM', en: 'LiteLLM' },
-  gdpx: { de: 'GDPx', en: 'GDPx' },
   pre_o1_era: { de: 'Vor o1-Ära (< 09/2024)', en: 'Pre-o1 era (< 09/2024)' },
+  sheet_fallback: { de: 'Sheet-Bestandswert', en: 'Sheet Existing Value' },
 };
 
 export async function resolveReasoningForRows(
@@ -371,32 +459,41 @@ export async function resolveReasoningForRows(
       aaModels = [];
     }
   }
-  const { topVariants: dedupedAaModels } = selectHighestReasoningVariantPerRelease(aaModels);
+  const { topVariants, topVariantBySlug, variantsBySlug } =
+    selectHighestReasoningVariantPerRelease(aaModels);
 
-  // Build AA lookup index (by exact normalized name & releaseName)
-  const aaByKey = new Map<string, { isReasoning: boolean; name: string }>();
-  for (const m of dedupedAaModels) {
+  // Exact variant lookups across ALL live AA variants (including Medium / Low / Non-reasoning)
+  const aaByExactLower = new Map<string, AaLeaderboardModel>();
+  const aaByCompactFull = new Map<string, AaLeaderboardModel>();
+  for (const m of aaModels) {
+    const exactLow = m.name.trim().toLowerCase();
+    if (exactLow && !aaByExactLower.has(exactLow)) {
+      aaByExactLower.set(exactLow, m);
+    }
+    const cf = normalizeCompactFullWithParens(m.name);
+    if (cf.length >= 3 && !aaByCompactFull.has(cf)) {
+      aaByCompactFull.set(cf, m);
+    }
+  }
+
+  // Base/release lookup maps -> releaseSlug (so we can pick either the row's explicit tier or topVariant)
+  const releaseSlugByKey = new Map<string, string>();
+  for (const m of topVariants) {
     for (const k of buildLookupKeys([m.name, m.releaseName, m.shortName])) {
-      if (!aaByKey.has(k)) {
-        aaByKey.set(k, { isReasoning: Boolean(m.isReasoning), name: m.name });
+      if (!releaseSlugByKey.has(k)) {
+        releaseSlugByKey.set(k, m.releaseSlug);
       }
     }
   }
 
-  // Build GDPx lookup index
-  const gdpxByKey = new Map<string, { isReasoning: boolean; evidence: string }>();
+  // Build GDPx lookup index (preserves granular effort level like high, xhigh, max, medium, low, none)
+  const gdpxByKey = new Map<string, { level: ReasoningLevel; evidence: string }>();
   for (const g of gdpxStatus?.report?.models ?? []) {
-    const rLow = String(g.reasoning || '').trim().toLowerCase();
-    let parsed: boolean | null = null;
-    if (/^(high|xhigh|max|medium|med|low|reasoning|yes|true|adaptive|thinking)$/.test(rLow)) {
-      parsed = true;
-    } else if (/^(none|no|off|false|non[-\s]?reasoning)$/.test(rLow)) {
-      parsed = false;
-    }
-    if (parsed === null) continue;
+    const parsed = parseGdpxReasoningLevel(String(g.reasoning || ''));
+    if (!parsed) continue;
     for (const k of buildLookupKeys([g.name])) {
       if (!gdpxByKey.has(k)) {
-        gdpxByKey.set(k, { isReasoning: parsed, evidence: `${g.name} (${g.reasoning})` });
+        gdpxByKey.set(k, { level: parsed, evidence: `${g.name} (${g.reasoning})` });
       }
     }
   }
@@ -407,46 +504,168 @@ export async function resolveReasoningForRows(
 
   const recordHit = (
     row: ReasoningResolveRowInput,
-    isReasoning: boolean,
+    reasoningLevel: ReasoningLevel,
     source: ReasoningResolveSource,
-    evidence: string
+    evidence: string,
+    aaNameSuggestion?: { suggested: string; needsUpdate: boolean }
   ) => {
     sourceCounts[source] = (sourceCounts[source] || 0) + 1;
+    const currentAa = (row.aaModelName || '').trim();
     resolved.push({
       sheetRowNumber: row.sheetRowNumber,
       displayName: row.displayName,
-      isReasoning,
+      isReasoning: reasoningLevel !== 'None',
+      reasoningLevel,
       source,
       sourceLabelDe: SOURCE_LABELS[source].de,
       sourceLabelEn: SOURCE_LABELS[source].en,
       evidence,
+      ...(currentAa ? { currentAaModelName: currentAa } : {}),
+      ...(aaNameSuggestion
+        ? {
+            suggestedAaModelName: aaNameSuggestion.suggested,
+            aaNameNeedsUpdate: aaNameSuggestion.needsUpdate,
+          }
+        : {}),
     });
   };
 
   for (const row of rows) {
+    const currentAa = (row.aaModelName || '').trim();
     const names = [row.aaModelName, row.displayName, row.name];
     const keys = buildLookupKeys(names);
+    const explicitRowLevel =
+      extractReasoningLevelFromParentheses(currentAa) ??
+      extractReasoningLevelFromParentheses(row.displayName) ??
+      extractReasoningLevelFromParentheses(row.name || '');
+    const existingSheetLevel = parseExistingSheetReasoningFallback(row.currentReasoningCell);
 
-    // 1. AA Leaderboard / Archive
+    // 1A. Exact variant match in ALL live AA models (e.g. exact string, casing diff, or Med -> Medium)
+    let matchedAa: AaLeaderboardModel | null = null;
+    if (currentAa) {
+      matchedAa =
+        aaByExactLower.get(currentAa.toLowerCase()) ??
+        aaByCompactFull.get(normalizeCompactFullWithParens(currentAa)) ??
+        null;
+    }
+
+    if (matchedAa) {
+      const level = getAaModelLevel(matchedAa);
+      const canSuggestName =
+        !matchedAa.deprecated &&
+        matchedAa.name.trim() !== currentAa &&
+        (!explicitRowLevel || explicitRowLevel === level);
+      recordHit(
+        row,
+        level,
+        'aa_leaderboard',
+        `${matchedAa.name} → ${level}`,
+        canSuggestName ? { suggested: matchedAa.name.trim(), needsUpdate: true } : undefined
+      );
+      continue;
+    }
+
+    // 1B. Release-level match in AA (respecting explicit row tier if specified, else highest tier)
+    let matchedSlug: string | null = null;
+    for (const k of keys) {
+      const slug = releaseSlugByKey.get(k);
+      if (slug) {
+        matchedSlug = slug;
+        break;
+      }
+    }
+
+    if (matchedSlug) {
+      const variants = variantsBySlug.get(matchedSlug) ?? [];
+      const topVariant = topVariantBySlug.get(matchedSlug) ?? variants[0] ?? null;
+
+      if (explicitRowLevel) {
+        // Row explicitly asks for a specific tier (e.g. Medium, Xhigh, Non-reasoning, Reasoning)
+        const sameTierVariant = variants.find((v) => getAaModelLevel(v) === explicitRowLevel);
+        if (sameTierVariant) {
+          const level = getAaModelLevel(sameTierVariant);
+          const canSuggestName =
+            !sameTierVariant.deprecated &&
+            sameTierVariant.name.trim() !== currentAa;
+          recordHit(
+            row,
+            level,
+            'aa_leaderboard',
+            `${sameTierVariant.name} → ${level}`,
+            canSuggestName
+              ? { suggested: sameTierVariant.name.trim(), needsUpdate: true }
+              : undefined
+          );
+          continue;
+        }
+        // If AA no longer carries the row's explicit tier (e.g. GPT-5.2 (Xhigh) or Claude 3.7 Sonnet (Reasoning)
+        // where only a deprecated lower-effort remnant remains), NEVER downgrade! Fall through to Step 2.
+      } else if (topVariant) {
+        const topLevel = getAaModelLevel(topVariant);
+        const isDeprecatedLowerRemnant =
+          topVariant.deprecated &&
+          isLowEffortOrNonReasoning(topLevel) &&
+          existingSheetLevel !== null &&
+          existingSheetLevel !== 'None';
+        if (!isDeprecatedLowerRemnant) {
+          // Guard: do not auto-suggest AA name change when currentAa is completely empty
+          // unless the model name genuinely matches without alias ambiguity, or still propose cleanly
+          // for user review when non-deprecated.
+          const canSuggestName =
+            !topVariant.deprecated && topVariant.name.trim() !== currentAa;
+          recordHit(
+            row,
+            topLevel,
+            'aa_leaderboard',
+            `${topVariant.name} → ${topLevel}`,
+            canSuggestName
+              ? { suggested: topVariant.name.trim(), needsUpdate: true }
+              : undefined
+          );
+          continue;
+        }
+      }
+    }
+
+    // 2. Explicit effort/reasoning tag already documented in Sheet's AA column or display name
+    // (protects historical/retired models like "GPT-5.2 (Xhigh)", "Claude 3.7 Sonnet (Reasoning)",
+    // "Grok 3 mini Reasoning (High)", "DeepSeek V4 Flash 0731 (Max)")
+    if (explicitRowLevel) {
+      recordHit(
+        row,
+        explicitRowLevel,
+        'sheet_aa_tag',
+        `${currentAa || row.displayName} → ${explicitRowLevel}`
+      );
+      continue;
+    }
+
+    // 3. GDPx reasoning column (often carries exact effort tier like high/xhigh/max/medium/low/none)
     let matched = false;
     for (const k of keys) {
-      const hit = aaByKey.get(k);
+      const hit = gdpxByKey.get(k);
       if (hit) {
-        recordHit(row, hit.isReasoning, 'aa_leaderboard', hit.name);
+        recordHit(row, hit.level, 'gdpx', hit.evidence);
         matched = true;
         break;
       }
     }
     if (matched) continue;
 
-    // 2. models.dev catalog (10k+ models, explicit reasoning boolean)
+    // 4. Explicit non-parenthesized "Thinking" / "Reasoning" in model name (e.g. "Kimi K2 Thinking")
+    if (/\b(thinking|reasoning)\b/i.test(`${currentAa} ${row.displayName}`) && !/\bnon[-\s]?reasoning\b/i.test(`${currentAa} ${row.displayName}`)) {
+      recordHit(row, 'Reasoning', 'sheet_aa_tag', `${currentAa || row.displayName} → Reasoning`);
+      continue;
+    }
+
+    // 5. models.dev catalog (10k+ models, explicit reasoning boolean)
     for (const k of keys) {
       const vote = catalogs.modelsDevByKey.get(k);
       if (vote && vote.yesWeight + vote.noWeight > 0) {
         const isR = vote.yesWeight >= vote.noWeight;
         recordHit(
           row,
-          isR,
+          isR ? 'Reasoning' : 'None',
           'models_dev',
           `${vote.sampleId} (${vote.yesCount}Y/${vote.noCount}N)`
         );
@@ -456,47 +675,38 @@ export async function resolveReasoningForRows(
     }
     if (matched) continue;
 
-    // 3. OpenRouter live catalog
+    // 6. OpenRouter live catalog
     for (const k of keys) {
       const hit = catalogs.openRouterByKey.get(k);
       if (hit && hit.yes + hit.no > 0) {
-        recordHit(row, hit.yes >= hit.no, 'openrouter', hit.sampleId);
+        const isR = hit.yes >= hit.no;
+        recordHit(row, isR ? 'Reasoning' : 'None', 'openrouter', hit.sampleId);
         matched = true;
         break;
       }
     }
     if (matched) continue;
 
-    // 4. GDPx reasoning flag
-    for (const k of keys) {
-      const hit = gdpxByKey.get(k);
-      if (hit) {
-        recordHit(row, hit.isReasoning, 'gdpx', hit.evidence);
-        matched = true;
-        break;
-      }
-    }
-    if (matched) continue;
-
-    // 5. LiteLLM explicit supports_reasoning boolean
+    // 7. LiteLLM explicit supports_reasoning boolean
     for (const k of keys) {
       const hit = catalogs.liteLlmByKey.get(k);
       if (hit && hit.yes + hit.no > 0) {
-        recordHit(row, hit.yes >= hit.no, 'litellm', hit.sampleId);
+        const isR = hit.yes >= hit.no;
+        recordHit(row, isR ? 'Reasoning' : 'None', 'litellm', hit.sampleId);
         matched = true;
         break;
       }
     }
     if (matched) continue;
 
-    // 6. Pre-o1 historical era (< 2024-09-12) -> objectively non-reasoning
+    // 8. Pre-o1 historical era (< 2024-09-12) -> objectively non-reasoning ("None")
     const rel = String(row.releaseDate || '').trim();
     if (/^\d{4}-\d{2}-\d{2}$/.test(rel) && rel < FIRST_REASONING_ERA_ISO) {
-      recordHit(row, false, 'pre_o1_era', `Release ${rel} < ${FIRST_REASONING_ERA_ISO}`);
+      recordHit(row, 'None', 'pre_o1_era', `Release ${rel} < ${FIRST_REASONING_ERA_ISO}`);
       continue;
     }
 
-    // 7. Queue remaining post-2024-09-12 rows for AA direct model page lookup
+    // 9. Queue remaining post-2024-09-12 rows for AA direct model page lookup
     pendingForAaPage.push(row);
   }
 
@@ -506,32 +716,51 @@ export async function resolveReasoningForRows(
   const toFetch = pendingForAaPage.slice(0, 15);
   const overflow = pendingForAaPage.slice(15);
 
+  const handleFallbackOrUnresolved = (row: ReasoningResolveRowInput) => {
+    const fallbackLevel = parseExistingSheetReasoningFallback(row.currentReasoningCell);
+    if (fallbackLevel) {
+      recordHit(
+        row,
+        fallbackLevel,
+        'sheet_fallback',
+        `Sheet "${row.currentReasoningCell}" → ${fallbackLevel}`
+      );
+    } else {
+      unresolved.push({ sheetRowNumber: row.sheetRowNumber, displayName: row.displayName });
+    }
+  };
+
   let idx = 0;
   const workers = Array.from({ length: Math.min(4, toFetch.length) }, async () => {
     while (idx < toFetch.length) {
       const row = toFetch[idx++];
       const slugs = toAaSlugCandidates([row.aaModelName, row.displayName, row.name]);
-      let found: { isReasoning: boolean; slug: string } | null = null;
+      let found: { reasoningLevel: ReasoningLevel; slug: string } | null = null;
       for (const slug of slugs) {
         const hadCached = Boolean(aaPageCache[slug]);
         const res = await fetchAaModelPageReasoning(slug, aaPageCache);
         if (!hadCached) aaCacheDirty = true;
-        if (typeof res === 'boolean') {
-          found = { isReasoning: res, slug };
+        if (res) {
+          found = { reasoningLevel: res.reasoningLevel, slug };
           break;
         }
       }
       if (found) {
-        recordHit(row, found.isReasoning, 'aa_page', `artificialanalysis.ai/models/${found.slug}`);
+        recordHit(
+          row,
+          found.reasoningLevel,
+          'aa_page',
+          `artificialanalysis.ai/models/${found.slug} → ${found.reasoningLevel}`
+        );
       } else {
-        unresolved.push({ sheetRowNumber: row.sheetRowNumber, displayName: row.displayName });
+        handleFallbackOrUnresolved(row);
       }
     }
   });
   await Promise.all(workers);
 
   for (const row of overflow) {
-    unresolved.push({ sheetRowNumber: row.sheetRowNumber, displayName: row.displayName });
+    handleFallbackOrUnresolved(row);
   }
 
   if (aaCacheDirty) {

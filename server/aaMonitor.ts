@@ -15,6 +15,7 @@ import type {
   AaRemovedMetricItem,
   AaSheetModelSnapshot,
   AaVersionLabels,
+  ReasoningLevel,
 } from '../src/types/aaMonitor.ts';
 import { AA_METRIC_KEYS } from '../src/types/aaMonitor.ts';
 import type { ManualRowMapping } from '../src/types/integrityMonitor.ts';
@@ -178,6 +179,12 @@ async function runConcurrencyPool<T, R>(
   return results;
 }
 
+interface RawAaEffort {
+  slug?: string | null;
+  label?: string | null;
+  level?: number | null;
+}
+
 interface RawAaLeaderboardModel {
   id?: string;
   name?: string;
@@ -189,6 +196,7 @@ interface RawAaLeaderboardModel {
   } | null;
   deprecated?: boolean;
   isReasoning?: boolean;
+  effort?: RawAaEffort | null;
   isOpenWeights?: boolean;
   modelCreatorName?: string;
   contextWindowTokens?: number | null;
@@ -212,6 +220,7 @@ interface RawAaEvalArchiveModel {
   } | null;
   deprecated?: boolean;
   isReasoning?: boolean;
+  effort?: RawAaEffort | null;
   isOpenWeights?: boolean;
   inputModalityImage?: boolean | null;
   creator?: {
@@ -321,9 +330,19 @@ function extractAaVersionMetadataFromHtml(html: string): {
   underReviewBenchmarks: string[];
 } {
   const versionLabels: AaVersionLabels = {};
-  const iqMatch = html.match(/Intelligence Index\s+(v\d+(?:\.\d+)*)/i);
+  const unescaped = html.replace(/\\"/g, '"');
+  const structuredIqMatch = unescaped.match(
+    /"Artificial Analysis Intelligence Index\s+(v\d+(?:\.\d+)*)"/i
+  );
+  const iqMatch =
+    structuredIqMatch || html.match(/Intelligence Index\s+(v\d+(?:\.\d+)*)/i);
   if (iqMatch?.[1]) versionLabels.iq = iqMatch[1].toLowerCase();
-  const omniMatch = html.match(/Omniscience\s+(v\d+(?:\.\d+)*)/i);
+
+  const structuredOmniMatch = unescaped.match(
+    /"(?:Artificial Analysis\s+)?Omniscience\s+(v\d+(?:\.\d+)*)"/i
+  );
+  const omniMatch =
+    structuredOmniMatch || html.match(/Omniscience\s+(v\d+(?:\.\d+)*)/i);
   if (omniMatch?.[1]) versionLabels.omniscience = omniMatch[1].toLowerCase();
 
   const underReview = new Set<string>();
@@ -401,6 +420,12 @@ export async function fetchLiveAaLeaderboard(
       creator: String(raw.modelCreatorName || '').trim(),
       deprecated: Boolean(raw.deprecated),
       isReasoning: Boolean(raw.isReasoning),
+      reasoningLevel: resolveCanonicalReasoningLevel({
+        isReasoning: Boolean(raw.isReasoning),
+        suffix: raw.suffix,
+        name,
+        effort: raw.effort,
+      }),
       isOpenWeights: Boolean(raw.isOpenWeights),
       hasImageInput: scores.mmmuPro !== null && scores.mmmuPro > 0 ? true : null,
       contextWindowTokens:
@@ -462,6 +487,14 @@ export async function fetchLiveAaLeaderboard(
       if (!existing.creator && raw.creator?.name) {
         existing.creator = String(raw.creator.name).trim();
       }
+      if (raw.effort && (existing.reasoningLevel === 'Reasoning' || !existing.reasoningLevel)) {
+        existing.reasoningLevel = resolveCanonicalReasoningLevel({
+          isReasoning: existing.isReasoning,
+          suffix: existing.suffix || raw.suffix,
+          name: existing.name,
+          effort: raw.effort,
+        });
+      }
       return;
     }
 
@@ -494,6 +527,12 @@ export async function fetchLiveAaLeaderboard(
       creator: String(raw.creator?.name || '').trim(),
       deprecated: Boolean(raw.deprecated),
       isReasoning: Boolean(raw.isReasoning),
+      reasoningLevel: resolveCanonicalReasoningLevel({
+        isReasoning: Boolean(raw.isReasoning),
+        suffix: raw.suffix,
+        name,
+        effort: raw.effort,
+      }),
       isOpenWeights: Boolean(raw.isOpenWeights),
       hasImageInput,
       contextWindowTokens: null,
@@ -591,36 +630,135 @@ export async function fetchLiveAaLeaderboard(
   };
 }
 
-type EffortTier = 'max' | 'xhigh' | 'high' | 'reasoning' | 'medium' | 'low' | 'nonreasoning' | null;
+type EffortTier =
+  | 'max'
+  | 'xhigh'
+  | 'high'
+  | 'reasoning'
+  | 'medium'
+  | 'low'
+  | 'minimal'
+  | 'nonreasoning'
+  | null;
 
-function detectEffortTier(raw: string): EffortTier {
+export function parseEffortTierToken(raw: string): EffortTier {
   const low = (raw || '').toLowerCase();
-  if (/\b(non[-\s]?reasoning|no[-\s]?thinking|instant)\b/.test(low)) return 'nonreasoning';
-  if (/\b(xhigh|extra\s*high|highest)\b/.test(low)) return 'xhigh';
-  if (/\bmax\b/.test(low)) return 'max';
+  if (!low.trim()) return null;
+  if (/\b(non[-\s]?reasoning|no[-\s]?thinking|instant|none|off)\b/.test(low)) return 'nonreasoning';
+  if (/\b(xhigh|extra[-\s_]?high|highest)\b/.test(low)) return 'xhigh';
+  if (/\b(max|maximum)\b/.test(low)) return 'max';
   if (/\bhigh\b/.test(low)) return 'high';
   if (/\b(med|medium)\b/.test(low)) return 'medium';
-  if (/\b(low|minimal|min)\b/.test(low)) return 'low';
-  if (/\b(reasoning|thinking)\b/.test(low)) return 'reasoning';
+  if (/\b(minimal|min)\b/.test(low)) return 'minimal';
+  if (/\blow\b/.test(low)) return 'low';
+  if (/\b(reasoning|thinking|adaptive|persistent)\b/.test(low)) return 'reasoning';
   return null;
 }
 
-function effortPriorityScore(aa: AaLeaderboardModel): number {
-  const tier = detectEffortTier(aa.suffix) ?? detectEffortTier(aa.name);
+function effortTierToReasoningLevel(tier: EffortTier): ReasoningLevel | null {
   switch (tier) {
     case 'max':
-      return 70;
+      return 'Max';
     case 'xhigh':
-      return 60;
+      return 'Xhigh';
     case 'high':
-      return 50;
-    case 'reasoning':
-      return 45;
+      return 'High';
     case 'medium':
-      return 30;
+      return 'Medium';
     case 'low':
-      return 20;
+      return 'Low';
+    case 'minimal':
+      return 'Minimal';
+    case 'reasoning':
+      return 'Reasoning';
     case 'nonreasoning':
+      return 'None';
+    default:
+      return null;
+  }
+}
+
+/**
+ * Extracts a canonical ReasoningLevel strictly from parenthesized qualifiers like
+ * "(Max)", "(Xhigh)", "(Med, Default Fallback)", "(Reasoning)", "(Non-reasoning)".
+ * Never matches brand/model words outside parentheses (e.g. "Qwen3.6 Max", "Mistral Medium").
+ */
+export function extractReasoningLevelFromParentheses(raw: string): ReasoningLevel | null {
+  if (!raw) return null;
+  const matches = [...raw.matchAll(/\(([^)]+)\)/g)];
+  for (let i = matches.length - 1; i >= 0; i--) {
+    const inner = matches[i][1] || '';
+    const tier = parseEffortTierToken(inner);
+    if (tier) return effortTierToReasoningLevel(tier);
+  }
+  return null;
+}
+
+export function resolveCanonicalReasoningLevel(input: {
+  isReasoning?: boolean | null;
+  suffix?: string | null;
+  name?: string | null;
+  effort?: RawAaEffort | null;
+}): ReasoningLevel {
+  if (input.isReasoning === false) {
+    return 'None';
+  }
+  const effortToken = [input.effort?.slug, input.effort?.label].filter(Boolean).join(' ').trim();
+  if (effortToken) {
+    const fromEffort = effortTierToReasoningLevel(parseEffortTierToken(effortToken));
+    if (fromEffort && (fromEffort !== 'None' || input.isReasoning !== true)) {
+      return fromEffort;
+    }
+  }
+  if (input.suffix) {
+    const fromSuffix = effortTierToReasoningLevel(parseEffortTierToken(input.suffix));
+    if (fromSuffix) {
+      if (fromSuffix === 'None' && input.isReasoning === true) {
+        return 'Reasoning';
+      }
+      return fromSuffix;
+    }
+  }
+  if (input.name) {
+    const fromParens = extractReasoningLevelFromParentheses(input.name);
+    if (fromParens) {
+      if (fromParens === 'None' && input.isReasoning === true) {
+        return 'Reasoning';
+      }
+      return fromParens;
+    }
+  }
+  return input.isReasoning ? 'Reasoning' : 'None';
+}
+
+function detectEffortTier(raw: string): EffortTier {
+  return parseEffortTierToken(raw);
+}
+
+function effortPriorityScore(aa: AaLeaderboardModel): number {
+  const level =
+    aa.reasoningLevel ??
+    resolveCanonicalReasoningLevel({
+      isReasoning: aa.isReasoning,
+      suffix: aa.suffix,
+      name: aa.name,
+    });
+  switch (level) {
+    case 'Max':
+      return 70;
+    case 'Xhigh':
+      return 60;
+    case 'High':
+      return 50;
+    case 'Reasoning':
+      return 45;
+    case 'Medium':
+      return 30;
+    case 'Low':
+      return 20;
+    case 'Minimal':
+      return 15;
+    case 'None':
       return 10;
     default:
       return aa.isReasoning ? 42 : 35;
@@ -1053,10 +1191,11 @@ export function buildAaDiffs(
 
     const matchSource = matchSourceByAaId.get(aa.id) || 'auto';
     const aaSuffixTier = detectEffortTier(aa.suffix);
-    const sheetEffortTier =
-      detectEffortTier(matchedSheet.aaModelName || '') ??
-      detectEffortTier(matchedSheet.displayName) ??
-      detectEffortTier(matchedSheet.name);
+    const sheetEffortLevel =
+      extractReasoningLevelFromParentheses(matchedSheet.aaModelName || '') ??
+      extractReasoningLevelFromParentheses(matchedSheet.displayName) ??
+      extractReasoningLevelFromParentheses(matchedSheet.name);
+    const sheetEffortTier = sheetEffortLevel ? detectEffortTier(sheetEffortLevel) : null;
     // When AA archives an older release, sometimes only a lower-effort variant (Medium / Low /
     // Non-reasoning) remains in the JSON archives while the top reasoning variant was removed
     // (e.g. GPT-5.2 (Medium) or Claude 3.7 Sonnet (Non-reasoning)). Never overwrite or fill a
@@ -1065,7 +1204,10 @@ export function buildAaDiffs(
     const isDeprecatedLowerEffortRemnant =
       matchSource !== 'manual' &&
       aa.deprecated &&
-      (aaSuffixTier === 'nonreasoning' || aaSuffixTier === 'low' || aaSuffixTier === 'medium') &&
+      (aaSuffixTier === 'nonreasoning' ||
+        aaSuffixTier === 'minimal' ||
+        aaSuffixTier === 'low' ||
+        aaSuffixTier === 'medium') &&
       sheetEffortTier !== aaSuffixTier;
 
     const effectiveLiveScores: AaMetricValues = isDeprecatedLowerEffortRemnant
@@ -1100,6 +1242,13 @@ export function buildAaDiffs(
       (m) => m.status === 'missing' || m.status === 'overwrite_estimate' || m.status === 'changed'
     ).length;
     const status = resolveOverallMatchedStatus(metricDiffs);
+    const resolvedAaLevel: ReasoningLevel =
+      aa.reasoningLevel ??
+      resolveCanonicalReasoningLevel({
+        isReasoning: aa.isReasoning,
+        suffix: aa.suffix,
+        name: aa.name,
+      });
 
     diffs.push({
       aaId: aa.id,
@@ -1109,9 +1258,12 @@ export function buildAaDiffs(
       suffix: aa.suffix,
       creator: aa.creator,
       isReasoning: aa.isReasoning,
+      reasoningLevel: resolvedAaLevel,
       sheetIsReasoning: matchedSheet.isReasoning ?? null,
+      sheetReasoningLevel: matchedSheet.reasoningLevel ?? null,
       reasoningNeedsUpdate:
-        !isDeprecatedLowerEffortRemnant && matchedSheet.isReasoning !== aa.isReasoning,
+        !isDeprecatedLowerEffortRemnant &&
+        matchedSheet.reasoningLevel !== resolvedAaLevel,
       isOpenWeights: aa.isOpenWeights,
       hasImageInput: aa.hasImageInput ?? null,
       rank: aa.rank,
@@ -1164,6 +1316,13 @@ export function buildAaDiffs(
       currentIsBold: null,
       status: effectiveLiveScores[metric] !== null ? 'missing' : 'unavailable',
     }));
+    const resolvedAaLevel: ReasoningLevel =
+      aa.reasoningLevel ??
+      resolveCanonicalReasoningLevel({
+        isReasoning: aa.isReasoning,
+        suffix: aa.suffix,
+        name: aa.name,
+      });
 
     diffs.push({
       aaId: aa.id,
@@ -1173,7 +1332,9 @@ export function buildAaDiffs(
       suffix: aa.suffix,
       creator: aa.creator,
       isReasoning: aa.isReasoning,
+      reasoningLevel: resolvedAaLevel,
       sheetIsReasoning: null,
+      sheetReasoningLevel: null,
       reasoningNeedsUpdate: false,
       isOpenWeights: aa.isOpenWeights,
       hasImageInput: aa.hasImageInput ?? null,
@@ -1270,14 +1431,13 @@ function computeRemovedAaMetrics(
   for (const diff of diffs) {
     if (typeof diff.sheetRowNumber !== 'number' || diff.sheetRowNumber <= 0) continue;
     const aaModel = aaById.get(diff.aaId);
-    // Strict guard: NEVER flag metrics as removed for deprecated/archived AA models!
-    // Only flag when the model is still ACTIVE on AA (and still has other live metrics),
-    // yet a specific benchmark score that exists in the Sheet has disappeared from AA.
-    if (!aaModel || aaModel.deprecated) continue;
-    if (countPopulatedMetrics(aaModel.scores) === 0) continue;
+    if (!aaModel) continue;
 
     const sheet = sheetByRow.get(diff.sheetRowNumber);
     if (!sheet) continue;
+
+    const isDeprecated = Boolean(aaModel.deprecated);
+    const hasAnyOtherLiveMetric = countPopulatedMetrics(aaModel.scores) > 0;
 
     for (const md of diff.metricDiffs) {
       if (md.status !== 'unavailable') continue;
@@ -1285,6 +1445,16 @@ function computeRemovedAaMetrics(
       if (cur === null || md.currentIsBold === false) continue;
       // Blind/text-only models recorded as 0 in MMMU-Pro are structurally valid, not removed.
       if (md.metric === 'mmmuPro' && Math.abs(cur) < 0.05) continue;
+
+      // For Intelligence Index (IQ), AA drops old scores on almost all deprecated models
+      // during version upgrades (e.g. v5.0 -> v5.1 dropped IQ for 248/250 deprecated models,
+      // incl. Claude 4.5 Haiku and Gemini 3.1 Flash-Lite). Leaving them in IQ Raw mixes
+      // incompatible benchmark versions, so flag them for cleanup even when deprecated.
+      // For the other 5 AA metrics, keep the strict active-model-only guard so valid
+      // archived scores are never false-flagged.
+      if (md.metric !== 'iq' && (isDeprecated || !hasAnyOtherLiveMetric)) {
+        continue;
+      }
 
       removed.push({
         sheetRowNumber: sheet.sheetRowNumber,
@@ -1294,7 +1464,9 @@ function computeRemovedAaMetrics(
         aaName: diff.aaName,
         metric: md.metric,
         currentScore: cur,
-        reason: `Aktives AA-Modell hat diesen Einzelwert (${cur}) aktuell nicht mehr in der AA-Datenbank.`,
+        reason: isDeprecated
+          ? `Archiviertes AA-Modell hat keinen aktuellen Intelligence-Index-Wert mehr (vermutlich Alt-Wert aus vorheriger Version, Sheet: ${cur}).`
+          : `Aktives AA-Modell hat diesen Einzelwert (${cur}) aktuell nicht mehr in der AA-Datenbank.`,
       });
     }
   }
@@ -1320,7 +1492,7 @@ const runtime = createMonitorRuntime<
   label: 'Artificial Analysis',
   cacheFilePath: CACHE_FILE_PATH,
   sourceUrl: AA_LEADERBOARD_URL,
-  reportSchemaVersion: 4,
+  reportSchemaVersion: 5,
   checkFailureFallbackMessage: 'Artificial Analysis leaderboard check failed.',
   fetchLiveLeaderboard: fetchLiveAaLeaderboard,
   buildDiffs: buildAaDiffs,

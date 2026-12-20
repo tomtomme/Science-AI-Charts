@@ -19,15 +19,18 @@ export const MONITORED_LAB_ORDER: MonitoredLab[] = [
   'OpenAI',
   'Anthropic',
   'Google',
+  'Microsoft',
   'Meta',
   'SpaceXSI',
-  'Moonshot',
+  'Alibaba',
   'Mistral',
-  'Microsoft',
-  'Proton',
+  'Moonshot',
+  'Z.ai',
+  'MiniMax',
   'Perplexity',
-  'Poe',
+  'Proton',
   'Kagi',
+  'Poe',
 ];
 
 export interface MonitoredLabMeta {
@@ -82,6 +85,14 @@ export const MONITORED_LAB_META: Record<MonitoredLab, MonitoredLabMeta> = {
     bookingUrlDe: 'https://grok.com/plans',
     bookingUrlEn: 'https://grok.com/plans',
   },
+  Alibaba: {
+    displayLabelDe: 'Alibaba - Qwen (App / Work)',
+    displayLabelEn: 'Alibaba - Qwen (App / Work)',
+    accentClass: 'border-fuchsia-200 dark:border-fuchsia-900/70 bg-fuchsia-50/60 dark:bg-fuchsia-950/20',
+    badgeClass: 'bg-fuchsia-100 dark:bg-fuchsia-900/60 text-fuchsia-800 dark:text-fuchsia-300',
+    bookingUrlDe: 'https://qwen.ai/',
+    bookingUrlEn: 'https://qwen.ai/',
+  },
   Moonshot: {
     displayLabelDe: 'Moonshot - Kimi',
     displayLabelEn: 'Moonshot - Kimi',
@@ -89,6 +100,14 @@ export const MONITORED_LAB_META: Record<MonitoredLab, MonitoredLabMeta> = {
     badgeClass: 'bg-cyan-100 dark:bg-cyan-900/60 text-cyan-800 dark:text-cyan-300',
     bookingUrlDe: 'https://www.kimi.com/membership/pricing',
     bookingUrlEn: 'https://www.kimi.com/membership/pricing',
+  },
+  'Z.ai': {
+    displayLabelDe: 'Z.ai - GLM (Coding-Plan)',
+    displayLabelEn: 'Z.ai - GLM (Coding Plan)',
+    accentClass: 'border-lime-200 dark:border-lime-900/70 bg-lime-50/60 dark:bg-lime-950/20',
+    badgeClass: 'bg-lime-100 dark:bg-lime-900/60 text-lime-800 dark:text-lime-300',
+    bookingUrlDe: 'https://z.ai/subscribe',
+    bookingUrlEn: 'https://z.ai/subscribe',
   },
   Mistral: {
     displayLabelDe: 'Mistral - Vibe (Le Chat)',
@@ -99,6 +118,14 @@ export const MONITORED_LAB_META: Record<MonitoredLab, MonitoredLabMeta> = {
     bookingUrlDe: 'https://mistral.ai/pricing',
     bookingUrlEn: 'https://mistral.ai/pricing',
   },
+  MiniMax: {
+    displayLabelDe: 'MiniMax - M Plan (App / Coding)',
+    displayLabelEn: 'MiniMax - M Plan (App / Coding)',
+    accentClass: 'border-pink-200 dark:border-pink-900/70 bg-pink-50/60 dark:bg-pink-950/20',
+    badgeClass: 'bg-pink-100 dark:bg-pink-900/60 text-pink-800 dark:text-pink-300',
+    bookingUrlDe: 'https://www.minimax.io/m-plan',
+    bookingUrlEn: 'https://www.minimax.io/m-plan',
+  },
   Microsoft: {
     displayLabelDe: 'Microsoft - Copilot (M365)',
     displayLabelEn: 'Microsoft - Copilot (M365)',
@@ -108,8 +135,8 @@ export const MONITORED_LAB_META: Record<MonitoredLab, MonitoredLabMeta> = {
     bookingUrlEn: 'https://www.microsoft.com/en-us/copilot/pricing/individuals',
   },
   Proton: {
-    displayLabelDe: 'Proton - Lumo (Privat)',
-    displayLabelEn: 'Proton - Lumo (Private)',
+    displayLabelDe: 'Proton - Lumo (Proton Mail)',
+    displayLabelEn: 'Proton - Lumo (Proton Mail)',
     accentClass:
       'border-purple-200 dark:border-purple-900/70 bg-purple-50/60 dark:bg-purple-950/20',
     badgeClass: 'bg-purple-100 dark:bg-purple-900/60 text-purple-800 dark:text-purple-300',
@@ -173,8 +200,11 @@ export function matchMonitoredLabKey(creatorOrId: string): MonitoredLab | null {
   if (low.includes('google') || low.includes('gemini')) return 'Google';
   if (low.includes('meta') || low.includes('muse')) return 'Meta';
   if (low.includes('xai') || low.includes('spacex') || low.includes('grok')) return 'SpaceXSI';
+  if (low.includes('alibaba') || low.includes('qwen')) return 'Alibaba';
   if (low.includes('moonshot') || low.includes('kimi')) return 'Moonshot';
+  if (low.includes('z.ai') || low.includes('z ai') || low.includes('zhipu') || /\bglm\b/.test(low)) return 'Z.ai';
   if (low.includes('mistral')) return 'Mistral';
+  if (low.includes('minimax') || low.includes('hailuo')) return 'MiniMax';
   if (low.includes('microsoft') || low.includes('copilot') || low.includes('m365')) return 'Microsoft';
   if (low.includes('proton') || low.includes('lumo')) return 'Proton';
   if (low.includes('perplexity')) return 'Perplexity';
@@ -193,7 +223,7 @@ export function normalizeMonitoredLab(rawLab: string): MonitoredLab {
 export function formatShortPlanLabel(planName: string): string {
   return (planName || '')
     .replace(
-      /^(ChatGPT|Claude|Google AI|Grok|Kimi|Mistral|Microsoft 365|Lumo|Perplexity|Poe|Kagi)\s+/i,
+      /^(ChatGPT|Claude|Google AI|Grok|Qwen|Kimi|GLM Coding|M Plan|Mistral|Microsoft 365|Lumo|Perplexity|Poe|Kagi)\s+/i,
       ''
     )
     .trim();
@@ -223,6 +253,121 @@ const POE_API_META: PlanApiAccessMeta = {
   apiKeyNoteEn:
     'Direct OpenAI-compatible API key (api.poe.com/v1) sharing the same compute-points pool across dozens of models',
 };
+
+const GLM_CODING_API_META: PlanApiAccessMeta = {
+  includesApiKey: true,
+  apiAccessKind: 'coding-key',
+  apiKeyNoteDe:
+    'Inkl. Coding-API-Schlüssel für IDEs & Agenten (Claude Code, Cursor, Cline, OpenCode; nicht als allgemeine API nutzbar)',
+  apiKeyNoteEn:
+    'Includes Coding API key for IDEs & agents (Claude Code, Cursor, Cline, OpenCode; separate from general pay-as-you-go API)',
+};
+
+const MINIMAX_M_PLAN_API_META: PlanApiAccessMeta = {
+  includesApiKey: true,
+  apiAccessKind: 'key',
+  apiKeyNoteDe:
+    'Inkl. API-Schlüssel für externe Coding-Tools & Agenten im M-Plan-Kontingent (neben MiniMax Code Web/Desktop/Mobile)',
+  apiKeyNoteEn:
+    'Includes API key for external coding tools & agents within the M Plan quota (alongside MiniMax Code web/desktop/mobile)',
+};
+
+/**
+ * Authoritative curated fallback plans for labs whose pricing pages are JS SPAs or kept outside
+ * the auto-generated pricingSnapshotData.ts so live snapshot syncs never overwrite them.
+ */
+export const EXTRA_DEFAULT_LAB_PLANS: LabPlanInfo[] = [
+  {
+    lab: 'Alibaba',
+    planName: 'Qwen Lite',
+    tierKey: 'standard',
+    usMonthly: '$4-7',
+    deMonthly: '4-7€',
+    billingNotes: 'Qwen App entry tier (~400 credits/mo; web chat at chat.qwen.ai is free)',
+    sourceUrl: 'https://qwen.ai/',
+  },
+  {
+    lab: 'Alibaba',
+    planName: 'Qwen Plus',
+    tierKey: 'pro',
+    usMonthly: '$19-20',
+    deMonthly: '19-20€',
+    billingNotes: 'Qwen App / QwenWork Plus (~2,000 credits/mo; yearly discount)',
+    sourceUrl: 'https://qwen.ai/',
+  },
+  {
+    lab: 'Alibaba',
+    planName: 'Qwen Pro',
+    tierKey: 'ultra',
+    usMonthly: '$40-99',
+    deMonthly: '40-99€',
+    billingNotes: 'QwenWork Pro (40 USD) / Qwen App Pro (~99 USD, ~10,500 credits/mo)',
+    sourceUrl: 'https://qwen.ai/',
+  },
+  {
+    lab: 'Z.ai',
+    planName: 'GLM Coding Lite',
+    tierKey: 'standard',
+    usMonthly: '$18',
+    deMonthly: '18€',
+    billingNotes: 'Coding-agent plan (2k/5h, 10k/wk; web chat at chat.z.ai is free)',
+    sourceUrl: 'https://z.ai/subscribe',
+  },
+  {
+    lab: 'Z.ai',
+    planName: 'GLM Coding Pro',
+    tierKey: 'pro',
+    usMonthly: '$80',
+    deMonthly: '80€',
+    billingNotes: 'Daily agentic coding (12k/5h, 60k/wk; GLM-5.4 / GLM-5.3)',
+    sourceUrl: 'https://z.ai/subscribe',
+  },
+  {
+    lab: 'Z.ai',
+    planName: 'GLM Coding Max',
+    tierKey: 'ultra',
+    usMonthly: '$168',
+    deMonthly: '168€',
+    billingNotes: 'Heavy agentic coding (28k/5h, 140k/wk; GLM-5.4 / GLM-5.3)',
+    sourceUrl: 'https://z.ai/subscribe',
+  },
+  {
+    lab: 'MiniMax',
+    planName: 'M Plan Go',
+    tierKey: 'standard',
+    usMonthly: '$22',
+    deMonthly: '22€',
+    billingNotes: 'MiniMax Code web/desktop/mobile + API key (M4, M3.1 Flash; no video)',
+    sourceUrl: 'https://www.minimax.io/m-plan',
+  },
+  {
+    lab: 'MiniMax',
+    planName: 'M Plan Explore',
+    tierKey: 'pro',
+    usMonthly: '$55',
+    deMonthly: '55€',
+    billingNotes: '3x Go quota, incl. H3 Video/Image + API key',
+    sourceUrl: 'https://www.minimax.io/m-plan',
+  },
+  {
+    lab: 'MiniMax',
+    planName: 'M Plan Build',
+    tierKey: 'ultra',
+    usMonthly: '$132',
+    deMonthly: '132€',
+    billingNotes: '7.5x Go quota, heavy coding & long context + API key',
+    sourceUrl: 'https://www.minimax.io/m-plan',
+  },
+  {
+    lab: 'MiniMax',
+    planName: 'M Plan Scale',
+    tierKey: 'ultra',
+    usMonthly: '$200',
+    deMonthly: '200€',
+    billingNotes: '11.5x Go quota, weekly-only limits (no 5h cap) + API key',
+    sourceUrl: 'https://www.minimax.io/m-plan',
+  },
+];
 
 /**
  * Authoritative API-access/credits metadata per consumer plan.
@@ -273,6 +418,13 @@ export const PLAN_API_ACCESS_DEFAULTS: Record<string, PlanApiAccessMeta> = {
   'Moonshot|kimi pro': KIMI_CODE_API_META,
   'Moonshot|kimi max': KIMI_CODE_API_META,
   'Moonshot|kimi ultra': KIMI_CODE_API_META,
+  'Z.ai|glm coding lite': GLM_CODING_API_META,
+  'Z.ai|glm coding pro': GLM_CODING_API_META,
+  'Z.ai|glm coding max': GLM_CODING_API_META,
+  'MiniMax|m plan go': MINIMAX_M_PLAN_API_META,
+  'MiniMax|m plan explore': MINIMAX_M_PLAN_API_META,
+  'MiniMax|m plan build': MINIMAX_M_PLAN_API_META,
+  'MiniMax|m plan scale': MINIMAX_M_PLAN_API_META,
   'Proton|lumo ultra': {
     includesApiKey: true,
     apiAccessKind: 'credits',
@@ -307,8 +459,10 @@ export function applyPlanApiAccessDefaults(plans: LabPlanInfo[]): LabPlanInfo[] 
   });
 }
 
+const ALL_DEFAULT_LAB_PLANS: LabPlanInfo[] = [...DEFAULT_LAB_PLANS, ...EXTRA_DEFAULT_LAB_PLANS];
+
 const DEFAULT_PLAN_BY_KEY = new Map<string, LabPlanInfo>(
-  applyPlanApiAccessDefaults(DEFAULT_LAB_PLANS).map((p) => [
+  applyPlanApiAccessDefaults(ALL_DEFAULT_LAB_PLANS).map((p) => [
     `${p.lab}|${p.planName.trim().toLowerCase()}`,
     p,
   ])
@@ -319,8 +473,14 @@ const LAB_ORDER_INDEX = new Map<MonitoredLab, number>(
 );
 
 export function mergePricingPlansWithDefaults(livePlans?: LabPlanInfo[] | null): LabPlanInfo[] {
-  const canonicalDefaults = applyPlanApiAccessDefaults(DEFAULT_LAB_PLANS);
-  if (!livePlans || livePlans.length === 0) return canonicalDefaults;
+  const canonicalDefaults = applyPlanApiAccessDefaults(ALL_DEFAULT_LAB_PLANS);
+  if (!livePlans || livePlans.length === 0) {
+    return [...canonicalDefaults].sort((a, b) => {
+      const ia = LAB_ORDER_INDEX.get(a.lab) ?? 999;
+      const ib = LAB_ORDER_INDEX.get(b.lab) ?? 999;
+      return ia - ib;
+    });
+  }
 
   const seen = new Set<string>();
   const normalizedLive: LabPlanInfo[] = [];

@@ -25,6 +25,7 @@ import {
   DEFAULT_API_TOKEN_PRICES,
   DEFAULT_API_TOKEN_SNAPSHOT_DATE,
   DEFAULT_LAB_PLANS,
+  EXTRA_DEFAULT_LAB_PLANS,
   MONITORED_LAB_ORDER,
   applyPlanApiAccessDefaults,
   matchMonitoredLabKey,
@@ -1042,6 +1043,16 @@ function buildLiveLabPlansFromPages(pages: OfficialPageFetchResult[]): {
   // --- 11. Poe (Quora, Multi-Model Chat + API) ---
   labs.push(...DEFAULT_LAB_PLANS.filter((p) => p.lab === 'Poe'));
 
+  // --- Alibaba (Qwen / QwenWork), Z.ai (GLM Coding Plan), MiniMax (M Plan) ---
+  // Official pages are client-rendered SPAs, so keep curated plans authoritative without wasted Gemini fallbacks.
+  for (const curatedLab of ['Alibaba', 'Z.ai', 'MiniMax'] as const) {
+    const curated = EXTRA_DEFAULT_LAB_PLANS.filter((p) => p.lab === curatedLab);
+    if (curated.length > 0) {
+      labs.push(...curated);
+      directVerifiedLabs.add(curatedLab);
+    }
+  }
+
   // --- 12. Kagi (Multi-Model Assistant + Search) ---
   const kagiText = byKey.get('kagi_plans')?.text || '';
   const kagiStarterUsd = extractFirstNumber(kagiText, [
@@ -1558,6 +1569,53 @@ function matchPaidModelToPlan(
     };
   }
 
+  if (lab === 'Alibaba') {
+    const plan = /\bpro\b/i.test(nameLow)
+      ? findPlan('Alibaba', /\bpro\b/i)
+      : /\blite\b/i.test(nameLow)
+      ? findPlan('Alibaba', /\blite\b/i)
+      : findPlan('Alibaba', /\bplus\b/i);
+    return {
+      planName: plan?.planName || 'Qwen Plus',
+      liveDe: plan?.deMonthly || '19-20€',
+      liveUs: plan?.usMonthly || '$19-20',
+      reason: `${plan?.planName || 'Qwen Plus'} (qwen.ai)`,
+      sourceUrl: plan?.sourceUrl,
+    };
+  }
+
+  if (lab === 'Z.ai') {
+    const plan = /\bmax\b/i.test(nameLow)
+      ? findPlan('Z.ai', /\bmax\b/i)
+      : /\bpro\b/i.test(nameLow)
+      ? findPlan('Z.ai', /\bpro\b/i)
+      : findPlan('Z.ai', /\blite\b/i);
+    return {
+      planName: plan?.planName || 'GLM Coding Lite',
+      liveDe: plan?.deMonthly || '18€',
+      liveUs: plan?.usMonthly || '$18',
+      reason: `${plan?.planName || 'GLM Coding Lite'} (z.ai/subscribe)`,
+      sourceUrl: plan?.sourceUrl,
+    };
+  }
+
+  if (lab === 'MiniMax') {
+    const plan = /\bscale\b/i.test(nameLow)
+      ? findPlan('MiniMax', /\bscale\b/i)
+      : /\bbuild\b/i.test(nameLow)
+      ? findPlan('MiniMax', /\bbuild\b/i)
+      : /\bexplore\b/i.test(nameLow)
+      ? findPlan('MiniMax', /\bexplore\b/i)
+      : findPlan('MiniMax', /\bgo\b/i);
+    return {
+      planName: plan?.planName || 'M Plan Go',
+      liveDe: plan?.deMonthly || '22€',
+      liveUs: plan?.usMonthly || '$22',
+      reason: `${plan?.planName || 'M Plan Go'} (minimax.io/m-plan)`,
+      sourceUrl: plan?.sourceUrl,
+    };
+  }
+
   // Moonshot (Kimi)
   const plan =
     /\bultra\b/i.test(nameLow)
@@ -1614,12 +1672,12 @@ function classifyModelPricingLine(
   }
 
   if (lab === 'Google') {
-    if (/\bgemma\b|\bflash[-\s]?lite\b/i.test(nameLow)) return null;
+    if (/\bgemma\b|\bflash[-\s]?lite\b|\bhelium\b/i.test(nameLow)) return null;
     if (/\bcarbon\b|\bultra\b/i.test(nameLow)) return { lineKey: 'Google:Ultra', kind: 'paid' };
     if (/\bneon\b|\bargon\b|\bkrypton\b|\bxenon\b|\bpro\b/i.test(nameLow)) {
       return { lineKey: 'Google:Pro', kind: 'paid' };
     }
-    if (/\bhydrogen\b|\bhelium\b/i.test(nameLow)) {
+    if (/\bhydrogen\b/i.test(nameLow)) {
       return { lineKey: 'Google:Hydrogen', kind: 'starter' };
     }
     return null;

@@ -23,11 +23,13 @@ import { columnIndexToA1, GoogleSheetsApiError } from '../../services/googleShee
 import { parseMonitorCellNumber } from '../../services/monitorApiClient';
 import {
   addKeptRemovedKey,
+  areBenchmarkVersionsEquivalent,
   BenchmarkMigrationPlan,
   BenchmarkVersionAlert,
   clearRemovedSheetCells,
   detectBenchmarkVersionAlerts,
   executeBenchmarkVersionMigration,
+  extractSheetBenchmarkVersions,
   planBenchmarkVersionMigration,
   readKeptRemovedKeys,
   readTrackedBenchmarkVersions,
@@ -127,6 +129,7 @@ export const BenchmarkVersionAndRemovedSection: React.FC<BenchmarkVersionAndRemo
         useState<BenchmarkVersionAlert | null>(null);
       const [migrationArchiveOld, setMigrationArchiveOld] = useState(true);
       const [migrationClearStale, setMigrationClearStale] = useState(true);
+      const [migrationUpdateSources, setMigrationUpdateSources] = useState(true);
       const [isMigrating, setIsMigrating] = useState(false);
 
       useEffect(() => {
@@ -134,48 +137,26 @@ export const BenchmarkVersionAndRemovedSection: React.FC<BenchmarkVersionAndRemo
         setKeptKeys(readKeptRemovedKeys(activeSpreadsheetId));
       }, [activeSpreadsheetId]);
 
-      // Silently seed baseline AA versions on first run (when not yet tracked and no mass drift)
-      // so future AA updates (e.g. v5.0 -> v5.1 or Omniscience v1.1 -> v1.2) trigger immediately.
-      useEffect(() => {
-        if (!activeSpreadsheetId || !aaReport?.versionLabels) return;
-        const current = readTrackedBenchmarkVersions(activeSpreadsheetId);
-        let updated: TrackedBenchmarkVersionMap | null = null;
-        if (aaReport.versionLabels.iq && !current.aa_iq) {
-          updated = writeTrackedBenchmarkVersion(
-            activeSpreadsheetId,
-            'aa_iq',
-            aaReport.versionLabels.iq
-          );
-        }
-        if (aaReport.versionLabels.omniscience && !current.aa_nonHallu) {
-          updated = writeTrackedBenchmarkVersion(
-            activeSpreadsheetId,
-            'aa_nonHallu',
-            aaReport.versionLabels.omniscience
-          );
-        }
-        if (aaReport.versionLabels.omniscience && !current.aa_science) {
-          updated = writeTrackedBenchmarkVersion(
-            activeSpreadsheetId,
-            'aa_science',
-            aaReport.versionLabels.omniscience
-          );
-        }
-        if (updated) {
-          setTrackedVersions(updated);
-        }
-      }, [activeSpreadsheetId, aaReport]);
+      const sheetVersions = useMemo(
+        () => extractSheetBenchmarkVersions(rawRows, layout),
+        [rawRows, layout]
+      );
 
+      // NOTE: Do NOT silently auto-seed localStorage with live versions (that poisoned
+      // v5.0 -> v5.1 detection on fresh browsers/devices). The Sheet's "Sources & Notes"
+      // row is the authoritative baseline across devices; localStorage is only updated
+      // after an explicit user acknowledgement or completed migration.
       const versionAlerts = useMemo(
         () =>
           detectBenchmarkVersionAlerts({
             spreadsheetId: activeSpreadsheetId,
+            rawRows,
             layout,
             valsReport,
             aaReport,
             trackedVersions,
           }),
-        [activeSpreadsheetId, layout, valsReport, aaReport, trackedVersions]
+        [activeSpreadsheetId, rawRows, layout, valsReport, aaReport, trackedVersions]
       );
 
       const allRemovedEntries = useMemo<UnifiedRemovedEntry[]>(() => {
@@ -383,25 +364,40 @@ export const BenchmarkVersionAndRemovedSection: React.FC<BenchmarkVersionAndRemo
       const liveVersionBadges = useMemo(() => {
         const list: Array<{ label: string; tone: string }> = [];
         if (aaReport?.versionLabels?.iq) {
+          const live = aaReport.versionLabels.iq;
+          const sheet = sheetVersions.aa_iq;
+          const mismatch = Boolean(sheet && !areBenchmarkVersionsEquivalent(sheet, live));
           list.push({
-            label: `AA IQ ${aaReport.versionLabels.iq}`,
-            tone: 'bg-violet-100/80 dark:bg-violet-950/60 text-violet-800 dark:text-violet-300 border-violet-200 dark:border-violet-800',
+            label: mismatch ? `AA IQ ${live} (Sheet: ${sheet})` : `AA IQ ${live}`,
+            tone: mismatch
+              ? 'bg-amber-100/90 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 border-amber-400 dark:border-amber-700'
+              : 'bg-violet-100/80 dark:bg-violet-950/60 text-violet-800 dark:text-violet-300 border-violet-200 dark:border-violet-800',
           });
         }
         if (aaReport?.versionLabels?.omniscience) {
+          const live = aaReport.versionLabels.omniscience;
+          const sheet = sheetVersions.aa_nonHallu || sheetVersions.aa_science;
+          const mismatch = Boolean(sheet && !areBenchmarkVersionsEquivalent(sheet, live));
           list.push({
-            label: `Omniscience ${aaReport.versionLabels.omniscience}`,
-            tone: 'bg-violet-100/80 dark:bg-violet-950/60 text-violet-800 dark:text-violet-300 border-violet-200 dark:border-violet-800',
+            label: mismatch ? `Omniscience ${live} (Sheet: ${sheet})` : `Omniscience ${live}`,
+            tone: mismatch
+              ? 'bg-amber-100/90 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 border-amber-400 dark:border-amber-700'
+              : 'bg-violet-100/80 dark:bg-violet-950/60 text-violet-800 dark:text-violet-300 border-violet-200 dark:border-violet-800',
           });
         }
         if (valsReport?.versionLabel) {
+          const live = valsReport.versionLabel;
+          const sheet = sheetVersions.vals;
+          const mismatch = Boolean(sheet && !areBenchmarkVersionsEquivalent(sheet, live));
           list.push({
-            label: `Vals ${valsReport.versionLabel}`,
-            tone: 'bg-cyan-100/80 dark:bg-cyan-950/60 text-cyan-800 dark:text-cyan-300 border-cyan-200 dark:border-cyan-800',
+            label: mismatch ? `Vals ${live} (Sheet: ${sheet})` : `Vals ${live}`,
+            tone: mismatch
+              ? 'bg-amber-100/90 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 border-amber-400 dark:border-amber-700'
+              : 'bg-cyan-100/80 dark:bg-cyan-950/60 text-cyan-800 dark:text-cyan-300 border-cyan-200 dark:border-cyan-800',
           });
         }
         return list;
-      }, [aaReport, valsReport]);
+      }, [aaReport, valsReport, sheetVersions]);
 
       const archiveSummaryText = useMemo(() => {
         if (!layout?.archiveColumns) return '';
@@ -429,7 +425,15 @@ export const BenchmarkVersionAndRemovedSection: React.FC<BenchmarkVersionAndRemo
       }, [aaReport]);
 
       const handleAcknowledgeVersion = (alert: BenchmarkVersionAlert) => {
-        const next = writeTrackedBenchmarkVersion(activeSpreadsheetId, alert.key, alert.liveVersion);
+        const next = writeTrackedBenchmarkVersion(
+          activeSpreadsheetId,
+          alert.key,
+          alert.liveVersion,
+          {
+            source: 'user_ack',
+            ackedFromVersion: alert.previousVersion ?? undefined,
+          }
+        );
         setTrackedVersions(next);
       };
 
@@ -437,6 +441,7 @@ export const BenchmarkVersionAndRemovedSection: React.FC<BenchmarkVersionAndRemo
         setActiveMigrationAlert(alert);
         setMigrationArchiveOld(!alert.archiveColumnAlreadyExists);
         setMigrationClearStale(alert.staleRowCount > 0);
+        setMigrationUpdateSources(alert.reasonType === 'version_bump');
       };
 
       const handleExecuteMigration = async () => {
@@ -453,6 +458,7 @@ export const BenchmarkVersionAndRemovedSection: React.FC<BenchmarkVersionAndRemo
             aaReport,
             archiveOldValues: migrationArchiveOld,
             clearStaleRows: migrationClearStale,
+            updateSourcesLabels: migrationUpdateSources,
           });
           setTrackedVersions(readTrackedBenchmarkVersions(activeSpreadsheetId));
           setActiveMigrationAlert(null);
@@ -472,14 +478,27 @@ export const BenchmarkVersionAndRemovedSection: React.FC<BenchmarkVersionAndRemo
                 : `cleared ${result.clearedCount} stale Raw cells`
             );
           }
+          if (result.updatedLabelCount > 0) {
+            summaryParts.push(
+              lang === 'de'
+                ? `${result.updatedLabelCount} Sources-&-Notes-Label auf ${activeMigrationAlert.liveVersion} aktualisiert`
+                : `updated ${result.updatedLabelCount} Sources & Notes label(s) to ${activeMigrationAlert.liveVersion}`
+            );
+          }
+          const bridgeHint =
+            result.archivedCount > 0
+              ? lang === 'de'
+                ? ' Anschließend kannst du die neuen Scores übernehmen und unter „Imputation“ die neue Archiv-Brücke neu fitten.'
+                : ' Next you can apply the new scores and re-fit the archive bridge under Imputation.'
+              : '';
           onWriteSuccess(
             lang === 'de'
               ? `${activeMigrationAlert.labelDe} auf ${activeMigrationAlert.liveVersion} umgestellt${
                   summaryParts.length > 0 ? `: ${summaryParts.join(', ')}` : ''
-                }.`
+                }.${bridgeHint}`
               : `${activeMigrationAlert.labelEn} migrated to ${activeMigrationAlert.liveVersion}${
                   summaryParts.length > 0 ? `: ${summaryParts.join(', ')}` : ''
-                }.`
+                }.${bridgeHint}`
           );
         } catch (err) {
           if (err instanceof GoogleSheetsApiError && err.status === 401) {
@@ -908,7 +927,11 @@ export const BenchmarkVersionAndRemovedSection: React.FC<BenchmarkVersionAndRemo
                               : `Insert new archive column ${migrationPlan.insertAtColLetter} ("${migrationPlan.archiveHeader}") & archive ${migrationPlan.rowsToCopyToArchive.length} Raw values`}
                           </div>
                           <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                            {lang === 'de'
+                            {migrationPlan.existingArchiveColIndex === null && migrationPlan.requiresColumnInsert
+                              ? lang === 'de'
+                                ? `Wird direkt in „${migrationPlan.archiveGroupTitle}“ einsortiert; nachfolgende Spalten und Standardformeln rücken automatisch mit. Die Imputation bindet die Archivspalte anschließend automatisch ein.`
+                                : `Inserted directly into "${migrationPlan.archiveGroupTitle}"; downstream columns and standard formulas shift automatically. Imputation automatically uses the archive column afterwards.`
+                              : lang === 'de'
                               ? 'Bereits archivierte Zellen werden niemals überschrieben. Die Imputation bindet die Archivspalte anschließend automatisch ein.'
                               : 'Already archived cells are never overwritten. Imputation automatically uses the archive column afterwards.'}
                           </div>
@@ -916,7 +939,7 @@ export const BenchmarkVersionAndRemovedSection: React.FC<BenchmarkVersionAndRemo
                       </label>
 
                       {activeMigrationAlert.staleRowCount > 0 && (
-                        <label className="flex items-start gap-2 cursor-pointer pt-1 border-t border-slate-200 dark:border-slate-800">
+                        <label className="flex items-start gap-2 cursor-pointer pt-2 border-t border-slate-200 dark:border-slate-800">
                           <input
                             type="checkbox"
                             checked={migrationClearStale}
@@ -933,6 +956,33 @@ export const BenchmarkVersionAndRemovedSection: React.FC<BenchmarkVersionAndRemo
                               {lang === 'de'
                                 ? 'Unveröffentlichte 🔮-Modelle bleiben unberührt.'
                                 : 'Unreleased 🔮 rumor rows are untouched.'}
+                            </div>
+                          </div>
+                        </label>
+                      )}
+
+                      {migrationPlan.sourcesLabelUpdates.length > 0 && (
+                        <label className="flex items-start gap-2 cursor-pointer pt-2 border-t border-slate-200 dark:border-slate-800">
+                          <input
+                            type="checkbox"
+                            checked={migrationUpdateSources}
+                            onChange={(e) => setMigrationUpdateSources(e.target.checked)}
+                            className="mt-0.5 rounded border-slate-300 text-violet-600 cursor-pointer shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <div className="font-semibold text-slate-900 dark:text-white">
+                              {lang === 'de'
+                                ? `Versionslabel in „Sources & Notes“ auf ${activeMigrationAlert.liveVersion} aktualisieren (${migrationPlan.sourcesLabelUpdates.length} Zelle${migrationPlan.sourcesLabelUpdates.length === 1 ? '' : 'n'})`
+                                : `Update version label in "Sources & Notes" to ${activeMigrationAlert.liveVersion} (${migrationPlan.sourcesLabelUpdates.length} cell${migrationPlan.sourcesLabelUpdates.length === 1 ? '' : 's'})`}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono break-all">
+                              {migrationPlan.sourcesLabelUpdates
+                                .slice(0, 2)
+                                .map((u) => `${u.colLetter}${u.rowNumber1Based}: „${u.before}“ → „${u.after}“`)
+                                .join(' · ')}
+                              {migrationPlan.sourcesLabelUpdates.length > 2
+                                ? ` (+${migrationPlan.sourcesLabelUpdates.length - 2})`
+                                : ''}
                             </div>
                           </div>
                         </label>

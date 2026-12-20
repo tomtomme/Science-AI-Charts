@@ -1,11 +1,12 @@
 import React, { useMemo, useState, useRef, useEffect, useCallback, useDeferredValue, memo } from 'react';
 import { ExternalLink, TrendingUp, Calendar, Building2, Plus, Minus, Sparkles, Layers, EyeOff, ArrowLeftRight } from 'lucide-react';
 import { ModelRecord, RegressionType, ScoreMode, TimelineDataPoint, Row33Metadata } from '../types';
-import { BENCHMARK_COMPONENTS, FINAL_SCORE_TOOLTIP_DESCRIPTION, RETIRED_TIMELINE_BENCHMARKS, getBenchmarkCategoryLabel, getCompositeScoreLabel } from '../data/benchmarks';
+import { BENCHMARK_COMPONENTS, FINAL_SCORE_TOOLTIP_DESCRIPTION, RETIRED_TIMELINE_BENCHMARKS, formatSourceLinkHost, getBenchmarkCategoryLabel, getCompositeScoreLabel, resolveBenchmarkSourceMeta } from '../data/benchmarks';
 import { calculateMultiLevelRegression, calculateRegression, extractFrontierPoints, isMultiLevelSupported } from '../utils/mathRegression';
 import { DEFAULT_TIMELINE_LAB_LEVELS, TIMELINE_MAIN_LAB_LEVELS, TimelineLabLevel } from '../data/labLevels';
 import { type CorrelationDataSource, calculatePearson, calculateSpearman, formatCorrelationDecimal, countActiveRawSubBenchmarks, computePartialRawComposite } from '../utils/correlationUtils';
 import { parseIsoDateToUtcMs, getPreferredScrollBehavior } from '../utils/dateUtils';
+import { toSafeHttpUrl } from '../utils/urlSafety';
 import { Tooltip } from './Tooltip';
 import { RegressionModelControls } from './RegressionModelControls';
 import { SampleSizeDeltaBadge, UnifiedImputationSlider } from './UnifiedImputationSlider';
@@ -1433,17 +1434,18 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
 
   const renderSyncedBadge = (text: string, sourceUrl?: string) => {
     if (!text) return null;
-    if (sourceUrl) {
-      const isInternal = sourceUrl.startsWith('#');
+    const isInternal = Boolean(sourceUrl?.startsWith('#'));
+    const safeUrl = isInternal ? sourceUrl : toSafeHttpUrl(sourceUrl);
+    if (safeUrl) {
       return (
         <a
-          href={sourceUrl}
+          href={safeUrl}
           target={isInternal ? '_self' : '_blank'}
           rel={isInternal ? undefined : 'noopener noreferrer'}
           onClick={(e) => {
             e.stopPropagation();
             if (isInternal) {
-              const el = document.getElementById(sourceUrl.slice(1));
+              const el = document.getElementById(safeUrl.slice(1));
               if (el) el.scrollIntoView({ behavior: getPreferredScrollBehavior(), block: 'center' });
             }
           }}
@@ -1453,11 +1455,11 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
               ? lang === 'de'
                 ? 'Zur Erklärung springen'
                 : 'Jump to explanation'
-              : `${lang === 'de' ? 'Quelle' : 'Source'}: ${sourceUrl}`
+              : `${lang === 'de' ? 'Quelle öffnen' : 'Open source'}: ${safeUrl}`
           }
         >
           <span>{text}</span>
-          {!isInternal && <ExternalLink className="w-2.5 h-2.5 opacity-70 shrink-0" />}
+          {!isInternal && <ExternalLink className="w-2.5 h-2.5 opacity-80 shrink-0" />}
         </a>
       );
     }
@@ -1472,12 +1474,15 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
   const activeScoreTooltip = useMemo(() => {
     if (unifiedSliderValue === 0) {
       const item = row33Meta?.scoreNewColM;
+      const externalUrl = toSafeHttpUrl(item?.sourceUrl);
       return {
         title: newScoreLabel,
         badge: renderSyncedBadge(
           item?.text || (lang === 'de' ? '9 Benchmarks' : '9 Benchmarks'),
-          item?.sourceUrl || '#note-col-m'
+          externalUrl || item?.sourceUrl || '#note-col-m'
         ),
+        sourceUrl: externalUrl,
+        sourceLabel: externalUrl ? formatSourceLinkHost(externalUrl, item?.text) : undefined,
         desc:
           lang === 'de'
             ? FINAL_SCORE_TOOLTIP_DESCRIPTION.de
@@ -1486,23 +1491,13 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
     }
     if (activeComponent) {
       const name = activeCategoryName || (lang === 'de' ? activeComponent.nameDe : activeComponent.nameEn);
-
-      let syncedItem: { text: string; sourceUrl?: string } | undefined;
-      if (row33Meta) {
-        const id = activeComponent.id;
-        if (id in row33Meta.benchmarks) {
-          syncedItem = row33Meta.benchmarks[id as keyof typeof row33Meta.benchmarks];
-        } else if (id in row33Meta.retiredBenchmarks) {
-          syncedItem = row33Meta.retiredBenchmarks[id as keyof typeof row33Meta.retiredBenchmarks];
-        }
-      }
-
-      const badgeText = syncedItem?.text || activeComponent.sourceName || 'Benchmark';
-      const badgeUrl = syncedItem?.sourceUrl || activeComponent.sourceUrl;
+      const sourceMeta = resolveBenchmarkSourceMeta(activeComponent, row33Meta);
 
       return {
         title: name,
-        badge: renderSyncedBadge(badgeText, badgeUrl),
+        badge: renderSyncedBadge(sourceMeta.label, sourceMeta.url),
+        sourceUrl: sourceMeta.url,
+        sourceLabel: sourceMeta.url ? formatSourceLinkHost(sourceMeta.url, sourceMeta.label) : undefined,
         desc: lang === 'de' ? activeComponent.descriptionDe : activeComponent.descriptionEn,
       };
     }
@@ -1527,21 +1522,38 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
               content={
                 <div className="space-y-1.5">
                   <p className="leading-snug">{activeScoreTooltip.desc}</p>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleScroll(scoreScrollTargets.targetId);
-                    }}
-                    className="w-full pt-1.5 border-t border-slate-700/60 text-xs text-slate-300 hover:text-emerald-300 flex items-center gap-1.5 cursor-pointer text-left transition-colors group"
-                  >
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0 group-hover:scale-125 transition-transform" />
-                    <span className="group-hover:underline font-medium">
-                      {lang === 'de'
-                        ? 'Klicken, um zur Erklärung zu springen'
-                        : 'Click to jump to explanation'}
-                    </span>
-                  </button>
+                  <div className="w-full pt-1.5 border-t border-slate-700/60 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleScroll(scoreScrollTargets.targetId);
+                      }}
+                      className="text-slate-200 hover:text-emerald-300 flex items-center gap-1.5 cursor-pointer text-left transition-colors group shrink-0"
+                    >
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0 group-hover:scale-125 transition-transform" />
+                      <span className="group-hover:underline font-medium">
+                        {lang === 'de'
+                          ? 'Zur Erklärung springen'
+                          : 'Jump to explanation'}
+                      </span>
+                    </button>
+                    {activeScoreTooltip.sourceUrl && (
+                      <a
+                        href={activeScoreTooltip.sourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        title={`${lang === 'de' ? 'Quelle öffnen' : 'Open source'}: ${activeScoreTooltip.sourceUrl}`}
+                        className="inline-flex items-center gap-1 text-emerald-300 hover:text-emerald-200 hover:underline font-medium transition-colors max-w-full min-w-0"
+                      >
+                        <span className="truncate">
+                          {activeScoreTooltip.sourceLabel || (lang === 'de' ? 'Quelle' : 'Source')}
+                        </span>
+                        <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
+                      </a>
+                    )}
+                  </div>
                 </div>
               }
             >

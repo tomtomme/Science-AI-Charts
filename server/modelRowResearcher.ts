@@ -2511,6 +2511,7 @@ ${contextLines}`;
     hasFreeApi: effectiveHasFreeApi,
     isOpenWeights: finalIsOpenWeights,
     ...(aaMatch ? { isReasoning: aaMatch.isReasoning } : {}),
+    ...(aaMatch?.reasoningLevel ? { reasoningLevel: aaMatch.reasoningLevel } : {}),
     storyline: finalStoryline,
     chatLink: finalChatLink,
     apiLink: finalApiLink,

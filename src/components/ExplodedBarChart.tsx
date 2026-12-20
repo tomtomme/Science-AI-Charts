@@ -12,13 +12,16 @@ import {
   BENCHMARK_COMPONENTS,
   FINAL_SCORE_TOOLTIP_DESCRIPTION,
   RETIRED_TIMELINE_BENCHMARKS,
+  formatSourceLinkHost,
   getBenchmarkCategoryLabel,
+  resolveBenchmarkLeaderboardMeta,
+  resolveBenchmarkSourceMeta,
 } from '../data/benchmarks';
 import { Language, TRANSLATIONS } from '../utils/i18n';
 import { matchesSearchQuery } from '../utils/searchUtils';
 import { createModelBreakdown } from '../utils/csvParser';
 import { translateStoryline, useStorylineTranslations } from '../utils/storylineHelper';
-import { Calendar, Check, Columns2, ExternalLink, EyeOff, Globe, Lock, LockOpen, Plug, Plus } from 'lucide-react';
+import { Brain, Calendar, Check, Columns2, ExternalLink, EyeOff, Globe, Lock, LockOpen, Plug, Plus } from 'lucide-react';
 import { Tooltip } from './Tooltip';
 import { ChartExportMenu } from './ChartExportMenu';
 import { ChartSvgDefs } from './chart/ChartSvgDefs';
@@ -156,6 +159,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
   isPreTranslatedCategoryNames = false,
   retiredCategoryNames,
   isPreTranslatedRetiredCategoryNames = false,
+  row33Meta,
   onScrollToParagraph,
   onSelectCompany,
   compareSelectedIds = null,
@@ -3090,6 +3094,54 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                   </Tooltip>
                 )}
 
+                {displayedModel.reasoningLevel && (() => {
+                  const rl = displayedModel.reasoningLevel;
+                  const isNone = rl === 'None';
+                  const badgeTone =
+                    rl === 'Max'
+                      ? 'text-purple-800 dark:text-purple-200 bg-purple-50/90 dark:bg-purple-950/50 border-purple-200 dark:border-purple-800/80'
+                      : rl === 'Xhigh'
+                      ? 'text-fuchsia-800 dark:text-fuchsia-200 bg-fuchsia-50/90 dark:bg-fuchsia-950/50 border-fuchsia-200 dark:border-fuchsia-800/80'
+                      : rl === 'High'
+                      ? 'text-indigo-800 dark:text-indigo-200 bg-indigo-50/90 dark:bg-indigo-950/50 border-indigo-200 dark:border-indigo-800/80'
+                      : rl === 'Medium'
+                      ? 'text-sky-800 dark:text-sky-200 bg-sky-50/90 dark:bg-sky-950/50 border-sky-200 dark:border-sky-800/80'
+                      : rl === 'Low' || rl === 'Minimal'
+                      ? 'text-cyan-800 dark:text-cyan-200 bg-cyan-50/90 dark:bg-cyan-950/50 border-cyan-200 dark:border-cyan-800/80'
+                      : rl === 'Reasoning'
+                      ? 'text-violet-800 dark:text-violet-200 bg-violet-50/90 dark:bg-violet-950/50 border-violet-200 dark:border-violet-800/80'
+                      : 'text-slate-600 dark:text-slate-300 bg-slate-100/90 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700';
+                  const labelText =
+                    rl === 'None'
+                      ? lang === 'de'
+                        ? 'Kein Reasoning'
+                        : 'Non-reasoning'
+                      : rl === 'Reasoning'
+                      ? 'Reasoning'
+                      : `Reasoning: ${rl}`;
+                  const tooltipText = isNone
+                    ? lang === 'de'
+                      ? 'Kein Reasoning-Modell: Antwortet direkt ohne vorgeschalteten Denkprozess.'
+                      : 'Non-reasoning model: Responds directly without an explicit thinking phase.'
+                    : rl === 'Reasoning'
+                    ? lang === 'de'
+                      ? 'Reasoning-Modell: Nutzt internes Nachdenken vor der Antwort (ohne separate Effort-Stufe auf Artificial Analysis).'
+                      : 'Reasoning model: Uses internal thinking before answering (no separate effort tier listed on Artificial Analysis).'
+                    : lang === 'de'
+                    ? `Reasoning-Stufe „${rl}“: Evaluierte Denk-Intensität laut Artificial Analysis.`
+                    : `Reasoning level "${rl}": Evaluated thinking effort tier according to Artificial Analysis.`;
+                  return (
+                    <Tooltip content={tooltipText} position="top">
+                      <span
+                        className={`inline-flex items-center gap-1 px-1.5 py-0 rounded border font-mono text-[10px] font-semibold leading-4 shrink-0 cursor-help ${badgeTone}`}
+                      >
+                        <Brain className="w-2.5 h-2.5 shrink-0" />
+                        <span>{labelText}</span>
+                      </span>
+                    </Tooltip>
+                  );
+                })()}
+
                 {displayedModel.isFuture ? (
                   <span className="shrink-0 leading-5 text-violet-700 dark:text-violet-300 font-medium">
                     🔮{' '}
@@ -3273,23 +3325,78 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                     );
                   })()}
 
-                {/* Active Benchmark Segment Breakdown (full explanation in popup tooltip) */}
-                {displayedSegment && (
+                {/* Single-category source/leaderboard link (remains visible while hovering a bar) */}
+                {activeCategoryIndex >= 1 &&
+                  !displayedSegment &&
+                  activeComp &&
+                  (() => {
+                    const sourceMeta = resolveBenchmarkSourceMeta(activeComp, row33Meta);
+                    if (!sourceMeta.url) return null;
+                    const hostLabel = formatSourceLinkHost(sourceMeta.url, sourceMeta.label);
+                    return (
+                      <>
+                        <span aria-hidden="true" className="text-slate-300 dark:text-slate-600 select-none shrink-0 mx-0.5 leading-5">
+                          ·
+                        </span>
+                        <a
+                          href={sourceMeta.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={`${lang === 'de' ? 'Quelle öffnen' : 'Open source'}: ${sourceMeta.url}`}
+                          className="inline-flex items-center gap-1 leading-5 font-medium text-slate-700 dark:text-slate-200 underline decoration-slate-300 dark:decoration-slate-600 underline-offset-2 hover:text-blue-600 dark:hover:text-blue-400 transition-colors shrink-0"
+                        >
+                          <span>
+                            {lang === 'de' ? 'Quelle' : 'Source'}: {hostLabel}
+                          </span>
+                          <ExternalLink className="w-2.5 h-2.5 opacity-70 shrink-0" aria-hidden="true" />
+                        </a>
+                      </>
+                    );
+                  })()}
+
+                {/* Active Benchmark Segment Breakdown (full explanation + leaderboard badge link in popup tooltip) */}
+                {displayedSegment && (() => {
+                  const leaderboardMeta = resolveBenchmarkLeaderboardMeta(displayedSegment.comp, row33Meta);
+                  return (
                   <>
                     <span aria-hidden="true" className="text-slate-300 dark:text-slate-600 select-none shrink-0 mx-1 leading-5">
                       ·
                     </span>
                     <Tooltip
                       title={lang === 'de' ? displayedSegment.comp.nameDe : displayedSegment.comp.nameEn}
-                      badge={displayedSegment.comp.sourceName}
+                      badge={
+                        leaderboardMeta.url ? (
+                          <a
+                            href={leaderboardMeta.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            title={`${lang === 'de' ? 'Leaderboard öffnen' : 'Open leaderboard'}: ${leaderboardMeta.url}`}
+                            className="inline-flex items-center gap-1 text-xs font-mono font-semibold px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 border border-slate-700 hover:border-emerald-500/80 hover:text-emerald-300 transition-colors cursor-pointer leading-tight"
+                          >
+                            <span>{displayedSegment.comp.sourceName}</span>
+                            <ExternalLink className="w-2.5 h-2.5 opacity-80 shrink-0" aria-hidden="true" />
+                          </a>
+                        ) : (
+                          displayedSegment.comp.sourceName
+                        )
+                      }
                       content={
                         <div className="space-y-1.5">
                           <p>{lang === 'en' ? displayedSegment.comp.descriptionEn : displayedSegment.comp.descriptionDe}</p>
-                          <p className="text-[11px] text-slate-400">
-                            {lang === 'de'
-                              ? 'Klicken für Details in „Anleitung & Methodik“'
-                              : 'Click for details in "How to read this"'}
-                          </p>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              scrollToCategoryExplanation(displayedSegment.comp.id);
+                            }}
+                            className="w-full pt-1.5 border-t border-slate-700/60 text-xs text-slate-200 hover:text-emerald-300 flex items-center gap-1.5 cursor-pointer text-left transition-colors group"
+                          >
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0 group-hover:scale-125 transition-transform" />
+                            <span className="group-hover:underline font-medium">
+                              {lang === 'de' ? 'Zur Erklärung springen' : 'Jump to explanation'}
+                            </span>
+                          </button>
                         </div>
                       }
                       position="top"
@@ -3342,7 +3449,8 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                       </button>
                     </Tooltip>
                   </>
-                )}
+                  );
+                })()}
 
                 {/* Storyline from CSV Col O — directly integrated without prefix */}
                 {activeCategoryIndex === 0 && displayedModel.storyline && (() => {
@@ -3537,6 +3645,29 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                   </button>
                 </Tooltip>
 
+                {(() => {
+                  const sourceMeta = resolveBenchmarkSourceMeta(displayedCategoryComp, row33Meta);
+                  if (!sourceMeta.url) return null;
+                  const hostLabel = formatSourceLinkHost(sourceMeta.url, sourceMeta.label);
+                  return (
+                    <>
+                      <span aria-hidden="true" className="text-slate-300 dark:text-slate-600 select-none shrink-0 leading-5">·</span>
+                      <a
+                        href={sourceMeta.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={`${lang === 'de' ? 'Quelle öffnen' : 'Open source'}: ${sourceMeta.url}`}
+                        className="inline-flex items-center gap-1 leading-5 font-medium text-slate-700 dark:text-slate-200 underline decoration-slate-300 dark:decoration-slate-600 underline-offset-2 hover:text-blue-600 dark:hover:text-blue-400 transition-colors shrink-0"
+                      >
+                        <span>
+                          {lang === 'de' ? 'Quelle' : 'Source'}: {hostLabel}
+                        </span>
+                        <ExternalLink className="w-2.5 h-2.5 opacity-70 shrink-0" aria-hidden="true" />
+                      </a>
+                    </>
+                  );
+                })()}
+
                 {sortBy === 'date' && (
                   <>
                     <span aria-hidden="true" className="text-slate-300 dark:text-slate-600 select-none shrink-0 leading-5">·</span>
@@ -3590,6 +3721,29 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                 <span className="tabular-nums text-slate-600 dark:text-slate-300 leading-5 shrink-0">
                   {currentScoreInfo.badgeLabel}
                 </span>
+
+                {(() => {
+                  const externalUrl = toSafeHttpUrl(row33Meta?.scoreNewColM?.sourceUrl);
+                  if (!externalUrl) return null;
+                  const hostLabel = formatSourceLinkHost(externalUrl, row33Meta?.scoreNewColM?.text);
+                  return (
+                    <>
+                      <span aria-hidden="true" className="text-slate-300 dark:text-slate-600 select-none shrink-0 leading-5">·</span>
+                      <a
+                        href={externalUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={`${lang === 'de' ? 'Quelle öffnen' : 'Open source'}: ${externalUrl}`}
+                        className="inline-flex items-center gap-1 leading-5 font-medium text-slate-700 dark:text-slate-200 underline decoration-slate-300 dark:decoration-slate-600 underline-offset-2 hover:text-blue-600 dark:hover:text-blue-400 transition-colors shrink-0"
+                      >
+                        <span>
+                          {lang === 'de' ? 'Quelle' : 'Source'}: {hostLabel}
+                        </span>
+                        <ExternalLink className="w-2.5 h-2.5 opacity-70 shrink-0" aria-hidden="true" />
+                      </a>
+                    </>
+                  );
+                })()}
 
                 {sortBy === 'date' && (
                   <>
