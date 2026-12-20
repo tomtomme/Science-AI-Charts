@@ -2,8 +2,8 @@
 // Do not edit manually; update lab metadata in src/data/pricingPlansFallback.ts.
 import type { ApiTokenPriceItem, GroundingSource, LabPlanInfo } from '../types/pricingMonitor';
 
-export const DEFAULT_PRICING_SNAPSHOT_DATE = "2026-12-19T09:56:28.688Z";
-export const DEFAULT_API_TOKEN_SNAPSHOT_DATE = "2026-12-19T09:56:25.516Z";
+export const DEFAULT_PRICING_SNAPSHOT_DATE = "2026-12-20T09:59:16.344Z";
+export const DEFAULT_API_TOKEN_SNAPSHOT_DATE = "2026-12-20T09:59:13.121Z";
 
 export const DEFAULT_LAB_PLANS: LabPlanInfo[] = [
   {
@@ -391,6 +391,124 @@ export const DEFAULT_LAB_PLANS: LabPlanInfo[] = [
     "apiKeyNoteEn": "Direct OpenAI-compatible API key (api.poe.com/v1) sharing the same compute-points pool across dozens of models"
   },
   {
+    "lab": "Alibaba",
+    "planName": "Qwen Lite",
+    "tierKey": "standard",
+    "usMonthly": "$4-7",
+    "deMonthly": "4-7€",
+    "billingNotes": "Qwen App entry tier (~400 credits/mo; web chat at chat.qwen.ai is free)",
+    "sourceUrl": "https://qwen.ai/"
+  },
+  {
+    "lab": "Alibaba",
+    "planName": "Qwen Plus",
+    "tierKey": "pro",
+    "usMonthly": "$19-20",
+    "deMonthly": "19-20€",
+    "billingNotes": "Qwen App / QwenWork Plus (~2,000 credits/mo; yearly discount)",
+    "sourceUrl": "https://qwen.ai/"
+  },
+  {
+    "lab": "Alibaba",
+    "planName": "Qwen Pro",
+    "tierKey": "ultra",
+    "usMonthly": "$40-99",
+    "deMonthly": "40-99€",
+    "billingNotes": "QwenWork Pro (40 USD) / Qwen App Pro (~99 USD, ~10,500 credits/mo)",
+    "sourceUrl": "https://qwen.ai/"
+  },
+  {
+    "lab": "Z.ai",
+    "planName": "GLM Coding Lite",
+    "tierKey": "standard",
+    "usMonthly": "$18",
+    "deMonthly": "18€",
+    "billingNotes": "Coding-agent plan (2k/5h, 10k/wk; web chat at chat.z.ai is free)",
+    "sourceUrl": "https://z.ai/subscribe",
+    "includesApiKey": true,
+    "apiAccessKind": "coding-key",
+    "apiKeyNoteDe": "Inkl. Coding-API-Schlüssel für IDEs & Agenten (Claude Code, Cursor, Cline, OpenCode; nicht als allgemeine API nutzbar)",
+    "apiKeyNoteEn": "Includes Coding API key for IDEs & agents (Claude Code, Cursor, Cline, OpenCode; separate from general pay-as-you-go API)"
+  },
+  {
+    "lab": "Z.ai",
+    "planName": "GLM Coding Pro",
+    "tierKey": "pro",
+    "usMonthly": "$80",
+    "deMonthly": "80€",
+    "billingNotes": "Daily agentic coding (12k/5h, 60k/wk; GLM-5.4 / GLM-5.3)",
+    "sourceUrl": "https://z.ai/subscribe",
+    "includesApiKey": true,
+    "apiAccessKind": "coding-key",
+    "apiKeyNoteDe": "Inkl. Coding-API-Schlüssel für IDEs & Agenten (Claude Code, Cursor, Cline, OpenCode; nicht als allgemeine API nutzbar)",
+    "apiKeyNoteEn": "Includes Coding API key for IDEs & agents (Claude Code, Cursor, Cline, OpenCode; separate from general pay-as-you-go API)"
+  },
+  {
+    "lab": "Z.ai",
+    "planName": "GLM Coding Max",
+    "tierKey": "ultra",
+    "usMonthly": "$168",
+    "deMonthly": "168€",
+    "billingNotes": "Heavy agentic coding (28k/5h, 140k/wk; GLM-5.4 / GLM-5.3)",
+    "sourceUrl": "https://z.ai/subscribe",
+    "includesApiKey": true,
+    "apiAccessKind": "coding-key",
+    "apiKeyNoteDe": "Inkl. Coding-API-Schlüssel für IDEs & Agenten (Claude Code, Cursor, Cline, OpenCode; nicht als allgemeine API nutzbar)",
+    "apiKeyNoteEn": "Includes Coding API key for IDEs & agents (Claude Code, Cursor, Cline, OpenCode; separate from general pay-as-you-go API)"
+  },
+  {
+    "lab": "MiniMax",
+    "planName": "M Plan Go",
+    "tierKey": "standard",
+    "usMonthly": "$22",
+    "deMonthly": "22€",
+    "billingNotes": "MiniMax Code web/desktop/mobile + API key (M4, M3.1 Flash; no video)",
+    "sourceUrl": "https://www.minimax.io/m-plan",
+    "includesApiKey": true,
+    "apiAccessKind": "key",
+    "apiKeyNoteDe": "Inkl. API-Schlüssel für externe Coding-Tools & Agenten im M-Plan-Kontingent (neben MiniMax Code Web/Desktop/Mobile)",
+    "apiKeyNoteEn": "Includes API key for external coding tools & agents within the M Plan quota (alongside MiniMax Code web/desktop/mobile)"
+  },
+  {
+    "lab": "MiniMax",
+    "planName": "M Plan Explore",
+    "tierKey": "pro",
+    "usMonthly": "$55",
+    "deMonthly": "55€",
+    "billingNotes": "3x Go quota, incl. H3 Video/Image + API key",
+    "sourceUrl": "https://www.minimax.io/m-plan",
+    "includesApiKey": true,
+    "apiAccessKind": "key",
+    "apiKeyNoteDe": "Inkl. API-Schlüssel für externe Coding-Tools & Agenten im M-Plan-Kontingent (neben MiniMax Code Web/Desktop/Mobile)",
+    "apiKeyNoteEn": "Includes API key for external coding tools & agents within the M Plan quota (alongside MiniMax Code web/desktop/mobile)"
+  },
+  {
+    "lab": "MiniMax",
+    "planName": "M Plan Build",
+    "tierKey": "ultra",
+    "usMonthly": "$132",
+    "deMonthly": "132€",
+    "billingNotes": "7.5x Go quota, heavy coding & long context + API key",
+    "sourceUrl": "https://www.minimax.io/m-plan",
+    "includesApiKey": true,
+    "apiAccessKind": "key",
+    "apiKeyNoteDe": "Inkl. API-Schlüssel für externe Coding-Tools & Agenten im M-Plan-Kontingent (neben MiniMax Code Web/Desktop/Mobile)",
+    "apiKeyNoteEn": "Includes API key for external coding tools & agents within the M Plan quota (alongside MiniMax Code web/desktop/mobile)"
+  },
+  {
+    "lab": "MiniMax",
+    "planName": "M Plan Scale",
+    "tierKey": "ultra",
+    "usMonthly": "$200",
+    "deMonthly": "200€",
+    "billingNotes": "11.5x Go quota, weekly-only limits (no 5h cap) + API key",
+    "sourceUrl": "https://www.minimax.io/m-plan",
+    "includesApiKey": true,
+    "apiAccessKind": "key",
+    "apiKeyNoteDe": "Inkl. API-Schlüssel für externe Coding-Tools & Agenten im M-Plan-Kontingent (neben MiniMax Code Web/Desktop/Mobile)",
+    "apiKeyNoteEn": "Includes API key for external coding tools & agents within the M Plan quota (alongside MiniMax Code web/desktop/mobile)"
+  },
+  {
     "lab": "Kagi",
     "planName": "Kagi Starter",
     "tierKey": "standard",
@@ -516,7 +634,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     ],
     "costPerTaskEffort": "Max",
     "aaIntelligenceIndex": 61.5,
-    "timePerTaskSec": 977
+    "timePerTaskSec": 984
   },
   {
     "id": "openai:openai/gpt-6.2-sol",
@@ -539,7 +657,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     ],
     "costPerTaskEffort": "Max",
     "aaIntelligenceIndex": 53.8,
-    "timePerTaskSec": 718
+    "timePerTaskSec": 684
   },
   {
     "id": "openai:openai/gpt-6-luna",
@@ -562,7 +680,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     ],
     "costPerTaskEffort": "Max",
     "aaIntelligenceIndex": 24.4,
-    "timePerTaskSec": 634
+    "timePerTaskSec": 645
   },
   {
     "id": "anthropic:anthropic/claude-fable-5.2",
@@ -585,7 +703,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     ],
     "costPerTaskEffort": "Max",
     "aaIntelligenceIndex": 61.6,
-    "timePerTaskSec": 3074
+    "timePerTaskSec": 3047
   },
   {
     "id": "anthropic:anthropic/claude-sonnet-5.5",
@@ -608,7 +726,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     ],
     "costPerTaskEffort": "Max",
     "aaIntelligenceIndex": 52,
-    "timePerTaskSec": 2333
+    "timePerTaskSec": 2282
   },
   {
     "id": "anthropic:anthropic/claude-haiku-5.5",
@@ -631,7 +749,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     ],
     "costPerTaskEffort": "Max",
     "aaIntelligenceIndex": 34.1,
-    "timePerTaskSec": 1092
+    "timePerTaskSec": 1087
   },
   {
     "id": "google:google/gemini-4-carbon",
@@ -654,7 +772,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     ],
     "costPerTaskEffort": "High",
     "aaIntelligenceIndex": 55.1,
-    "timePerTaskSec": 1550
+    "timePerTaskSec": 1468
   },
   {
     "id": "google:google/gemini-4-neon",
@@ -677,7 +795,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     ],
     "costPerTaskEffort": "Xhigh",
     "aaIntelligenceIndex": 59.1,
-    "timePerTaskSec": 1255
+    "timePerTaskSec": 1216
   },
   {
     "id": "google:google/gemini-helium",
@@ -700,7 +818,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     ],
     "costPerTaskEffort": "Xhigh",
     "aaIntelligenceIndex": 54.8,
-    "timePerTaskSec": 649
+    "timePerTaskSec": 677
   },
   {
     "id": "meta:meta/muse-glimmer-1.5",
@@ -735,7 +853,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     "costPerTaskRangeUsd": null,
     "costPerTaskEffort": "Max",
     "aaIntelligenceIndex": 37.1,
-    "timePerTaskSec": 443
+    "timePerTaskSec": 398
   },
   {
     "id": "meta:meta/muse-ember-1.1",
@@ -755,7 +873,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     "costPerTaskRangeUsd": null,
     "costPerTaskEffort": "Max",
     "aaIntelligenceIndex": 37.1,
-    "timePerTaskSec": 443
+    "timePerTaskSec": 398
   },
   {
     "id": "spacexsi:x-ai/grok-4.7",
@@ -778,7 +896,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     ],
     "costPerTaskEffort": "Xhigh",
     "aaIntelligenceIndex": 34,
-    "timePerTaskSec": 1226
+    "timePerTaskSec": 1392
   },
   {
     "id": "spacexsi:x-ai/grok-4.3",
@@ -812,7 +930,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     "costPerTaskUsd": 4.594,
     "costPerTaskRangeUsd": null,
     "aaIntelligenceIndex": 43.1,
-    "timePerTaskSec": 2293
+    "timePerTaskSec": 2282
   },
   {
     "id": "moonshot:moonshotai/kimi-k3.1-pro",
@@ -831,7 +949,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     "costPerTaskUsd": 4.594,
     "costPerTaskRangeUsd": null,
     "aaIntelligenceIndex": 43.1,
-    "timePerTaskSec": 2293
+    "timePerTaskSec": 2282
   },
   {
     "id": "alibaba:qwen/qwen4-max",
@@ -850,7 +968,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     "costPerTaskUsd": 3.715,
     "costPerTaskRangeUsd": null,
     "aaIntelligenceIndex": 39.2,
-    "timePerTaskSec": 1424
+    "timePerTaskSec": 1426
   },
   {
     "id": "alibaba:qwen/qwen4-35b-a3b",
@@ -873,7 +991,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     ],
     "costPerTaskEffort": "Xhigh",
     "aaIntelligenceIndex": 23.9,
-    "timePerTaskSec": 2824
+    "timePerTaskSec": 2784
   },
   {
     "id": "deepseek:deepseek/deepseek-v4-pro-0813",
@@ -906,9 +1024,9 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     "group": "extended",
     "modelName": "DeepSeek V4.1 Flash",
     "tier": "fast",
-    "inputPer1M": 0.15,
+    "inputPer1M": 0.034,
     "outputPer1M": 0.6,
-    "blendedPer1M": 0.262,
+    "blendedPer1M": 0.176,
     "contextLength": 1048576,
     "consoleUrl": "https://api-docs.deepseek.com/quick_start/pricing",
     "releasedAt": "2026-12-14",
@@ -919,7 +1037,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     ],
     "costPerTaskEffort": "Max",
     "aaIntelligenceIndex": 37.7,
-    "timePerTaskSec": 1010
+    "timePerTaskSec": 987
   },
   {
     "id": "z.ai:z-ai/glm-5.4",
@@ -942,7 +1060,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     ],
     "costPerTaskEffort": "Max",
     "aaIntelligenceIndex": 37.2,
-    "timePerTaskSec": 913
+    "timePerTaskSec": 888
   },
   {
     "id": "z.ai:z-ai/glm-5.3-flash",
@@ -962,7 +1080,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     "costPerTaskRangeUsd": null,
     "costPerTaskEffort": "Max",
     "aaIntelligenceIndex": 25.9,
-    "timePerTaskSec": 2154
+    "timePerTaskSec": 2178
   },
   {
     "id": "minimax:minimax/minimax-m4",
@@ -985,7 +1103,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     ],
     "costPerTaskEffort": "Max",
     "aaIntelligenceIndex": 42.7,
-    "timePerTaskSec": 2187
+    "timePerTaskSec": 2235
   },
   {
     "id": "minimax:minimax/minimax-m3.1-flash",
@@ -1024,7 +1142,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     "costPerTaskRangeUsd": null,
     "costPerTaskEffort": "High",
     "aaIntelligenceIndex": 24.4,
-    "timePerTaskSec": 932
+    "timePerTaskSec": 914
   },
   {
     "id": "mistral:mistralai/mistral-5-flash",
@@ -1044,7 +1162,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     "costPerTaskRangeUsd": null,
     "costPerTaskEffort": "Max",
     "aaIntelligenceIndex": 36.7,
-    "timePerTaskSec": 634
+    "timePerTaskSec": 721
   },
   {
     "id": "xiaomi:xiaomi/mimo-v2.6-pro",
@@ -1063,7 +1181,7 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     "costPerTaskUsd": 0.323,
     "costPerTaskRangeUsd": null,
     "aaIntelligenceIndex": 27.4,
-    "timePerTaskSec": 3142
+    "timePerTaskSec": 3048
   },
   {
     "id": "xiaomi:xiaomi/mimo-v2.6-flash",
