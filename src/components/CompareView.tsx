@@ -17,6 +17,7 @@ import {
   ActiveBenchmarkKey,
   BenchmarkWeights,
   LabEntry,
+  ModelEra,
   ModelRecord,
   ScoreMode,
   ModelScope,
@@ -62,6 +63,7 @@ import {
 import { CompareModelsCard } from './compare/CompareModelsCard';
 import { CompareRadarChart } from './compare/CompareRadarChart';
 import { UnifiedImputationSlider } from './UnifiedImputationSlider';
+import { ModelEraFilterControls } from './ModelEraFilterControls';
 
 export interface CompareViewProps {
   allModels: ModelRecord[];
@@ -83,6 +85,12 @@ export interface CompareViewProps {
   imputationStep?: number;
   onImputationStepChange?: (step: number) => void;
   onOpenImputationMethodology?: () => void;
+  showAdvanced?: boolean;
+  modelScope?: ModelScope;
+  onToggleModelEra?: (era: ModelEra) => void;
+  eraCounts?: { past: number; present: number; future: number };
+  isScopeCustomized?: boolean;
+  onResetScope?: () => void;
   onScrollToParagraph?: (targetId: string) => void;
   onSelectCompany?: (company: string) => void;
   externalCompareIds?: string[] | null;
@@ -109,6 +117,12 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
   imputationStep = 9,
   onImputationStepChange,
   onOpenImputationMethodology,
+  showAdvanced = false,
+  modelScope,
+  onToggleModelEra,
+  eraCounts,
+  isScopeCustomized = false,
+  onResetScope,
   onScrollToParagraph,
   onSelectCompany,
   externalCompareIds = null,
@@ -814,6 +828,55 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
 
   return (
     <div className="w-full space-y-3">
+      {/* Collapsible Advanced Drawer (Past/Present/Future & Imputation) */}
+      {showAdvanced && (
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-2 sm:p-2.5 xl:px-3 xl:py-2 shadow-2xs flex flex-wrap items-center justify-between gap-2 w-full min-w-0">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full sm:w-auto min-w-0">
+            {modelScope && onToggleModelEra && eraCounts && (
+              <>
+                <ModelEraFilterControls
+                  lang={lang}
+                  modelScope={modelScope}
+                  onToggleModelEra={onToggleModelEra}
+                  eraCounts={eraCounts}
+                  compact={true}
+                />
+                {onImputationStepChange && (
+                  <span
+                    className="hidden sm:block w-px h-5 bg-slate-200 dark:bg-slate-700/80 shrink-0"
+                    aria-hidden="true"
+                  />
+                )}
+              </>
+            )}
+
+            {onImputationStepChange && (
+              <UnifiedImputationSlider
+                step={clampedImputationStep}
+                onChange={onImputationStepChange}
+                lang={lang}
+                onOpenImputationMethodology={onOpenImputationMethodology}
+                tooltipAlign="left"
+                compact={true}
+              />
+            )}
+          </div>
+
+          {(isScopeCustomized || clampedImputationStep !== 9) && (
+            <button
+              type="button"
+              onClick={() => {
+                onResetScope?.();
+                onImputationStepChange?.(9);
+              }}
+              className="text-xs font-mono font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer shrink-0 ml-auto"
+            >
+              {lang === 'de' ? 'Zurücksetzen' : 'Reset'}
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Quick Presets + 2/8 Model Mode Toolbar */}
       <section
         aria-label={lang === 'de' ? 'Schnellauswahl und Vergleichsoptionen' : 'Quick presets and comparison options'}
@@ -977,16 +1040,6 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
               <Plus className={STEPPER_ICON_CLASS} />
             </button>
           </div>
-
-          {onImputationStepChange && (
-            <UnifiedImputationSlider
-              step={clampedImputationStep}
-              onChange={onImputationStepChange}
-              lang={lang}
-              onOpenImputationMethodology={onOpenImputationMethodology}
-              tooltipAlign="right"
-            />
-          )}
         </div>
       </section>
 

@@ -19,17 +19,10 @@ import {
   ScoreMode,
 } from '../types';
 import { CsvHeaderMetadata } from '../utils/csvParser';
-import {
-  CORRELATION_REGRESSION_OPTIONS,
-  TIMELINE_REGRESSION_OPTIONS,
-} from '../data/regressionOptions';
 import type { LabGroup } from './LabMatrixView';
 import { ScoreSlider } from './ScoreSlider';
 import { Tooltip } from './Tooltip';
 import { Language, TRANSLATIONS } from '../utils/i18n';
-import { RegressionModelControls } from './RegressionModelControls';
-import { UnifiedImputationSlider } from './UnifiedImputationSlider';
-import type { CorrelationDataSource } from '../utils/correlationUtils';
 import {
   CONTROL_SHELL_CLASS,
   SEGMENT_BTN_BASE,
@@ -48,7 +41,6 @@ interface TabControlBarProps {
   onHoverCategory: (comp: BenchmarkComponent | null) => void;
   onScrollToParagraph: (targetId: string) => void;
   onNavigateToGlossaryTerm: (termId?: string) => void;
-  onOpenImputationMethodology?: () => void;
   onCopyShareLink?: () => void;
   shareCopied?: boolean;
   compareQueuedCount?: number;
@@ -62,8 +54,6 @@ interface TabControlBarProps {
   onSelectCategoryIndex: (idx: number) => void;
   priceFilter: PriceFilter;
   onPriceFilterChange: (filter: PriceFilter) => void;
-  rankingImputationStep: number;
-  onRankingImputationStepChange: (step: number) => void;
   showAdvanced: boolean;
   onToggleAdvanced: () => void;
   activeAdvancedFiltersCount?: number;
@@ -73,32 +63,21 @@ interface TabControlBarProps {
   onTimelineScoreModeChange: (mode: ScoreMode) => void;
   timelineCategoryIndex: number;
   onTimelineCategoryIndexChange: (idx: number) => void;
-  timelineRegressionIndex: number;
-  onTimelineRegressionIndexChange: React.Dispatch<React.SetStateAction<number>>;
-  timelinePolyDegree: number;
-  onTimelinePolyDegreeChange: (deg: number) => void;
-  timelineLoessSpan: number;
-  onTimelineLoessSpanChange: (span: number) => void;
-  timelineDataSource: CorrelationDataSource;
-  onTimelineDataSourceChange: (source: CorrelationDataSource) => void;
-  timelineImputationStep: number;
-  onTimelineImputationStepChange: (step: number) => void;
+  showTimelineAdvanced: boolean;
+  onToggleTimelineAdvanced: () => void;
+  timelineActiveAdvancedFiltersCount?: number;
 
   // Correlations controls
-  correlationsRegressionIndex: number;
-  onCorrelationsRegressionIndexChange: React.Dispatch<React.SetStateAction<number>>;
-  correlationsPolyDegree: number;
-  onCorrelationsPolyDegreeChange: (deg: number) => void;
-  correlationsLoessSpan: number;
-  onCorrelationsLoessSpanChange: (span: number) => void;
-  correlationsDataSource: CorrelationDataSource;
-  onCorrelationsDataSourceChange: (source: CorrelationDataSource) => void;
-  correlationsImputationStep: number;
-  onCorrelationsImputationStepChange: (step: number) => void;
+  showCorrelationsAdvanced: boolean;
+  onToggleCorrelationsAdvanced: () => void;
+  correlationsActiveAdvancedFiltersCount?: number;
 
   // Compare controls
   compareChartMode: 'bars' | 'radar';
   onCompareChartModeChange: (mode: 'bars' | 'radar') => void;
+  showCompareAdvanced: boolean;
+  onToggleCompareAdvanced: () => void;
+  compareActiveAdvancedFiltersCount?: number;
 
   // Labs controls
   labActiveGroup: LabGroup;
@@ -126,7 +105,6 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
   onHoverCategory,
   onScrollToParagraph,
   onNavigateToGlossaryTerm,
-  onOpenImputationMethodology,
   onCopyShareLink,
   shareCopied = false,
   compareQueuedCount = 0,
@@ -138,8 +116,6 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
   onSelectCategoryIndex,
   priceFilter,
   onPriceFilterChange,
-  rankingImputationStep,
-  onRankingImputationStepChange,
   showAdvanced,
   onToggleAdvanced,
   activeAdvancedFiltersCount = 0,
@@ -147,28 +123,17 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
   onTimelineScoreModeChange,
   timelineCategoryIndex,
   onTimelineCategoryIndexChange,
-  timelineRegressionIndex,
-  onTimelineRegressionIndexChange,
-  timelinePolyDegree,
-  onTimelinePolyDegreeChange,
-  timelineLoessSpan,
-  onTimelineLoessSpanChange,
-  timelineDataSource,
-  onTimelineDataSourceChange,
-  timelineImputationStep,
-  onTimelineImputationStepChange,
-  correlationsRegressionIndex,
-  onCorrelationsRegressionIndexChange,
-  correlationsPolyDegree,
-  onCorrelationsPolyDegreeChange,
-  correlationsLoessSpan,
-  onCorrelationsLoessSpanChange,
-  correlationsDataSource,
-  onCorrelationsDataSourceChange,
-  correlationsImputationStep,
-  onCorrelationsImputationStepChange,
+  showTimelineAdvanced,
+  onToggleTimelineAdvanced,
+  timelineActiveAdvancedFiltersCount = 0,
+  showCorrelationsAdvanced,
+  onToggleCorrelationsAdvanced,
+  correlationsActiveAdvancedFiltersCount = 0,
   compareChartMode,
   onCompareChartModeChange,
+  showCompareAdvanced,
+  onToggleCompareAdvanced,
+  compareActiveAdvancedFiltersCount = 0,
   labActiveGroup,
   onLabActiveGroupChange,
   labCounts,
@@ -379,15 +344,6 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                 onScrollToParagraph={onScrollToParagraph}
                 lang={lang}
                 allowRetiredScores={true}
-              />
-
-              <UnifiedImputationSlider
-                step={rankingImputationStep}
-                onChange={onRankingImputationStepChange}
-                lang={lang}
-                onOpenImputationMethodology={onOpenImputationMethodology}
-                tooltipAlign="left"
-                compact={true}
               />
 
               {/* Price Filter Switcher: Free(API|Chat)Paid|All */}
@@ -635,52 +591,80 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                 allowRetiredScores={true}
               />
 
-              <UnifiedImputationSlider
-                step={timelineImputationStep}
-                onChange={onTimelineImputationStepChange}
-                lang={lang}
-                onOpenImputationMethodology={onOpenImputationMethodology}
-                tooltipAlign="left"
-              />
-
-              <RegressionModelControls
-                lang={lang}
-                options={TIMELINE_REGRESSION_OPTIONS}
-                regressionIndex={timelineRegressionIndex}
-                onRegressionIndexChange={onTimelineRegressionIndexChange}
-                polyDegree={timelinePolyDegree}
-                onPolyDegreeChange={onTimelinePolyDegreeChange}
-                loessSpan={timelineLoessSpan}
-                onLoessSpanChange={onTimelineLoessSpanChange}
-                iconColorClass="text-blue-500"
-                sliderAccentClass="accent-blue-600"
-              />
+              {/* Advanced Toggle (Reasoning, Weights, Imputation & Regression Model) */}
+              <button
+                type="button"
+                onClick={onToggleTimelineAdvanced}
+                aria-expanded={showTimelineAdvanced}
+                className={`relative w-full min-[560px]:w-auto ${STANDALONE_BTN_BASE} ${
+                  showTimelineAdvanced ? STANDALONE_BTN_ACTIVE_BLUE : STANDALONE_BTN_IDLE
+                }`}
+              >
+                <SlidersHorizontal
+                  className={`w-4 h-4 min-[560px]:w-3.5 min-[560px]:h-3.5 ${
+                    showTimelineAdvanced ? 'text-white' : 'text-blue-500'
+                  }`}
+                />
+                <span>{t.advanced}</span>
+                {timelineActiveAdvancedFiltersCount > 0 && (
+                  <span
+                    className={`absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 flex items-center justify-center text-[10px] leading-none rounded-full font-bold shadow-xs pointer-events-none tabular-nums ${
+                      showTimelineAdvanced
+                        ? 'bg-white text-blue-700 ring-1 ring-blue-600'
+                        : 'bg-blue-600 text-white ring-1 ring-white dark:ring-slate-900'
+                    }`}
+                  >
+                    {timelineActiveAdvancedFiltersCount}
+                  </span>
+                )}
+                <span
+                  className={`text-xs min-[560px]:text-[10px] xl:text-xs ${
+                    showTimelineAdvanced ? 'text-blue-100' : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  {showTimelineAdvanced ? '▲' : '▼'}
+                </span>
+              </button>
             </div>
           )}
 
           {/* Correlations View Header Controls */}
           {activeTab === 'benchmark' && benchmarkView === 'correlations' && (
             <div className="flex flex-wrap items-center gap-2 min-[560px]:gap-1.5 lg:gap-1 xl:gap-2 w-full lg:w-auto min-w-0 max-w-full">
-              <UnifiedImputationSlider
-                step={correlationsImputationStep}
-                onChange={onCorrelationsImputationStepChange}
-                lang={lang}
-                onOpenImputationMethodology={onOpenImputationMethodology}
-                tooltipAlign="left"
-              />
-
-              <RegressionModelControls
-                lang={lang}
-                options={CORRELATION_REGRESSION_OPTIONS}
-                regressionIndex={correlationsRegressionIndex}
-                onRegressionIndexChange={onCorrelationsRegressionIndexChange}
-                polyDegree={correlationsPolyDegree}
-                onPolyDegreeChange={onCorrelationsPolyDegreeChange}
-                loessSpan={correlationsLoessSpan}
-                onLoessSpanChange={onCorrelationsLoessSpanChange}
-                iconColorClass="text-rose-500"
-                sliderAccentClass="accent-rose-500"
-              />
+              {/* Advanced Toggle (Reasoning, Weights, Imputation & Regression Model) */}
+              <button
+                type="button"
+                onClick={onToggleCorrelationsAdvanced}
+                aria-expanded={showCorrelationsAdvanced}
+                className={`relative w-full min-[560px]:w-auto ${STANDALONE_BTN_BASE} ${
+                  showCorrelationsAdvanced ? STANDALONE_BTN_ACTIVE_BLUE : STANDALONE_BTN_IDLE
+                }`}
+              >
+                <SlidersHorizontal
+                  className={`w-4 h-4 min-[560px]:w-3.5 min-[560px]:h-3.5 ${
+                    showCorrelationsAdvanced ? 'text-white' : 'text-blue-500'
+                  }`}
+                />
+                <span>{t.advanced}</span>
+                {correlationsActiveAdvancedFiltersCount > 0 && (
+                  <span
+                    className={`absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 flex items-center justify-center text-[10px] leading-none rounded-full font-bold shadow-xs pointer-events-none tabular-nums ${
+                      showCorrelationsAdvanced
+                        ? 'bg-white text-blue-700 ring-1 ring-blue-600'
+                        : 'bg-blue-600 text-white ring-1 ring-white dark:ring-slate-900'
+                    }`}
+                  >
+                    {correlationsActiveAdvancedFiltersCount}
+                  </span>
+                )}
+                <span
+                  className={`text-xs min-[560px]:text-[10px] xl:text-xs ${
+                    showCorrelationsAdvanced ? 'text-blue-100' : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  {showCorrelationsAdvanced ? '▲' : '▼'}
+                </span>
+              </button>
             </div>
           )}
 
@@ -719,6 +703,41 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
                   <span>{lang === 'de' ? 'Spinnennetz' : 'Radar'}</span>
                 </button>
               </div>
+
+              {/* Advanced Toggle (Past/Present/Future & Imputation) */}
+              <button
+                type="button"
+                onClick={onToggleCompareAdvanced}
+                aria-expanded={showCompareAdvanced}
+                className={`relative w-full min-[560px]:w-auto ${STANDALONE_BTN_BASE} ${
+                  showCompareAdvanced ? STANDALONE_BTN_ACTIVE_BLUE : STANDALONE_BTN_IDLE
+                }`}
+              >
+                <SlidersHorizontal
+                  className={`w-4 h-4 min-[560px]:w-3.5 min-[560px]:h-3.5 ${
+                    showCompareAdvanced ? 'text-white' : 'text-blue-500'
+                  }`}
+                />
+                <span>{t.advanced}</span>
+                {compareActiveAdvancedFiltersCount > 0 && (
+                  <span
+                    className={`absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 flex items-center justify-center text-[10px] leading-none rounded-full font-bold shadow-xs pointer-events-none tabular-nums ${
+                      showCompareAdvanced
+                        ? 'bg-white text-blue-700 ring-1 ring-blue-600'
+                        : 'bg-blue-600 text-white ring-1 ring-white dark:ring-slate-900'
+                    }`}
+                  >
+                    {compareActiveAdvancedFiltersCount}
+                  </span>
+                )}
+                <span
+                  className={`text-xs min-[560px]:text-[10px] xl:text-xs ${
+                    showCompareAdvanced ? 'text-blue-100' : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  {showCompareAdvanced ? '▲' : '▼'}
+                </span>
+              </button>
             </div>
           )}
 

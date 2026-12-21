@@ -8,8 +8,10 @@ import { ScoreMode, ModelScope, ModelEra } from './types';
 import { BENCHMARK_COMPONENTS, RETIRED_TIMELINE_BENCHMARKS } from './data/benchmarks';
 import { mergePricingPlansWithDefaults } from './data/pricingPlansFallback';
 import {
+  CORRELATION_REGRESSION_OPTIONS,
   DEFAULT_TIMELINE_REGRESSION_INDEX,
   DEFAULT_CORRELATION_REGRESSION_INDEX,
+  TIMELINE_REGRESSION_OPTIONS,
 } from './data/regressionOptions';
 import { DEFAULT_TIMELINE_LAB_LEVELS } from './data/labLevels';
 import type { CorrelationDataSource } from './utils/correlationUtils';
@@ -241,6 +243,7 @@ export default function App() {
     initialTimelineImp === 0 ? 'raw' : 'imputed'
   );
   const [timelineImputationStep, setTimelineImputationStep] = useState<number>(initialTimelineImp);
+  const [showTimelineAdvanced, setShowTimelineAdvanced] = useState<boolean>(false);
   const handleTimelineImputationStepChange = useCallback((step: number) => {
     const clamped = Math.max(0, Math.min(9, Math.round(step)));
     setTimelineImputationStep(clamped);
@@ -263,18 +266,20 @@ export default function App() {
   );
   const [correlationsImputationStep, setCorrelationsImputationStep] =
     useState<number>(initialCorrImp);
+  const [showCorrelationsAdvanced, setShowCorrelationsAdvanced] = useState<boolean>(false);
   const handleCorrelationsImputationStepChange = useCallback((step: number) => {
     const clamped = Math.max(0, Math.min(9, Math.round(step)));
     setCorrelationsImputationStep(clamped);
     setCorrelationsDataSource(clamped === 0 ? 'raw' : 'imputed');
   }, []);
 
-  // Compare view imputation state (0..9, default 9)
+  // Compare view imputation & advanced drawer state (0..9, default 9)
   const [compareImputationStep, setCompareImputationStep] = useState<number>(
     INITIAL_URL_PARAMS.benchmarkView === 'compare' && INITIAL_URL_PARAMS.imputationStep !== null
       ? INITIAL_URL_PARAMS.imputationStep
       : 9
   );
+  const [showCompareAdvanced, setShowCompareAdvanced] = useState<boolean>(false);
   const handleCompareImputationStepChange = useCallback((step: number) => {
     setCompareImputationStep(Math.max(0, Math.min(9, Math.round(step))));
   }, []);
@@ -589,6 +594,11 @@ export default function App() {
     [hasUserCustomizedScope, filters.modelScope, activeTabDefaultScope, setModelScope]
   );
 
+  const handleResetModelScope = useCallback(() => {
+    setHasUserCustomizedScope(false);
+    setModelScope(['present']);
+  }, [setModelScope]);
+
   const handleTimelineScoreModeChange = useCallback((mode: ScoreMode) => {
     setTimelineScoreMode(mode);
   }, []);
@@ -663,6 +673,103 @@ export default function App() {
   const handleToggleLabAdvancedSimple = useCallback(() => {
     setShowLabAdvanced((prev) => !prev);
   }, []);
+
+  const handleToggleTimelineAdvancedFromTabBar = useCallback(() => {
+    setShowTimelineAdvanced((prev) => {
+      const willOpen = !prev;
+      if (willOpen) scrollToTabBarAnchor();
+      return willOpen;
+    });
+  }, [scrollToTabBarAnchor]);
+
+  const handleToggleCorrelationsAdvancedFromTabBar = useCallback(() => {
+    setShowCorrelationsAdvanced((prev) => {
+      const willOpen = !prev;
+      if (willOpen) scrollToTabBarAnchor();
+      return willOpen;
+    });
+  }, [scrollToTabBarAnchor]);
+
+  const handleToggleCompareAdvancedFromTabBar = useCallback(() => {
+    setShowCompareAdvanced((prev) => {
+      const willOpen = !prev;
+      if (willOpen) scrollToTabBarAnchor();
+      return willOpen;
+    });
+  }, [scrollToTabBarAnchor]);
+
+  const isSameScope = (a: ModelScope, b: ModelScope) =>
+    a.length === b.length && a.every((era) => b.includes(era));
+
+  const isRankingScopeCustomized =
+    hasUserCustomizedScope && !isSameScope(activeScope, ['present']);
+  const isCompareScopeCustomized =
+    hasUserCustomizedScope && !isSameScope(activeScope, ['present']);
+  const isTimelineScopeCustomized =
+    hasUserCustomizedScope && !isSameScope(activeScope, ['past', 'present', 'future']);
+  const isCorrelationsScopeCustomized =
+    hasUserCustomizedScope && !isSameScope(activeScope, ['past', 'present']);
+
+  const rankingActiveAdvancedFiltersCount = useMemo(
+    () =>
+      filters.activeAdvancedFiltersCount +
+      (isRankingScopeCustomized ? 1 : 0) +
+      (filters.rankingImputationStep !== 9 ? 1 : 0),
+    [filters.activeAdvancedFiltersCount, isRankingScopeCustomized, filters.rankingImputationStep]
+  );
+
+  const compareActiveAdvancedFiltersCount = useMemo(() => {
+    let count = 0;
+    if (isCompareScopeCustomized) count += 1;
+    if (compareImputationStep !== 9) count += 1;
+    return count;
+  }, [isCompareScopeCustomized, compareImputationStep]);
+
+  const timelineActiveAdvancedFiltersCount = useMemo(() => {
+    let count = 0;
+    if (isTimelineScopeCustomized) count += 1;
+    if (filters.reasoningFilter !== 'all') count += 1;
+    if (filters.weightsFilter !== 'all') count += 1;
+    if (timelineImputationStep !== 9) count += 1;
+    const activeReg = TIMELINE_REGRESSION_OPTIONS[timelineRegressionIndex];
+    const isCustomReg =
+      timelineRegressionIndex !== DEFAULT_TIMELINE_REGRESSION_INDEX ||
+      (activeReg?.id === 'polynomial' && timelinePolyDegree !== 2) ||
+      (activeReg?.id === 'loess' && timelineLoessSpan !== 50);
+    if (isCustomReg) count += 1;
+    return count;
+  }, [
+    isTimelineScopeCustomized,
+    filters.reasoningFilter,
+    filters.weightsFilter,
+    timelineImputationStep,
+    timelineRegressionIndex,
+    timelinePolyDegree,
+    timelineLoessSpan,
+  ]);
+
+  const correlationsActiveAdvancedFiltersCount = useMemo(() => {
+    let count = 0;
+    if (isCorrelationsScopeCustomized) count += 1;
+    if (filters.reasoningFilter !== 'all') count += 1;
+    if (filters.weightsFilter !== 'all') count += 1;
+    if (correlationsImputationStep !== 9) count += 1;
+    const activeReg = CORRELATION_REGRESSION_OPTIONS[correlationsRegressionIndex];
+    const isCustomReg =
+      correlationsRegressionIndex !== DEFAULT_CORRELATION_REGRESSION_INDEX ||
+      (activeReg?.id === 'polynomial' && correlationsPolyDegree !== 2) ||
+      (activeReg?.id === 'loess' && correlationsLoessSpan !== 50);
+    if (isCustomReg) count += 1;
+    return count;
+  }, [
+    isCorrelationsScopeCustomized,
+    filters.reasoningFilter,
+    filters.weightsFilter,
+    correlationsImputationStep,
+    correlationsRegressionIndex,
+    correlationsPolyDegree,
+    correlationsLoessSpan,
+  ]);
 
   const handleCompareSelectCompany = useCallback(
     (company: string) => {
@@ -825,12 +932,15 @@ export default function App() {
       setTimelineSelectedLabLevels(DEFAULT_TIMELINE_LAB_LEVELS);
       setTimelineDataSource('imputed');
       setTimelineImputationStep(9);
+      setShowTimelineAdvanced(false);
       setCorrelationsRegressionIndex(DEFAULT_CORRELATION_REGRESSION_INDEX);
       setCorrelationsPolyDegree(2);
       setCorrelationsLoessSpan(50);
       setCorrelationsDataSource('imputed');
       setCorrelationsImputationStep(9);
+      setShowCorrelationsAdvanced(false);
       setCompareImputationStep(9);
+      setShowCompareAdvanced(false);
       setCompareSelectedIds(null);
       setCompareChartMode('radar');
       setLabActiveGroup('top10');
@@ -918,16 +1028,11 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 flex flex-col font-sans antialiased [overflow-anchor:none]">
-      {/* Global Top Bar (Title, Global Era Scope, Global Weighting Toggle, Glossary, Language, Theme/GPS) */}
+      {/* Global Top Bar (Title, Global Weighting Toggle, Glossary, Language, Theme/GPS) */}
       <AppHeader
         lang={lang}
         headerMeta={syncAuth.loadedData.headerMeta}
         onResetToDefaults={handleResetToDefaults}
-        modelScope={isSearchOverridingHeaderScope ? ALL_MODEL_ERAS : activeScope}
-        onToggleModelEra={handleToggleGlobalModelEra}
-        eraCounts={filters.eraCounts}
-        isSearchOverridingScope={isSearchOverridingHeaderScope}
-        isScopeDisabledForTab={activeTab === 'labs'}
         showWeighting={filters.showWeighting}
         onToggleWeighting={handleToggleWeighting}
         isCustomWeighted={filters.weightedDataset.isWeighted}
@@ -995,7 +1100,6 @@ export default function App() {
         onHoverCategory={filters.setCategoryInfoComp}
         onScrollToParagraph={scrollToParagraph}
         onNavigateToGlossaryTerm={navigateToGlossaryTerm}
-        onOpenImputationMethodology={handleOpenImputationMethodology}
         searchFilter={filters.searchFilter}
         onClearSearchFilter={handleClearSearchFilter}
         scoreMode={filters.scoreMode}
@@ -1004,37 +1108,24 @@ export default function App() {
         onSelectCategoryIndex={filters.setSelectedCategoryIndex}
         priceFilter={filters.priceFilter}
         onPriceFilterChange={filters.setPriceFilter}
-        rankingImputationStep={filters.rankingImputationStep}
-        onRankingImputationStepChange={filters.setRankingImputationStep}
         showAdvanced={filters.showAdvanced}
         onToggleAdvanced={handleToggleAdvancedFromTabBar}
-        activeAdvancedFiltersCount={filters.activeAdvancedFiltersCount}
+        activeAdvancedFiltersCount={rankingActiveAdvancedFiltersCount}
         timelineScoreMode={timelineScoreMode}
         onTimelineScoreModeChange={handleTimelineScoreModeChange}
         timelineCategoryIndex={timelineCategoryIndex}
         onTimelineCategoryIndexChange={setTimelineCategoryIndex}
-        timelineRegressionIndex={timelineRegressionIndex}
-        onTimelineRegressionIndexChange={setTimelineRegressionIndex}
-        timelinePolyDegree={timelinePolyDegree}
-        onTimelinePolyDegreeChange={setTimelinePolyDegree}
-        timelineLoessSpan={timelineLoessSpan}
-        onTimelineLoessSpanChange={setTimelineLoessSpan}
-        timelineDataSource={timelineDataSource}
-        onTimelineDataSourceChange={setTimelineDataSource}
-        timelineImputationStep={timelineImputationStep}
-        onTimelineImputationStepChange={handleTimelineImputationStepChange}
-        correlationsRegressionIndex={correlationsRegressionIndex}
-        onCorrelationsRegressionIndexChange={setCorrelationsRegressionIndex}
-        correlationsPolyDegree={correlationsPolyDegree}
-        onCorrelationsPolyDegreeChange={setCorrelationsPolyDegree}
-        correlationsLoessSpan={correlationsLoessSpan}
-        onCorrelationsLoessSpanChange={setCorrelationsLoessSpan}
-        correlationsDataSource={correlationsDataSource}
-        onCorrelationsDataSourceChange={setCorrelationsDataSource}
-        correlationsImputationStep={correlationsImputationStep}
-        onCorrelationsImputationStepChange={handleCorrelationsImputationStepChange}
+        showTimelineAdvanced={showTimelineAdvanced}
+        onToggleTimelineAdvanced={handleToggleTimelineAdvancedFromTabBar}
+        timelineActiveAdvancedFiltersCount={timelineActiveAdvancedFiltersCount}
+        showCorrelationsAdvanced={showCorrelationsAdvanced}
+        onToggleCorrelationsAdvanced={handleToggleCorrelationsAdvancedFromTabBar}
+        correlationsActiveAdvancedFiltersCount={correlationsActiveAdvancedFiltersCount}
         compareChartMode={compareChartMode}
         onCompareChartModeChange={setCompareChartMode}
+        showCompareAdvanced={showCompareAdvanced}
+        onToggleCompareAdvanced={handleToggleCompareAdvancedFromTabBar}
+        compareActiveAdvancedFiltersCount={compareActiveAdvancedFiltersCount}
         labActiveGroup={labActiveGroup}
         onLabActiveGroupChange={handleLabActiveGroupChangeFromTabBar}
         labCounts={labCounts}
@@ -1073,8 +1164,8 @@ export default function App() {
                             ? 'Zukunfts-Modelle besitzen noch keine geschätzten Erscheinungsdaten/Punktzahlen – Zeitreihe zeigt ersatzweise Gegenwart (Top 30).'
                             : 'Future rumored models have no estimated release dates/scores yet — Timeline shows Present (Top 30) as fallback.'
                           : lang === 'de'
-                          ? `Ohne Vergangenheit aktiv (${filteredScopedReleasedModels.length} Modelle) – für die gesamte Zeitreihe oben „Vergangenheit“ zuschalten.`
-                          : `Past hidden (${filteredScopedReleasedModels.length} models) — toggle "Past" in the top bar for the full timeline.`}
+                          ? `Ohne Vergangenheit aktiv (${filteredScopedReleasedModels.length} Modelle) – für die gesamte Zeitreihe unter „Erweitert“ zuschalten.`
+                          : `Past hidden (${filteredScopedReleasedModels.length} models) — enable "Past" under Advanced for the full timeline.`}
                       </span>
                       <button
                         type="button"
@@ -1123,7 +1214,13 @@ export default function App() {
                     onImputationStepChange={handleTimelineImputationStepChange}
                     onOpenImputationMethodology={handleOpenImputationMethodology}
                     hideHeaderControls={true}
+                    showAdvanced={showTimelineAdvanced}
                     row33Meta={syncAuth.loadedData.headerMeta?.row33}
+                    modelScope={activeScope}
+                    onToggleModelEra={handleToggleGlobalModelEra}
+                    eraCounts={filters.eraCounts}
+                    isScopeCustomized={isTimelineScopeCustomized}
+                    onResetScope={handleResetModelScope}
                     reasoningFilter={filters.reasoningFilter}
                     onReasoningFilterChange={filters.setReasoningFilter}
                     weightsFilter={filters.weightsFilter}
@@ -1164,8 +1261,8 @@ export default function App() {
                             ? 'Zukunfts-Modelle besitzen noch keine geschätzten Benchmark-Punktzahlen – Analyse zeigt ersatzweise Gegenwart (Top 30).'
                             : 'Future rumored models have no estimated benchmark scores yet — Analysis shows Present (Top 30) as fallback.'
                           : lang === 'de'
-                          ? `Ohne Vergangenheit aktiv (${filteredScopedReleasedModels.length} Modelle) – für Korrelationen über alle Modelle oben „Vergangenheit“ zuschalten.`
-                          : `Past hidden (${filteredScopedReleasedModels.length} models) — toggle "Past" in the top bar to correlate across all historical models.`}
+                          ? `Ohne Vergangenheit aktiv (${filteredScopedReleasedModels.length} Modelle) – für Korrelationen über alle Modelle unter „Erweitert“ zuschalten.`
+                          : `Past hidden (${filteredScopedReleasedModels.length} models) — enable "Past" under Advanced to correlate across all historical models.`}
                       </span>
                       <button
                         type="button"
@@ -1200,6 +1297,12 @@ export default function App() {
                     onImputationStepChange={handleCorrelationsImputationStepChange}
                     onOpenImputationMethodology={handleOpenImputationMethodology}
                     hideHeaderControls={true}
+                    showAdvanced={showCorrelationsAdvanced}
+                    modelScope={activeScope}
+                    onToggleModelEra={handleToggleGlobalModelEra}
+                    eraCounts={filters.eraCounts}
+                    isScopeCustomized={isCorrelationsScopeCustomized}
+                    onResetScope={handleResetModelScope}
                     reasoningFilter={filters.reasoningFilter}
                     onReasoningFilterChange={filters.setReasoningFilter}
                     weightsFilter={filters.weightsFilter}
@@ -1268,6 +1371,12 @@ export default function App() {
                     imputationStep={compareImputationStep}
                     onImputationStepChange={handleCompareImputationStepChange}
                     onOpenImputationMethodology={handleOpenImputationMethodology}
+                    showAdvanced={showCompareAdvanced}
+                    modelScope={activeScope}
+                    onToggleModelEra={handleToggleGlobalModelEra}
+                    eraCounts={filters.eraCounts}
+                    isScopeCustomized={isCompareScopeCustomized}
+                    onResetScope={handleResetModelScope}
                     onScrollToParagraph={scrollToParagraph}
                     onSelectCompany={handleCompareSelectCompany}
                     externalCompareIds={compareSelectedIds}
@@ -1297,10 +1406,19 @@ export default function App() {
                   showAdvanced={filters.showAdvanced}
                   selectedCompany={filters.selectedCompany}
                   onSelectCompany={filters.setSelectedCompany}
+                  modelScope={isSearchOverridingHeaderScope ? ALL_MODEL_ERAS : activeScope}
+                  onToggleModelEra={handleToggleGlobalModelEra}
+                  eraCounts={filters.eraCounts}
+                  isSearchOverridingScope={isSearchOverridingHeaderScope}
+                  isScopeCustomized={isRankingScopeCustomized}
+                  onResetScope={handleResetModelScope}
                   reasoningFilter={filters.reasoningFilter}
                   onReasoningFilterChange={filters.setReasoningFilter}
                   weightsFilter={filters.weightsFilter}
                   onWeightsFilterChange={filters.setWeightsFilter}
+                  imputationStep={filters.rankingImputationStep}
+                  onImputationStepChange={filters.setRankingImputationStep}
+                  onOpenImputationMethodology={handleOpenImputationMethodology}
                 />
 
                 <div className="w-full">

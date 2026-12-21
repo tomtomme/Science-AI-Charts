@@ -1,11 +1,12 @@
 import React, { useMemo, useState, useCallback, useRef, useEffect, memo } from 'react';
 import { Grid3X3 } from 'lucide-react';
-import { ModelRecord, ReasoningFilter, WeightsFilter } from '../types';
+import { ModelEra, ModelRecord, ModelScope, ReasoningFilter, WeightsFilter } from '../types';
 import { extractFrontierPoints } from '../utils/mathRegression';
 import { getPreferredScrollBehavior, parseIsoDateToUtcMs } from '../utils/dateUtils';
 import { Tooltip } from './Tooltip';
 import { RegressionModelControls } from './RegressionModelControls';
 import { ModelAttributeFilterControls } from './ModelAttributeFilterControls';
+import { ModelEraFilterControls } from './ModelEraFilterControls';
 import {
   CORRELATION_REGRESSION_OPTIONS,
   DEFAULT_CORRELATION_REGRESSION_INDEX,
@@ -46,6 +47,12 @@ export interface CorrelationsScatterplotProps {
   onImputationStepChange?: (step: number) => void;
   onOpenImputationMethodology?: () => void;
   hideHeaderControls?: boolean;
+  showAdvanced?: boolean;
+  modelScope?: ModelScope;
+  onToggleModelEra?: (era: ModelEra) => void;
+  eraCounts?: { past: number; present: number; future: number };
+  isScopeCustomized?: boolean;
+  onResetScope?: () => void;
   reasoningFilter?: ReasoningFilter;
   onReasoningFilterChange?: (next: ReasoningFilter) => void;
   weightsFilter?: WeightsFilter;
@@ -74,6 +81,12 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
   onImputationStepChange,
   onOpenImputationMethodology,
   hideHeaderControls = false,
+  showAdvanced = false,
+  modelScope,
+  onToggleModelEra,
+  eraCounts,
+  isScopeCustomized = false,
+  onResetScope,
   reasoningFilter = 'all',
   onReasoningFilterChange,
   weightsFilter = 'all',
@@ -393,8 +406,99 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
         </div>
       )}
 
-      {/* Model Attribute Filters (Reasoning Yes/No & Weights Open/Closed) */}
-      {onReasoningFilterChange && onWeightsFilterChange && (
+      {/* Collapsible Advanced Drawer (Era, Reasoning, Weights, Imputation & Regression Model) */}
+      {hideHeaderControls && showAdvanced && (
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-2 sm:p-2.5 xl:px-3 xl:py-2 shadow-2xs flex flex-wrap items-center justify-between gap-2 w-full min-w-0">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full sm:w-auto min-w-0">
+            {modelScope && onToggleModelEra && eraCounts && (
+              <>
+                <ModelEraFilterControls
+                  lang={lang}
+                  modelScope={modelScope}
+                  onToggleModelEra={onToggleModelEra}
+                  eraCounts={eraCounts}
+                  compact={true}
+                />
+                <span
+                  className="hidden xl:block w-px h-5 bg-slate-200 dark:bg-slate-700/80 shrink-0"
+                  aria-hidden="true"
+                />
+              </>
+            )}
+
+            {onReasoningFilterChange && onWeightsFilterChange && (
+              <>
+                <ModelAttributeFilterControls
+                  lang={lang}
+                  reasoningFilter={reasoningFilter}
+                  onReasoningFilterChange={onReasoningFilterChange}
+                  weightsFilter={weightsFilter}
+                  onWeightsFilterChange={onWeightsFilterChange}
+                  compact={true}
+                />
+                <span
+                  className="hidden xl:block w-px h-5 bg-slate-200 dark:bg-slate-700/80 shrink-0"
+                  aria-hidden="true"
+                />
+              </>
+            )}
+
+            <UnifiedImputationSlider
+              step={imputationStep}
+              onChange={handleImputationStepChange}
+              lang={lang}
+              onOpenImputationMethodology={onOpenImputationMethodology}
+              tooltipAlign="left"
+              compact={true}
+            />
+
+            <RegressionModelControls
+              lang={lang}
+              options={CORRELATION_REGRESSION_OPTIONS}
+              regressionIndex={regressionIndex}
+              onRegressionIndexChange={setRegressionIndex}
+              polyDegree={polyDegree}
+              onPolyDegreeChange={setPolyDegree}
+              loessSpan={loessSpan}
+              onLoessSpanChange={setLoessSpan}
+              iconColorClass="text-rose-500"
+              sliderAccentClass="accent-rose-500"
+            />
+          </div>
+
+          <div className="flex items-center gap-2.5 text-xs font-mono text-slate-600 dark:text-slate-400 ml-auto shrink-0">
+            <span className="tabular-nums">
+              {allModels.length} {lang === 'de' ? 'Modelle' : 'models'}
+            </span>
+            {(isScopeCustomized ||
+              reasoningFilter !== 'all' ||
+              weightsFilter !== 'all' ||
+              imputationStep !== 9 ||
+              regressionIndex !== DEFAULT_CORRELATION_REGRESSION_INDEX ||
+              (activeRegression.id === 'polynomial' && polyDegree !== 2) ||
+              (activeRegression.id === 'loess' && loessSpan !== 50)) && (
+              <button
+                type="button"
+                onClick={() => {
+                  onResetScope?.();
+                  onReasoningFilterChange?.('all');
+                  onWeightsFilterChange?.('all');
+                  handleImputationStepChange(9);
+                  setRegressionIndex(DEFAULT_CORRELATION_REGRESSION_INDEX);
+                  setPolyDegree(2);
+                  setLoessSpan(50);
+                }}
+                className="text-blue-600 dark:text-blue-400 hover:underline font-semibold cursor-pointer"
+              >
+                {lang === 'de' ? 'Zurücksetzen' : 'Reset'}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Model Attribute Filters (standalone fallback only when controls are not elevated) */}
+      {!hideHeaderControls && onReasoningFilterChange && onWeightsFilterChange && (
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-1.5 shadow-2xs flex flex-wrap items-center justify-between gap-2">
           <ModelAttributeFilterControls
             lang={lang}

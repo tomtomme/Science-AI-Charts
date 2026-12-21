@@ -1,10 +1,12 @@
 import React from 'react';
 import { Search, X } from 'lucide-react';
 import { Language, TRANSLATIONS } from '../utils/i18n';
-import { ReasoningFilter, WeightsFilter } from '../types';
+import { ModelEra, ModelScope, ReasoningFilter, WeightsFilter } from '../types';
 import { TIMELINE_MAIN_LAB_LEVELS, getBrandColorForEntity } from '../data/labLevels';
 import { Tooltip } from './Tooltip';
 import { ModelAttributeFilterControls } from './ModelAttributeFilterControls';
+import { ModelEraFilterControls } from './ModelEraFilterControls';
+import { UnifiedImputationSlider } from './UnifiedImputationSlider';
 
 interface SearchBarProps {
   value: string;
@@ -16,10 +18,19 @@ interface SearchBarProps {
   showAdvanced?: boolean;
   selectedCompany?: string | null;
   onSelectCompany?: (company: string | null) => void;
+  modelScope?: ModelScope;
+  onToggleModelEra?: (era: ModelEra) => void;
+  eraCounts?: { past: number; present: number; future: number };
+  isSearchOverridingScope?: boolean;
+  isScopeCustomized?: boolean;
+  onResetScope?: () => void;
   reasoningFilter?: ReasoningFilter;
   onReasoningFilterChange?: (next: ReasoningFilter) => void;
   weightsFilter?: WeightsFilter;
   onWeightsFilterChange?: (next: WeightsFilter) => void;
+  imputationStep?: number;
+  onImputationStepChange?: (step: number) => void;
+  onOpenImputationMethodology?: () => void;
 }
 
 export const SearchBar: React.FC<SearchBarProps> = React.memo(({
@@ -32,10 +43,19 @@ export const SearchBar: React.FC<SearchBarProps> = React.memo(({
   showAdvanced = false,
   selectedCompany,
   onSelectCompany,
+  modelScope,
+  onToggleModelEra,
+  eraCounts,
+  isSearchOverridingScope = false,
+  isScopeCustomized = false,
+  onResetScope,
   reasoningFilter = 'all',
   onReasoningFilterChange,
   weightsFilter = 'all',
   onWeightsFilterChange,
+  imputationStep = 9,
+  onImputationStepChange,
+  onOpenImputationMethodology,
 }) => {
   const t = TRANSLATIONS[lang];
 
@@ -152,27 +172,74 @@ export const SearchBar: React.FC<SearchBarProps> = React.memo(({
       </div>
       </div>
 
-      {/* 3. Reasoning- & Weights-Filterzeile */}
-      {onReasoningFilterChange && onWeightsFilterChange && (
+      {/* 3. Zeitraum-, Reasoning-, Weights- & Imputations-Filterzeile */}
+      {((modelScope && onToggleModelEra && eraCounts) ||
+        (onReasoningFilterChange && onWeightsFilterChange) ||
+        onImputationStepChange) && (
         <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
-          <ModelAttributeFilterControls
-            lang={lang}
-            reasoningFilter={reasoningFilter}
-            onReasoningFilterChange={onReasoningFilterChange}
-            weightsFilter={weightsFilter}
-            onWeightsFilterChange={onWeightsFilterChange}
-            compact={true}
-          />
-          {(reasoningFilter !== 'all' || weightsFilter !== 'all') && (
+          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full sm:w-auto min-w-0">
+            {modelScope && onToggleModelEra && eraCounts && (
+              <ModelEraFilterControls
+                lang={lang}
+                modelScope={modelScope}
+                onToggleModelEra={onToggleModelEra}
+                eraCounts={eraCounts}
+                isSearchOverridingScope={isSearchOverridingScope}
+                compact={true}
+              />
+            )}
+            {modelScope &&
+              onToggleModelEra &&
+              eraCounts &&
+              onReasoningFilterChange &&
+              onWeightsFilterChange && (
+                <span
+                  className="hidden xl:block w-px h-5 bg-slate-200 dark:bg-slate-700/80 shrink-0"
+                  aria-hidden="true"
+                />
+              )}
+            {onReasoningFilterChange && onWeightsFilterChange && (
+              <ModelAttributeFilterControls
+                lang={lang}
+                reasoningFilter={reasoningFilter}
+                onReasoningFilterChange={onReasoningFilterChange}
+                weightsFilter={weightsFilter}
+                onWeightsFilterChange={onWeightsFilterChange}
+                compact={true}
+              />
+            )}
+            {onImputationStepChange && (
+              <>
+                <span
+                  className="hidden xl:block w-px h-5 bg-slate-200 dark:bg-slate-700/80 shrink-0"
+                  aria-hidden="true"
+                />
+                <UnifiedImputationSlider
+                  step={imputationStep}
+                  onChange={onImputationStepChange}
+                  lang={lang}
+                  onOpenImputationMethodology={onOpenImputationMethodology}
+                  tooltipAlign="left"
+                  compact={true}
+                />
+              </>
+            )}
+          </div>
+          {(isScopeCustomized ||
+            reasoningFilter !== 'all' ||
+            weightsFilter !== 'all' ||
+            imputationStep !== 9) && (
             <button
               type="button"
               onClick={() => {
-                onReasoningFilterChange('all');
-                onWeightsFilterChange('all');
+                onResetScope?.();
+                onReasoningFilterChange?.('all');
+                onWeightsFilterChange?.('all');
+                onImputationStepChange?.(9);
               }}
-              className="text-xs font-mono font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer shrink-0"
+              className="text-xs font-mono font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer shrink-0 ml-auto"
             >
-              {lang === 'de' ? 'Attribute zurücksetzen' : 'Reset attributes'}
+              {lang === 'de' ? 'Zurücksetzen' : 'Reset'}
             </button>
           )}
         </div>

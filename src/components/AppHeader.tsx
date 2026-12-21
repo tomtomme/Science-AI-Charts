@@ -1,6 +1,5 @@
 import React from 'react';
 import { BookOpen, Coins, MapPin, Moon, Sliders, Sun } from 'lucide-react';
-import { ModelEra, ModelScope } from '../types';
 import { CsvHeaderMetadata } from '../utils/csvParser';
 import { AutoThemeResult, formatGeoCoords, GeoCoords, ThemePreference } from '../hooks/useAutoTheme';
 import { PricingCheckReport } from '../types/pricingMonitor';
@@ -17,11 +16,6 @@ interface AppHeaderProps {
   lang: Language;
   headerMeta?: CsvHeaderMetadata;
   onResetToDefaults: (e?: React.MouseEvent) => void;
-  modelScope: ModelScope;
-  onToggleModelEra: (era: ModelEra) => void;
-  eraCounts: { past: number; present: number; future: number };
-  isSearchOverridingScope?: boolean;
-  isScopeDisabledForTab?: boolean;
   showWeighting: boolean;
   onToggleWeighting: () => void;
   isCustomWeighted: boolean;
@@ -59,11 +53,6 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
   lang,
   headerMeta,
   onResetToDefaults,
-  modelScope,
-  onToggleModelEra,
-  eraCounts,
-  isSearchOverridingScope = false,
-  isScopeDisabledForTab = false,
   showWeighting,
   onToggleWeighting,
   isCustomWeighted,
@@ -136,36 +125,6 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
     },
   ];
   const hasAnyValidMonitor = monitorRows.some((row) => row.valid);
-
-  const eraButtons: Array<{
-    era: ModelEra;
-    label: string;
-    desc: string;
-    count: number;
-    activeClass: string;
-  }> = [
-    {
-      era: 'past',
-      label: t.eraPast,
-      desc: t.eraPastDesc,
-      count: eraCounts.past,
-      activeClass: 'bg-slate-700 dark:bg-slate-200 text-white dark:text-slate-900 shadow-2xs',
-    },
-    {
-      era: 'present',
-      label: t.eraPresent,
-      desc: t.eraPresentDesc,
-      count: eraCounts.present,
-      activeClass: 'bg-blue-600 text-white shadow-2xs',
-    },
-    {
-      era: 'future',
-      label: t.eraFuture,
-      desc: t.eraFutureDesc,
-      count: eraCounts.future,
-      activeClass: 'bg-violet-600 text-white shadow-2xs',
-    },
-  ];
 
   return (
     <header className="relative z-40 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 sm:px-3.5 md:px-4 xl:px-6 py-2 sm:py-2.5">
@@ -365,78 +324,6 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
               )}
             </button>
           </Tooltip>
-
-          {/* Global Past / Present / Future Multi-Select Toggle (drives all applicable tabs; greyed out on Ecosystem) */}
-          <div
-            className={`flex items-center gap-0.5 rounded-lg p-0.5 shrink-0 border transition-opacity ${
-              isScopeDisabledForTab
-                ? 'bg-slate-100/70 dark:bg-slate-800/50 border-slate-200/70 dark:border-slate-700/50 opacity-50'
-                : 'bg-slate-100 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700/80'
-            }`}
-            role="group"
-            aria-label={t.scopeLabel}
-            aria-disabled={isScopeDisabledForTab || isSearchOverridingScope}
-          >
-            {eraButtons.map(({ era, label, desc, count, activeClass }) => {
-              const isDisabled = isScopeDisabledForTab || isSearchOverridingScope;
-              const isActive = !isScopeDisabledForTab && (isSearchOverridingScope || modelScope.includes(era));
-              const isOnlyActive = !isDisabled && isActive && modelScope.length === 1;
-              return (
-                <Tooltip
-                  key={era}
-                  title={
-                    isScopeDisabledForTab
-                      ? lang === 'de'
-                        ? 'Zeitraum-Filter im Ökosystem deaktiviert'
-                        : 'Time-period filter disabled in Ecosystem'
-                      : `${label} (${count})`
-                  }
-                  content={
-                    isScopeDisabledForTab
-                      ? lang === 'de'
-                        ? 'Der Ökosystem-Tab zeigt stets alle KI-Labore zeitraumunabhängig an.'
-                        : 'The Ecosystem tab always displays all AI labs regardless of time period.'
-                      : isSearchOverridingScope
-                      ? lang === 'de'
-                        ? 'Bei aktivem Freitextfilter werden automatisch Vergangenheit, Gegenwart & Zukunft durchsucht.'
-                        : 'While a text search is active, Past, Present & Future are all searched automatically.'
-                      : `${desc}${lang === 'de' ? ' (Mehrfachauswahl möglich · steuert Rangliste, Vergleich, Zeitreihe & Analyse)' : ' (multi-select enabled · controls Ranking, Compare, Timeline & Analysis)'}`
-                  }
-                  align="center"
-                  width="w-64"
-                >
-                  <button
-                    type="button"
-                    disabled={isDisabled}
-                    onClick={() => !isDisabled && onToggleModelEra(era)}
-                    aria-pressed={isActive}
-                    className={`px-1.5 md:px-2 py-1 sm:py-0.5 rounded text-xs sm:text-[11px] lg:text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 inline-flex items-center gap-1 ${
-                      isScopeDisabledForTab
-                        ? 'cursor-not-allowed text-slate-400 dark:text-slate-500 bg-transparent'
-                        : isSearchOverridingScope
-                        ? 'opacity-65 cursor-not-allowed bg-indigo-600/80 text-white'
-                        : isActive
-                        ? `${activeClass} ${isOnlyActive ? 'cursor-default' : 'cursor-pointer'}`
-                        : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-white/60 dark:hover:bg-slate-700/60 cursor-pointer'
-                    }`}
-                  >
-                    <span>{label}</span>
-                    <span
-                      className={`hidden xl:inline text-[10px] tabular-nums ${
-                        isScopeDisabledForTab
-                          ? 'text-slate-400 dark:text-slate-500'
-                          : isActive
-                          ? 'opacity-85'
-                          : 'text-slate-500 dark:text-slate-400'
-                      }`}
-                    >
-                      ({count})
-                    </span>
-                  </button>
-                </Tooltip>
-              );
-            })}
-          </div>
 
           {/* Global Personalized Benchmark Weighting Toggle (above all tabs) */}
           <button

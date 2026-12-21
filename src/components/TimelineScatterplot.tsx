@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useRef, useEffect, useCallback, useDeferredValue, memo } from 'react';
 import { ExternalLink, TrendingUp, Calendar, Building2, Plus, Minus, Sparkles, Layers, EyeOff, ArrowLeftRight } from 'lucide-react';
-import { ModelRecord, ReasoningFilter, RegressionType, ScoreMode, TimelineDataPoint, Row33Metadata, WeightsFilter } from '../types';
+import { ModelEra, ModelRecord, ModelScope, ReasoningFilter, RegressionType, ScoreMode, TimelineDataPoint, Row33Metadata, WeightsFilter } from '../types';
 import { BENCHMARK_COMPONENTS, FINAL_SCORE_TOOLTIP_DESCRIPTION, RETIRED_TIMELINE_BENCHMARKS, formatSourceLinkHost, getBenchmarkCategoryLabel, getCompositeScoreLabel, resolveBenchmarkSourceMeta } from '../data/benchmarks';
 import { calculateMultiLevelRegression, calculateRegression, extractFrontierPoints, isMultiLevelSupported } from '../utils/mathRegression';
 import { DEFAULT_TIMELINE_LAB_LEVELS, TIMELINE_MAIN_LAB_LEVELS, TimelineLabLevel } from '../data/labLevels';
@@ -10,6 +10,7 @@ import { toSafeHttpUrl } from '../utils/urlSafety';
 import { Tooltip } from './Tooltip';
 import { RegressionModelControls } from './RegressionModelControls';
 import { ModelAttributeFilterControls } from './ModelAttributeFilterControls';
+import { ModelEraFilterControls } from './ModelEraFilterControls';
 import { SampleSizeDeltaBadge, UnifiedImputationSlider } from './UnifiedImputationSlider';
 import { ChartExportMenu } from './ChartExportMenu';
 import { TRANSLATIONS } from '../utils/i18n';
@@ -68,8 +69,14 @@ interface TimelineScatterplotProps {
   onImputationStepChange?: (step: number) => void;
   onOpenImputationMethodology?: () => void;
   hideHeaderControls?: boolean;
+  showAdvanced?: boolean;
   row33Meta?: Row33Metadata;
   isAllWeightsZero?: boolean;
+  modelScope?: ModelScope;
+  onToggleModelEra?: (era: ModelEra) => void;
+  eraCounts?: { past: number; present: number; future: number };
+  isScopeCustomized?: boolean;
+  onResetScope?: () => void;
   reasoningFilter?: ReasoningFilter;
   onReasoningFilterChange?: (next: ReasoningFilter) => void;
   weightsFilter?: WeightsFilter;
@@ -779,8 +786,14 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
   onImputationStepChange,
   onOpenImputationMethodology,
   hideHeaderControls = false,
+  showAdvanced = false,
   row33Meta,
   isAllWeightsZero = false,
+  modelScope,
+  onToggleModelEra,
+  eraCounts,
+  isScopeCustomized = false,
+  onResetScope,
   reasoningFilter = 'all',
   onReasoningFilterChange,
   weightsFilter = 'all',
@@ -1917,6 +1930,93 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
       </div>
       )}
 
+      {/* Collapsible Advanced Drawer (Era, Reasoning, Weights, Imputation & Regression Model) */}
+      {hideHeaderControls && showAdvanced && (
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-2 sm:p-2.5 xl:px-3 xl:py-2 shadow-2xs flex flex-wrap items-center justify-between gap-2 w-full min-w-0">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full sm:w-auto min-w-0">
+            {modelScope && onToggleModelEra && eraCounts && (
+              <>
+                <ModelEraFilterControls
+                  lang={lang}
+                  modelScope={modelScope}
+                  onToggleModelEra={onToggleModelEra}
+                  eraCounts={eraCounts}
+                  compact={true}
+                />
+                <span
+                  className="hidden xl:block w-px h-5 bg-slate-200 dark:bg-slate-700/80 shrink-0"
+                  aria-hidden="true"
+                />
+              </>
+            )}
+
+            {onReasoningFilterChange && onWeightsFilterChange && (
+              <>
+                <ModelAttributeFilterControls
+                  lang={lang}
+                  reasoningFilter={reasoningFilter}
+                  onReasoningFilterChange={onReasoningFilterChange}
+                  weightsFilter={weightsFilter}
+                  onWeightsFilterChange={onWeightsFilterChange}
+                  compact={true}
+                />
+                <span
+                  className="hidden xl:block w-px h-5 bg-slate-200 dark:bg-slate-700/80 shrink-0"
+                  aria-hidden="true"
+                />
+              </>
+            )}
+
+            <UnifiedImputationSlider
+              step={imputationSliderStep}
+              onChange={handleImputationSliderChange}
+              lang={lang}
+              onOpenImputationMethodology={onOpenImputationMethodology}
+              tooltipAlign="left"
+              compact={true}
+            />
+
+            <RegressionModelControls
+              lang={lang}
+              options={REGRESSION_OPTIONS}
+              regressionIndex={regressionIndex}
+              onRegressionIndexChange={setRegressionIndex}
+              polyDegree={polyDegree}
+              onPolyDegreeChange={setPolyDegree}
+              loessSpan={loessSpan}
+              onLoessSpanChange={setLoessSpan}
+              iconColorClass="text-blue-500"
+              sliderAccentClass="accent-blue-600"
+              formula={regression.formula}
+            />
+          </div>
+
+          {(isScopeCustomized ||
+            reasoningFilter !== 'all' ||
+            weightsFilter !== 'all' ||
+            imputationSliderStep !== 9 ||
+            regressionIndex !== DEFAULT_TIMELINE_REGRESSION_INDEX ||
+            (activeRegression.id === 'polynomial' && polyDegree !== 2) ||
+            (activeRegression.id === 'loess' && loessSpan !== 50)) && (
+            <button
+              type="button"
+              onClick={() => {
+                onResetScope?.();
+                onReasoningFilterChange?.('all');
+                onWeightsFilterChange?.('all');
+                handleImputationSliderChange(9);
+                setRegressionIndex(DEFAULT_TIMELINE_REGRESSION_INDEX);
+                setPolyDegree(2);
+                setLoessSpan(50);
+              }}
+              className="text-xs font-mono font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer shrink-0 ml-auto"
+            >
+              {lang === 'de' ? 'Zurücksetzen' : 'Reset'}
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Scatterplot Canvas Container */}
       <div
         ref={containerRef}
@@ -2095,8 +2195,8 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
           </div>
         </div>
 
-        {/* Model Attribute Filters (Reasoning Yes/No & Weights Open/Closed) */}
-        {onReasoningFilterChange && onWeightsFilterChange && (
+        {/* Model Attribute Filters (standalone fallback only when controls are not elevated to Advanced drawer) */}
+        {!hideHeaderControls && onReasoningFilterChange && onWeightsFilterChange && (
           <div className="px-2.5 sm:px-4 py-1.5 bg-slate-50/40 dark:bg-slate-950/30 border-b border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
             <ModelAttributeFilterControls
               lang={lang}
