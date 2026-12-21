@@ -4,9 +4,11 @@ import {
   buildScoreDatasetFromAll,
   detectSheetColumns,
   extractHeaderMetadataFromRows,
+  normalizeModelArchitecture,
   parseAllModelsFromRows,
   parseCsvRows,
   parseModelDatasetFromRows,
+  resolveTargetArchitectureColumn,
 } from '../src/utils/csvParser';
 import {
   applyBenchmarkWeightsToModels,
@@ -46,6 +48,24 @@ import {
 } from '../server/freeApiMonitor';
 import type { FreeApiCatalogEntry, FreeApiSheetModelSnapshot } from '../src/types/freeApiMonitor';
 import { extractIntegritySheetSnapshots } from '../src/services/integrityMonitorService';
+import {
+  areLiveFittedFormulasWithinTolerance,
+  buildImputationArrayFormula,
+  evaluateLiveImputedFutureScores,
+  findHistoryRowBounds,
+  fitAllLiveImputations,
+  normalizeFormulaForDiff,
+  parseSheetIsReasoning,
+} from '../src/services/imputationSetupService';
+import {
+  formatImputedComparison,
+  readImputedScoreFromSheetRow,
+  rescaleIntegrityRawTo100,
+} from '../src/components/monitor/monitorTypes';
+import {
+  classifyHfConfigArchitecture,
+  resolveDeterministicArchitecture,
+} from '../server/architectureAudit';
 import type { BenchmarkWeights, ModelRecord, TimelineDataPoint } from '../src/types';
 
 function runTest(name: string, fn: () => void): void {
@@ -259,9 +279,9 @@ runTest('Fallback CSV auto-detects Col G Integrity + Col AO Raw Integrity + Col 
 
   assert.equal(layout.colIntegrity, 12);
   assert.equal(layout.colIntegrityRaw, 14);
-  assert.equal(layout.colMmmuProOld, 43);
-  assert.equal(layout.colApiModelName, 50);
-  assert.equal(layout.colApiEndpointUrl, 52);
+  assert.equal(layout.colMmmuProOld, 51);
+  assert.equal(layout.colApiModelName, 41);
+  assert.equal(layout.colApiEndpointUrl, 43);
   assert.equal(headerMeta.categoryNames?.length, 9);
   assert.equal(headerMeta.retiredCategoryNames?.length, 1);
   assert.equal(RETIRED_TIMELINE_BENCHMARKS.length, 1);
@@ -713,6 +733,456 @@ runTest('Storyline "+free JASP API use" tag sync and compact formatting', () => 
   );
   assert.ok(compacted.length <= 55, `Expected compacted storyline <= 55 chars, got: "${compacted}"`);
   assert.ok(!compacted.endsWith('.'), 'Expected no trailing period on single-clause storyline');
+});
+
+// 13. Reasoning-aware Integrity, SimpleBench & MMMU-Pro live imputations + formula drift tolerance
+runTest('Integrity Reasoning split and SimpleBench/MMMU-Pro Reasoning factors fit cleanly and preserve formula drift detection', () => {
+  assert.equal(parseSheetIsReasoning('None'), false);
+  assert.equal(parseSheetIsReasoning('non-reasoning'), false);
+  assert.equal(parseSheetIsReasoning('No'), false);
+  assert.equal(parseSheetIsReasoning('High'), true);
+  assert.equal(parseSheetIsReasoning('Xhigh'), true);
+  assert.equal(parseSheetIsReasoning('Reasoning'), true);
+  assert.equal(parseSheetIsReasoning(''), null);
+  assert.equal(parseSheetIsReasoning(undefined), null);
+
+  const rows = parseCsvRows(FALLBACK_CSV_CONTENT);
+  const layout = detectSheetColumns(rows);
+  assert.ok(
+    typeof layout.colReasoning === 'number' && layout.colReasoning >= 0,
+    'Expected colReasoning to be detected in fallback CSV'
+  );
+
+  const { modelRowNumbers } = findHistoryRowBounds(rows, layout);
+  const fits = fitAllLiveImputations(rows, layout, modelRowNumbers);
+  assert.ok(
+    fits.trickQuestionsOld.iqSciBetaReas > 0.1 && fits.trickQuestionsOld.iqSciBetaReas < 2.0,
+    `Expected positive SimpleBench Tier-1 iqSciBetaReas, got ${fits.trickQuestionsOld.iqSciBetaReas}`
+  );
+  assert.ok(
+    fits.trickQuestionsOld.iqBetaReas > 0.2 && fits.trickQuestionsOld.iqBetaReas < 2.5,
+    `Expected positive SimpleBench Tier-2 iqBetaReas, got ${fits.trickQuestionsOld.iqBetaReas}`
+  );
+  assert.ok(
+    fits.plotReadingOld.iqSciBetaReas > 0.15 && fits.plotReadingOld.iqSciBetaReas < 2.0,
+    `Expected positive MMMU-Pro Tier-2 iqSciBetaReas, got ${fits.plotReadingOld.iqSciBetaReas}`
+  );
+  assert.ok(
+    fits.plotReadingOld.iqBetaReas > 0.2 && fits.plotReadingOld.iqBetaReas < 2.0,
+    `Expected positive MMMU-Pro Tier-3 iqBetaReas, got ${fits.plotReadingOld.iqBetaReas}`
+  );
+  assert.ok(
+    Math.abs(fits.integrity.preMean - 14.6) < 1.0,
+    `Expected Integrity Non-Reasoning preMean ~14.6, got ${fits.integrity.preMean}`
+  );
+
+  const intFormula = buildImputationArrayFormula('integrity', 35, rows.length, layout, {
+    headerLabel: 'Integrity & Honesty Imp',
+    liveFits: fits,
+  });
+  assert.ok(intFormula.includes('x_reas'), 'Integrity MAP formula must bind colReasoning as x_reas');
+  assert.ok(
+    intFormula.includes('LOWER(TRIM(x_reas))="none"'),
+    'Integrity MAP formula must check Reasoning = None'
+  );
+  assert.ok(
+    intFormula.includes('DATE(2025,4,15)'),
+    'Integrity MAP formula must retain <2025-04-15 fallback for blank Reasoning cells'
+  );
+
+  const sbFormula = buildImputationArrayFormula('trickQuestionsOld', 35, rows.length, layout, {
+    headerLabel: 'Trick Questions Imp',
+    liveFits: fits,
+  });
+  assert.ok(sbFormula.includes('x_reas'), 'SimpleBench MAP formula must bind colReasoning as x_reas');
+  assert.ok(
+    sbFormula.includes(String(fits.trickQuestionsOld.iqSciBetaReas)),
+    'SimpleBench MAP formula must include fitted iqSciBetaReas'
+  );
+  assert.ok(
+    sbFormula.includes(String(fits.trickQuestionsOld.iqBetaReas)),
+    'SimpleBench MAP formula must include fitted iqBetaReas'
+  );
+
+  const mmmuFormula = buildImputationArrayFormula('plotReadingOld', 35, rows.length, layout, {
+    headerLabel: 'Plot Reading Imp',
+    liveFits: fits,
+  });
+  assert.ok(mmmuFormula.includes('x_reas'), 'MMMU-Pro MAP formula must bind colReasoning as x_reas');
+  assert.ok(
+    mmmuFormula.includes(String(fits.plotReadingOld.iqSciBetaReas)),
+    'MMMU-Pro MAP formula must include fitted iqSciBetaReas'
+  );
+  assert.ok(
+    mmmuFormula.includes(String(fits.plotReadingOld.iqBetaReas)),
+    'MMMU-Pro MAP formula must include fitted iqBetaReas'
+  );
+
+  // Small coefficient drift must remain within tolerance
+  const driftedFits = {
+    ...fits,
+    integrity: {
+      ...fits.integrity,
+      preMean: Number((fits.integrity.preMean + 0.1).toFixed(1)),
+      intercept: Number((fits.integrity.intercept + 0.1).toFixed(2)),
+    },
+    trickQuestionsOld: {
+      ...fits.trickQuestionsOld,
+      iqSciBetaReas: Number((fits.trickQuestionsOld.iqSciBetaReas + 0.01).toFixed(4)),
+      iqBetaReas: Number((fits.trickQuestionsOld.iqBetaReas - 0.01).toFixed(4)),
+    },
+    plotReadingOld: {
+      ...fits.plotReadingOld,
+      iqSciBetaReas: Number((fits.plotReadingOld.iqSciBetaReas + 0.01).toFixed(4)),
+      iqBetaReas: Number((fits.plotReadingOld.iqBetaReas - 0.01).toFixed(4)),
+    },
+  };
+  const driftedInt = buildImputationArrayFormula('integrity', 35, rows.length, layout, {
+    headerLabel: 'Integrity & Honesty Imp',
+    liveFits: driftedFits,
+  });
+  const driftedSb = buildImputationArrayFormula('trickQuestionsOld', 35, rows.length, layout, {
+    headerLabel: 'Trick Questions Imp',
+    liveFits: driftedFits,
+  });
+  const driftedMmmu = buildImputationArrayFormula('plotReadingOld', 35, rows.length, layout, {
+    headerLabel: 'Plot Reading Imp',
+    liveFits: driftedFits,
+  });
+  assert.equal(
+    areLiveFittedFormulasWithinTolerance(
+      normalizeFormulaForDiff(driftedInt),
+      normalizeFormulaForDiff(intFormula)
+    ),
+    true,
+    'Minor Integrity parameter drift should stay within tolerance'
+  );
+  assert.equal(
+    areLiveFittedFormulasWithinTolerance(
+      normalizeFormulaForDiff(driftedSb),
+      normalizeFormulaForDiff(sbFormula)
+    ),
+    true,
+    'Minor SimpleBench parameter drift (including betaReas) should stay within tolerance'
+  );
+  assert.equal(
+    areLiveFittedFormulasWithinTolerance(
+      normalizeFormulaForDiff(driftedMmmu),
+      normalizeFormulaForDiff(mmmuFormula)
+    ),
+    true,
+    'Minor MMMU-Pro parameter drift (including betaReas) should stay within tolerance'
+  );
+
+  // Legacy formulas without colReasoning MUST be rejected so the Checker flags them as outdated
+  const legacyLayout = { ...layout, colReasoning: undefined };
+  const legacyInt = buildImputationArrayFormula('integrity', 35, rows.length, legacyLayout, {
+    headerLabel: 'Integrity & Honesty Imp',
+    liveFits: fits,
+  });
+  const legacySb = buildImputationArrayFormula('trickQuestionsOld', 35, rows.length, legacyLayout, {
+    headerLabel: 'Trick Questions Imp',
+    liveFits: fits,
+  });
+  const legacyMmmu = buildImputationArrayFormula('plotReadingOld', 35, rows.length, legacyLayout, {
+    headerLabel: 'Plot Reading Imp',
+    liveFits: fits,
+  });
+  assert.equal(
+    areLiveFittedFormulasWithinTolerance(
+      normalizeFormulaForDiff(legacyInt),
+      normalizeFormulaForDiff(intFormula)
+    ),
+    false,
+    'Legacy date-only Integrity formula must be detected as changed'
+  );
+  assert.equal(
+    areLiveFittedFormulasWithinTolerance(
+      normalizeFormulaForDiff(legacySb),
+      normalizeFormulaForDiff(sbFormula)
+    ),
+    false,
+    'Legacy SimpleBench formula without Reasoning term must be detected as changed'
+  );
+  assert.equal(
+    areLiveFittedFormulasWithinTolerance(
+      normalizeFormulaForDiff(legacyMmmu),
+      normalizeFormulaForDiff(mmmuFormula)
+    ),
+    false,
+    'Legacy MMMU-Pro formula without Reasoning term must be detected as changed'
+  );
+
+  // Future score evaluator respects isReasoning flag for Integrity, SimpleBench & MMMU-Pro
+  const ctx = { fits, frontierIq: 75 };
+  const baseScores = {
+    iq: 55,
+    nonHallucination: 70,
+    scienceKnowledge: 60,
+    integrity: null,
+    diagnostics: null,
+    excelAnalyst: null,
+    gdpx: null,
+    vals: null,
+    trickQuestions: null,
+    plotReading: null,
+  };
+  const reasEval = evaluateLiveImputedFutureScores({
+    scores: baseScores,
+    companyName: 'OpenAI',
+    context: ctx,
+    isReasoning: true,
+  });
+  const nonReasEval = evaluateLiveImputedFutureScores({
+    scores: baseScores,
+    companyName: 'OpenAI',
+    context: ctx,
+    isReasoning: false,
+  });
+  assert.equal(nonReasEval.scores.integrity, fits.integrity.preMean);
+  assert.ok(
+    (reasEval.scores.integrity ?? 0) > (nonReasEval.scores.integrity ?? 0) + 20,
+    'Reasoning model should receive full Integrity mixed-effects estimate'
+  );
+  assert.ok(
+    (reasEval.scores.trickQuestions ?? 0) > (nonReasEval.scores.trickQuestions ?? 0),
+    'Reasoning model should receive higher SimpleBench estimate than non-reasoning at equal IQ+Sci'
+  );
+  assert.ok(
+    (reasEval.scores.plotReading ?? 0) > (nonReasEval.scores.plotReading ?? 0),
+    'Reasoning model should receive higher MMMU-Pro estimate than non-reasoning at equal IQ+Sci'
+  );
+});
+
+runTest('Checker imputed-vs-raw comparison & Integrity scale alignment', () => {
+  // Same-scale comparison (0..100) with German formatting
+  const aaPos = formatImputedComparison(74.14, 78.4, 'de', { decimals: 1 });
+  assert.equal(aaPos.imputedScore, 74.1);
+  assert.equal(aaPos.comparableLiveScore, 78.4);
+  assert.equal(aaPos.isIntegrityRescaled, false);
+  assert.equal(aaPos.pointDiff, 4.3);
+  assert.equal(aaPos.pointFormatted, '+4,3');
+  assert.equal(aaPos.pctFormatted, '+5,8%');
+  assert.equal(aaPos.isLargeDiff, true);
+
+  // Small negative difference (not flagged as large diff)
+  const smallNeg = formatImputedComparison(62.5, 61.3, 'de', { decimals: 1 });
+  assert.equal(smallNeg.pointDiff, -1.2);
+  assert.equal(smallNeg.pointFormatted, '-1,2');
+  assert.equal(smallNeg.isLargeDiff, false);
+
+  // 2-decimal Vals comparison (English formatting)
+  const valsCmp = formatImputedComparison(58.42, 61.15, 'en', { decimals: 2 });
+  assert.equal(valsCmp.imputedScore, 58.42);
+  assert.equal(valsCmp.pointDiff, 2.73);
+  assert.equal(valsCmp.pointFormatted, '+2.73');
+
+  // Integrity raw (-300..+100) rescaled onto 0..100 before comparing with 0..100 imputed estimate
+  assert.equal(rescaleIntegrityRawTo100(-45.5), rescaleIntegrityScore(-45.5));
+  assert.equal(rescaleIntegrityRawTo100(33.4), rescaleIntegrityScore(33.4));
+  const intCmp = formatImputedComparison(61.2, -45.5, 'de', {
+    rescaleLiveIntegrityRaw: true,
+    decimals: 1,
+  });
+  assert.equal(intCmp.isIntegrityRescaled, true);
+  assert.equal(intCmp.comparableLiveScore, 63.6);
+  assert.equal(intCmp.pointDiff, 2.4);
+  assert.equal(intCmp.pointFormatted, '+2,4');
+  assert.equal(intCmp.isLargeDiff, false);
+
+  // Sheet row lookup: prefers dedicated *Imp col, falls back to primary col, never reads rawColIdx
+  const parseNum = (raw: unknown): number | null => {
+    const s = String(raw ?? '').trim().replace(',', '.');
+    if (!s) return null;
+    const n = Number(s);
+    return Number.isFinite(n) ? n : null;
+  };
+  assert.equal(
+    readImputedScoreFromSheetRow({
+      rawRow: ['Model', '70,5', '72,1', ''],
+      primaryColIdx: 1,
+      impColIdx: 2,
+      rawColIdx: 3,
+      parseCell: parseNum,
+    }),
+    72.1
+  );
+  assert.equal(
+    readImputedScoreFromSheetRow({
+      rawRow: ['Model', '70,5', '', ''],
+      primaryColIdx: 1,
+      impColIdx: 2,
+      rawColIdx: 3,
+      parseCell: parseNum,
+    }),
+    70.5
+  );
+  assert.equal(
+    readImputedScoreFromSheetRow({
+      rawRow: ['Model', '70,5'],
+      primaryColIdx: 1,
+      rawColIdx: 1,
+      parseCell: parseNum,
+    }),
+    null,
+    'Must not treat rawColIdx itself as an imputed column on legacy single-column sheets'
+  );
+  assert.equal(
+    readImputedScoreFromSheetRow({
+      rawRow: ['Model', '', '', ''],
+      primaryColIdx: 1,
+      impColIdx: 2,
+      rawColIdx: 3,
+      parseCell: parseNum,
+    }),
+    null
+  );
+});
+
+runTest('Architecture column placement next to Reasoning Level, HF config & deterministic MoE/Dense/Looped rules', () => {
+  // Normalization
+  assert.equal(normalizeModelArchitecture('Dense'), 'Dense');
+  assert.equal(normalizeModelArchitecture('dense looped'), 'Dense-Looped');
+  assert.equal(normalizeModelArchitecture('MoE'), 'MoE');
+  assert.equal(normalizeModelArchitecture('looped moe'), 'MoE-Looped');
+  assert.equal(normalizeModelArchitecture('unknown'), '');
+
+  // Column placement on fallback CSV: places directly right of colReasoning with needsInsert: true
+  const rows = parseCsvRows(FALLBACK_CSV_CONTENT);
+  const layout = detectSheetColumns(rows);
+  assert.equal(typeof layout.colReasoning, 'number');
+  const targetBefore = resolveTargetArchitectureColumn(rows, layout);
+  assert.equal(targetBefore.colIndex, (layout.colReasoning as number) + 1);
+  assert.equal(targetBefore.alreadyHasHeader, false);
+  assert.equal(targetBefore.needsInsert, true);
+
+  // Simulate inserting the "Architecture" column directly after colReasoning
+  const insertAt = (layout.colReasoning as number) + 1;
+  const rowsWithArch = rows.map((r, idx) => {
+    const copy = [...r];
+    const cellVal =
+      idx === 1 || idx === layout.historyStartRow - 2
+        ? 'Architecture'
+        : idx === layout.historyStartRow
+        ? 'MoE-Looped'
+        : '';
+    copy.splice(insertAt, 0, cellVal);
+    return copy;
+  });
+  const layoutWithArch = detectSheetColumns(rowsWithArch);
+  assert.equal(layoutWithArch.colArchitecture, insertAt);
+  const targetAfter = resolveTargetArchitectureColumn(rowsWithArch, layoutWithArch);
+  assert.equal(targetAfter.colIndex, insertAt);
+  assert.equal(targetAfter.alreadyHasHeader, true);
+  assert.equal(targetAfter.needsInsert, false);
+
+  // HF config.json classifier
+  assert.equal(
+    classifyHfConfigArchitecture(
+      { model_type: 'mixtral', num_local_experts: 8, num_experts_per_tok: 2 },
+      'mistralai/Mixtral-8x7B-v0.1'
+    )?.architecture,
+    'MoE'
+  );
+  assert.equal(
+    classifyHfConfigArchitecture(
+      { model_type: 'deepseek_v3', n_routed_experts: 64, num_loops: 3 },
+      'thinkingmachines/Inkling-2-Mini'
+    )?.architecture,
+    'MoE-Looped'
+  );
+  assert.equal(
+    classifyHfConfigArchitecture(
+      {
+        model_type: 'gemma3',
+        text_config: { model_type: 'gemma3_text', num_hidden_layers: 48, hidden_size: 4096 },
+      },
+      'google/gemma-3-27b-it'
+    )?.architecture,
+    'Dense'
+  );
+  assert.equal(
+    classifyHfConfigArchitecture(
+      { model_type: 'llama', num_hidden_layers: 24, hidden_size: 2048, recurrent_depth: 4 },
+      'example/Ouro-2.6B'
+    )?.architecture,
+    'Dense-Looped'
+  );
+
+  // Deterministic rules: verified families resolve cleanly; undisclosed closed models return null
+  assert.equal(
+    resolveDeterministicArchitecture({
+      sheetRowNumber: 10,
+      displayName: 'Inkling 2 Mini',
+      companyName: 'Thinking Machines',
+    })?.architecture,
+    'MoE-Looped'
+  );
+  assert.equal(
+    resolveDeterministicArchitecture({
+      sheetRowNumber: 11,
+      displayName: 'DeepSeek-V3.2',
+      companyName: 'DeepSeek',
+    })?.architecture,
+    'MoE'
+  );
+  assert.equal(
+    resolveDeterministicArchitecture({
+      sheetRowNumber: 12,
+      displayName: 'DeepSeek-R1-Distill-Qwen-32B',
+      companyName: 'DeepSeek',
+    })?.architecture,
+    'Dense'
+  );
+  assert.equal(
+    resolveDeterministicArchitecture({
+      sheetRowNumber: 13,
+      displayName: 'Qwen3-235B-A22B',
+      companyName: 'Alibaba',
+    })?.architecture,
+    'MoE'
+  );
+  assert.equal(
+    resolveDeterministicArchitecture({
+      sheetRowNumber: 14,
+      displayName: 'Qwen3-32B',
+      companyName: 'Alibaba',
+    })?.architecture,
+    'Dense'
+  );
+  assert.equal(
+    resolveDeterministicArchitecture({
+      sheetRowNumber: 15,
+      displayName: 'Llama 4 Maverick',
+      companyName: 'Meta',
+    })?.architecture,
+    'MoE'
+  );
+  assert.equal(
+    resolveDeterministicArchitecture({
+      sheetRowNumber: 16,
+      displayName: 'Llama 3.3 70B',
+      companyName: 'Meta',
+    })?.architecture,
+    'Dense'
+  );
+  assert.equal(
+    resolveDeterministicArchitecture({
+      sheetRowNumber: 17,
+      displayName: 'Claude Opus 4.5',
+      companyName: 'Anthropic',
+    }),
+    null,
+    'Undisclosed closed-weights models must not be guessed deterministically'
+  );
+  assert.equal(
+    resolveDeterministicArchitecture({
+      sheetRowNumber: 18,
+      displayName: 'GPT-5',
+      companyName: 'OpenAI',
+    }),
+    null
+  );
 });
 
 console.log('\nAll logic & parser verification tests passed.');

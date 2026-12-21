@@ -8,12 +8,15 @@ import {
   ModelRecord,
   ModelScope,
   PriceFilter,
+  ReasoningFilter,
   ScoreMode,
   SortField,
+  WeightsFilter,
 } from '../types';
 import { LoadedDatasets } from '../services/dataService';
 import { BENCHMARK_COMPONENTS, RETIRED_TIMELINE_BENCHMARKS } from '../data/benchmarks';
 import { matchesSearchQuery } from '../utils/searchUtils';
+import { matchesModelAttributeFilters } from '../utils/modelAttributeFilters';
 import { DEFAULT_BENCHMARK_WEIGHTS, applyBenchmarkWeightsToModels, isCustomWeighted } from '../utils/weighting';
 import { countActiveRawSubBenchmarks } from '../utils/correlationUtils';
 
@@ -44,6 +47,12 @@ export function useBenchmarkFilters(
   const [priceFilter, setPriceFilter] = useState<PriceFilter>(
     initialUrlState?.priceFilter ?? 'paid'
   );
+  const [reasoningFilter, setReasoningFilter] = useState<ReasoningFilter>(
+    initialUrlState?.reasoningFilter ?? 'all'
+  );
+  const [weightsFilter, setWeightsFilter] = useState<WeightsFilter>(
+    initialUrlState?.weightsFilter ?? 'all'
+  );
   const [categoryInfoComp, setCategoryInfoComp] = useState<BenchmarkComponent | null>(null);
   const [rankingImputationStep, setRankingImputationStepState] = useState<number>(
     initialUrlState?.imputationStep !== null && initialUrlState?.imputationStep !== undefined
@@ -61,7 +70,9 @@ export function useBenchmarkFilters(
   const [showAdvanced, setShowAdvanced] = useState<boolean>(
     Boolean(
       (initialUrlState?.families && initialUrlState.families.length > 0) ||
-        initialUrlState?.company
+        initialUrlState?.company ||
+        (initialUrlState?.reasoningFilter && initialUrlState.reasoningFilter !== 'all') ||
+        (initialUrlState?.weightsFilter && initialUrlState.weightsFilter !== 'all')
     )
   );
 
@@ -243,11 +254,21 @@ export function useBenchmarkFilters(
     const releasedList = activeScoreBase.filter((m) => {
       if (m.isFuture) return false;
       if (!(m.era === 'present' ? wantPresent : wantPast)) return false;
-      return matchesPriceFilter(m);
+      return (
+        matchesPriceFilter(m) &&
+        matchesModelAttributeFilters(m, reasoningFilter, weightsFilter)
+      );
     });
 
     const combined = wantFuture
-      ? [...releasedList, ...futureModelsPool.filter(matchesPriceFilter)]
+      ? [
+          ...releasedList,
+          ...futureModelsPool.filter(
+            (m) =>
+              matchesPriceFilter(m) &&
+              matchesModelAttributeFilters(m, reasoningFilter, weightsFilter)
+          ),
+        ]
       : releasedList;
 
     // Assign dynamic sequential ranks (1..N) across the active era, price, category & imputation scope
@@ -305,6 +326,8 @@ export function useBenchmarkFilters(
     effectiveModelScope,
     futureModelsPool,
     matchesPriceFilter,
+    reasoningFilter,
+    weightsFilter,
     selectedCategoryIndex,
     rankingImputationStep,
     hasAnyUnimputedScores,
@@ -455,6 +478,8 @@ export function useBenchmarkFilters(
     setScoreMode('new');
     setModelScope(['present']);
     setPriceFilter('paid');
+    setReasoningFilter('all');
+    setWeightsFilter('all');
     setRankingImputationStepState(9);
     setExplosionMode('hover');
     setSortBy('score');
@@ -473,8 +498,10 @@ export function useBenchmarkFilters(
     if (searchFilter.trim() !== '') count++;
     if (selectedFamilies.length > 0) count += selectedFamilies.length;
     if (selectedCompany !== null) count++;
+    if (reasoningFilter !== 'all') count++;
+    if (weightsFilter !== 'all') count++;
     return count;
-  }, [searchFilter, selectedFamilies, selectedCompany]);
+  }, [searchFilter, selectedFamilies, selectedCompany, reasoningFilter, weightsFilter]);
 
   return {
     scoreMode,
@@ -486,6 +513,10 @@ export function useBenchmarkFilters(
     eraCounts,
     priceFilter,
     setPriceFilter,
+    reasoningFilter,
+    setReasoningFilter,
+    weightsFilter,
+    setWeightsFilter,
     rankingImputationStep,
     setRankingImputationStep,
     categoryInfoComp,

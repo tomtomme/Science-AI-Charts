@@ -21,7 +21,7 @@ import { Language, TRANSLATIONS } from '../utils/i18n';
 import { matchesSearchQuery } from '../utils/searchUtils';
 import { createModelBreakdown } from '../utils/csvParser';
 import { translateStoryline, useStorylineTranslations } from '../utils/storylineHelper';
-import { Brain, Calendar, Check, Columns2, ExternalLink, EyeOff, Globe, Lock, LockOpen, Plug, Plus } from 'lucide-react';
+import { BookOpen, Brain, Calendar, Check, Columns2, ExternalLink, EyeOff, Globe, Lock, LockOpen, Plug, Plus } from 'lucide-react';
 import { Tooltip } from './Tooltip';
 import { ChartExportMenu } from './ChartExportMenu';
 import { ChartSvgDefs } from './chart/ChartSvgDefs';
@@ -72,6 +72,7 @@ interface ExplodedBarChartProps {
   isPreTranslatedRetiredCategoryNames?: boolean;
   row33Meta?: Row33Metadata;
   onScrollToParagraph?: (targetId: string) => void;
+  onNavigateToGlossaryTerm?: (termId?: string) => void;
   onSelectCompany?: (company: string) => void;
   compareSelectedIds?: string[] | null;
   onToggleCompareModel?: (modelId: string) => void;
@@ -161,6 +162,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
   isPreTranslatedRetiredCategoryNames = false,
   row33Meta,
   onScrollToParagraph,
+  onNavigateToGlossaryTerm,
   onSelectCompany,
   compareSelectedIds = null,
   onToggleCompareModel,
@@ -3064,35 +3066,93 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
                   </Tooltip>
                 )}
 
-                {typeof displayedModel.openWeights === 'boolean' && (
-                  <Tooltip
-                    content={
-                      displayedModel.openWeights
-                        ? lang === 'de'
-                          ? 'Open Weights (offen): Modellgewichte sind frei verfügbar und können lokal oder auf eigenen Servern betrieben werden.'
-                          : 'Open Weights: Model weights are publicly available and can be self-hosted or run locally.'
-                        : lang === 'de'
-                        ? 'Closed Weights (geschlossen): Proprietäres Modell, nur über Cloud-Chat oder API des Anbieters nutzbar.'
-                        : 'Closed Weights: Proprietary model accessible only via the provider’s hosted chat or API.'
-                    }
-                    position="top"
-                  >
-                    <span
-                      className={`inline-flex items-center gap-1 px-1.5 py-0 rounded border font-mono text-[10px] font-semibold leading-4 shrink-0 cursor-help ${
-                        displayedModel.openWeights
-                          ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-50/90 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/70'
-                          : 'text-slate-600 dark:text-slate-300 bg-slate-100/90 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700'
-                      }`}
+                {typeof displayedModel.openWeights === 'boolean' && (() => {
+                  const isOpen = displayedModel.openWeights;
+                  const targetTermId = isOpen ? 'weights-open' : 'weights-closed';
+                  return (
+                    <Tooltip
+                      title={
+                        <span className={isOpen ? 'text-emerald-400' : 'text-slate-300'}>
+                          {isOpen ? 'Open Weights' : 'Closed Weights'}
+                        </span>
+                      }
+                      content={
+                        <div>
+                          <div className={onNavigateToGlossaryTerm ? 'mb-2' : ''}>
+                            {isOpen
+                              ? lang === 'de'
+                                ? 'Open Weights (offen): Modellgewichte sind frei verfügbar und können lokal oder auf eigenen Servern betrieben werden.'
+                                : 'Open Weights: Model weights are publicly available and can be self-hosted or run locally.'
+                              : lang === 'de'
+                              ? 'Closed Weights (geschlossen): Proprietäres Modell, nur über Cloud-Chat oder API des Anbieters nutzbar.'
+                              : 'Closed Weights: Proprietary model accessible only via the provider’s hosted chat or API.'}
+                          </div>
+                          {onNavigateToGlossaryTerm && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onNavigateToGlossaryTerm(targetTermId);
+                              }}
+                              className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-400 hover:text-blue-300 hover:underline pt-1.5 border-t border-slate-800/90 w-full cursor-pointer transition-colors"
+                            >
+                              <BookOpen className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+                              <span>
+                                {lang === 'de'
+                                  ? 'Ausführliche Erklärung im Glossar öffnen →'
+                                  : 'Read full explanation in Glossary →'}
+                              </span>
+                            </button>
+                          )}
+                        </div>
+                      }
+                      position="top"
+                      width="w-72"
                     >
-                      {displayedModel.openWeights ? (
-                        <LockOpen className="w-2.5 h-2.5 shrink-0" />
+                      {onNavigateToGlossaryTerm ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onNavigateToGlossaryTerm(targetTermId);
+                          }}
+                          className={`inline-flex items-center gap-1 px-1.5 py-0 rounded border font-mono text-[10px] font-semibold leading-4 shrink-0 cursor-pointer transition-colors ${
+                            isOpen
+                              ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-50/90 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/70 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 hover:border-emerald-400 dark:hover:border-emerald-600'
+                              : 'text-slate-600 dark:text-slate-300 bg-slate-100/90 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 hover:bg-slate-200/90 dark:hover:bg-slate-700 hover:border-slate-400 dark:hover:border-slate-500'
+                          }`}
+                          aria-label={
+                            lang === 'de'
+                              ? `${isOpen ? 'Open Weights' : 'Closed Weights'} – Erklärung im Glossar öffnen`
+                              : `${isOpen ? 'Open Weights' : 'Closed Weights'} – Open explanation in Glossary`
+                          }
+                        >
+                          {isOpen ? (
+                            <LockOpen className="w-2.5 h-2.5 shrink-0" />
+                          ) : (
+                            <Lock className="w-2.5 h-2.5 shrink-0" />
+                          )}
+                          <span className="hover:underline">{isOpen ? 'Open Weights' : 'Closed Weights'}</span>
+                        </button>
                       ) : (
-                        <Lock className="w-2.5 h-2.5 shrink-0" />
+                        <span
+                          className={`inline-flex items-center gap-1 px-1.5 py-0 rounded border font-mono text-[10px] font-semibold leading-4 shrink-0 cursor-help ${
+                            isOpen
+                              ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-50/90 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/70'
+                              : 'text-slate-600 dark:text-slate-300 bg-slate-100/90 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700'
+                          }`}
+                        >
+                          {isOpen ? (
+                            <LockOpen className="w-2.5 h-2.5 shrink-0" />
+                          ) : (
+                            <Lock className="w-2.5 h-2.5 shrink-0" />
+                          )}
+                          <span>{isOpen ? 'Open Weights' : 'Closed Weights'}</span>
+                        </span>
                       )}
-                      <span>{displayedModel.openWeights ? 'Open Weights' : 'Closed Weights'}</span>
-                    </span>
-                  </Tooltip>
-                )}
+                    </Tooltip>
+                  );
+                })()}
 
                 {displayedModel.reasoningLevel && (() => {
                   const rl = displayedModel.reasoningLevel;

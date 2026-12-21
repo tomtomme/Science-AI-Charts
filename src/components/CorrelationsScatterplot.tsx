@@ -1,10 +1,11 @@
 import React, { useMemo, useState, useCallback, useRef, useEffect, memo } from 'react';
 import { Grid3X3 } from 'lucide-react';
-import { ModelRecord } from '../types';
+import { ModelRecord, ReasoningFilter, WeightsFilter } from '../types';
 import { extractFrontierPoints } from '../utils/mathRegression';
 import { getPreferredScrollBehavior, parseIsoDateToUtcMs } from '../utils/dateUtils';
 import { Tooltip } from './Tooltip';
 import { RegressionModelControls } from './RegressionModelControls';
+import { ModelAttributeFilterControls } from './ModelAttributeFilterControls';
 import {
   CORRELATION_REGRESSION_OPTIONS,
   DEFAULT_CORRELATION_REGRESSION_INDEX,
@@ -45,6 +46,10 @@ export interface CorrelationsScatterplotProps {
   onImputationStepChange?: (step: number) => void;
   onOpenImputationMethodology?: () => void;
   hideHeaderControls?: boolean;
+  reasoningFilter?: ReasoningFilter;
+  onReasoningFilterChange?: (next: ReasoningFilter) => void;
+  weightsFilter?: WeightsFilter;
+  onWeightsFilterChange?: (next: WeightsFilter) => void;
 }
 
 export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = memo(({
@@ -69,6 +74,10 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
   onImputationStepChange,
   onOpenImputationMethodology,
   hideHeaderControls = false,
+  reasoningFilter = 'all',
+  onReasoningFilterChange,
+  weightsFilter = 'all',
+  onWeightsFilterChange,
 }) => {
   const row2Labels: Row2LabelContext = useMemo(
     () => ({
@@ -380,6 +389,37 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
               iconColorClass="text-rose-500"
               sliderAccentClass="accent-rose-500"
             />
+          </div>
+        </div>
+      )}
+
+      {/* Model Attribute Filters (Reasoning Yes/No & Weights Open/Closed) */}
+      {onReasoningFilterChange && onWeightsFilterChange && (
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-1.5 shadow-2xs flex flex-wrap items-center justify-between gap-2">
+          <ModelAttributeFilterControls
+            lang={lang}
+            reasoningFilter={reasoningFilter}
+            onReasoningFilterChange={onReasoningFilterChange}
+            weightsFilter={weightsFilter}
+            onWeightsFilterChange={onWeightsFilterChange}
+            compact={true}
+          />
+          <div className="flex items-center gap-2 text-xs font-mono text-slate-600 dark:text-slate-400">
+            <span className="tabular-nums">
+              {allModels.length} {lang === 'de' ? 'Modelle' : 'models'}
+            </span>
+            {(reasoningFilter !== 'all' || weightsFilter !== 'all') && (
+              <button
+                type="button"
+                onClick={() => {
+                  onReasoningFilterChange('all');
+                  onWeightsFilterChange('all');
+                }}
+                className="text-blue-600 dark:text-blue-400 hover:underline font-semibold cursor-pointer"
+              >
+                {lang === 'de' ? 'Zurücksetzen' : 'Reset'}
+              </button>
+            )}
           </div>
         </div>
       )}

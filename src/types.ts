@@ -1,4 +1,5 @@
 import type { ReasoningLevel } from './types/aaMonitor';
+import type { ModelArchitecture } from './types/architectureAudit';
 
 export interface BenchmarkComponent {
   id: string;
@@ -71,6 +72,7 @@ export interface ModelRecord {
   isBlind?: boolean;
   openWeights?: boolean; // true = Open Weights, false = Closed Weights (undefined if column empty/absent)
   reasoningLevel?: ReasoningLevel; // Parsed from colReasoning (e.g. Col AX): None, Minimal, Low, Medium, High, Xhigh, Max, Reasoning
+  architecture?: ModelArchitecture; // Parsed from colArchitecture (e.g. next to colReasoning): Dense, Dense-Looped, MoE, MoE-Looped
   creator: string;
   creatorClean: string;
   companyName: string;
@@ -171,6 +173,7 @@ export interface SheetColumnLayout {
   colFlag: number;
   colAaModelName?: number; // default 33/34 (exact Artificial Analysis model name)
   colReasoning?: number; // Reasoning Level column ("None" / "Minimal" / "Low" / "Medium" / "High" / "Xhigh" / "Max" / "Reasoning", legacy "Yes"/"No")
+  colArchitecture?: number; // Model Architecture column ("Dense" / "Dense-Looped" / "MoE" / "MoE-Looped"), placed directly next to colReasoning
   colOpenWeights?: number; // Open/Closed Weights column ("Open" / "Closed", placed in interior empty col e.g. AH)
   colApiModelName?: number; // Col AO: API model name / identifier
   colApiModelSource?: number; // Col AP: API provider / source
@@ -209,6 +212,8 @@ export type ScoreMode = 'new';
 export type ModelEra = 'past' | 'present' | 'future';
 export type ModelScope = ModelEra[];
 export type PriceFilter = 'free_api' | 'free_chat' | 'paid' | 'all' | 'free';
+export type ReasoningFilter = 'all' | 'yes' | 'no';
+export type WeightsFilter = 'all' | 'open' | 'closed';
 export type ExplosionMode = 'on' | 'hover' | 'off';
 
 export interface CsvParagraph {

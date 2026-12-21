@@ -105,6 +105,7 @@ export interface AaMetricDiffItem {
   liveScore: number | null;
   currentScore: number | null;
   currentIsBold: boolean | null;
+  imputedScore?: number | null;
   status: AaMetricDiffStatus;
 }
 

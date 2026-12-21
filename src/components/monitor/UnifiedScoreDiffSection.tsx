@@ -38,6 +38,7 @@ import {
 import {
   BenchmarkDiffStatus,
   formatExactScore,
+  formatImputedComparison,
   formatScoreDiff,
 } from './monitorTypes';
 import { LazyRowAssignSelect } from './LazyRowAssignSelect';
@@ -949,6 +950,53 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                                     md.currentScore !== null && md.liveScore !== null
                                       ? formatScoreDiff(md.currentScore, md.liveScore, lang)
                                       : null;
+                                  const imputedInfo =
+                                    md.currentScore === null &&
+                                    md.liveScore !== null &&
+                                    typeof md.imputedScore === 'number' &&
+                                    Number.isFinite(md.imputedScore)
+                                      ? formatImputedComparison(md.imputedScore, md.liveScore, lang, {
+                                          decimals: 1,
+                                        })
+                                      : null;
+                                  const isTextOnlyZero =
+                                    md.metric === 'mmmuPro' && md.liveScore === 0;
+                                  const tooltipText =
+                                    md.status === 'overwrite_estimate'
+                                      ? lang === 'de'
+                                        ? `${label.de}: Schätzwert durch offiziellen AA-Wert ersetzen`
+                                        : `${label.en}: Replace estimate with official AA score`
+                                      : md.status === 'missing'
+                                      ? imputedInfo
+                                        ? lang === 'de'
+                                          ? `${label.de}: Bisher imputiert ${formatExactScore(
+                                              imputedInfo.imputedScore,
+                                              lang,
+                                              imputedInfo.displayDecimals
+                                            )} → neuer Raw-Wert ${formatExactScore(
+                                              md.liveScore,
+                                              lang,
+                                              isTextOnlyZero ? 0 : 1
+                                            )} (Abweichung: ${imputedInfo.pointFormatted} Pkt. / ${
+                                              imputedInfo.pctFormatted
+                                            })`
+                                          : `${label.en}: Previously imputed ${formatExactScore(
+                                              imputedInfo.imputedScore,
+                                              lang,
+                                              imputedInfo.displayDecimals
+                                            )} → new Raw value ${formatExactScore(
+                                              md.liveScore,
+                                              lang,
+                                              isTextOnlyZero ? 0 : 1
+                                            )} (diff: ${imputedInfo.pointFormatted} pts / ${
+                                              imputedInfo.pctFormatted
+                                            })`
+                                        : lang === 'de'
+                                        ? `${label.de}: Fehlenden AA-Wert eintragen`
+                                        : `${label.en}: Fill missing AA score`
+                                      : `${lang === 'de' ? label.de : label.en}: ${
+                                          diffInfo?.pctFormatted || ''
+                                        }`;
                                   return (
                                     <label
                                       key={md.metric}
@@ -957,19 +1005,7 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                                           ? 'border-violet-400 dark:border-violet-600 bg-white dark:bg-slate-900'
                                           : 'border-slate-200 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-900/40 opacity-65'
                                       }`}
-                                      title={
-                                        md.status === 'overwrite_estimate'
-                                          ? lang === 'de'
-                                            ? `${label.de}: Schätzwert durch offiziellen AA-Wert ersetzen`
-                                            : `${label.en}: Replace estimate with official AA score`
-                                          : md.status === 'missing'
-                                          ? lang === 'de'
-                                            ? `${label.de}: Fehlenden AA-Wert eintragen`
-                                            : `${label.en}: Fill missing AA score`
-                                          : `${lang === 'de' ? label.de : label.en}: ${
-                                              diffInfo?.pctFormatted || ''
-                                            }`
-                                      }
+                                      title={tooltipText}
                                     >
                                       <input
                                         type="checkbox"
@@ -982,23 +1018,32 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                                       <span className="font-bold text-slate-700 dark:text-slate-300">
                                         {label.short}
                                       </span>
-                                      <span
-                                        className={
-                                          md.currentScore === null
-                                            ? 'text-slate-400'
-                                            : md.currentIsBold === false
-                                            ? 'font-normal text-slate-600 dark:text-slate-400'
-                                            : 'font-bold text-slate-600 dark:text-slate-300 line-through'
-                                        }
-                                      >
-                                        {md.currentScore !== null
-                                          ? formatExactScore(md.currentScore, lang)
-                                          : '—'}
-                                      </span>
+                                      {md.currentScore !== null ? (
+                                        <span
+                                          className={
+                                            md.currentIsBold === false
+                                              ? 'font-normal text-slate-600 dark:text-slate-400'
+                                              : 'font-bold text-slate-600 dark:text-slate-300 line-through'
+                                          }
+                                        >
+                                          {formatExactScore(md.currentScore, lang)}
+                                        </span>
+                                      ) : imputedInfo ? (
+                                        <span className="font-normal text-indigo-600 dark:text-indigo-300">
+                                          <span className="text-[10px] opacity-80 mr-0.5">Imp</span>
+                                          {formatExactScore(
+                                            imputedInfo.imputedScore,
+                                            lang,
+                                            imputedInfo.displayDecimals
+                                          )}
+                                        </span>
+                                      ) : (
+                                        <span className="text-slate-400">—</span>
+                                      )}
                                       <ArrowRight className="w-2.5 h-2.5 text-slate-400" />
                                       <span
                                         className={`font-bold ${
-                                          md.metric === 'mmmuPro' && md.liveScore === 0
+                                          isTextOnlyZero
                                             ? 'text-rose-700 dark:text-rose-300'
                                             : 'text-emerald-700 dark:text-emerald-300'
                                         }`}
@@ -1006,21 +1051,35 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                                         {formatExactScore(
                                           md.liveScore,
                                           lang,
-                                          md.metric === 'mmmuPro' && md.liveScore === 0 ? 0 : 1
+                                          isTextOnlyZero ? 0 : 1
                                         )}
                                       </span>
-                                      {md.metric === 'mmmuPro' && md.liveScore === 0 && (
+                                      {isTextOnlyZero && (
                                         <span className="inline-flex items-center gap-0.5 text-[10px] text-rose-700 dark:text-rose-300">
                                           <EyeOff className="w-2.5 h-2.5" />
                                           <span>Text-only</span>
                                         </span>
                                       )}
-                                      {md.status === 'overwrite_estimate' &&
-                                        !(md.metric === 'mmmuPro' && md.liveScore === 0) && (
-                                          <span className="text-[10px] text-amber-700 dark:text-amber-300">
-                                            {lang === 'de' ? 'Schätz.' : 'Est.'}
-                                          </span>
-                                        )}
+                                      {md.status === 'overwrite_estimate' && !isTextOnlyZero && (
+                                        <span className="text-[10px] text-amber-700 dark:text-amber-300">
+                                          {lang === 'de' ? 'Schätz.' : 'Est.'}
+                                        </span>
+                                      )}
+                                      {imputedInfo && !isTextOnlyZero && (
+                                        <span
+                                          className={
+                                            imputedInfo.isLargeDiff
+                                              ? 'font-bold text-rose-600 dark:text-rose-400'
+                                              : imputedInfo.pointDiff > 0
+                                              ? 'font-semibold text-emerald-700 dark:text-emerald-300'
+                                              : imputedInfo.pointDiff < 0
+                                              ? 'font-semibold text-amber-700 dark:text-amber-300'
+                                              : 'text-slate-500 dark:text-slate-400'
+                                          }
+                                        >
+                                          ({imputedInfo.pointFormatted})
+                                        </span>
+                                      )}
                                       {diffInfo && md.status === 'changed' && (
                                         <span
                                           className={
@@ -1266,88 +1325,250 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                           </td>
 
                           <td className="py-1.5 px-2.5 align-middle font-mono tabular-nums whitespace-nowrap">
-                            <div className="inline-flex items-center gap-2">
-                              <div className="inline-flex items-center gap-1.5">
-                                {target.currentScore !== null ? (
-                                  <span
-                                    className={
-                                      target.currentIsBold
-                                        ? 'font-bold text-slate-800 dark:text-slate-200 line-through'
-                                        : 'font-normal text-slate-700 dark:text-slate-300'
-                                    }
-                                    title={
-                                      target.currentIsBold === false
-                                        ? lang === 'de'
-                                          ? 'Bestehender Schätzwert'
-                                          : 'Existing estimate'
-                                        : lang === 'de'
-                                        ? 'Offizieller Wert'
-                                        : 'Official value'
-                                    }
-                                  >
-                                    {formatExactScore(target.currentScore, lang)}
-                                  </span>
-                                ) : (
-                                  <span className="text-slate-500 dark:text-slate-400">—</span>
-                                )}
-                                <ArrowRight className="w-3 h-3 text-slate-500 dark:text-slate-400" />
-                                <span className="font-bold text-emerald-700 dark:text-emerald-300">
-                                  {formatExactScore(
-                                    item.liveScore,
-                                    lang,
-                                    item.scoreDecimals ?? src.defaultLiveDecimals
-                                  )}
-                                </span>
-                              </div>
+                            {(() => {
+                              const liveDecimals = item.scoreDecimals ?? src.defaultLiveDecimals;
+                              const imputedInfo =
+                                target.currentScore === null &&
+                                typeof target.imputedScore === 'number' &&
+                                Number.isFinite(target.imputedScore)
+                                  ? formatImputedComparison(
+                                      target.imputedScore,
+                                      item.liveScore,
+                                      lang,
+                                      {
+                                        rescaleLiveIntegrityRaw: target.isIntegrityRawScale,
+                                        decimals: target.isIntegrityRawScale
+                                          ? 1
+                                          : Math.max(1, liveDecimals),
+                                      }
+                                    )
+                                  : null;
 
-                              {target.currentScore !== null &&
-                                typeof target.currentScore === 'number' &&
-                                Number.isFinite(target.currentScore) &&
-                                (() => {
-                                  const {
-                                    pointDiff,
-                                    pointFormatted,
-                                    pctFormatted,
-                                    isLargeDiff,
-                                  } = formatScoreDiff(target.currentScore, item.liveScore, lang);
-                                  const largeDiffLabel =
-                                    lang === 'de'
-                                      ? `Abweichung größer als 5% (${pctFormatted}, ${pointFormatted} Pkt.)`
-                                      : `Difference greater than 5% (${pctFormatted}, ${pointFormatted} pts)`;
-                                  const normalTooltip =
-                                    lang === 'de'
-                                      ? `${pctFormatted} (${pointFormatted} Pkt.)`
-                                      : `${pctFormatted} (${pointFormatted} pts)`;
-                                  return (
+                              const imputedTooltip = imputedInfo
+                                ? imputedInfo.isIntegrityRescaled
+                                  ? lang === 'de'
+                                    ? `Bisher imputiert (0–100): ${formatExactScore(
+                                        imputedInfo.imputedScore,
+                                        lang,
+                                        imputedInfo.displayDecimals
+                                      )} · Neuer Raw-Wert (-300..+100): ${formatExactScore(
+                                        item.liveScore,
+                                        lang,
+                                        liveDecimals
+                                      )} → umgerechnet ${formatExactScore(
+                                        imputedInfo.comparableLiveScore,
+                                        lang,
+                                        imputedInfo.displayDecimals
+                                      )} · Abweichung: ${imputedInfo.pointFormatted} Pkt. (${
+                                        imputedInfo.pctFormatted
+                                      })`
+                                    : `Previously imputed (0–100): ${formatExactScore(
+                                        imputedInfo.imputedScore,
+                                        lang,
+                                        imputedInfo.displayDecimals
+                                      )} · New Raw value (-300..+100): ${formatExactScore(
+                                        item.liveScore,
+                                        lang,
+                                        liveDecimals
+                                      )} → rescaled ${formatExactScore(
+                                        imputedInfo.comparableLiveScore,
+                                        lang,
+                                        imputedInfo.displayDecimals
+                                      )} · Diff: ${imputedInfo.pointFormatted} pts (${
+                                        imputedInfo.pctFormatted
+                                      })`
+                                  : lang === 'de'
+                                  ? `Bisher imputiert: ${formatExactScore(
+                                      imputedInfo.imputedScore,
+                                      lang,
+                                      imputedInfo.displayDecimals
+                                    )} · Neuer Raw-Wert: ${formatExactScore(
+                                      item.liveScore,
+                                      lang,
+                                      liveDecimals
+                                    )} · Abweichung: ${imputedInfo.pointFormatted} Pkt. (${
+                                      imputedInfo.pctFormatted
+                                    })`
+                                  : `Previously imputed: ${formatExactScore(
+                                      imputedInfo.imputedScore,
+                                      lang,
+                                      imputedInfo.displayDecimals
+                                    )} · New Raw value: ${formatExactScore(
+                                      item.liveScore,
+                                      lang,
+                                      liveDecimals
+                                    )} · Diff: ${imputedInfo.pointFormatted} pts (${
+                                      imputedInfo.pctFormatted
+                                    })`
+                                : undefined;
+
+                              return (
+                                <div className="inline-flex items-center flex-wrap gap-2">
+                                  <div className="inline-flex items-center gap-1.5">
+                                    {target.currentScore !== null ? (
+                                      <span
+                                        className={
+                                          target.currentIsBold
+                                            ? 'font-bold text-slate-800 dark:text-slate-200 line-through'
+                                            : 'font-normal text-slate-700 dark:text-slate-300'
+                                        }
+                                        title={
+                                          target.currentIsBold === false
+                                            ? lang === 'de'
+                                              ? 'Bestehender Schätzwert'
+                                              : 'Existing estimate'
+                                            : lang === 'de'
+                                            ? 'Offizieller Wert'
+                                            : 'Official value'
+                                        }
+                                      >
+                                        {formatExactScore(target.currentScore, lang)}
+                                      </span>
+                                    ) : imputedInfo && !imputedInfo.isIntegrityRescaled ? (
+                                      <span
+                                        className="font-normal text-indigo-600 dark:text-indigo-300"
+                                        title={imputedTooltip}
+                                      >
+                                        <span className="text-[10px] opacity-80 mr-0.5">Imp</span>
+                                        {formatExactScore(
+                                          imputedInfo.imputedScore,
+                                          lang,
+                                          imputedInfo.displayDecimals
+                                        )}
+                                      </span>
+                                    ) : (
+                                      <span className="text-slate-500 dark:text-slate-400">—</span>
+                                    )}
+                                    <ArrowRight className="w-3 h-3 text-slate-500 dark:text-slate-400" />
+                                    <span className="font-bold text-emerald-700 dark:text-emerald-300">
+                                      {formatExactScore(item.liveScore, lang, liveDecimals)}
+                                    </span>
+                                  </div>
+
+                                  {imputedInfo && !imputedInfo.isIntegrityRescaled && (
                                     <span
                                       className="inline-flex items-center gap-1"
-                                      title={isLargeDiff ? largeDiffLabel : normalTooltip}
+                                      title={imputedTooltip}
                                     >
                                       <span
                                         className={
-                                          isLargeDiff
+                                          imputedInfo.isLargeDiff
                                             ? 'font-bold text-rose-700 dark:text-rose-300'
-                                            : pointDiff > 0
+                                            : imputedInfo.pointDiff > 0
                                             ? 'font-semibold text-emerald-700 dark:text-emerald-300'
-                                            : pointDiff < 0
+                                            : imputedInfo.pointDiff < 0
                                             ? 'font-semibold text-amber-700 dark:text-amber-300'
                                             : 'text-slate-500 dark:text-slate-400'
                                         }
                                       >
-                                        ({pctFormatted})
+                                        ({imputedInfo.pointFormatted})
                                       </span>
-                                      {isLargeDiff && (
+                                      {imputedInfo.isLargeDiff && (
                                         <span
                                           className="px-1 py-0.2 rounded text-[10px] font-mono font-bold bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300 shrink-0"
-                                          aria-label={largeDiffLabel}
+                                          aria-label={imputedTooltip}
                                         >
                                           !
                                         </span>
                                       )}
                                     </span>
-                                  );
-                                })()}
-                            </div>
+                                  )}
+
+                                  {imputedInfo && imputedInfo.isIntegrityRescaled && (
+                                    <span
+                                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-indigo-50/90 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-800/70 text-[11px]"
+                                      title={imputedTooltip}
+                                    >
+                                      <span className="text-indigo-600 dark:text-indigo-300">
+                                        <span className="text-[10px] opacity-80 mr-0.5">Imp</span>
+                                        {formatExactScore(
+                                          imputedInfo.imputedScore,
+                                          lang,
+                                          imputedInfo.displayDecimals
+                                        )}
+                                      </span>
+                                      <ArrowRight className="w-2.5 h-2.5 text-slate-400" />
+                                      <span className="font-semibold text-slate-700 dark:text-slate-200">
+                                        {formatExactScore(
+                                          imputedInfo.comparableLiveScore,
+                                          lang,
+                                          imputedInfo.displayDecimals
+                                        )}
+                                      </span>
+                                      <span
+                                        className={
+                                          imputedInfo.isLargeDiff
+                                            ? 'font-bold text-rose-700 dark:text-rose-300'
+                                            : imputedInfo.pointDiff > 0
+                                            ? 'font-semibold text-emerald-700 dark:text-emerald-300'
+                                            : imputedInfo.pointDiff < 0
+                                            ? 'font-semibold text-amber-700 dark:text-amber-300'
+                                            : 'text-slate-500 dark:text-slate-400'
+                                        }
+                                      >
+                                        ({imputedInfo.pointFormatted})
+                                      </span>
+                                      {imputedInfo.isLargeDiff && (
+                                        <span
+                                          className="px-1 py-0.2 rounded text-[10px] font-mono font-bold bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300 shrink-0"
+                                          aria-label={imputedTooltip}
+                                        >
+                                          !
+                                        </span>
+                                      )}
+                                    </span>
+                                  )}
+
+                                  {target.currentScore !== null &&
+                                    typeof target.currentScore === 'number' &&
+                                    Number.isFinite(target.currentScore) &&
+                                    (() => {
+                                      const {
+                                        pointDiff,
+                                        pointFormatted,
+                                        pctFormatted,
+                                        isLargeDiff,
+                                      } = formatScoreDiff(target.currentScore, item.liveScore, lang);
+                                      const largeDiffLabel =
+                                        lang === 'de'
+                                          ? `Abweichung größer als 5% (${pctFormatted}, ${pointFormatted} Pkt.)`
+                                          : `Difference greater than 5% (${pctFormatted}, ${pointFormatted} pts)`;
+                                      const normalTooltip =
+                                        lang === 'de'
+                                          ? `${pctFormatted} (${pointFormatted} Pkt.)`
+                                          : `${pctFormatted} (${pointFormatted} pts)`;
+                                      return (
+                                        <span
+                                          className="inline-flex items-center gap-1"
+                                          title={isLargeDiff ? largeDiffLabel : normalTooltip}
+                                        >
+                                          <span
+                                            className={
+                                              isLargeDiff
+                                                ? 'font-bold text-rose-700 dark:text-rose-300'
+                                                : pointDiff > 0
+                                                ? 'font-semibold text-emerald-700 dark:text-emerald-300'
+                                                : pointDiff < 0
+                                                ? 'font-semibold text-amber-700 dark:text-amber-300'
+                                                : 'text-slate-500 dark:text-slate-400'
+                                            }
+                                          >
+                                            ({pctFormatted})
+                                          </span>
+                                          {isLargeDiff && (
+                                            <span
+                                              className="px-1 py-0.2 rounded text-[10px] font-mono font-bold bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300 shrink-0"
+                                              aria-label={largeDiffLabel}
+                                            >
+                                              !
+                                            </span>
+                                          )}
+                                        </span>
+                                      );
+                                    })()}
+                                </div>
+                              );
+                            })()}
                           </td>
                         </tr>
                       );

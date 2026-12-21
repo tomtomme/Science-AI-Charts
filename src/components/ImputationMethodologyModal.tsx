@@ -18,11 +18,13 @@ import { useModalDialog } from '../hooks/useModalDialog';
 import { Language } from '../utils/i18n';
 import type { LoadedDatasets } from '../services/dataService';
 import {
+  findHistoryRowBounds,
   fitAllLiveImputations,
   FittedArchiveBridge,
   IMPUTATION_VARIABLE_SPECS,
   ImputationVariableKey,
   LiveImputationFits,
+  parseSheetIsReasoning,
 } from '../services/imputationSetupService';
 
 interface ImputationMethodologyModalProps {
@@ -162,17 +164,7 @@ function buildLiveStatsSnapshot(loadedData?: LoadedDatasets | null): {
     };
   }
 
-  const historyStart1Based = loadedData.historyStartRow ?? layout.historyStartRow ?? 36;
-  const modelRowNumbers: number[] = [];
-  for (let r = historyStart1Based; r <= rows.length; r++) {
-    const row = rows[r - 1];
-    if (!row) continue;
-    const name = (row[layout.colModelName] || '').trim();
-    const label = (row[layout.colNameLabel] || '').trim();
-    if (!name && !label) continue;
-    if (name.includes('🔮') || label.includes('🔮')) continue;
-    modelRowNumbers.push(r);
-  }
+  const { modelRowNumbers } = findHistoryRowBounds(rows, layout);
 
   const fits = fitAllLiveImputations(rows, layout, modelRowNumbers);
 
@@ -201,7 +193,7 @@ function buildLiveStatsSnapshot(loadedData?: LoadedDatasets | null): {
     rawCounts[spec.key] = cnt;
   }
 
-  // Count Integrity observations (total, pre-era, post-era, and per creator)
+  // Count Integrity observations (total, non-reasoning, reasoning, and per creator)
   const intRawCol =
     layout.colIntegrityRaw !== layout.colIntegrity ? layout.colIntegrityRaw : undefined;
   const byCreator: Record<string, number> = {};
@@ -213,8 +205,16 @@ function buildLiveStatsSnapshot(loadedData?: LoadedDatasets | null): {
       const row = rows[r - 1];
       if (!row || parseCellNum(row[intRawCol]) === null) continue;
       total += 1;
+      const reas =
+        layout.colReasoning !== undefined && layout.colReasoning >= 0
+          ? parseSheetIsReasoning(row[layout.colReasoning])
+          : null;
       const relRaw = layout.colReleaseDate >= 0 ? (row[layout.colReleaseDate] || '').trim() : '';
-      if (relRaw && /^\d{4}-\d{2}-\d{2}/.test(relRaw) && relRaw.slice(0, 10) < '2025-04-15') {
+      const isNonReas =
+        reas !== null
+          ? !reas
+          : Boolean(relRaw && /^\d{4}-\d{2}-\d{2}/.test(relRaw) && relRaw.slice(0, 10) < '2025-04-15');
+      if (isNonReas) {
         pre += 1;
       } else {
         post += 1;
@@ -338,16 +338,16 @@ function buildFormulaEntries(
   pushBridges(intChainDe, 'integrity', 0, 100);
   pushBridges(intChainEn, 'integrity', 0, 100);
   intChainDe.push(
-    `${intChainDe.length + 1}. Früh-Ära (< 15.04.2025): Vor-Ära-Mittelwert ${fmtNum(intFit.preMean, 1, true)} %`,
-    `${intChainDe.length + 2}. Aktuelle Ära (≥ 15.04.2025): clamp(${fmtNum(intFit.intercept, 2, true)}${fmtSigned(intFit.betaRelIq, 2, true)} × relIQ${fmtSigned(intFit.betaBlind, 2, true)} × Blind${fmtSigned(intFit.betaLogGdpx, 2, true)} × (ln(GDPx_eff) − ${fmtNum(intFit.meanLogGdpx, 2, true)}) + LabEB, 0..100)`
+    `${intChainDe.length + 1}. Non-Reasoning (Reasoning = None; Fallback < 15.04.2025): Non-Reasoning-Mittelwert ${fmtNum(intFit.preMean, 1, true)} %`,
+    `${intChainDe.length + 2}. Reasoning-Modelle (Reasoning ≠ None): clamp(${fmtNum(intFit.intercept, 2, true)}${fmtSigned(intFit.betaRelIq, 2, true)} × relIQ${fmtSigned(intFit.betaBlind, 2, true)} × Blind${fmtSigned(intFit.betaLogGdpx, 2, true)} × (ln(GDPx_eff) − ${fmtNum(intFit.meanLogGdpx, 2, true)}) + LabEB, 0..100)`
   );
   intChainEn.push(
-    `${intChainEn.length + 1}. Pre-era (< 2025-04-15): pre-era mean ${fmtNum(intFit.preMean, 1, false)}%`,
-    `${intChainEn.length + 2}. Current era (≥ 2025-04-15): clamp(${fmtNum(intFit.intercept, 2, false)}${fmtSigned(intFit.betaRelIq, 2, false)} × relIQ${fmtSigned(intFit.betaBlind, 2, false)} × Blind${fmtSigned(intFit.betaLogGdpx, 2, false)} × (ln(GDPx_eff) − ${fmtNum(intFit.meanLogGdpx, 2, false)}) + LabEB, 0..100)`
+    `${intChainEn.length + 1}. Non-reasoning (Reasoning = None; fallback < 2025-04-15): non-reasoning mean ${fmtNum(intFit.preMean, 1, false)}%`,
+    `${intChainEn.length + 2}. Reasoning models (Reasoning ≠ None): clamp(${fmtNum(intFit.intercept, 2, false)}${fmtSigned(intFit.betaRelIq, 2, false)} × relIQ${fmtSigned(intFit.betaBlind, 2, false)} × Blind${fmtSigned(intFit.betaLogGdpx, 2, false)} × (ln(GDPx_eff) − ${fmtNum(intFit.meanLogGdpx, 2, false)}) + LabEB, 0..100)`
   );
   const intN = integrityCounts.total || 50;
-  const intStatsDe = `Raw n = ${intN} (${integrityCounts.pre || 3} Früh-Ära / ${integrityCounts.post || 47} ab 04/2025) · Era + rel. IQ + Blind + ln(GDPx_eff) + Labor-EB (k = 2)`;
-  const intStatsEn = `Raw n = ${intN} (${integrityCounts.pre || 3} pre-era / ${integrityCounts.post || 47} since 04/2025) · Era + rel. IQ + Blind + ln(GDPx_eff) + Lab EB (k = 2)`;
+  const intStatsDe = `Raw n = ${intN} (${integrityCounts.pre || 3} Non-Reasoning / ${integrityCounts.post || 47} Reasoning) · Reasoning-Split + rel. IQ + Blind + ln(GDPx_eff) + Labor-EB (k = 2)`;
+  const intStatsEn = `Raw n = ${intN} (${integrityCounts.pre || 3} non-reasoning / ${integrityCounts.post || 47} reasoning) · Reasoning split + rel. IQ + Blind + ln(GDPx_eff) + Lab EB (k = 2)`;
 
   // #5 Diagnostics
   const diagFit = fits?.diagnostics ?? {
@@ -455,20 +455,23 @@ function buildFormulaEntries(
 
   // #9 Plot Reading (MMMU-Pro)
   const prFit = fits?.plotReadingOld ?? {
-    iqSciDaIntercept: -0.153,
-    iqSciDaBetaLnIq: 0.2788,
-    iqSciDaBetaSci: 0.0144,
-    iqSciDaBetaDa: 0.0022,
-    iqSciIntercept: -0.491,
-    iqSciBetaLnIq: 0.4171,
-    iqSciBetaSci: 0.0143,
-    iqIntercept: -0.456,
-    iqBetaLnIq: 0.5928,
-    iqOldSciOldIntercept: -1.709,
-    iqOldSciOldBetaLnIq: 0.7422,
-    iqOldSciOldBetaSci: 0.0072,
-    iqOldIntercept: -1.87,
-    iqOldBetaLnIq: 0.9128,
+    iqSciDaIntercept: -0.073,
+    iqSciDaBetaLnIq: 0.2559,
+    iqSciDaBetaSci: 0.0119,
+    iqSciDaBetaDa: 0.0042,
+    iqSciDaBetaReas: 0,
+    iqSciIntercept: -0.665,
+    iqSciBetaLnIq: 0.3393,
+    iqSciBetaSci: 0.0118,
+    iqSciBetaReas: 0.484,
+    iqIntercept: -0.694,
+    iqBetaLnIq: 0.4743,
+    iqBetaReas: 0.5421,
+    iqOldSciOldIntercept: -1.834,
+    iqOldSciOldBetaLnIq: 0.8145,
+    iqOldSciOldBetaSci: 0.0046,
+    iqOldIntercept: -1.966,
+    iqOldBetaLnIq: 0.9278,
     creatorOffsets: [],
   };
   const prChainDe: string[] = [
@@ -479,39 +482,71 @@ function buildFormulaEntries(
   ];
   pushBridges(prChainDe, 'plotReadingOld', 1, 99);
   pushBridges(prChainEn, 'plotReadingOld', 1, 99);
+  const prReas1De = prFit.iqSciDaBetaReas
+    ? `${fmtSigned(prFit.iqSciDaBetaReas, 4, true)} × Reasoning`
+    : '';
+  const prReas1En = prFit.iqSciDaBetaReas
+    ? `${fmtSigned(prFit.iqSciDaBetaReas, 4, false)} × Reasoning`
+    : '';
+  const prReas2De = prFit.iqSciBetaReas
+    ? `${fmtSigned(prFit.iqSciBetaReas, 4, true)} × Reasoning`
+    : '';
+  const prReas2En = prFit.iqSciBetaReas
+    ? `${fmtSigned(prFit.iqSciBetaReas, 4, false)} × Reasoning`
+    : '';
+  const prReas3De = prFit.iqBetaReas
+    ? `${fmtSigned(prFit.iqBetaReas, 4, true)} × Reasoning`
+    : '';
+  const prReas3En = prFit.iqBetaReas
+    ? `${fmtSigned(prFit.iqBetaReas, 4, false)} × Reasoning`
+    : '';
   prChainDe.push(
-    `${prChainDe.length + 1}. Logit(ln(IQ) + Sci_eff + DA_eff + Labor-EB k=3): 100 / (1 + exp(−(${fmtNum(prFit.iqSciDaIntercept, 3, true)}${fmtSigned(prFit.iqSciDaBetaLnIq, 4, true)} × ln(IQ)${fmtSigned(prFit.iqSciDaBetaSci, 4, true)} × Sci_eff${fmtSigned(prFit.iqSciDaBetaDa, 4, true)} × DA_eff + LabEB)))`,
-    `${prChainDe.length + 2}. Logit(ln(IQ) + Sci_eff + Labor-EB k=3): 100 / (1 + exp(−(${fmtNum(prFit.iqSciIntercept, 3, true)}${fmtSigned(prFit.iqSciBetaLnIq, 4, true)} × ln(IQ)${fmtSigned(prFit.iqSciBetaSci, 4, true)} × Sci_eff + LabEB)))`,
-    `${prChainDe.length + 3}. Logit(ln(IQ) + Labor-EB k=3): 100 / (1 + exp(−(${fmtNum(prFit.iqIntercept, 3, true)}${fmtSigned(prFit.iqBetaLnIq, 4, true)} × ln(IQ) + LabEB)))`
+    `${prChainDe.length + 1}. Logit(ln(IQ) + Sci_eff + DA_eff${prFit.iqSciDaBetaReas ? ' + Reasoning' : ''} + Labor-EB k=3): 100 / (1 + exp(−(${fmtNum(prFit.iqSciDaIntercept, 3, true)}${fmtSigned(prFit.iqSciDaBetaLnIq, 4, true)} × ln(IQ)${fmtSigned(prFit.iqSciDaBetaSci, 4, true)} × Sci_eff${fmtSigned(prFit.iqSciDaBetaDa, 4, true)} × DA_eff${prReas1De} + LabEB)))`,
+    `${prChainDe.length + 2}. Logit(ln(IQ) + Sci_eff + Reasoning + Labor-EB k=3): 100 / (1 + exp(−(${fmtNum(prFit.iqSciIntercept, 3, true)}${fmtSigned(prFit.iqSciBetaLnIq, 4, true)} × ln(IQ)${fmtSigned(prFit.iqSciBetaSci, 4, true)} × Sci_eff${prReas2De} + LabEB)))`,
+    `${prChainDe.length + 3}. Logit(ln(IQ) + Reasoning + Labor-EB k=3): 100 / (1 + exp(−(${fmtNum(prFit.iqIntercept, 3, true)}${fmtSigned(prFit.iqBetaLnIq, 4, true)} × ln(IQ)${prReas3De} + LabEB)))`
   );
   prChainEn.push(
-    `${prChainEn.length + 1}. Logit(ln(IQ) + Sci_eff + DA_eff + Lab EB k=3): 100 / (1 + exp(−(${fmtNum(prFit.iqSciDaIntercept, 3, false)}${fmtSigned(prFit.iqSciDaBetaLnIq, 4, false)} × ln(IQ)${fmtSigned(prFit.iqSciDaBetaSci, 4, false)} × Sci_eff${fmtSigned(prFit.iqSciDaBetaDa, 4, false)} × DA_eff + LabEB)))`,
-    `${prChainEn.length + 2}. Logit(ln(IQ) + Sci_eff + Lab EB k=3): 100 / (1 + exp(−(${fmtNum(prFit.iqSciIntercept, 3, false)}${fmtSigned(prFit.iqSciBetaLnIq, 4, false)} × ln(IQ)${fmtSigned(prFit.iqSciBetaSci, 4, false)} × Sci_eff + LabEB)))`,
-    `${prChainEn.length + 3}. Logit(ln(IQ) + Lab EB k=3): 100 / (1 + exp(−(${fmtNum(prFit.iqIntercept, 3, false)}${fmtSigned(prFit.iqBetaLnIq, 4, false)} × ln(IQ) + LabEB)))`
+    `${prChainEn.length + 1}. Logit(ln(IQ) + Sci_eff + DA_eff${prFit.iqSciDaBetaReas ? ' + Reasoning' : ''} + Lab EB k=3): 100 / (1 + exp(−(${fmtNum(prFit.iqSciDaIntercept, 3, false)}${fmtSigned(prFit.iqSciDaBetaLnIq, 4, false)} × ln(IQ)${fmtSigned(prFit.iqSciDaBetaSci, 4, false)} × Sci_eff${fmtSigned(prFit.iqSciDaBetaDa, 4, false)} × DA_eff${prReas1En} + LabEB)))`,
+    `${prChainEn.length + 2}. Logit(ln(IQ) + Sci_eff + Reasoning + Lab EB k=3): 100 / (1 + exp(−(${fmtNum(prFit.iqSciIntercept, 3, false)}${fmtSigned(prFit.iqSciBetaLnIq, 4, false)} × ln(IQ)${fmtSigned(prFit.iqSciBetaSci, 4, false)} × Sci_eff${prReas2En} + LabEB)))`,
+    `${prChainEn.length + 3}. Logit(ln(IQ) + Reasoning + Lab EB k=3): 100 / (1 + exp(−(${fmtNum(prFit.iqIntercept, 3, false)}${fmtSigned(prFit.iqBetaLnIq, 4, false)} × ln(IQ)${prReas3En} + LabEB)))`
   );
 
   // #10 SimpleBench
   const sbFit = fits?.trickQuestionsOld ?? {
-    iqSciIntercept: -1.589,
+    iqSciIntercept: -2.389,
     iqSciBetaIq: 0.0285,
-    iqSciBetaSci: 0.0351,
-    iqIntercept: -0.811,
-    iqBetaIq: 0.0547,
-    iqOldIntercept: -3.883,
-    iqOldBetaLnIq: 1.293,
+    iqSciBetaSci: 0.0431,
+    iqSciBetaReas: 0.4446,
+    iqIntercept: -1.342,
+    iqBetaIq: 0.0442,
+    iqBetaReas: 0.8357,
+    iqOldIntercept: -4.224,
+    iqOldBetaLnIq: 1.418,
     creatorOffsets: [],
   };
   const sbChainDe: string[] = ['1. Gemessen: SimpleBench Raw (Trick Questions)'];
   const sbChainEn: string[] = ['1. Measured: SimpleBench Raw (Trick Questions)'];
   pushBridges(sbChainDe, 'trickQuestionsOld', 1, 99);
   pushBridges(sbChainEn, 'trickQuestionsOld', 1, 99);
+  const sbReas1De = sbFit.iqSciBetaReas
+    ? `${fmtSigned(sbFit.iqSciBetaReas, 4, true)} × Reasoning`
+    : '';
+  const sbReas1En = sbFit.iqSciBetaReas
+    ? `${fmtSigned(sbFit.iqSciBetaReas, 4, false)} × Reasoning`
+    : '';
+  const sbReas2De = sbFit.iqBetaReas
+    ? `${fmtSigned(sbFit.iqBetaReas, 4, true)} × Reasoning`
+    : '';
+  const sbReas2En = sbFit.iqBetaReas
+    ? `${fmtSigned(sbFit.iqBetaReas, 4, false)} × Reasoning`
+    : '';
   sbChainDe.push(
-    `${sbChainDe.length + 1}. Logit(IQ + Sci_eff + Labor-EB k=3): 100 / (1 + exp(−(${fmtNum(sbFit.iqSciIntercept, 3, true)}${fmtSigned(sbFit.iqSciBetaIq, 4, true)} × IQ${fmtSigned(sbFit.iqSciBetaSci, 4, true)} × Sci_eff + LabEB)))`,
-    `${sbChainDe.length + 2}. Logit(IQ + Labor-EB k=3): 100 / (1 + exp(−(${fmtNum(sbFit.iqIntercept, 3, true)}${fmtSigned(sbFit.iqBetaIq, 4, true)} × IQ + LabEB)))`
+    `${sbChainDe.length + 1}. Logit(IQ + Sci_eff + Reasoning + Labor-EB k=3): 100 / (1 + exp(−(${fmtNum(sbFit.iqSciIntercept, 3, true)}${fmtSigned(sbFit.iqSciBetaIq, 4, true)} × IQ${fmtSigned(sbFit.iqSciBetaSci, 4, true)} × Sci_eff${sbReas1De} + LabEB)))`,
+    `${sbChainDe.length + 2}. Logit(IQ + Reasoning + Labor-EB k=3): 100 / (1 + exp(−(${fmtNum(sbFit.iqIntercept, 3, true)}${fmtSigned(sbFit.iqBetaIq, 4, true)} × IQ${sbReas2De} + LabEB)))`
   );
   sbChainEn.push(
-    `${sbChainEn.length + 1}. Logit(IQ + Sci_eff + Lab EB k=3): 100 / (1 + exp(−(${fmtNum(sbFit.iqSciIntercept, 3, false)}${fmtSigned(sbFit.iqSciBetaIq, 4, false)} × IQ${fmtSigned(sbFit.iqSciBetaSci, 4, false)} × Sci_eff + LabEB)))`,
-    `${sbChainEn.length + 2}. Logit(IQ + Lab EB k=3): 100 / (1 + exp(−(${fmtNum(sbFit.iqIntercept, 3, false)}${fmtSigned(sbFit.iqBetaIq, 4, false)} × IQ + LabEB)))`
+    `${sbChainEn.length + 1}. Logit(IQ + Sci_eff + Reasoning + Lab EB k=3): 100 / (1 + exp(−(${fmtNum(sbFit.iqSciIntercept, 3, false)}${fmtSigned(sbFit.iqSciBetaIq, 4, false)} × IQ${fmtSigned(sbFit.iqSciBetaSci, 4, false)} × Sci_eff${sbReas1En} + LabEB)))`,
+    `${sbChainEn.length + 2}. Logit(IQ + Reasoning + Lab EB k=3): 100 / (1 + exp(−(${fmtNum(sbFit.iqIntercept, 3, false)}${fmtSigned(sbFit.iqBetaIq, 4, false)} × IQ${sbReas2En} + LabEB)))`
   );
 
   return [
@@ -599,19 +634,19 @@ function buildFormulaEntries(
       numberLabel: '#4',
       nameDe: 'Integrity & Honesty (Integrity-Bench)',
       nameEn: 'Integrity & Honesty (Integrity-Bench)',
-      badgeDe: 'Era + rel. IQ + EB',
-      badgeEn: 'Era + rel. IQ + EB',
+      badgeDe: 'Reasoning + rel. IQ + EB',
+      badgeEn: 'Reasoning + rel. IQ + EB',
       qualityTier: 'good',
       statsDe: intStatsDe,
       statsEn: intStatsEn,
       summaryDe:
-        'Live-gefittetes Mixed-Effects-Modell: (a) Rohwert-Reskalierung (Raw + 300)/4, (b) optionale Archivbrücken (automatische Skalenerkennung −300..+100 vs. 0..100), (c) Ära-Split vor/ab 15.04.2025, (d) Frontier-relativer IQ (IQ / MAXIFS bis Erscheinungsdatum), Blind-Indikator (MMMU-Pro = 0), zentriertes ln(GDPx_eff) und Labor-EB (k = 2).',
+        'Live-gefittetes Mixed-Effects-Modell: (a) Rohwert-Reskalierung (Raw + 300)/4, (b) optionale Archivbrücken (automatische Skalenerkennung −300..+100 vs. 0..100), (c) Reasoning-Split (Reasoning = None → Non-Reasoning-Mittel, bei leerer Spalte Fallback < 15.04.2025), (d) Frontier-relativer IQ (IQ / MAXIFS bis Erscheinungsdatum), Blind-Indikator (MMMU-Pro = 0), zentriertes ln(GDPx_eff) und Labor-EB (k = 2).',
       summaryEn:
-        'Live-fitted mixed-effects model: (a) raw rescaling (Raw + 300)/4, (b) optional archive bridges (automatic scale detection −300..+100 vs. 0..100), (c) era split before/from 2025-04-15, (d) frontier-relative IQ (IQ / MAXIFS up to release date), blind indicator (MMMU-Pro = 0), centered ln(GDPx_eff), and Lab EB (k = 2).',
+        'Live-fitted mixed-effects model: (a) raw rescaling (Raw + 300)/4, (b) optional archive bridges (automatic scale detection −300..+100 vs. 0..100), (c) reasoning split (Reasoning = None → non-reasoning mean, date fallback < 2025-04-15 if blank), (d) frontier-relative IQ (IQ / MAXIFS up to release date), blind indicator (MMMU-Pro = 0), centered ln(GDPx_eff), and Lab EB (k = 2).',
       simpleDe:
-        'Bei Integrität hat jedes KI-Labor eine eigene „Handschrift“ (vorsichtig vs. übermütig). Zudem spielt es eine Rolle, wie nah ein Modell am damaligen Spitzen-IQ lag, ob es Bilder sehen kann und – falls gemessen – wie stark es im anspruchsvollen GDPx-Test abschneidet.',
+        'Bei Integrität unterscheiden sich klassische Non-Reasoning-Modelle grundlegend von modernen Reasoning-Modellen. Für Reasoning-Modelle zählen die Labor-„Handschrift“, der Abstand zum damaligen Spitzen-IQ, Bildfähigkeit und – falls gemessen – der anspruchsvolle GDPx-Test.',
       simpleEn:
-        'Each AI lab has a distinct training signature for honesty vs. overconfidence. We also factor in how close the model was to the frontier IQ at release, whether it has vision, and—if measured—its hard GDPx score.',
+        'In integrity, classic non-reasoning models behave very differently from reasoning models. For reasoning models we combine the lab’s training signature, distance from the frontier IQ at release, vision capability, and—if measured—the hard GDPx score.',
       chainDe: intChainDe,
       chainEn: intChainEn,
       noteDe:
@@ -725,16 +760,16 @@ function buildFormulaEntries(
       badgeDe: 'Logit + Blind = 0',
       badgeEn: 'Logit + Blind = 0',
       qualityTier: 'excellent',
-      statsDe: `${rawCounts.plotReadingOld ? `Raw n = ${rawCounts.plotReadingOld} · ` : ''}Logit(ln(IQ) + Sci_eff + DA_eff + Labor-EB k = 3) · Text-only = 0 %`,
-      statsEn: `${rawCounts.plotReadingOld ? `Raw n = ${rawCounts.plotReadingOld} · ` : ''}Logit(ln(IQ) + Sci_eff + DA_eff + Lab EB k = 3) · Text-only = 0%`,
+      statsDe: `${rawCounts.plotReadingOld ? `Raw n = ${rawCounts.plotReadingOld} · ` : ''}Logit(ln(IQ) + Sci_eff + DA_eff + Reasoning + Labor-EB k = 3) · Text-only = 0 %`,
+      statsEn: `${rawCounts.plotReadingOld ? `Raw n = ${rawCounts.plotReadingOld} · ` : ''}Logit(ln(IQ) + Sci_eff + DA_eff + Reasoning + Lab EB k = 3) · Text-only = 0%`,
       summaryDe:
-        'Aktiver Bild-/Diagramm-Benchmark (Gewicht 1,0×, quadratisch gestreckt via x²/100 in der Finalen Punktzahl). Logit-Mixed-Effects-Kaskade mit ln(IQ), Sci_eff, Data Analysis (DA_eff) und Labor-EB (k = 3) für S-Kurven-Sättigung zwischen 0 % und 100 %; reine Textmodelle (🕶️) bleiben strikt bei 0 %.',
+        'Aktiver Bild-/Diagramm-Benchmark (Gewicht 1,0×, quadratisch gestreckt via x²/100 in der Finalen Punktzahl). Logit-Mixed-Effects-Kaskade mit ln(IQ), Sci_eff, Data Analysis (DA_eff), Reasoning-Status (Reasoning ≠ None) und Labor-EB (k = 3) für S-Kurven-Sättigung zwischen 0 % und 100 %; reine Textmodelle (🕶️) bleiben strikt bei 0 %.',
       summaryEn:
-        'Active vision benchmark (weight 1.0×, quadratically stretched via x²/100 in Final Score). Logit mixed-effects cascade using ln(IQ), Sci_eff, Data Analysis (DA_eff), and Lab EB (k = 3) for smooth S-curve saturation within 0–100%; text-only models (🕶️) strictly receive 0%.',
+        'Active vision benchmark (weight 1.0×, quadratically stretched via x²/100 in Final Score). Logit mixed-effects cascade using ln(IQ), Sci_eff, Data Analysis (DA_eff), reasoning status (Reasoning ≠ None), and Lab EB (k = 3) for smooth S-curve saturation within 0–100%; text-only models (🕶️) strictly receive 0%.',
       simpleDe:
-        'Diagramm-Lese-Test (im Gesamtwert quadratisch via x²/100 gestreckt, damit Spitzenmodelle besser trennen). Modelle ohne Bildfunktion (🕶️) bekommen konsequent 0 %; für sehende Modelle nutzt die S-Kurven-Schätzung IQ, Fachwissen und Datenanalyse.',
+        'Diagramm-Lese-Test (im Gesamtwert quadratisch via x²/100 gestreckt, damit Spitzenmodelle besser trennen). Modelle ohne Bildfunktion (🕶️) bekommen konsequent 0 %; für sehende Modelle nutzt die S-Kurven-Schätzung IQ, Fachwissen, Datenanalyse und Reasoning-Fähigkeit.',
       simpleEn:
-        'Chart-reading test (quadratically stretched via x²/100 in the Final Score to separate top vision models). Text-only models (🕶️) strictly get 0%; for vision models, an S-curve estimate uses IQ, Science, and Data Analysis.',
+        'Chart-reading test (quadratically stretched via x²/100 in the Final Score to separate top vision models). Text-only models (🕶️) strictly get 0%; for vision models, an S-curve estimate uses IQ, Science, Data Analysis, and reasoning capability.',
       chainDe: prChainDe,
       chainEn: prChainEn,
       noteDe:
@@ -752,16 +787,16 @@ function buildFormulaEntries(
       badgeDe: 'Logit + Labor-EB',
       badgeEn: 'Logit + Lab EB',
       qualityTier: 'good',
-      statsDe: `${rawCounts.trickQuestionsOld ? `Raw n = ${rawCounts.trickQuestionsOld} · ` : ''}Archiv + Logit(IQ + Sci_eff + Labor-EB k = 3)`,
-      statsEn: `${rawCounts.trickQuestionsOld ? `Raw n = ${rawCounts.trickQuestionsOld} · ` : ''}Archive + Logit(IQ + Sci_eff + Lab EB k = 3)`,
+      statsDe: `${rawCounts.trickQuestionsOld ? `Raw n = ${rawCounts.trickQuestionsOld} · ` : ''}Archiv + Logit(IQ + Sci_eff + Reasoning + Labor-EB k = 3)`,
+      statsEn: `${rawCounts.trickQuestionsOld ? `Raw n = ${rawCounts.trickQuestionsOld} · ` : ''}Archive + Logit(IQ + Sci_eff + Reasoning + Lab EB k = 3)`,
       summaryDe:
-        'Archivierter Benchmark (nur Alte Punktzahl & Zeitreihe). Logit-Mixed-Effects-Modell aus vereinheitlichtem IQ, real/archiv-kalibriertem Science (Sci_eff) und Labor-EB (k = 3).',
+        'Archivierter Benchmark (nur Alte Punktzahl & Zeitreihe). Logit-Mixed-Effects-Modell aus vereinheitlichtem IQ, real/archiv-kalibriertem Science (Sci_eff), Reasoning-Status (Reasoning ≠ None) und Labor-EB (k = 3).',
       summaryEn:
-        'Archived benchmark (OLD score & Timeline only). Logit mixed-effects model from unified IQ, real/archive-calibrated Science (Sci_eff), and Lab EB (k = 3).',
+        'Archived benchmark (OLD score & Timeline only). Logit mixed-effects model from unified IQ, real/archive-calibrated Science (Sci_eff), reasoning status (Reasoning ≠ None), and Lab EB (k = 3).',
       simpleDe:
-        'Historischer Fangfragen-Test (heute gesättigt, daher nur noch im Archiv). Fehlende Werte werden über eine S-Kurve aus IQ, Fachwissen und Labor-Profil geschätzt.',
+        'Historischer Fangfragen-Test (heute gesättigt, daher nur noch im Archiv). Fehlende Werte werden über eine S-Kurve aus IQ, Fachwissen, Reasoning-Fähigkeit und Labor-Profil geschätzt.',
       simpleEn:
-        'Historical trick-question test (now saturated; archive only). Missing scores are estimated via an S-curve from IQ, Science Knowledge, and lab profile.',
+        'Historical trick-question test (now saturated; archive only). Missing scores are estimated via an S-curve from IQ, Science Knowledge, reasoning capability, and lab profile.',
       chainDe: sbChainDe,
       chainEn: sbChainEn,
     },
@@ -1477,20 +1512,20 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
               <section className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/30 space-y-2">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                   {isDe
-                    ? 'Integrity-Bench: Ära-Split, Frontier-rel. IQ, ln(GDPx) & Labor-EB (k = 2)'
-                    : 'Integrity-Bench: Era Split, Frontier-Relative IQ, ln(GDPx) & Lab EB (k = 2)'}
+                    ? 'Integrity-Bench: Reasoning-Split, Frontier-rel. IQ, ln(GDPx) & Labor-EB (k = 2)'
+                    : 'Integrity-Bench: Reasoning Split, Frontier-Relative IQ, ln(GDPx) & Lab EB (k = 2)'}
                 </h3>
                 <p>
                   {isDe
-                    ? 'In Integrity-Bench hängt die Leistung stark vom Post-Training des jeweiligen Labors, der Modell-Ära und dem Abstand zum damaligen Frontier-IQ ab. Das live-gefittete Mixed-Effects-Modell zerlegt fehlende Werte in fünf Komponenten:'
-                    : 'Integrity-Bench performance depends strongly on lab-specific post-training, model era, and distance from the frontier IQ at release. The live-fitted mixed-effects model decomposes missing values into five components:'}
+                    ? 'In Integrity-Bench hängt die Leistung stark davon ab, ob ein Modell Reasoning beherrscht, sowie vom Post-Training des Labors und dem Abstand zum damaligen Frontier-IQ. Das live-gefittete Mixed-Effects-Modell zerlegt fehlende Werte in fünf Komponenten:'
+                    : 'Integrity-Bench performance depends strongly on whether a model uses reasoning, plus lab-specific post-training and distance from the frontier IQ at release. The live-fitted mixed-effects model decomposes missing values into five components:'}
                 </p>
                 <ul className="list-disc pl-5 space-y-1 text-slate-700 dark:text-slate-300 tabular-nums">
                   <li>
-                    <strong>{isDe ? 'Ära-Split (< 15.04.2025):' : 'Era split (< 2025-04-15):'}</strong>{' '}
+                    <strong>{isDe ? 'Reasoning-Split (Reasoning = None):' : 'Reasoning split (Reasoning = None):'}</strong>{' '}
                     {isDe
-                      ? `Frühe Modelle vor Mitte April 2025 erhalten das Vor-Ära-Mittel (${fmtNum(intParams.preMean, 1, true)} %); ab 15.04.2025 greift der Basiswert ${fmtNum(intParams.intercept, 1, true)} %.`
-                      : `Early models released before mid-April 2025 receive the pre-era mean (${fmtNum(intParams.preMean, 1, false)}%); models from 2025-04-15 onward use intercept ${fmtNum(intParams.intercept, 1, false)}%.`}
+                      ? `Non-Reasoning-Modelle (sowie unmarkierte Modelle vor 15.04.2025 als Fallback) erhalten das Non-Reasoning-Mittel (${fmtNum(intParams.preMean, 1, true)} %); Reasoning-Modelle nutzen den Basiswert ${fmtNum(intParams.intercept, 1, true)} %.`
+                      : `Non-reasoning models (plus unmarked pre-2025-04-15 models as fallback) receive the non-reasoning mean (${fmtNum(intParams.preMean, 1, false)}%); reasoning models use intercept ${fmtNum(intParams.intercept, 1, false)}%.`}
                   </li>
                   <li>
                     <strong>{isDe ? 'Frontier-relativer IQ:' : 'Frontier-relative IQ:'}</strong>{' '}
@@ -1522,8 +1557,8 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
               <section className="space-y-2">
                 <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   {isDe
-                    ? `Aktuelle Labor-Zuschläge ab 04/2025 (n = ${snapshot.integrityCounts.post || 47} Messungen${snapshot.isLiveDerived ? ' · Live aus Sheet' : ''})`
-                    : `Current Lab Offsets since 04/2025 (n = ${snapshot.integrityCounts.post || 47} Measurements${snapshot.isLiveDerived ? ' · Live from Sheet' : ''})`}
+                    ? `Aktuelle Labor-Zuschläge für Reasoning-Modelle (n = ${snapshot.integrityCounts.post || 47} Messungen${snapshot.isLiveDerived ? ' · Live aus Sheet' : ''})`
+                    : `Current Lab Offsets for Reasoning Models (n = ${snapshot.integrityCounts.post || 47} Measurements${snapshot.isLiveDerived ? ' · Live from Sheet' : ''})`}
                 </h3>
                 <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
                   <table className="w-full text-left border-collapse">

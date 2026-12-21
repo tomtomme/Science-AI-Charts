@@ -7,6 +7,7 @@ import {
 } from '../data/companies';
 import { AuthorHeadlineSegment, AuthorSocialLink, BenchmarkArchiveColumn, BenchmarkArchiveGroupKey, BenchmarkWeights, ComponentBreakdown, ModelRecord, RawBenchmarkScores, ScoreMode, CsvNotesMetadata, Row33Metadata, SheetAuthorMeta, SheetColumnLayout } from '../types';
 import type { ReasoningLevel } from '../types/aaMonitor';
+import type { ModelArchitecture } from '../types/architectureAudit';
 import { computeWeightedBreakdown, isCustomWeighted } from './weighting';
 import {
   hasPaidChatPrice,
@@ -944,6 +945,7 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
   let colIntegrityRawAny: number | null = null;
   let colAaModelName: number | null = null;
   let colReasoning: number | null = null;
+  let colArchitecture: number | null = null;
   let colOpenWeights: number | null = null;
   let colApiModelName: number | null = null;
   let colApiModelSource: number | null = null;
@@ -1007,10 +1009,31 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
     if (colReasoning !== null) break;
   }
 
-  // Detect dedicated Open/Closed Weights column ("Weights" / "Open Weights" / "Open/Closed Weights" / "Model Weights")
+  // Detect dedicated Model Architecture column ("Architecture" / "Model Architecture" / "Architektur")
   for (const hRow of [row1, row2, row0, histHeaderRow]) {
     for (let c = 10; c < hRow.length; c++) {
       if (c === colAaModelName || c === colReasoning) continue;
+      const cell = norm(hRow[c]).toLowerCase();
+      if (
+        cell === 'architecture' ||
+        cell === 'model architecture' ||
+        cell === 'architektur' ||
+        cell === 'moe / dense' ||
+        cell === 'dense / moe' ||
+        cell === 'dense/moe' ||
+        cell === 'moe/dense'
+      ) {
+        colArchitecture = c;
+        break;
+      }
+    }
+    if (colArchitecture !== null) break;
+  }
+
+  // Detect dedicated Open/Closed Weights column ("Weights" / "Open Weights" / "Open/Closed Weights" / "Model Weights")
+  for (const hRow of [row1, row2, row0, histHeaderRow]) {
+    for (let c = 10; c < hRow.length; c++) {
+      if (c === colAaModelName || c === colReasoning || c === colArchitecture) continue;
       const cell = norm(hRow[c]).toLowerCase();
       if (
         cell === 'weights' ||
@@ -1179,6 +1202,7 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
     colFlag,
     colAaModelName: colAaModelName ?? (34 + modelColShift),
     ...(colReasoning !== null ? { colReasoning } : {}),
+    ...(colArchitecture !== null ? { colArchitecture } : {}),
     ...(colOpenWeights !== null ? { colOpenWeights } : {}),
     colApiModelName: resolvedApiModelName,
     colApiModelSource: colApiModelSource ?? resolvedApiModelName + 1,
@@ -1236,6 +1260,58 @@ export function resolveTargetOpenWeightsColumn(
   }
 
   return { colIndex: preferredCol, alreadyHasHeader: false };
+}
+
+/**
+ * Normalizes a raw cell string from the Architecture column into one of the four canonical
+ * values ('Dense' | 'Dense-Looped' | 'MoE' | 'MoE-Looped') or empty string if unset/unknown.
+ */
+export function normalizeModelArchitecture(raw: string | undefined | null): '' | ModelArchitecture {
+  const s = (raw || '').trim().toLowerCase().replace(/[_\s]+/g, '-');
+  if (!s) return '';
+  if (s === 'dense') return 'Dense';
+  if (s === 'dense-looped' || s === 'looped-dense') return 'Dense-Looped';
+  if (s === 'moe' || s === 'mixture-of-experts' || s === 'sparse-moe') return 'MoE';
+  if (s === 'moe-looped' || s === 'looped-moe' || s === 'sparse-moe-looped') return 'MoE-Looped';
+  return '';
+}
+
+/**
+ * Resolves the target column for the Model Architecture column ("Architecture"):
+ * - Reuses `layout.colArchitecture` if already present.
+ * - Otherwise places it directly to the right of `layout.colReasoning` (`colReasoning + 1`).
+ *   Sets `needsInsert: true` if that slot currently holds another column (e.g. API access infos),
+ *   so Google Sheets `insertDimension` atomically inserts a fresh column next to Reasoning Level.
+ */
+export function resolveTargetArchitectureColumn(
+  rows: string[][],
+  layout?: SheetColumnLayout
+): { colIndex: number; alreadyHasHeader: boolean; needsInsert: boolean } {
+  if (typeof layout?.colArchitecture === 'number' && layout.colArchitecture >= 0) {
+    return { colIndex: layout.colArchitecture, alreadyHasHeader: true, needsInsert: false };
+  }
+
+  const isColCompletelyEmpty = (colIdx: number): boolean => {
+    if (colIdx < 0) return false;
+    for (let r = 0; r < rows.length; r++) {
+      const val = (rows[r]?.[colIdx] || '').trim();
+      if (val) return false;
+    }
+    return true;
+  };
+
+  const preferredCol =
+    typeof layout?.colReasoning === 'number' && layout.colReasoning >= 0
+      ? layout.colReasoning + 1
+      : typeof layout?.colAaModelName === 'number' && layout.colAaModelName >= 0
+      ? layout.colAaModelName + 1
+      : 41;
+
+  if (isColCompletelyEmpty(preferredCol)) {
+    return { colIndex: preferredCol, alreadyHasHeader: false, needsInsert: false };
+  }
+
+  return { colIndex: preferredCol, alreadyHasHeader: false, needsInsert: true };
 }
 
 /**
@@ -2291,6 +2367,11 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
         ? 'Reasoning'
         : undefined;
 
+    const parsedArchitecture: ModelArchitecture | undefined =
+      typeof layout.colArchitecture === 'number' && layout.colArchitecture >= 0
+        ? normalizeModelArchitecture(row[layout.colArchitecture]) || undefined
+        : undefined;
+
     allModels.push({
       id: stableId,
       rank: 0,
@@ -2306,6 +2387,7 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
       isBlind,
       ...(typeof parsedOpenWeights === 'boolean' ? { openWeights: parsedOpenWeights } : {}),
       ...(parsedReasoningLevel ? { reasoningLevel: parsedReasoningLevel } : {}),
+      ...(parsedArchitecture ? { architecture: parsedArchitecture } : {}),
       creator: rawCreatorCell,
       creatorClean: cleanedCreator,
       companyName: company.name,

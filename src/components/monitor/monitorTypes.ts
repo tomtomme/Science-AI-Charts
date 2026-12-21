@@ -36,6 +36,8 @@ export interface PendingSheetCellChange {
   matchedDisplayName?: string;
   isManualAssignment?: boolean;
   isClearCell?: boolean;
+  imputedComparisonNote?: string;
+  imputedIsLargeDiff?: boolean;
   isNewRowInsert?: boolean;
   newRowSpec?: {
     insertAtRow1Based: number;
@@ -132,6 +134,95 @@ export function formatScoreDiff(
     pctFormatted,
     isLargeDiff: Math.abs(rawPct) > 5,
   };
+}
+
+export interface ImputedComparisonInfo {
+  imputedScore: number;
+  comparableLiveScore: number;
+  displayDecimals: number;
+  isIntegrityRescaled: boolean;
+  pointDiff: number;
+  pointFormatted: string;
+  pctDiff: number | null;
+  absPctDiff: number;
+  pctFormatted: string;
+  isLargeDiff: boolean;
+}
+
+/**
+ * Rescales a raw Integrity-Bench score (-300..+100) linearly onto the 0..100 display/imputation scale,
+ * matching server/integrityMonitor.ts and the Sheet formula MIN(100, MAX(0, (Raw + 300) / 4)).
+ */
+export function rescaleIntegrityRawTo100(rawScore: number): number {
+  const clamped = Math.min(100, Math.max(0, (rawScore + 300) / 4));
+  return Math.round(clamped * 10) / 10;
+}
+
+/**
+ * Compares a previously imputed score against a newly measured Raw score on a common scale.
+ * For raw Integrity writes (-300..+100) compared against a 0..100 imputed cell, set
+ * rescaleLiveIntegrityRaw: true so the delta reflects the actual 0..100 shift.
+ */
+export function formatImputedComparison(
+  imputedScore: number,
+  liveScore: number,
+  lang: Language,
+  options?: { rescaleLiveIntegrityRaw?: boolean; decimals?: number }
+): ImputedComparisonInfo {
+  const isIntegrityRescaled = Boolean(options?.rescaleLiveIntegrityRaw);
+  const comparableLiveScore = isIntegrityRescaled
+    ? rescaleIntegrityRawTo100(liveScore)
+    : liveScore;
+
+  const liveStr = String(comparableLiveScore);
+  const dotIdx = liveStr.indexOf('.');
+  const liveDecimals = dotIdx !== -1 ? liveStr.length - dotIdx - 1 : 0;
+  const displayDecimals =
+    typeof options?.decimals === 'number'
+      ? Math.max(0, Math.min(2, Math.round(options.decimals)))
+      : Math.max(1, Math.min(2, liveDecimals));
+
+  const scaleFactor = Math.pow(10, displayDecimals);
+  const roundedImputed = Math.round(imputedScore * scaleFactor) / scaleFactor;
+  const diff = formatScoreDiff(roundedImputed, comparableLiveScore, lang);
+  const absPoint = Math.abs(diff.pointDiff);
+
+  return {
+    imputedScore: roundedImputed,
+    comparableLiveScore,
+    displayDecimals,
+    isIntegrityRescaled,
+    pointDiff: diff.pointDiff,
+    pointFormatted: diff.pointFormatted,
+    pctDiff: diff.pctDiff,
+    absPctDiff: diff.absPctDiff,
+    pctFormatted: diff.pctFormatted,
+    isLargeDiff: absPoint >= 5 || (diff.isLargeDiff && absPoint >= 1.5),
+  };
+}
+
+/**
+ * Reads the existing imputed score for a Sheet row when the dedicated Raw column is empty.
+ * Checks the dedicated *Imp column first, then falls back to the primary display column (only if distinct from rawColIdx).
+ */
+export function readImputedScoreFromSheetRow(params: {
+  rawRow: string[] | undefined;
+  impColIdx?: number;
+  primaryColIdx?: number;
+  rawColIdx: number;
+  parseCell: (raw: string | undefined) => number | null;
+}): number | null {
+  const { rawRow, impColIdx, primaryColIdx, rawColIdx, parseCell } = params;
+  if (!rawRow) return null;
+  if (typeof impColIdx === 'number' && impColIdx >= 0 && impColIdx !== rawColIdx) {
+    const val = parseCell(rawRow[impColIdx]);
+    if (val !== null && Number.isFinite(val)) return val;
+  }
+  if (typeof primaryColIdx === 'number' && primaryColIdx >= 0 && primaryColIdx !== rawColIdx) {
+    const val = parseCell(rawRow[primaryColIdx]);
+    if (val !== null && Number.isFinite(val)) return val;
+  }
+  return null;
 }
 
 export function decimalsToPattern(val: number, minDecimals = 0): string {

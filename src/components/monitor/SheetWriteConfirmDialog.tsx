@@ -142,6 +142,17 @@ export const SheetWriteConfirmDialog: React.FC<SheetWriteConfirmDialogProps> = (
                     {c.kind === 'price' ? roundCurrencyString(c.after) : c.after}
                   </div>
                 </div>
+                {c.imputedComparisonNote && (
+                  <div
+                    className={`px-2 py-1 rounded text-[11px] font-mono tabular-nums ${
+                      c.imputedIsLargeDiff
+                        ? 'bg-amber-50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 border border-amber-200/80 dark:border-amber-800/70'
+                        : 'bg-indigo-50/80 dark:bg-indigo-950/30 text-indigo-800 dark:text-indigo-200 border border-indigo-200/70 dark:border-indigo-800/60'
+                    }`}
+                  >
+                    {c.imputedComparisonNote}
+                  </div>
+                )}
               </div>
             );
           })}

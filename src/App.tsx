@@ -13,6 +13,7 @@ import {
 } from './data/regressionOptions';
 import { DEFAULT_TIMELINE_LAB_LEVELS } from './data/labLevels';
 import type { CorrelationDataSource } from './utils/correlationUtils';
+import { matchesModelAttributeFilters } from './utils/modelAttributeFilters';
 import { Language } from './utils/i18n';
 import { ExplodedBarChart } from './components/ExplodedBarChart';
 import { SearchBar } from './components/SearchBar';
@@ -373,6 +374,8 @@ export default function App() {
       selectedCategoryIndex: filters.selectedCategoryIndex,
       timelineCategoryIndex,
       priceFilter: filters.priceFilter,
+      reasoningFilter: filters.reasoningFilter,
+      weightsFilter: filters.weightsFilter,
       sortBy: filters.sortBy,
       rankingImputationStep: filters.rankingImputationStep,
       timelineImputationStep,
@@ -394,6 +397,8 @@ export default function App() {
       filters.selectedCategoryIndex,
       timelineCategoryIndex,
       filters.priceFilter,
+      filters.reasoningFilter,
+      filters.weightsFilter,
       filters.sortBy,
       filters.rankingImputationStep,
       timelineImputationStep,
@@ -543,6 +548,15 @@ export default function App() {
     if (!wantFuture) return released;
     return [...released, ...scoredFutureModels];
   }, [filters.fullTimelineModels, scoredFutureModels, compareEffectiveScope]);
+
+  const filteredScopedReleasedModels = useMemo(() => {
+    if (filters.reasoningFilter === 'all' && filters.weightsFilter === 'all') {
+      return globalScopedReleasedModels;
+    }
+    return globalScopedReleasedModels.filter((m) =>
+      matchesModelAttributeFilters(m, filters.reasoningFilter, filters.weightsFilter)
+    );
+  }, [globalScopedReleasedModels, filters.reasoningFilter, filters.weightsFilter]);
 
   const compareRankedModels = useMemo(
     () => filters.weightedDataset.newModels,
@@ -1059,8 +1073,8 @@ export default function App() {
                             ? 'Zukunfts-Modelle besitzen noch keine geschätzten Erscheinungsdaten/Punktzahlen – Zeitreihe zeigt ersatzweise Gegenwart (Top 30).'
                             : 'Future rumored models have no estimated release dates/scores yet — Timeline shows Present (Top 30) as fallback.'
                           : lang === 'de'
-                          ? `Ohne Vergangenheit aktiv (${globalScopedReleasedModels.length} Modelle) – für die gesamte Zeitreihe oben „Vergangenheit“ zuschalten.`
-                          : `Past hidden (${globalScopedReleasedModels.length} models) — toggle "Past" in the top bar for the full timeline.`}
+                          ? `Ohne Vergangenheit aktiv (${filteredScopedReleasedModels.length} Modelle) – für die gesamte Zeitreihe oben „Vergangenheit“ zuschalten.`
+                          : `Past hidden (${filteredScopedReleasedModels.length} models) — toggle "Past" in the top bar for the full timeline.`}
                       </span>
                       <button
                         type="button"
@@ -1072,8 +1086,8 @@ export default function App() {
                     </div>
                   )}
                   <TimelineScatterplot
-                    models={globalScopedReleasedModels}
-                    allModels={globalScopedReleasedModels}
+                    models={filteredScopedReleasedModels}
+                    allModels={filteredScopedReleasedModels}
                     scoreMode={timelineScoreMode}
                     onScoreModeChange={handleTimelineScoreModeChange}
                     selectedCategoryIndex={timelineCategoryIndex}
@@ -1110,6 +1124,10 @@ export default function App() {
                     onOpenImputationMethodology={handleOpenImputationMethodology}
                     hideHeaderControls={true}
                     row33Meta={syncAuth.loadedData.headerMeta?.row33}
+                    reasoningFilter={filters.reasoningFilter}
+                    onReasoningFilterChange={filters.setReasoningFilter}
+                    weightsFilter={filters.weightsFilter}
+                    onWeightsFilterChange={filters.setWeightsFilter}
                   />
                 </Suspense>
               </AppErrorBoundary>
@@ -1146,8 +1164,8 @@ export default function App() {
                             ? 'Zukunfts-Modelle besitzen noch keine geschätzten Benchmark-Punktzahlen – Analyse zeigt ersatzweise Gegenwart (Top 30).'
                             : 'Future rumored models have no estimated benchmark scores yet — Analysis shows Present (Top 30) as fallback.'
                           : lang === 'de'
-                          ? `Ohne Vergangenheit aktiv (${globalScopedReleasedModels.length} Modelle) – für Korrelationen über alle Modelle oben „Vergangenheit“ zuschalten.`
-                          : `Past hidden (${globalScopedReleasedModels.length} models) — toggle "Past" in the top bar to correlate across all historical models.`}
+                          ? `Ohne Vergangenheit aktiv (${filteredScopedReleasedModels.length} Modelle) – für Korrelationen über alle Modelle oben „Vergangenheit“ zuschalten.`
+                          : `Past hidden (${filteredScopedReleasedModels.length} models) — toggle "Past" in the top bar to correlate across all historical models.`}
                       </span>
                       <button
                         type="button"
@@ -1159,8 +1177,8 @@ export default function App() {
                     </div>
                   )}
                   <CorrelationsScatterplot
-                    models={globalScopedReleasedModels}
-                    allModels={globalScopedReleasedModels}
+                    models={filteredScopedReleasedModels}
+                    allModels={filteredScopedReleasedModels}
                     onScrollToParagraph={scrollToParagraph}
                     onScrollToFinalScores={scrollToFinalScores}
                     lang={lang}
@@ -1182,6 +1200,10 @@ export default function App() {
                     onImputationStepChange={handleCorrelationsImputationStepChange}
                     onOpenImputationMethodology={handleOpenImputationMethodology}
                     hideHeaderControls={true}
+                    reasoningFilter={filters.reasoningFilter}
+                    onReasoningFilterChange={filters.setReasoningFilter}
+                    weightsFilter={filters.weightsFilter}
+                    onWeightsFilterChange={filters.setWeightsFilter}
                   />
                 </Suspense>
               </AppErrorBoundary>
@@ -1275,6 +1297,10 @@ export default function App() {
                   showAdvanced={filters.showAdvanced}
                   selectedCompany={filters.selectedCompany}
                   onSelectCompany={filters.setSelectedCompany}
+                  reasoningFilter={filters.reasoningFilter}
+                  onReasoningFilterChange={filters.setReasoningFilter}
+                  weightsFilter={filters.weightsFilter}
+                  onWeightsFilterChange={filters.setWeightsFilter}
                 />
 
                 <div className="w-full">
@@ -1308,6 +1334,7 @@ export default function App() {
                     isPreTranslatedRetiredCategoryNames={isPreTranslatedRetiredCategoryNames}
                     row33Meta={syncAuth.loadedData.headerMeta?.row33}
                     onScrollToParagraph={scrollToParagraph}
+                    onNavigateToGlossaryTerm={navigateToGlossaryTerm}
                     compareSelectedIds={compareSelectedIds}
                     onToggleCompareModel={handleToggleCompareModel}
                     onOpenCompareView={handleOpenCompareFromRanking}

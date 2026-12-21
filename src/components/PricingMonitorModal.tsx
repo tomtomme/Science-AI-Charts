@@ -82,7 +82,9 @@ import {
   decimalsToPattern,
   formatCreatorColC,
   formatExactScore,
+  formatImputedComparison,
   formatMonitorTimestamp,
+  readImputedScoreFromSheetRow,
 } from './monitor/monitorTypes';
 import { BillingAndHiddenCostsSection } from './monitor/BillingAndHiddenCostsSection';
 import { PlansOverviewGrid } from './monitor/PlansOverviewGrid';
@@ -109,6 +111,7 @@ import { SheetNotesDiffSection } from './monitor/SheetNotesDiffSection';
 import { HistoricalChatLinkAuditSection } from './monitor/HistoricalChatLinkAuditSection';
 import { OpenWeightsAuditSection } from './monitor/OpenWeightsAuditSection';
 import { ReasoningLevelAuditSection } from './monitor/ReasoningLevelAuditSection';
+import { ArchitectureAuditSection } from './monitor/ArchitectureAuditSection';
 import { FreeApiCheckReport, FreeApiDiffItem } from '../types/freeApiMonitor';
 import { resolveFreeApiSheetColumns } from '../services/freeApiMonitorService';
 import {
@@ -288,7 +291,9 @@ function resolveSingleColTarget(params: {
   allowNewRowInsert: boolean;
   colIdx: number;
   rawByRow: Map<number, number | null>;
-  sheetRowByNumber: Map<number, { displayName: string }>;
+  imputedByRow?: Map<number, number | null>;
+  isIntegrityRawScale?: boolean;
+  sheetRowByNumber: Map<number, { displayName: string; isFuture?: boolean }>;
   boldMask?: boolean[][];
 }): ResolvedBenchmarkTarget {
   const overrideRow = params.overrides[params.sourceId];
@@ -299,25 +304,44 @@ function resolveSingleColTarget(params: {
       matchedDisplayName: params.sourceName,
       currentScore: null,
       currentIsBold: null,
+      imputedScore: null,
     };
   }
   if (typeof overrideRow === 'number' && overrideRow >= params.minHistoryRow) {
     const sheetModel = params.sheetRowByNumber.get(overrideRow);
     const maskCell = params.boldMask?.[overrideRow - 1]?.[params.colIdx];
+    const currentScore = params.rawByRow.get(overrideRow) ?? null;
+    const imputedScore =
+      currentScore === null && !sheetModel?.isFuture
+        ? params.imputedByRow?.get(overrideRow) ?? null
+        : null;
     return {
       sheetRowNumber: overrideRow,
       ...(params.allowNewRowInsert ? { isNewRowInsert: false } : {}),
       matchedDisplayName: sheetModel?.displayName || `Row ${overrideRow}`,
-      currentScore: params.rawByRow.get(overrideRow) ?? null,
+      currentScore,
       currentIsBold: typeof maskCell === 'boolean' ? maskCell : null,
+      imputedScore,
+      ...(params.isIntegrityRawScale ? { isIntegrityRawScale: true } : {}),
     };
   }
+  const defaultModel =
+    typeof params.defaultRow === 'number' ? params.sheetRowByNumber.get(params.defaultRow) : undefined;
+  const imputedScore =
+    params.defaultScore === null &&
+    typeof params.defaultRow === 'number' &&
+    params.defaultRow >= params.minHistoryRow &&
+    !defaultModel?.isFuture
+      ? params.imputedByRow?.get(params.defaultRow) ?? null
+      : null;
   return {
     sheetRowNumber: params.defaultRow,
     ...(params.allowNewRowInsert ? { isNewRowInsert: false } : {}),
     matchedDisplayName: params.defaultDisplayName,
     currentScore: params.defaultScore,
     currentIsBold: params.defaultIsBold,
+    imputedScore,
+    ...(params.isIntegrityRawScale ? { isIntegrityRawScale: true } : {}),
   };
 }
 
@@ -750,6 +774,75 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
     return map;
   }, [sheetRowsForPicker, loadedData.rawRows, layout, valsColIdx]);
 
+  const buildImputedByRow = useCallback(
+    (impColIdx: number | undefined, primaryColIdx: number | undefined, rawColIdx: number) => {
+      const map = new Map<number, number | null>();
+      const rawRows = loadedData.rawRows;
+      if (!rawRows) return map;
+      for (const m of sheetRowsForPicker) {
+        if (typeof m.sheetRowNumber === 'number' && !m.isFuture) {
+          const val = readImputedScoreFromSheetRow({
+            rawRow: rawRows[m.sheetRowNumber - 1],
+            impColIdx,
+            primaryColIdx,
+            rawColIdx,
+            parseCell: parseMonitorCellNumber,
+          });
+          if (val !== null) map.set(m.sheetRowNumber, val);
+        }
+      }
+      return map;
+    },
+    [sheetRowsForPicker, loadedData.rawRows]
+  );
+
+  const integrityImputedByRow = useMemo(
+    () => buildImputedByRow(layout?.colIntegrityImp, layout?.colIntegrity, integrityColIdx),
+    [buildImputedByRow, layout?.colIntegrityImp, layout?.colIntegrity, integrityColIdx]
+  );
+
+  const gdpxImputedByRow = useMemo(
+    () => buildImputedByRow(layout?.colTrickQuestionsImp, layout?.colTrickQuestions, gdpxColIdx),
+    [buildImputedByRow, layout?.colTrickQuestionsImp, layout?.colTrickQuestions, gdpxColIdx]
+  );
+
+  const valsImputedByRow = useMemo(
+    () => buildImputedByRow(layout?.colEconLegalImp, layout?.colEconLegal, valsColIdx),
+    [buildImputedByRow, layout?.colEconLegalImp, layout?.colEconLegal, valsColIdx]
+  );
+
+  const simpleBenchImputedByRow = useMemo(
+    () => buildImputedByRow(layout?.colTrickOldImp, layout?.colTrickOld, simpleBenchColIdx),
+    [buildImputedByRow, layout?.colTrickOldImp, layout?.colTrickOld, simpleBenchColIdx]
+  );
+
+  const getAaImputedScore = useCallback(
+    (rowNumber: number, metric: AaMetricKey): number | null => {
+      const rawRow = loadedData.rawRows?.[rowNumber - 1];
+      if (!rawRow || !layout) return null;
+      const colMap: Record<AaMetricKey, { imp?: number; primary?: number }> = {
+        iq: { imp: layout.colActCodeReasonImp, primary: layout.colActCodeReason },
+        nonHallucination: {
+          imp: layout.colNonHallucinationImp,
+          primary: layout.colNonHallucination,
+        },
+        accuracy: { imp: layout.colScienceKnowledgeImp, primary: layout.colScienceKnowledge },
+        mmmuPro: { imp: layout.colMmmuProOldImp, primary: layout.colMmmuProOld },
+        mlcr: { imp: layout.colMedReasoningImp, primary: layout.colMedReasoning },
+        excelAgent: { imp: layout.colExcelAgentImp, primary: layout.colExcelAgent },
+      };
+      const spec = colMap[metric];
+      return readImputedScoreFromSheetRow({
+        rawRow,
+        impColIdx: spec.imp,
+        primaryColIdx: spec.primary,
+        rawColIdx: aaColByMetric[metric],
+        parseCell: parseMonitorCellNumber,
+      });
+    },
+    [loadedData.rawRows, layout, aaColByMetric]
+  );
+
   const IGNORED_PRICING_STORAGE_KEY = 'science-ai-charts:ignored-pricing-models-v1';
   const [ignoredPriceModels, setIgnoredPriceModels] = useState<Record<string, string>>(() => {
     try {
@@ -911,6 +1004,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
             raw?.excelAgent
           ),
         };
+        const isFutureOverride = Boolean(sheetModel?.isFuture);
         const metricDiffs: AaMetricDiffItem[] = AA_METRIC_KEYS.map((metric) => {
           const liveScore = item.liveScores[metric];
           const currentScore = sheetScores[metric];
@@ -935,22 +1029,40 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
           } else {
             status = 'changed';
           }
-          return { metric, liveScore, currentScore, currentIsBold, status };
+          const imputedScore =
+            currentScore === null && liveScore !== null && !isFutureOverride
+              ? getAaImputedScore(overrideRow, metric)
+              : null;
+          return { metric, liveScore, currentScore, currentIsBold, imputedScore, status };
         });
         return {
           sheetRowNumber: overrideRow,
           matchedDisplayName: sheetModel?.displayName || `Row ${overrideRow}`,
-          isFutureRow: Boolean(sheetModel?.isFuture),
+          isFutureRow: isFutureOverride,
           metricDiffs,
         };
       }
       const defaultModel =
         typeof item.sheetRowNumber === 'number' ? sheetRowByNumber.get(item.sheetRowNumber) : undefined;
+      const isFutureDefault = Boolean(defaultModel?.isFuture);
+      const enrichedMetricDiffs: AaMetricDiffItem[] =
+        typeof item.sheetRowNumber === 'number' &&
+        item.sheetRowNumber >= minHistoryRow &&
+        !isFutureDefault
+          ? item.metricDiffs.map((md) =>
+              md.currentScore === null && md.liveScore !== null
+                ? {
+                    ...md,
+                    imputedScore: getAaImputedScore(item.sheetRowNumber as number, md.metric),
+                  }
+                : md
+            )
+          : item.metricDiffs;
       return {
         sheetRowNumber: item.sheetRowNumber,
         matchedDisplayName: item.matchedDisplayName,
-        isFutureRow: Boolean(defaultModel?.isFuture),
-        metricDiffs: item.metricDiffs,
+        isFutureRow: isFutureDefault,
+        metricDiffs: enrichedMetricDiffs,
       };
     },
     [
@@ -962,6 +1074,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       loadedData.boldMask,
       layout,
       aaColByMetric,
+      getAaImputedScore,
     ]
   );
 
@@ -1170,10 +1283,18 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         allowNewRowInsert: false,
         colIdx: gdpxColIdx,
         rawByRow: gdpxRawByRow,
+        imputedByRow: gdpxImputedByRow,
         sheetRowByNumber,
         boldMask: loadedData.boldMask,
       }),
-    [sheetRowByNumber, gdpxRawByRow, loadedData.boldMask, gdpxColIdx, minHistoryRow]
+    [
+      sheetRowByNumber,
+      gdpxRawByRow,
+      gdpxImputedByRow,
+      loadedData.boldMask,
+      gdpxColIdx,
+      minHistoryRow,
+    ]
   );
 
   const resolveValsTarget = useCallback(
@@ -1190,10 +1311,18 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         allowNewRowInsert: true,
         colIdx: valsColIdx,
         rawByRow: valsRawByRow,
+        imputedByRow: item.archiveOnlyVersion ? undefined : valsImputedByRow,
         sheetRowByNumber,
         boldMask: loadedData.boldMask,
       }),
-    [sheetRowByNumber, valsRawByRow, loadedData.boldMask, valsColIdx, minHistoryRow]
+    [
+      sheetRowByNumber,
+      valsRawByRow,
+      valsImputedByRow,
+      loadedData.boldMask,
+      valsColIdx,
+      minHistoryRow,
+    ]
   );
 
   const resolveSimpleBenchTarget = useCallback(
@@ -1210,10 +1339,18 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         allowNewRowInsert: true,
         colIdx: simpleBenchColIdx,
         rawByRow: simpleBenchRawByRow,
+        imputedByRow: simpleBenchImputedByRow,
         sheetRowByNumber,
         boldMask: loadedData.boldMask,
       }),
-    [sheetRowByNumber, simpleBenchRawByRow, loadedData.boldMask, simpleBenchColIdx, minHistoryRow]
+    [
+      sheetRowByNumber,
+      simpleBenchRawByRow,
+      simpleBenchImputedByRow,
+      loadedData.boldMask,
+      simpleBenchColIdx,
+      minHistoryRow,
+    ]
   );
 
   const resolveIntegrityTarget = useCallback(
@@ -1230,10 +1367,19 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         allowNewRowInsert: false,
         colIdx: integrityColIdx,
         rawByRow: integrityColByRow,
+        imputedByRow: integrityImputedByRow,
+        isIntegrityRawScale: item.isRescaled !== true,
         sheetRowByNumber,
         boldMask: loadedData.boldMask,
       }),
-    [sheetRowByNumber, integrityColByRow, loadedData.boldMask, integrityColIdx, minHistoryRow]
+    [
+      sheetRowByNumber,
+      integrityColByRow,
+      integrityImputedByRow,
+      loadedData.boldMask,
+      integrityColIdx,
+      minHistoryRow,
+    ]
   );
 
   const getSheetRowInfo = useCallback(
@@ -1897,6 +2043,33 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
           : lang === 'de'
           ? '(leer)'
           : '(empty)';
+      let imputedComparisonNote: string | undefined;
+      let imputedIsLargeDiff: boolean | undefined;
+      if (
+        params.target.currentScore === null &&
+        !isFutureForecastRow &&
+        typeof params.target.imputedScore === 'number' &&
+        Number.isFinite(params.target.imputedScore)
+      ) {
+        const cmp = formatImputedComparison(params.target.imputedScore, params.liveScore, lang, {
+          rescaleLiveIntegrityRaw: params.target.isIntegrityRawScale,
+          decimals: params.target.isIntegrityRawScale ? 1 : Math.max(1, scoreDec),
+        });
+        const impStr = formatExactScore(cmp.imputedScore, lang, cmp.displayDecimals);
+        const liveCmpStr = formatExactScore(cmp.comparableLiveScore, lang, cmp.displayDecimals);
+        imputedIsLargeDiff = cmp.isLargeDiff;
+        if (cmp.isIntegrityRescaled) {
+          imputedComparisonNote =
+            lang === 'de'
+              ? `Bisher imputiert (0–100): ${impStr} → ${liveCmpStr} (Δ ${cmp.pointFormatted} Pkt. / ${cmp.pctFormatted})`
+              : `Previously imputed (0–100): ${impStr} → ${liveCmpStr} (Δ ${cmp.pointFormatted} pts / ${cmp.pctFormatted})`;
+        } else {
+          imputedComparisonNote =
+            lang === 'de'
+              ? `Bisher imputiert: ${impStr} → ${liveCmpStr} (Δ ${cmp.pointFormatted} Pkt. / ${cmp.pctFormatted})`
+              : `Previously imputed: ${impStr} → ${liveCmpStr} (Δ ${cmp.pointFormatted} pts / ${cmp.pctFormatted})`;
+        }
+      }
       const shouldBold = Boolean(params.applyBold || isFutureForecastRow);
       changes.push({
         cellRef: `${params.colLetter}${params.target.sheetRowNumber}`,
@@ -1907,6 +2080,9 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         beforeIsBold: isFutureForecastRow ? false : params.target.currentIsBold,
         after: formatExactScore(params.liveScore, lang, scoreDec),
         ...(shouldBold ? { afterIsBold: true, applyBold: true } : {}),
+        ...(imputedComparisonNote
+          ? { imputedComparisonNote, imputedIsLargeDiff }
+          : {}),
         ...(isFutureForecastRow
           ? {
               clearForecastTint: true,
@@ -2075,6 +2251,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
             matchedDisplayName: target.matchedDisplayName,
             currentScore: mDiff.currentScore,
             currentIsBold: mDiff.currentIsBold,
+            imputedScore: mDiff.imputedScore,
           },
           previousSheetRowNumber: item.sheetRowNumber,
           hasSeparateRawCol: aaHasSeparateRaw[mDiff.metric],
@@ -4607,13 +4784,13 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                         : 'Maintenance & one-off audits'}
                     </span>
                     <span className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-400 shrink-0">
-                      3
+                      4
                     </span>
                   </span>
                   <span className="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:inline truncate">
                     {lang === 'de'
-                      ? 'Chat-Links · Open/Closed Weights · Reasoning Level & AA-Namen'
-                      : 'Chat links · Open/Closed Weights · Reasoning Level & AA names'}
+                      ? 'Chat-Links · Open/Closed Weights · Reasoning Level · Architektur'
+                      : 'Chat links · Open/Closed Weights · Reasoning Level · Architecture'}
                   </span>
                 </button>
 
@@ -4657,6 +4834,23 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                       rawRows={loadedData.rawRows}
                       columnLayout={loadedData.columnLayout}
                       activeSpreadsheetId={activeSpreadsheetId}
+                      activeSheetTitle={loadedData.activeSheetTitle}
+                      accessToken={accessToken}
+                      isSheetsConnected={isSheetsConnected}
+                      apiAvailable={showBackendControls}
+                      onRefreshFromSheets={onRefreshFromSheets}
+                      onSheetsAuthExpired={onSheetsAuthExpired}
+                      onWriteSuccess={handleChildWriteSuccess}
+                      onWriteError={handleChildWriteError}
+                    />
+
+                    <ArchitectureAuditSection
+                      lang={lang}
+                      models={loadedData.allModels}
+                      rawRows={loadedData.rawRows}
+                      columnLayout={loadedData.columnLayout}
+                      activeSpreadsheetId={activeSpreadsheetId}
+                      activeSheetId={loadedData.activeSheetId}
                       activeSheetTitle={loadedData.activeSheetTitle}
                       accessToken={accessToken}
                       isSheetsConnected={isSheetsConnected}

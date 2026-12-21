@@ -1,8 +1,10 @@
 import React from 'react';
 import { Search, X } from 'lucide-react';
 import { Language, TRANSLATIONS } from '../utils/i18n';
+import { ReasoningFilter, WeightsFilter } from '../types';
 import { TIMELINE_MAIN_LAB_LEVELS, getBrandColorForEntity } from '../data/labLevels';
 import { Tooltip } from './Tooltip';
+import { ModelAttributeFilterControls } from './ModelAttributeFilterControls';
 
 interface SearchBarProps {
   value: string;
@@ -14,6 +16,10 @@ interface SearchBarProps {
   showAdvanced?: boolean;
   selectedCompany?: string | null;
   onSelectCompany?: (company: string | null) => void;
+  reasoningFilter?: ReasoningFilter;
+  onReasoningFilterChange?: (next: ReasoningFilter) => void;
+  weightsFilter?: WeightsFilter;
+  onWeightsFilterChange?: (next: WeightsFilter) => void;
 }
 
 export const SearchBar: React.FC<SearchBarProps> = React.memo(({
@@ -26,6 +32,10 @@ export const SearchBar: React.FC<SearchBarProps> = React.memo(({
   showAdvanced = false,
   selectedCompany,
   onSelectCompany,
+  reasoningFilter = 'all',
+  onReasoningFilterChange,
+  weightsFilter = 'all',
+  onWeightsFilterChange,
 }) => {
   const t = TRANSLATIONS[lang];
 
@@ -35,7 +45,8 @@ export const SearchBar: React.FC<SearchBarProps> = React.memo(({
   const companyBadgeColor = getBrandColorForEntity(selectedCompany) || '#2563eb';
 
   return (
-    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-2 sm:p-2.5 xl:px-2.5 xl:py-1.5 shadow-2xs flex flex-wrap xl:flex-nowrap items-center justify-between gap-2 xl:gap-2 w-full min-w-0">
+    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-2 sm:p-2.5 xl:px-2.5 xl:py-1.5 shadow-2xs flex flex-col gap-2 w-full min-w-0">
+      <div className="flex flex-wrap xl:flex-nowrap items-center justify-between gap-2 w-full min-w-0">
       {/* 1. Freitextfilter (links) */}
       <div className="order-1 relative w-full md:w-[300px] xl:w-[165px] 2xl:w-[220px] flex items-center shrink-0 min-w-0">
         <Tooltip
@@ -139,6 +150,33 @@ export const SearchBar: React.FC<SearchBarProps> = React.memo(({
           )}
         </div>
       </div>
+      </div>
+
+      {/* 3. Reasoning- & Weights-Filterzeile */}
+      {onReasoningFilterChange && onWeightsFilterChange && (
+        <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
+          <ModelAttributeFilterControls
+            lang={lang}
+            reasoningFilter={reasoningFilter}
+            onReasoningFilterChange={onReasoningFilterChange}
+            weightsFilter={weightsFilter}
+            onWeightsFilterChange={onWeightsFilterChange}
+            compact={true}
+          />
+          {(reasoningFilter !== 'all' || weightsFilter !== 'all') && (
+            <button
+              type="button"
+              onClick={() => {
+                onReasoningFilterChange('all');
+                onWeightsFilterChange('all');
+              }}
+              className="text-xs font-mono font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer shrink-0"
+            >
+              {lang === 'de' ? 'Attribute zurücksetzen' : 'Reset attributes'}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 });

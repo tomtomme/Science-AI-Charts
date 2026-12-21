@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useRef, useEffect, useCallback, useDeferredValue, memo } from 'react';
 import { ExternalLink, TrendingUp, Calendar, Building2, Plus, Minus, Sparkles, Layers, EyeOff, ArrowLeftRight } from 'lucide-react';
-import { ModelRecord, RegressionType, ScoreMode, TimelineDataPoint, Row33Metadata } from '../types';
+import { ModelRecord, ReasoningFilter, RegressionType, ScoreMode, TimelineDataPoint, Row33Metadata, WeightsFilter } from '../types';
 import { BENCHMARK_COMPONENTS, FINAL_SCORE_TOOLTIP_DESCRIPTION, RETIRED_TIMELINE_BENCHMARKS, formatSourceLinkHost, getBenchmarkCategoryLabel, getCompositeScoreLabel, resolveBenchmarkSourceMeta } from '../data/benchmarks';
 import { calculateMultiLevelRegression, calculateRegression, extractFrontierPoints, isMultiLevelSupported } from '../utils/mathRegression';
 import { DEFAULT_TIMELINE_LAB_LEVELS, TIMELINE_MAIN_LAB_LEVELS, TimelineLabLevel } from '../data/labLevels';
@@ -9,6 +9,7 @@ import { parseIsoDateToUtcMs, getPreferredScrollBehavior } from '../utils/dateUt
 import { toSafeHttpUrl } from '../utils/urlSafety';
 import { Tooltip } from './Tooltip';
 import { RegressionModelControls } from './RegressionModelControls';
+import { ModelAttributeFilterControls } from './ModelAttributeFilterControls';
 import { SampleSizeDeltaBadge, UnifiedImputationSlider } from './UnifiedImputationSlider';
 import { ChartExportMenu } from './ChartExportMenu';
 import { TRANSLATIONS } from '../utils/i18n';
@@ -69,6 +70,10 @@ interface TimelineScatterplotProps {
   hideHeaderControls?: boolean;
   row33Meta?: Row33Metadata;
   isAllWeightsZero?: boolean;
+  reasoningFilter?: ReasoningFilter;
+  onReasoningFilterChange?: (next: ReasoningFilter) => void;
+  weightsFilter?: WeightsFilter;
+  onWeightsFilterChange?: (next: WeightsFilter) => void;
 }
 
 const REGRESSION_OPTIONS = TIMELINE_REGRESSION_OPTIONS;
@@ -776,6 +781,10 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
   hideHeaderControls = false,
   row33Meta,
   isAllWeightsZero = false,
+  reasoningFilter = 'all',
+  onReasoningFilterChange,
+  weightsFilter = 'all',
+  onWeightsFilterChange,
 }) => {
   // Regression Model state with controlled/internal fallbacks
   const [internalRegressionIndex, setInternalRegressionIndex] = useState<number>(DEFAULT_TIMELINE_REGRESSION_INDEX);
@@ -2085,6 +2094,32 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
             )}
           </div>
         </div>
+
+        {/* Model Attribute Filters (Reasoning Yes/No & Weights Open/Closed) */}
+        {onReasoningFilterChange && onWeightsFilterChange && (
+          <div className="px-2.5 sm:px-4 py-1.5 bg-slate-50/40 dark:bg-slate-950/30 border-b border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
+            <ModelAttributeFilterControls
+              lang={lang}
+              reasoningFilter={reasoningFilter}
+              onReasoningFilterChange={onReasoningFilterChange}
+              weightsFilter={weightsFilter}
+              onWeightsFilterChange={onWeightsFilterChange}
+              compact={true}
+            />
+            {(reasoningFilter !== 'all' || weightsFilter !== 'all') && (
+              <button
+                type="button"
+                onClick={() => {
+                  onReasoningFilterChange('all');
+                  onWeightsFilterChange('all');
+                }}
+                className="text-xs font-mono font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer shrink-0"
+              >
+                {lang === 'de' ? 'Attribute zurücksetzen' : 'Reset attributes'}
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Multi-Level Lab Company Selector Pills (active when Multi-level is ON) */}
         {isMultiLevelActive && (

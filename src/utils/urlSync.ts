@@ -4,8 +4,10 @@ import {
   ModelEra,
   ModelScope,
   PriceFilter,
+  ReasoningFilter,
   ScoreMode,
   SortField,
+  WeightsFilter,
 } from '../types';
 import { Language } from './i18n';
 import {
@@ -24,6 +26,8 @@ export interface AppUrlState {
   era: ModelScope | null;
   categoryIndex: number | null;
   priceFilter: PriceFilter | null;
+  reasoningFilter: ReasoningFilter | null;
+  weightsFilter: WeightsFilter | null;
   sortBy: SortField | null;
   imputationStep: number | null;
   company: string | null;
@@ -46,6 +50,8 @@ export function readAppUrlState(): AppUrlState {
     era: null,
     categoryIndex: null,
     priceFilter: null,
+    reasoningFilter: null,
+    weightsFilter: null,
     sortBy: null,
     imputationStep: null,
     company: null,
@@ -114,6 +120,16 @@ export function readAppUrlState(): AppUrlState {
       rawPrice === 'paid'
     ) {
       defaults.priceFilter = rawPrice;
+    }
+
+    const rawReasoning = (params.get('reasoning') || '').trim().toLowerCase();
+    if (rawReasoning === 'yes' || rawReasoning === 'no' || rawReasoning === 'all') {
+      defaults.reasoningFilter = rawReasoning;
+    }
+
+    const rawWeightsFilter = (params.get('weights') || '').trim().toLowerCase();
+    if (rawWeightsFilter === 'open' || rawWeightsFilter === 'closed' || rawWeightsFilter === 'all') {
+      defaults.weightsFilter = rawWeightsFilter;
     }
 
     const rawSort = (params.get('sort') || '').trim().toLowerCase();
@@ -196,6 +212,8 @@ export interface UrlSyncInput {
   selectedCategoryIndex: number;
   timelineCategoryIndex: number;
   priceFilter: PriceFilter;
+  reasoningFilter: ReasoningFilter;
+  weightsFilter: WeightsFilter;
   sortBy: SortField;
   rankingImputationStep: number;
   timelineImputationStep: number;
@@ -231,6 +249,20 @@ export function buildCanonicalSearchParams(input: UrlSyncInput): URLSearchParams
     const ordered = VALID_ERAS.filter((e) => input.activeScope.includes(e));
     if (ordered.length > 0) {
       params.set('era', ordered.join(','));
+    }
+  }
+
+  if (
+    input.activeTab === 'benchmark' &&
+    (input.benchmarkView === 'barchart' ||
+      input.benchmarkView === 'timeline' ||
+      input.benchmarkView === 'correlations')
+  ) {
+    if (input.reasoningFilter !== 'all') {
+      params.set('reasoning', input.reasoningFilter);
+    }
+    if (input.weightsFilter !== 'all') {
+      params.set('weights', input.weightsFilter);
     }
   }
 
