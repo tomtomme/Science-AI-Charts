@@ -167,6 +167,15 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
 
   const activeRegression = CORRELATION_REGRESSION_OPTIONS[regressionIndex] || CORRELATION_REGRESSION_OPTIONS[0];
   const scope: 'all' | 'frontier' = activeRegression.id === 'frontier' ? 'frontier' : 'all';
+  const imputationMode =
+    plot1Mode === 'scatter' &&
+    plot2Mode === 'scatter' &&
+    plot1XDimIndex >= 1 &&
+    plot1YDimIndex >= 1 &&
+    plot2XDimIndex >= 1 &&
+    plot2YDimIndex >= 1
+      ? 'single'
+      : 'composite';
 
   // Switch heatmap metric automatically: Spearman ρ for non-linear models (default), Pearson r only for linear model
   const isLinearRegression = activeRegression.id === 'linear';
@@ -389,6 +398,7 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
               step={imputationStep}
               onChange={handleImputationStepChange}
               lang={lang}
+              mode={imputationMode}
               onOpenImputationMethodology={onOpenImputationMethodology}
               tooltipAlign="left"
             />
@@ -438,6 +448,7 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
               step={imputationStep}
               onChange={handleImputationStepChange}
               lang={lang}
+              mode={imputationMode}
               onOpenImputationMethodology={onOpenImputationMethodology}
               tooltipAlign="left"
               compact={true}

@@ -30,6 +30,9 @@ export interface CorrelationPoint {
   isBlind?: boolean;
   isFuture?: boolean;
   expectedRelease?: string;
+  xIsImputed?: boolean;
+  yIsImputed?: boolean;
+  measuredCount?: number;
 }
 
 export interface CorrelationMetricResult {
@@ -160,12 +163,12 @@ export const CORRELATION_DIMENSIONS: CorrelationDimension[] = [
 
 /**
  * Evaluates a CorrelationDimension for a maximum allowed number of imputed benchmarks (maxImputed in 0..9):
- * - maxImputed === 0 : Pure raw measurements only (0 imputed). Future forecast models are excluded.
+ * - Future forecast models are always returned when present (controlled solely by the Future era filter).
+ * - maxImputed === 0 : Pure raw measurements only (0 imputed) for released models.
  *                      For the Final Score composite, requires all 9/9 measured;
  *                      for individual sub-benchmarks, requires that specific sub-benchmark to be measured raw.
  * - maxImputed 1..9  : Includes raw measurements plus imputed estimates for models with at most maxImputed
- *                      imputed benchmarks out of 9 (i.e., at least 9 - maxImputed active benchmarks measured raw),
- *                      plus Future forecast models.
+ *                      imputed benchmarks out of 9 (i.e., at least 9 - maxImputed active benchmarks measured raw).
  * Strictly monotonic: any model included at maxImputed = k-1 is guaranteed to be included at maxImputed = k.
  */
 export function evaluateCorrelationDimensionAtStep(
@@ -173,13 +176,12 @@ export function evaluateCorrelationDimensionAtStep(
   m: ModelRecord,
   maxImputed: number
 ): number | null {
-  const clampedMax = Math.max(0, Math.min(9, Math.round(maxImputed)));
-
-  // Future forecast models are purely estimated -> consistently hidden at 0 imputed
-  if (m.isFuture && clampedMax === 0) {
-    return null;
+  // Future forecast models are controlled solely by the Future era toggle, never hidden by the imputation slider
+  if (m.isFuture) {
+    return dim.getValue(m, 'imputed');
   }
 
+  const clampedMax = Math.max(0, Math.min(9, Math.round(maxImputed)));
   const rawMeasuredCount = countActiveRawSubBenchmarks(m);
 
   // Composite score: index 0 = Final Score (9 active benchmarks)
@@ -188,7 +190,7 @@ export function evaluateCorrelationDimensionAtStep(
       return computePartialRawComposite(m, 9);
     }
     const minMeasuredRequired = 9 - clampedMax;
-    if (!m.isFuture && rawMeasuredCount < minMeasuredRequired) return null;
+    if (rawMeasuredCount < minMeasuredRequired) return null;
     return dim.getValue(m, 'imputed');
   }
 
@@ -196,7 +198,7 @@ export function evaluateCorrelationDimensionAtStep(
   const rawVal = dim.getValue(m, 'raw');
   const hasRawVal = typeof rawVal === 'number' && !isNaN(rawVal);
 
-  // Pure raw values are always valid at every threshold 0..9 (for non-future models)
+  // Pure raw values are always valid at every threshold 0..9
   if (hasRawVal) {
     return rawVal;
   }
@@ -206,9 +208,9 @@ export function evaluateCorrelationDimensionAtStep(
     return null;
   }
 
-  // Allow imputed estimate if future forecast or model has at least (9 - maxImputed) active benchmarks measured raw
+  // Allow imputed estimate if model has at least (9 - maxImputed) active benchmarks measured raw
   const minMeasuredRequired = 9 - clampedMax;
-  if (!m.isFuture && rawMeasuredCount < minMeasuredRequired) return null;
+  if (rawMeasuredCount < minMeasuredRequired) return null;
   return dim.getValue(m, 'imputed');
 }
 

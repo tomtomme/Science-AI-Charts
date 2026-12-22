@@ -15,8 +15,13 @@ import type {
 const OPENROUTER_MODELS_URL = 'https://openrouter.ai/api/v1/models';
 const CATALOG_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
 const HF_CONFIG_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
-const HF_FETCH_CONCURRENCY = 6;
-const GEMINI_BATCH_SIZE = 35;
+const HF_FETCH_CONCURRENCY = 12;
+const HF_FETCH_TIMEOUT_MS = 4_500;
+const HF_STAGE_BUDGET_MS = 35_000;
+const TOTAL_AUDIT_BUDGET_MS = 85_000;
+const GEMINI_BATCH_SIZE = 60;
+const GEMINI_CONCURRENCY = 2;
+const GEMINI_CALL_TIMEOUT_MS = 22_000;
 const AUDIT_GEMINI_MODELS = ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.5-flash-lite'] as const;
 
 interface OrCatalogCache {
@@ -120,7 +125,7 @@ async function getOpenRouterHfCatalog(): Promise<OrCatalogCache> {
         OPENROUTER_MODELS_URL,
         'ScienceAICharts/1.0',
         'application/json',
-        14_000
+        10_000
       );
       if (raw) {
         const parsed = JSON.parse(raw) as {
@@ -289,7 +294,12 @@ async function fetchAndClassifyHfConfig(hfId: string): Promise<HfConfigCacheEntr
   }
   try {
     const url = `https://huggingface.co/${encodeURI(hfId)}/raw/main/config.json`;
-    const raw = await fetchTextWithTimeout(url, 'ScienceAICharts/1.0', 'application/json', 6_500);
+    const raw = await fetchTextWithTimeout(
+      url,
+      'ScienceAICharts/1.0',
+      'application/json',
+      HF_FETCH_TIMEOUT_MS
+    );
     if (!raw) {
       hfConfigCache.set(hfId, { fetchedAt: Date.now(), result: null });
       return null;
@@ -672,8 +682,36 @@ const GEMINI_ARCH_SCHEMA = {
   required: ['decisions'],
 };
 
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+  });
+  return Promise.race([promise, timeoutPromise]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
+
+function isKnownUndisclosedClosedModel(row: ArchitectureAuditInputRow): boolean {
+  if (row.openWeights === true) return false;
+  const nameLow = `${row.displayName || ''} ${row.aaModelName || ''} ${row.apiModelName || ''}`.toLowerCase();
+  if (/\bgpt[-\s]?oss\b/.test(nameLow)) return false;
+  if (/\bgemini\s*1\.5\b/.test(nameLow)) return false;
+  if (/\b(moe|looped|dense)\b/.test(nameLow)) return false;
+  return (
+    /\bclaude\s*(?:instant|[1-5]|opus|sonnet|haiku)\b/.test(nameLow) ||
+    /\bgpt[-\s]?(?:4|4o|4\.1|4\.5|5(?:\.\d+)?)\b/.test(nameLow) ||
+    /\bo[134](?:[-\s]?(?:mini|pro|preview|high|low|medium))?\b/.test(nameLow) ||
+    /\bgemini\s*(?:2|2\.5|3(?:\.\d+)?)\b/.test(nameLow) ||
+    /\bgrok[-\s]?(?:1\.5|2|3|4(?:\.\d+)?)\b/.test(nameLow) ||
+    /\bamazon\s+nova\b|\bnova\s+(?:micro|lite|pro|premier)\b/.test(nameLow) ||
+    /\bperplexity\s+sonar\b|\bsonar[-\s]?(?:pro|reasoning|deep)\b/.test(nameLow)
+  );
+}
+
 async function classifyRemainingWithGemini(
-  unresolvedRows: ArchitectureAuditInputRow[]
+  unresolvedRows: ArchitectureAuditInputRow[],
+  deadlineMs: number
 ): Promise<
   Map<
     number,
@@ -694,24 +732,34 @@ async function classifyRemainingWithGemini(
       reasonEn: string;
     }
   >();
-  if (unresolvedRows.length === 0) return results;
+  if (unresolvedRows.length === 0 || Date.now() >= deadlineMs) return results;
 
   const ai = getOptionalGeminiClient();
   if (!ai) return results;
 
+  const batches: ArchitectureAuditInputRow[][] = [];
   for (let start = 0; start < unresolvedRows.length; start += GEMINI_BATCH_SIZE) {
-    const batch = unresolvedRows.slice(start, start + GEMINI_BATCH_SIZE);
-    const compactPayload = batch.map((r) => ({
-      sheetRowNumber: r.sheetRowNumber,
-      name: r.displayName,
-      company: r.companyName,
-      releaseDate: r.releaseDate || '',
-      openWeights: r.openWeights,
-      apiModelName: r.apiModelName || '',
-      storyline: (r.storyline || '').slice(0, 140),
-    }));
+    batches.push(unresolvedRows.slice(start, start + GEMINI_BATCH_SIZE));
+  }
 
-    const prompt = `Classify the neural network architecture of each AI language model below into one of:
+  let cursor = 0;
+  const workers = Array.from(
+    { length: Math.min(GEMINI_CONCURRENCY, batches.length) },
+    async () => {
+      while (cursor < batches.length) {
+        if (Date.now() >= deadlineMs) return;
+        const batch = batches[cursor++];
+        const compactPayload = batch.map((r) => ({
+          sheetRowNumber: r.sheetRowNumber,
+          name: r.displayName,
+          company: r.companyName,
+          releaseDate: r.releaseDate || '',
+          openWeights: r.openWeights,
+          apiModelName: r.apiModelName || '',
+          storyline: (r.storyline || '').slice(0, 120),
+        }));
+
+        const prompt = `Classify the neural network architecture of each AI language model below into one of:
 - "Dense": Officially confirmed Dense Transformer (all parameters active per token)
 - "Dense-Looped": Officially confirmed Looped / Recurrent-Depth Dense Transformer
 - "MoE": Officially confirmed Mixture-of-Experts (Sparse MoE)
@@ -729,68 +777,81 @@ ${JSON.stringify(compactPayload)}
 
 Return strictly JSON matching the schema.`;
 
-    for (const modelName of AUDIT_GEMINI_MODELS) {
-      try {
-        const interaction = await ai.interactions.create({
-          model: modelName,
-          input: prompt,
-          system_instruction:
-            'You are a rigorous AI architecture registry curator. Only assign Dense, Dense-Looped, MoE, or MoE-Looped when officially confirmed; otherwise strictly return Unknown. Return valid JSON only.',
-          generation_config: { thinking_level: 'low' },
-          response_format: {
-            type: 'text',
-            mime_type: 'application/json',
-            schema: GEMINI_ARCH_SCHEMA as unknown as Record<string, unknown>,
-          },
-          store: false,
-        });
+        for (const modelName of AUDIT_GEMINI_MODELS) {
+          const remainingMs = deadlineMs - Date.now();
+          if (remainingMs < 3_000) return;
+          const callTimeoutMs = Math.min(GEMINI_CALL_TIMEOUT_MS, remainingMs);
+          try {
+            const interaction = await withTimeout(
+              ai.interactions.create({
+                model: modelName,
+                input: prompt,
+                system_instruction:
+                  'You are a rigorous AI architecture registry curator. Only assign Dense, Dense-Looped, MoE, or MoE-Looped when officially confirmed; otherwise strictly return Unknown. Return valid JSON only.',
+                generation_config: { thinking_level: 'low' },
+                response_format: {
+                  type: 'text',
+                  mime_type: 'application/json',
+                  schema: GEMINI_ARCH_SCHEMA as unknown as Record<string, unknown>,
+                },
+                store: false,
+              }),
+              callTimeoutMs,
+              `Gemini architecture batch (${modelName})`
+            );
 
-        const rawText = interaction.output_text || '';
-        const parsed = extractJsonObject(rawText);
-        const list = Array.isArray(parsed?.decisions)
-          ? (parsed.decisions as Array<{
-              sheetRowNumber?: unknown;
-              architecture?: unknown;
-              confidence?: unknown;
-              reasonDe?: unknown;
-              reasonEn?: unknown;
-            }>)
-          : [];
+            const rawText = interaction.output_text || '';
+            const parsed = extractJsonObject(rawText);
+            const list = Array.isArray(parsed?.decisions)
+              ? (parsed.decisions as Array<{
+                  sheetRowNumber?: unknown;
+                  architecture?: unknown;
+                  confidence?: unknown;
+                  reasonDe?: unknown;
+                  reasonEn?: unknown;
+                }>)
+              : [];
 
-        if (list.length === 0) continue;
+            if (list.length === 0) continue;
 
-        for (const item of list) {
-          const rowNum = Number(item.sheetRowNumber);
-          if (!Number.isFinite(rowNum)) continue;
-          const archRaw = String(item.architecture || '').trim();
-          const normalized = normalizeArchitectureValue(archRaw);
-          const confRaw = String(item.confidence || 'low').toLowerCase();
-          const confidence: 'high' | 'medium' | 'low' =
-            confRaw === 'high' || confRaw === 'medium' ? confRaw : 'low';
-          // Discard low-confidence Gemini guesses so undisclosed closed models stay cleanly Unknown
-          const finalArch: '' | ModelArchitecture =
-            normalized && confidence !== 'low' ? normalized : '';
-          results.set(rowNum, {
-            architecture: finalArch,
-            confidence: finalArch ? confidence : 'low',
-            reasonDe:
-              String(item.reasonDe || '').trim() ||
-              (finalArch
-                ? `KI-Einschätzung: ${finalArch}`
-                : 'Architektur nicht öffentlich dokumentiert'),
-            reasonEn:
-              String(item.reasonEn || '').trim() ||
-              (finalArch
-                ? `AI assessment: ${finalArch}`
-                : 'Architecture not publicly disclosed'),
-          });
+            for (const item of list) {
+              const rowNum = Number(item.sheetRowNumber);
+              if (!Number.isFinite(rowNum)) continue;
+              const archRaw = String(item.architecture || '').trim();
+              const normalized = normalizeArchitectureValue(archRaw);
+              const confRaw = String(item.confidence || 'low').toLowerCase();
+              const confidence: 'high' | 'medium' | 'low' =
+                confRaw === 'high' || confRaw === 'medium' ? confRaw : 'low';
+              // Discard low-confidence Gemini guesses so undisclosed closed models stay cleanly Unknown
+              const finalArch: '' | ModelArchitecture =
+                normalized && confidence !== 'low' ? normalized : '';
+              results.set(rowNum, {
+                architecture: finalArch,
+                confidence: finalArch ? confidence : 'low',
+                reasonDe:
+                  String(item.reasonDe || '').trim() ||
+                  (finalArch
+                    ? `KI-Einschätzung: ${finalArch}`
+                    : 'Architektur nicht öffentlich dokumentiert'),
+                reasonEn:
+                  String(item.reasonEn || '').trim() ||
+                  (finalArch
+                    ? `AI assessment: ${finalArch}`
+                    : 'Architecture not publicly disclosed'),
+              });
+            }
+            break;
+          } catch (err) {
+            console.warn(
+              `[architectureAudit] ${modelName} failed:`,
+              err instanceof Error ? err.message : err
+            );
+          }
         }
-        break;
-      } catch {
-        // Try fallback model
       }
     }
-  }
+  );
+  await Promise.all(workers);
 
   return results;
 }
@@ -798,11 +859,14 @@ Return strictly JSON matching the schema.`;
 export async function auditModelArchitectures(
   rows: ArchitectureAuditInputRow[]
 ): Promise<ArchitectureAuditResponse> {
+  const startedAt = Date.now();
+  const totalDeadlineMs = startedAt + TOTAL_AUDIT_BUDGET_MS;
   const orCatalog = await getOpenRouterHfCatalog();
 
   const itemsByRow = new Map<number, ArchitectureAuditItem>();
   const hfCandidates: Array<{ row: ArchitectureAuditInputRow; hfId: string }> = [];
-  const unresolvedAfterFastStages: ArchitectureAuditInputRow[] = [];
+  const unresolvedForGemini: ArchitectureAuditInputRow[] = [];
+  const skippedClosedRows: ArchitectureAuditInputRow[] = [];
 
   for (const row of rows) {
     const currentNorm = normalizeArchitectureValue(row.currentValue);
@@ -825,6 +889,25 @@ export async function auditModelArchitectures(
       continue;
     }
 
+    // Fast path: check unambiguous deterministic rules first so we don't spend network calls on known families
+    const det = resolveDeterministicArchitecture(row);
+    if (det) {
+      itemsByRow.set(row.sheetRowNumber, {
+        sheetRowNumber: row.sheetRowNumber,
+        displayName: row.displayName,
+        companyName: row.companyName,
+        releaseDate: row.releaseDate,
+        openWeights: row.openWeights,
+        currentValue: currentNorm,
+        proposedValue: det.architecture,
+        confidence: det.confidence,
+        source: det.source,
+        reasonDe: det.reasonDe,
+        reasonEn: det.reasonEn,
+      });
+      continue;
+    }
+
     // Look up HF repo ID (direct link in Sheet OR OpenRouter catalog match)
     let hfId = extractDirectHfRepoId(row);
     if (!hfId) {
@@ -840,30 +923,16 @@ export async function auditModelArchitectures(
 
     if (hfId) {
       hfCandidates.push({ row, hfId });
+    } else if (isKnownUndisclosedClosedModel(row)) {
+      skippedClosedRows.push(row);
     } else {
-      const det = resolveDeterministicArchitecture(row);
-      if (det) {
-        itemsByRow.set(row.sheetRowNumber, {
-          sheetRowNumber: row.sheetRowNumber,
-          displayName: row.displayName,
-          companyName: row.companyName,
-          releaseDate: row.releaseDate,
-          openWeights: row.openWeights,
-          currentValue: currentNorm,
-          proposedValue: det.architecture,
-          confidence: det.confidence,
-          source: det.source,
-          reasonDe: det.reasonDe,
-          reasonEn: det.reasonEn,
-        });
-      } else {
-        unresolvedAfterFastStages.push(row);
-      }
+      unresolvedForGemini.push(row);
     }
   }
 
-  // Stage 1: Fetch Hugging Face config.json in bounded parallel batches
+  // Stage 2: Fetch Hugging Face config.json in bounded parallel batches under strict time budget
   if (hfCandidates.length > 0) {
+    const hfDeadlineMs = Math.min(Date.now() + HF_STAGE_BUDGET_MS, totalDeadlineMs - 20_000);
     let cursor = 0;
     const workers = Array.from(
       { length: Math.min(HF_FETCH_CONCURRENCY, hfCandidates.length) },
@@ -871,6 +940,11 @@ export async function auditModelArchitectures(
         while (cursor < hfCandidates.length) {
           const idx = cursor++;
           const { row, hfId } = hfCandidates[idx];
+          if (Date.now() >= hfDeadlineMs) {
+            if (isKnownUndisclosedClosedModel(row)) skippedClosedRows.push(row);
+            else unresolvedForGemini.push(row);
+            continue;
+          }
           const currentNorm = normalizeArchitectureValue(row.currentValue);
           const hfHit = await fetchAndClassifyHfConfig(hfId);
           if (hfHit) {
@@ -888,25 +962,10 @@ export async function auditModelArchitectures(
               reasonEn: hfHit.reasonEn,
               evidence: hfHit.evidence,
             });
+          } else if (isKnownUndisclosedClosedModel(row)) {
+            skippedClosedRows.push(row);
           } else {
-            const det = resolveDeterministicArchitecture(row);
-            if (det) {
-              itemsByRow.set(row.sheetRowNumber, {
-                sheetRowNumber: row.sheetRowNumber,
-                displayName: row.displayName,
-                companyName: row.companyName,
-                releaseDate: row.releaseDate,
-                openWeights: row.openWeights,
-                currentValue: currentNorm,
-                proposedValue: det.architecture,
-                confidence: det.confidence,
-                source: det.source,
-                reasonDe: det.reasonDe,
-                reasonEn: det.reasonEn,
-              });
-            } else {
-              unresolvedAfterFastStages.push(row);
-            }
+            unresolvedForGemini.push(row);
           }
         }
       }
@@ -914,10 +973,10 @@ export async function auditModelArchitectures(
     await Promise.all(workers);
   }
 
-  // Stage 4: Free-tier Gemini check only for unresolved rows (strictly returns Unknown for undisclosed closed models)
+  // Stage 3: Free-tier Gemini check only for remaining ambiguous rows under strict deadline
   let usedGeminiCount = 0;
-  const geminiMap = await classifyRemainingWithGemini(unresolvedAfterFastStages);
-  for (const row of unresolvedAfterFastStages) {
+  const geminiMap = await classifyRemainingWithGemini(unresolvedForGemini, totalDeadlineMs);
+  for (const row of unresolvedForGemini) {
     const currentNorm = normalizeArchitectureValue(row.currentValue);
     const g = geminiMap.get(row.sheetRowNumber);
     if (g && g.architecture) {
@@ -956,6 +1015,23 @@ export async function auditModelArchitectures(
             : 'Could not verify via HF/rules (set manually)',
       });
     }
+  }
+
+  for (const row of skippedClosedRows) {
+    const currentNorm = normalizeArchitectureValue(row.currentValue);
+    itemsByRow.set(row.sheetRowNumber, {
+      sheetRowNumber: row.sheetRowNumber,
+      displayName: row.displayName,
+      companyName: row.companyName,
+      releaseDate: row.releaseDate,
+      openWeights: row.openWeights,
+      currentValue: currentNorm,
+      proposedValue: currentNorm || '',
+      confidence: 'low',
+      source: 'unknown',
+      reasonDe: 'Closed Weights · Architektur nicht öffentlich bestätigt (manuell wählbar)',
+      reasonEn: 'Closed weights · architecture not publicly disclosed (set manually)',
+    });
   }
 
   const items = rows

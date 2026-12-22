@@ -693,7 +693,7 @@ const TimelineChartCanvas = memo<TimelineChartCanvasProps>(function TimelineChar
                   : 'Value'}
               </span>
               <span
-                className={`font-mono text-base font-extrabold ${
+                className={`font-mono text-base font-extrabold block leading-tight ${
                   activeDot.point.isFuture ? 'text-violet-300' : 'text-emerald-400'
                 }`}
               >
@@ -702,6 +702,36 @@ const TimelineChartCanvas = memo<TimelineChartCanvasProps>(function TimelineChar
                   ? activeDot.point.score.toFixed(1).replace('.', ',')
                   : activeDot.point.score.toFixed(1)}
               </span>
+              {!activeDot.point.isFuture && activeDot.point.isImputed !== undefined && (
+                <span
+                  className={`mt-1 inline-flex items-center px-1.5 py-0.5 rounded border font-mono text-[10px] font-semibold leading-none whitespace-nowrap ${
+                    activeDot.point.isImputed
+                      ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+                      : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+                  }`}
+                >
+                  {typeof activeDot.point.measuredCount === 'number'
+                    ? activeDot.point.isImputed
+                      ? svgProps.lang === 'de'
+                        ? `~ imputiert (${activeDot.point.measuredCount}/9)`
+                        : `~ imputed (${activeDot.point.measuredCount}/9)`
+                      : svgProps.lang === 'de'
+                        ? '✓ gemessen (9/9)'
+                        : '✓ measured (9/9)'
+                    : activeDot.point.isImputed
+                      ? svgProps.lang === 'de'
+                        ? '~ imputiert'
+                        : '~ imputed'
+                      : svgProps.lang === 'de'
+                        ? '✓ gemessen'
+                        : '✓ measured'}
+                </span>
+              )}
+              {activeDot.point.isFuture && (
+                <span className="mt-1 inline-flex items-center px-1.5 py-0.5 rounded border font-mono text-[10px] font-semibold leading-none whitespace-nowrap bg-violet-500/15 text-violet-200 border-violet-400/40">
+                  {svgProps.lang === 'de' ? '~ Schätzung' : '~ Estimate'}
+                </span>
+              )}
             </div>
             <div className="bg-slate-800/80 p-1.5 rounded">
               <span className="text-slate-400 block text-xs uppercase font-bold flex items-center gap-1">
@@ -872,7 +902,16 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
 
   // Evaluate a model's score for any maxImputed step (0..9)
   const evaluateModelAtStep = useCallback(
-    (m: ModelRecord, maxImputed: number): { score: number; dateStr: string; timestamp: number } | null => {
+    (
+      m: ModelRecord,
+      maxImputed: number
+    ): {
+      score: number;
+      dateStr: string;
+      timestamp: number;
+      isImputed?: boolean;
+      measuredCount?: number;
+    } | null => {
       const dateStr = m.releaseDate || (m.isFuture ? '' : '2024-01-01');
       if (!dateStr) return null;
       const timestamp = parseIsoDateToUtcMs(dateStr);
@@ -883,23 +922,37 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
       }
 
       const k = Math.max(0, Math.min(9, Math.round(maxImputed)));
-      // Future forecast models are purely estimated -> consistently hidden at 0 imputed
-      if (m.isFuture && k === 0) {
-        return null;
-      }
-
       const rawMeasuredCount = countActiveRawSubBenchmarks(m);
+      const hasRawCoverage = Boolean(m.unimputedScores);
       let score: number | null = null;
+      let isImputed: boolean | undefined;
+      let measuredCount: number | undefined;
 
-      if (selectedCategoryIndex === 0) {
+      if (m.isFuture) {
+        // Future forecast models are always shown whenever Future era is selected, regardless of imputation step
+        if (selectedCategoryIndex === 0) {
+          score = m.scoreNew ?? m.scoreNewReported;
+          isImputed = true;
+        } else if (activeComponent) {
+          const impVal = m.rawScores?.[activeComponent.key];
+          score = typeof impVal === 'number' && !isNaN(impVal) ? activeComponent.transform(impVal) : null;
+          isImputed = true;
+        }
+      } else if (selectedCategoryIndex === 0) {
         if (k === 0) {
           // Strict 0 imputed = all 9/9 active benchmarks measured raw
           score = computePartialRawComposite(m, 9);
+          isImputed = false;
+          measuredCount = 9;
         } else {
-          // Up to k of 9 benchmarks imputed (equivalent to >= 9 - k measured raw; Future included)
+          // Up to k of 9 benchmarks imputed (equivalent to >= 9 - k measured raw)
           const minMeasuredRequired = 9 - k;
-          if (!m.isFuture && rawMeasuredCount < minMeasuredRequired) return null;
+          if (rawMeasuredCount < minMeasuredRequired) return null;
           score = m.scoreNew ?? m.scoreNewReported;
+          if (hasRawCoverage) {
+            isImputed = rawMeasuredCount < 9;
+            measuredCount = rawMeasuredCount;
+          }
         }
       } else if (activeComponent) {
         const rawSubVal = m.unimputedScores?.[activeComponent.key];
@@ -908,12 +961,16 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
         if (hasRawSubVal) {
           // Directly measured raw value is always included at every step 0..9
           score = activeComponent.transform(rawSubVal!);
+          isImputed = false;
         } else if (k > 0) {
-          // Imputed sub-benchmark value allowed if future forecast or at least (9 - k) active benchmarks measured raw
+          // Imputed sub-benchmark value allowed if at least (9 - k) active benchmarks measured raw
           const minMeasuredRequired = 9 - k;
-          if (!m.isFuture && rawMeasuredCount < minMeasuredRequired) return null;
+          if (rawMeasuredCount < minMeasuredRequired) return null;
           const impVal = m.rawScores?.[activeComponent.key];
           score = typeof impVal === 'number' && !isNaN(impVal) ? activeComponent.transform(impVal) : null;
+          if (hasRawCoverage) {
+            isImputed = true;
+          }
         }
       }
 
@@ -921,7 +978,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
         return null;
       }
 
-      return { score, dateStr, timestamp };
+      return { score, dateStr, timestamp, isImputed, measuredCount };
     },
     [selectedCategoryIndex, activeComponent]
   );
@@ -963,6 +1020,8 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
         flag: m.flag,
         isFuture: Boolean(m.isFuture),
         expectedRelease: m.expectedRelease,
+        isImputed: evaluated.isImputed,
+        measuredCount: evaluated.measuredCount,
       });
     }
     return list.sort((a, b) => a.timestamp - b.timestamp);
@@ -1726,6 +1785,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                 step={imputationSliderStep}
                 onChange={handleImputationSliderChange}
                 lang={lang}
+                mode={selectedCategoryIndex === 0 ? 'composite' : 'single'}
                 onOpenImputationMethodology={onOpenImputationMethodology}
                 tooltipAlign="left"
               />
@@ -1949,6 +2009,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
               step={imputationSliderStep}
               onChange={handleImputationSliderChange}
               lang={lang}
+              mode={selectedCategoryIndex === 0 ? 'composite' : 'single'}
               onOpenImputationMethodology={onOpenImputationMethodology}
               tooltipAlign="left"
               compact={true}
@@ -2008,6 +2069,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
               currentCount={renderedDots.length}
               countsByStep={countsByStep}
               lang={lang}
+              mode={selectedCategoryIndex === 0 ? 'composite' : 'single'}
               align="left"
             />
 

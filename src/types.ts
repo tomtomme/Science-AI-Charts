@@ -354,6 +354,8 @@ export interface TimelineDataPoint {
   flag?: string;
   isFuture?: boolean;
   expectedRelease?: string;
+  isImputed?: boolean;
+  measuredCount?: number;
 }
 
 export interface RegressionPoint {

@@ -6,7 +6,7 @@ import { TIMELINE_MAIN_LAB_LEVELS, getBrandColorForEntity } from '../data/labLev
 import { Tooltip } from './Tooltip';
 import { ModelAttributeFilterControls } from './ModelAttributeFilterControls';
 import { ModelEraFilterControls } from './ModelEraFilterControls';
-import { UnifiedImputationSlider } from './UnifiedImputationSlider';
+import { UnifiedImputationSlider, type ImputationSliderMode } from './UnifiedImputationSlider';
 
 interface SearchBarProps {
   value: string;
@@ -30,6 +30,7 @@ interface SearchBarProps {
   onWeightsFilterChange?: (next: WeightsFilter) => void;
   imputationStep?: number;
   onImputationStepChange?: (step: number) => void;
+  imputationMode?: ImputationSliderMode;
   onOpenImputationMethodology?: () => void;
   onNavigateToGlossaryTerm?: (termId?: string) => void;
 }
@@ -56,6 +57,7 @@ export const SearchBar: React.FC<SearchBarProps> = React.memo(({
   onWeightsFilterChange,
   imputationStep = 9,
   onImputationStepChange,
+  imputationMode = 'composite',
   onOpenImputationMethodology,
   onNavigateToGlossaryTerm,
 }) => {
@@ -104,6 +106,7 @@ export const SearchBar: React.FC<SearchBarProps> = React.memo(({
                 step={imputationStep}
                 onChange={onImputationStepChange}
                 lang={lang}
+                mode={imputationMode}
                 onOpenImputationMethodology={onOpenImputationMethodology}
                 tooltipAlign="left"
                 compact={true}

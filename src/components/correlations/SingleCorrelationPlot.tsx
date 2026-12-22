@@ -11,6 +11,7 @@ import {
   formatCorrelationDecimal,
   CorrelationDimension,
   CorrelationPoint,
+  countActiveRawSubBenchmarks,
   evaluateCorrelationDimensionAtStep,
 } from '../../utils/correlationUtils';
 import { type CorrelationRegressionOption } from '../../data/regressionOptions';
@@ -342,6 +343,15 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
       if (typeof xVal !== 'number' || typeof yVal !== 'number' || isNaN(xVal) || isNaN(yVal)) {
         continue;
       }
+      const hasRawCoverage = Boolean(m.unimputedScores);
+      const rawMeasuredCount = countActiveRawSubBenchmarks(m);
+      const isDimImputed = (dim: CorrelationDimension): boolean | undefined => {
+        if (m.isFuture) return true;
+        if (!hasRawCoverage) return undefined;
+        if (dim.index === 0) return rawMeasuredCount < 9;
+        const rawVal = dim.getValue(m, 'raw');
+        return !(typeof rawVal === 'number' && !isNaN(rawVal));
+      };
       list.push({
         id: m.id,
         name: m.name,
@@ -356,6 +366,9 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
         isBlind: Boolean(m.isBlind || m.rawScores?.visionPlotOld === 0),
         isFuture: Boolean(m.isFuture),
         expectedRelease: m.expectedRelease,
+        xIsImputed: isDimImputed(xDim),
+        yIsImputed: isDimImputed(yDim),
+        measuredCount: !m.isFuture && hasRawCoverage ? rawMeasuredCount : undefined,
       });
     }
     return list.sort((a, b) => a.x - b.x);
@@ -639,6 +652,7 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
             currentCount={activePoints.length}
             countsByStep={countsByStep}
             lang={lang}
+            mode={xDim.index >= 1 && yDim.index >= 1 ? 'single' : 'composite'}
             align="right"
             scopeSuffix={scope === 'frontier' ? (lang === 'de' ? ', nur Pioniere' : ', pioneers only') : ''}
           />
@@ -1018,41 +1032,103 @@ export const SingleCorrelationPlot: React.FC<SingleCorrelationPlotProps> = memo(
               </span>
             </div>
 
-            {/* Compact Bivariate Scores */}
+            {/* Compact Bivariate Scores with Measured / Imputed status */}
             <div className="grid grid-cols-2 gap-1.5 mt-1.5 pt-1.5 border-t border-slate-800/80">
-              <div className="bg-slate-800/80 px-1.5 py-1 rounded flex items-center justify-between gap-1">
-                <span
-                  className="text-xs text-slate-400 font-mono truncate"
-                  title={xDimLabel}
-                >
-                  X: {xDimShort}
-                </span>
-                <span
-                  className="font-mono text-xs font-extrabold shrink-0"
-                  style={{ color: hoveredPoint.dot.point.isFuture ? '#c4b5fd' : xDim.color }}
-                >
-                  {hoveredPoint.dot.point.isFuture ? '~' : ''}
-                  {lang === 'de'
-                    ? hoveredPoint.dot.point.x.toFixed(1).replace('.', ',')
-                    : hoveredPoint.dot.point.x.toFixed(1)}
-                </span>
+              <div className="bg-slate-800/80 px-1.5 py-1 rounded flex flex-col gap-0.5 min-w-0">
+                <div className="flex items-center justify-between gap-1">
+                  <span
+                    className="text-xs text-slate-400 font-mono truncate"
+                    title={xDimLabel}
+                  >
+                    X: {xDimShort}
+                  </span>
+                  <span
+                    className="font-mono text-xs font-extrabold shrink-0"
+                    style={{ color: hoveredPoint.dot.point.isFuture ? '#c4b5fd' : xDim.color }}
+                  >
+                    {hoveredPoint.dot.point.isFuture ? '~' : ''}
+                    {lang === 'de'
+                      ? hoveredPoint.dot.point.x.toFixed(1).replace('.', ',')
+                      : hoveredPoint.dot.point.x.toFixed(1)}
+                  </span>
+                </div>
+                {hoveredPoint.dot.point.isFuture ? (
+                  <span className="self-start inline-flex items-center px-1 py-0.5 rounded border font-mono text-[10px] font-semibold leading-none bg-violet-500/15 text-violet-200 border-violet-400/40 whitespace-nowrap">
+                    {lang === 'de' ? '~ Schätzung' : '~ Estimate'}
+                  </span>
+                ) : hoveredPoint.dot.point.xIsImputed !== undefined ? (
+                  <span
+                    className={`self-start inline-flex items-center px-1 py-0.5 rounded border font-mono text-[10px] font-semibold leading-none whitespace-nowrap ${
+                      hoveredPoint.dot.point.xIsImputed
+                        ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+                        : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+                    }`}
+                  >
+                    {xDim.index === 0 && typeof hoveredPoint.dot.point.measuredCount === 'number'
+                      ? hoveredPoint.dot.point.xIsImputed
+                        ? lang === 'de'
+                          ? `~ imp. (${hoveredPoint.dot.point.measuredCount}/9)`
+                          : `~ imp. (${hoveredPoint.dot.point.measuredCount}/9)`
+                        : lang === 'de'
+                          ? '✓ gem. (9/9)'
+                          : '✓ meas. (9/9)'
+                      : hoveredPoint.dot.point.xIsImputed
+                        ? lang === 'de'
+                          ? '~ imputiert'
+                          : '~ imputed'
+                        : lang === 'de'
+                          ? '✓ gemessen'
+                          : '✓ measured'}
+                  </span>
+                ) : null}
               </div>
-              <div className="bg-slate-800/80 px-1.5 py-1 rounded flex items-center justify-between gap-1">
-                <span
-                  className="text-xs text-slate-400 font-mono truncate"
-                  title={yDimLabel}
-                >
-                  Y: {yDimShort}
-                </span>
-                <span
-                  className="font-mono text-xs font-extrabold shrink-0"
-                  style={{ color: hoveredPoint.dot.point.isFuture ? '#c4b5fd' : yDim.color }}
-                >
-                  {hoveredPoint.dot.point.isFuture ? '~' : ''}
-                  {lang === 'de'
-                    ? hoveredPoint.dot.point.y.toFixed(1).replace('.', ',')
-                    : hoveredPoint.dot.point.y.toFixed(1)}
-                </span>
+              <div className="bg-slate-800/80 px-1.5 py-1 rounded flex flex-col gap-0.5 min-w-0">
+                <div className="flex items-center justify-between gap-1">
+                  <span
+                    className="text-xs text-slate-400 font-mono truncate"
+                    title={yDimLabel}
+                  >
+                    Y: {yDimShort}
+                  </span>
+                  <span
+                    className="font-mono text-xs font-extrabold shrink-0"
+                    style={{ color: hoveredPoint.dot.point.isFuture ? '#c4b5fd' : yDim.color }}
+                  >
+                    {hoveredPoint.dot.point.isFuture ? '~' : ''}
+                    {lang === 'de'
+                      ? hoveredPoint.dot.point.y.toFixed(1).replace('.', ',')
+                      : hoveredPoint.dot.point.y.toFixed(1)}
+                  </span>
+                </div>
+                {hoveredPoint.dot.point.isFuture ? (
+                  <span className="self-start inline-flex items-center px-1 py-0.5 rounded border font-mono text-[10px] font-semibold leading-none bg-violet-500/15 text-violet-200 border-violet-400/40 whitespace-nowrap">
+                    {lang === 'de' ? '~ Schätzung' : '~ Estimate'}
+                  </span>
+                ) : hoveredPoint.dot.point.yIsImputed !== undefined ? (
+                  <span
+                    className={`self-start inline-flex items-center px-1 py-0.5 rounded border font-mono text-[10px] font-semibold leading-none whitespace-nowrap ${
+                      hoveredPoint.dot.point.yIsImputed
+                        ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+                        : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+                    }`}
+                  >
+                    {yDim.index === 0 && typeof hoveredPoint.dot.point.measuredCount === 'number'
+                      ? hoveredPoint.dot.point.yIsImputed
+                        ? lang === 'de'
+                          ? `~ imp. (${hoveredPoint.dot.point.measuredCount}/9)`
+                          : `~ imp. (${hoveredPoint.dot.point.measuredCount}/9)`
+                        : lang === 'de'
+                          ? '✓ gem. (9/9)'
+                          : '✓ meas. (9/9)'
+                      : hoveredPoint.dot.point.yIsImputed
+                        ? lang === 'de'
+                          ? '~ imputiert'
+                          : '~ imputed'
+                        : lang === 'de'
+                          ? '✓ gemessen'
+                          : '✓ measured'}
+                  </span>
+                ) : null}
               </div>
             </div>
           </div>

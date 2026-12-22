@@ -9,17 +9,24 @@ import {
   STEPPER_VALUE_CLASS,
 } from './controlBarStyles';
 
+export type ImputationSliderMode = 'composite' | 'single';
+
 /**
- * maxImputed ranges cleanly from 0 to 9:
- * - 0    = "0 imputiert (Roh)"  (strictly measured raw values, 9/9 measured for composites, future models hidden)
- * - 1..9 = "Bis k imputiert"    (at most k of 9 benchmarks imputed, i.e., >= (9 - k)/9 measured)
+ * maxImputed ranges cleanly from 0 to 9 across all views:
+ * - 0:    "Nur gemessen"    / "Measured only"
+ * - 1..9: "Max. k/9 gesch." / "Max k/9 est."
+ * Future forecast models are always kept visible when the "Future" era filter is active.
  */
-export function getImputationStepLabel(maxImputed: number, lang: 'de' | 'en'): string {
+export function getImputationStepLabel(
+  maxImputed: number,
+  lang: 'de' | 'en',
+  _mode: ImputationSliderMode = 'composite'
+): string {
   const k = Math.max(0, Math.min(9, Math.round(maxImputed)));
   if (k === 0) {
-    return lang === 'de' ? '0 imputiert (Roh)' : '0 imputed (Raw)';
+    return lang === 'de' ? 'Nur gemessen' : 'Measured only';
   }
-  return lang === 'de' ? `Bis ${k} imputiert` : `Up to ${k} imputed`;
+  return lang === 'de' ? `Max. ${k}/9 gesch.` : `Max ${k}/9 est.`;
 }
 
 export function getImputationStepDeltas(
@@ -42,6 +49,7 @@ interface SampleSizeDeltaBadgeProps {
   lang: 'de' | 'en';
   align?: 'left' | 'right' | 'center';
   scopeSuffix?: string;
+  mode?: ImputationSliderMode;
 }
 
 export const SampleSizeDeltaBadge: React.FC<SampleSizeDeltaBadgeProps> = ({
@@ -51,10 +59,11 @@ export const SampleSizeDeltaBadge: React.FC<SampleSizeDeltaBadgeProps> = ({
   lang,
   align = 'left',
   scopeSuffix = '',
+  mode = 'composite',
 }) => {
   const k = Math.max(0, Math.min(9, Math.round(step)));
   const minMeasured = 9 - k;
-  const activeStepLabel = getImputationStepLabel(k, lang);
+  const activeStepLabel = getImputationStepLabel(k, lang, mode);
   const { strictCount, stepDelta, totalDelta } = getImputationStepDeltas(
     k,
     currentCount,
@@ -73,20 +82,26 @@ export const SampleSizeDeltaBadge: React.FC<SampleSizeDeltaBadgeProps> = ({
       content={
         <div className="space-y-1.5 text-xs">
           <p className="leading-snug">
-            {k === 0
+            {mode === 'single'
+              ? k === 0
+                ? lang === 'de'
+                  ? `Nur direkt gemessene Rohwerte dieses Benchmarks (Zukunftsprognosen bleiben sichtbar, sofern Zukunft aktiv ist${scopeSuffix}): n = ${strictCount} Modelle.`
+                  : `Directly measured raw values for this benchmark only (future forecasts stay visible when Future is active${scopeSuffix}): n = ${strictCount} models.`
+                : lang === 'de'
+                ? `Direkt gemessene Werte dieses Benchmarks immer sichtbar; geschätzte (imputierte) Werte nur bei mind. ${minMeasured}/9 insgesamt gemessenen Benchmarks${scopeSuffix}: +${stepDelta} Modelle in dieser Stufe (+${totalDelta} vs. nur gemessen).`
+                : `Directly measured values always shown; imputed estimates require at least ${minMeasured}/9 overall benchmarks measured${scopeSuffix}: +${stepDelta} models at this step (+${totalDelta} vs. measured only).`
+              : k === 0
               ? lang === 'de'
-                ? `Reine Rohwerte ohne Imputation (0 imputiert · für die Finale Punktzahl 9/9 direkt gemessen, Zukunftsmodelle ausgeblendet${scopeSuffix}): n = ${strictCount} Modelle.`
-                : `Pure raw measurements without imputation (0 imputed · 9/9 directly measured for Final Score, future models hidden${scopeSuffix}): n = ${strictCount} models.`
+                ? `Nur gemessene Rohwerte ohne Schätzung (9/9 direkt gemessen; Zukunftsprognosen bleiben sichtbar, sofern Zukunft aktiv ist${scopeSuffix}): n = ${strictCount} Modelle.`
+                : `Measured raw values only without estimates (9/9 directly measured; future forecasts stay visible when Future is active${scopeSuffix}): n = ${strictCount} models.`
               : lang === 'de'
-              ? `Maximal ${k} von 9 Benchmarks imputiert (entspricht mind. ${minMeasured}/9 direkt gemessen${scopeSuffix}): +${stepDelta} Modelle durch diese Stufe (insgesamt +${totalDelta} gegenüber 0 imputiert).`
-              : `At most ${k} of 9 benchmarks imputed (equivalent to ≥ ${minMeasured}/9 directly measured${scopeSuffix}): +${stepDelta} models added at this step (+${totalDelta} total vs. 0 imputed).`}
+              ? `Maximal ${k} von 9 Benchmarks geschätzt/imputiert (mind. ${minMeasured}/9 direkt gemessen${scopeSuffix}): +${stepDelta} Modelle durch diese Stufe (+${totalDelta} vs. nur gemessen).`
+              : `At most ${k} of 9 benchmarks estimated/imputed (≥ ${minMeasured}/9 directly measured${scopeSuffix}): +${stepDelta} models at this step (+${totalDelta} vs. measured only).`}
           </p>
           <div className="pt-1 border-t border-slate-700/70 font-mono text-[11px] text-slate-300 space-y-0.5">
             <div className="flex justify-between">
               <span>
-                {lang === 'de'
-                  ? 'Basis (0 imputiert · Roh):'
-                  : 'Baseline (0 imputed · Raw):'}
+                {lang === 'de' ? 'Basis (Nur gemessen):' : 'Baseline (Measured only):'}
               </span>
               <span className="font-bold text-white">n = {strictCount}</span>
             </div>
@@ -103,8 +118,8 @@ export const SampleSizeDeltaBadge: React.FC<SampleSizeDeltaBadgeProps> = ({
                 <div className="flex justify-between">
                   <span>
                     {lang === 'de'
-                      ? 'Zuwachs gesamt vs. Roh:'
-                      : 'Total added vs. Raw:'}
+                      ? 'Zuwachs gesamt vs. Basis:'
+                      : 'Total added vs. baseline:'}
                   </span>
                   <span className="font-bold text-amber-300">+{totalDelta}</span>
                 </div>
@@ -140,6 +155,7 @@ interface UnifiedImputationSliderProps {
   onOpenImputationMethodology?: () => void;
   tooltipAlign?: 'left' | 'right' | 'center';
   compact?: boolean;
+  mode?: ImputationSliderMode;
 }
 
 export const UnifiedImputationSlider: React.FC<UnifiedImputationSliderProps> = ({
@@ -149,19 +165,24 @@ export const UnifiedImputationSlider: React.FC<UnifiedImputationSliderProps> = (
   onOpenImputationMethodology,
   tooltipAlign = 'left',
   compact = false,
+  mode = 'composite',
 }) => {
   const k = Math.max(0, Math.min(9, Math.round(step)));
   const minMeasured = 9 - k;
-  const activeStepLabel = getImputationStepLabel(k, lang);
+  const activeStepLabel = getImputationStepLabel(k, lang, mode);
 
   return (
     <div
       className={`${CONTROL_SHELL_CLASS} flex items-center gap-1.5 min-[560px]:gap-1 w-full min-[560px]:w-auto shrink-0 select-none`}
       role="group"
       aria-label={
-        lang === 'de'
-          ? 'Maximal erlaubte imputierte Benchmarks (0 bis 9)'
-          : 'Maximum allowed imputed benchmarks (0 to 9)'
+        mode === 'single'
+          ? lang === 'de'
+            ? 'Schätzqualität für fehlende Einzelwerte (Mindest-Messabdeckung)'
+            : 'Estimate quality filter for missing single-score values (minimum measured coverage)'
+          : lang === 'de'
+            ? 'Maximal erlaubte imputierte Benchmarks (0 bis 9)'
+            : 'Maximum allowed imputed benchmarks (0 to 9)'
       }
     >
       <button
@@ -170,39 +191,67 @@ export const UnifiedImputationSlider: React.FC<UnifiedImputationSliderProps> = (
         disabled={k <= 0}
         className={STEPPER_BTN_CLASS}
         title={
-          lang === 'de'
-            ? 'Strenger (−1): weniger Imputation erlauben (Richtung Rohwerte)'
-            : 'Stricter (−1): allow fewer imputed benchmarks (toward raw)'
+          mode === 'single'
+            ? lang === 'de'
+              ? 'Strenger (−1): höhere Mindest-Messabdeckung für Schätzwerte'
+              : 'Stricter (−1): require higher overall measurement coverage for estimates'
+            : lang === 'de'
+              ? 'Strenger (−1): weniger Imputation erlauben (Richtung Rohwerte)'
+              : 'Stricter (−1): allow fewer imputed benchmarks (toward raw)'
         }
-        aria-label={lang === 'de' ? 'Weniger imputierte Benchmarks erlauben' : 'Allow fewer imputed benchmarks'}
+        aria-label={
+          mode === 'single'
+            ? lang === 'de'
+              ? 'Höhere Mindest-Messabdeckung für Schätzwerte fordern'
+              : 'Require higher measurement coverage for estimates'
+            : lang === 'de'
+              ? 'Weniger imputierte Benchmarks erlauben'
+              : 'Allow fewer imputed benchmarks'
+        }
       >
         <Minus className={STEPPER_ICON_CLASS} />
       </button>
 
       <Tooltip
         title={
-          lang === 'de'
-            ? `Imputations-Filter: ${activeStepLabel}`
-            : `Imputation Filter: ${activeStepLabel}`
+          mode === 'single'
+            ? lang === 'de'
+              ? `Einzelscore-Imputation: ${activeStepLabel}`
+              : `Single-Score Imputation: ${activeStepLabel}`
+            : lang === 'de'
+              ? `Imputations-Filter: ${activeStepLabel}`
+              : `Imputation Filter: ${activeStepLabel}`
         }
         align={tooltipAlign}
-        width="w-76"
+        width="w-80"
         className="flex-1 min-[560px]:flex-none min-w-0"
         content={
           <div className="space-y-1.5 text-xs">
             <p className="leading-snug">
-              {k === 0
+              {mode === 'single'
+                ? k === 0
+                  ? lang === 'de'
+                    ? 'Nur gemessen: Zeigt für diesen Einzelscore ausschließlich direkt gemessene Rohwerte. (Zukunftsprognosen bleiben unabhängig vom Regler sichtbar, sofern „Zukunft“ aktiv ist.)'
+                    : 'Measured only: Shows strictly directly measured raw values for this benchmark. (Future forecasts stay visible regardless of this filter whenever "Future" is active.)'
+                  : lang === 'de'
+                  ? `Direkt gemessene Werte dieses Benchmarks werden immer gezeigt. Geschätzte (imputierte) Werte erscheinen nur, wenn mind. ${minMeasured} von insgesamt 9 Benchmarks echt gemessen wurden – je höher der Anteil, desto zuverlässiger die Schätzung. (Zukunftsprognosen bleiben immer sichtbar, sofern „Zukunft“ aktiv ist.)`
+                  : `Directly measured values for this benchmark are always shown. Imputed estimates are included only when at least ${minMeasured} of all 9 benchmarks are directly measured — higher coverage means more reliable estimates. (Future forecasts stay visible whenever "Future" is active.)`
+                : k === 0
                 ? lang === 'de'
-                  ? '0 imputiert (nur Rohwerte): Zeigt ausschließlich direkt gemessene Daten ohne geschätzte Werte (für die Finale Punktzahl alle 9/9 Benchmarks gemessen; Zukunftsmodelle ausgeblendet).'
-                  : '0 imputed (raw only): Shows strictly measured raw data without estimated values (all 9/9 benchmarks measured for Final Score; future models hidden).'
+                  ? 'Nur gemessen: Zeigt ausschließlich direkt gemessene Rohwerte ohne Schätzung (für die Finale Punktzahl alle 9/9 Benchmarks gemessen). Zukunftsprognosen bleiben sichtbar, sofern „Zukunft“ aktiv ist.'
+                  : 'Measured only: Shows strictly measured raw data without estimates (all 9/9 benchmarks measured for Final Score). Future forecasts stay visible whenever "Future" is active.'
                 : lang === 'de'
-                ? `Bis ${k} von 9 Benchmarks imputiert — entspricht mind. ${minMeasured} von 9 direkt gemessenen Benchmarks. Fehlende Tests werden per Regression geschätzt, damit fehlende schwere Benchmarks den Gesamtschnitt nicht verzerren.`
-                : `Up to ${k} of 9 benchmarks imputed — equivalent to at least ${minMeasured} of 9 directly measured benchmarks. Missing tests are estimated via regression so omitted hard benchmarks do not bias the composite score.`}
+                ? `Max. ${k} von 9 Benchmarks geschätzt (imputiert) — entspricht mind. ${minMeasured} von 9 direkt gemessenen Benchmarks. Fehlende Tests werden per Regression geschätzt, damit fehlende schwere Benchmarks den Gesamtschnitt nicht verzerren. (Zukunftsprognosen bleiben sichtbar, sofern „Zukunft“ aktiv ist.)`
+                : `At most ${k} of 9 benchmarks estimated (imputed) — equivalent to at least ${minMeasured} of 9 directly measured benchmarks. Missing tests are estimated via regression so omitted hard benchmarks do not bias the composite score. (Future forecasts stay visible whenever "Future" is active.)`}
             </p>
             <p className="text-[11px] text-slate-400">
-              {lang === 'de'
-                ? 'Steuerung schrittweise über − (strenger bis 0 imputiert) und + (bis 9 imputiert).'
-                : 'Step cleanly via − (stricter down to 0 imputed) and + (up to 9 imputed).'}
+              {mode === 'single'
+                ? lang === 'de'
+                  ? '− fordert mehr gemessene Benchmarks als Basis (bis „Nur gemessen“), + erlaubt Schätzwerte auch bei geringerer Abdeckung.'
+                  : '− requires more measured benchmarks as basis (down to "Measured only"), + allows estimates with lower coverage.'
+                : lang === 'de'
+                  ? 'Steuerung schrittweise über − (strenger bis „Nur gemessen“) und + (bis „Max. 9/9 gesch.“).'
+                  : 'Step cleanly via − (stricter down to "Measured only") and + (up to "Max 9/9 est.").'}
             </p>
           </div>
         }
@@ -226,11 +275,23 @@ export const UnifiedImputationSlider: React.FC<UnifiedImputationSliderProps> = (
         disabled={k >= 9}
         className={STEPPER_BTN_CLASS}
         title={
-          lang === 'de'
-            ? 'Lockerer (+1): eine weitere imputierte Teil-Punktzahl erlauben'
-            : 'Relax (+1): allow one more imputed sub-score'
+          mode === 'single'
+            ? lang === 'de'
+              ? 'Lockerer (+1): Schätzwerte auch bei geringerer Messabdeckung erlauben'
+              : 'Relax (+1): allow estimates with lower overall measurement coverage'
+            : lang === 'de'
+              ? 'Lockerer (+1): eine weitere imputierte Teil-Punktzahl erlauben'
+              : 'Relax (+1): allow one more imputed sub-score'
         }
-        aria-label={lang === 'de' ? 'Mehr imputierte Benchmarks erlauben' : 'Allow more imputed benchmarks'}
+        aria-label={
+          mode === 'single'
+            ? lang === 'de'
+              ? 'Schätzwerte bei geringerer Messabdeckung erlauben'
+              : 'Allow estimates with lower measurement coverage'
+            : lang === 'de'
+              ? 'Mehr imputierte Benchmarks erlauben'
+              : 'Allow more imputed benchmarks'
+        }
       >
         <Plus className={STEPPER_ICON_CLASS} />
       </button>

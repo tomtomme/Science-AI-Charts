@@ -1432,6 +1432,7 @@ export default function App() {
                   onWeightsFilterChange={filters.setWeightsFilter}
                   imputationStep={filters.rankingImputationStep}
                   onImputationStepChange={filters.setRankingImputationStep}
+                  imputationMode={filters.selectedCategoryIndex === 0 ? 'composite' : 'single'}
                   onOpenImputationMethodology={handleOpenImputationMethodology}
                   onNavigateToGlossaryTerm={navigateToGlossaryTerm}
                 />

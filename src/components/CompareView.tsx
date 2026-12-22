@@ -159,7 +159,7 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
   const pickerModels = useMemo(() => {
     const wantPresent = scope.includes('present');
     const wantPast = scope.includes('past');
-    const wantFuture = scope.includes('future') && clampedImputationStep > 0;
+    const wantFuture = scope.includes('future');
     const scopeFiltered = allModels.filter((m) => {
       if (!matchesModelAttributeFilters(m, reasoningFilter, weightsFilter)) return false;
       if (m.isFuture) return wantFuture && (getScoreForMode(m, scoreMode) ?? 0) > 0;

@@ -213,11 +213,10 @@ export function useBenchmarkFilters(
   }, [selectedCategoryIndex, weightedDataset, rankingImputationStep, hasAnyUnimputedScores]);
 
   const futureModelsPool = useMemo(() => {
-    if (rankingImputationStep <= 0) return [];
     return weightedDataset.allModels
       .filter((m) => Boolean(m.isFuture))
       .sort((a, b) => (a.sheetRowNumber ?? 9999) - (b.sheetRowNumber ?? 9999));
-  }, [weightedDataset.allModels, rankingImputationStep]);
+  }, [weightedDataset.allModels]);
 
   const eraCounts = useMemo(() => {
     const released = activeScoreBase.filter((m) => !m.isFuture);
@@ -277,7 +276,7 @@ export function useBenchmarkFilters(
     const useUnimputedOnly = rankingImputationStep === 0 && hasAnyUnimputedScores;
     const getCategoryRaw = (m: ModelRecord) =>
       activeComp
-        ? useUnimputedOnly
+        ? useUnimputedOnly && !m.isFuture
           ? m.unimputedScores?.[activeComp.key]
           : m.rawScores[activeComp.key]
         : null;
@@ -403,10 +402,10 @@ export function useBenchmarkFilters(
       if (activeComp) {
         const useUnimputedOnly = rankingImputationStep === 0 && hasAnyUnimputedScores;
         sorted.sort((a, b) => {
-          const rawA = useUnimputedOnly
+          const rawA = useUnimputedOnly && !a.isFuture
             ? a.unimputedScores?.[activeComp.key]
             : a.rawScores[activeComp.key];
-          const rawB = useUnimputedOnly
+          const rawB = useUnimputedOnly && !b.isFuture
             ? b.unimputedScores?.[activeComp.key]
             : b.rawScores[activeComp.key];
           const hasA = typeof rawA === 'number' && !isNaN(rawA);
