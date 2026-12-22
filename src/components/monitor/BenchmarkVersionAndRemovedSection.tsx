@@ -874,7 +874,7 @@ export const BenchmarkVersionAndRemovedSection: React.FC<BenchmarkVersionAndRemo
           {activeMigrationAlert && migrationPlan && (() => {
             const dialogNode = (
               <div
-                className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-slate-950/75 p-2 sm:p-4"
+                className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-slate-950/75 p-0 sm:p-4"
                 onClick={(e) => {
                   if (e.target === e.currentTarget && !isMigrating) {
                     setActiveMigrationAlert(null);
@@ -884,12 +884,12 @@ export const BenchmarkVersionAndRemovedSection: React.FC<BenchmarkVersionAndRemo
                 <div
                   role="dialog"
                   aria-modal="true"
-                  className="w-full max-w-xl max-h-[92dvh] flex flex-col rounded-2xl sm:rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden"
+                  className="w-full max-w-xl max-h-[94dvh] flex flex-col rounded-t-2xl sm:rounded-xl border-t sm:border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden"
                 >
-                  <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-2 shrink-0">
-                    <div className="flex items-start gap-2 min-w-0">
-                      <Archive className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                      <h3 className="text-sm font-bold text-slate-900 dark:text-white leading-snug">
+                  <div className="px-3 sm:px-4 py-2 sm:py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Archive className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                      <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white leading-snug truncate">
                         {lang === 'de'
                           ? `${activeMigrationAlert.labelDe} auf ${activeMigrationAlert.liveVersion} umstellen`
                           : `Migrate ${activeMigrationAlert.labelEn} to ${activeMigrationAlert.liveVersion}`}
@@ -905,7 +905,7 @@ export const BenchmarkVersionAndRemovedSection: React.FC<BenchmarkVersionAndRemo
                     </button>
                   </div>
 
-                  <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 sm:p-4 space-y-3 text-xs text-slate-700 dark:text-slate-300">
+                  <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2.5 sm:p-4 space-y-2.5 sm:space-y-3 text-xs text-slate-700 dark:text-slate-300">
                     <p>{lang === 'de' ? activeMigrationAlert.summaryDe : activeMigrationAlert.summaryEn}</p>
 
                     <div className="space-y-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 p-3">
@@ -1009,12 +1009,12 @@ export const BenchmarkVersionAndRemovedSection: React.FC<BenchmarkVersionAndRemo
                     )}
                   </div>
 
-                  <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/90 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 shrink-0">
+                  <div className="px-3 sm:px-4 py-2 sm:py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/90 flex flex-row items-center justify-end gap-2 shrink-0">
                     <button
                       type="button"
                       onClick={() => setActiveMigrationAlert(null)}
                       disabled={isMigrating}
-                      className="w-full sm:w-auto px-3 py-2 sm:py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer"
+                      className="px-3 py-2 sm:py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer shrink-0"
                     >
                       {lang === 'de' ? 'Abbrechen' : 'Cancel'}
                     </button>
@@ -1022,11 +1022,11 @@ export const BenchmarkVersionAndRemovedSection: React.FC<BenchmarkVersionAndRemo
                       type="button"
                       onClick={() => void handleExecuteMigration()}
                       disabled={isMigrating}
-                      className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                      className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
                     >
                       {isMigrating && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                       <span>
-                        {lang === 'de' ? 'Jetzt im Sheet ausführen' : 'Apply to Sheet now'}
+                        {lang === 'de' ? 'Im Sheet ausführen' : 'Apply to Sheet'}
                       </span>
                     </button>
                   </div>

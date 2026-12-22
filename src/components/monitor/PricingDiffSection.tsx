@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AlertTriangle, ArrowRight, EyeOff, RotateCcw, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, ArrowRight, EyeOff, HelpCircle, RotateCcw, ShieldCheck } from 'lucide-react';
 import { PricingCheckReport, PricingDiffItem } from '../../types/pricingMonitor';
 import { Language } from '../../utils/i18n';
 import { roundCurrencyString, roundCurrencyTokensInText } from '../../utils/priceFormat';
@@ -34,7 +34,11 @@ function localizePriceReason(reason: string | undefined, lang: Language): string
   } else {
     text = text
       .replace(/Abgelöst durch (.+?) → Preis entfernen/g, 'Superseded by $1 → clear price')
-      .replace(/Nachfolger von (.+?) → Preis übernehmen/g, 'Replaces $1 → transfer price');
+      .replace(/Nachfolger von (.+?) → Preis übernehmen/g, 'Replaces $1 → transfer price')
+      .replace(/\bAuto-Recherche\b/g, 'Auto-research')
+      .replace(/\bTarif unklar\b/g, 'Unclear tier')
+      .replace(/bitte manuell prüfen/gi, 'please review manually')
+      .replace(/bitte prüfen/gi, 'please review');
   }
   return text;
 }
@@ -59,6 +63,14 @@ export const PricingDiffSection: React.FC<PricingDiffSectionProps> = React.memo(
       d.deStatus !== 'changed' &&
       d.usStatus !== 'changed' &&
       (d.deStatus === 'missing' || d.usStatus === 'missing')
+  ).length;
+  const visibleUncertainCount = actionableDiffs.filter(
+    (d) =>
+      d.deStatus !== 'changed' &&
+      d.usStatus !== 'changed' &&
+      d.deStatus !== 'missing' &&
+      d.usStatus !== 'missing' &&
+      (d.deStatus === 'uncertain' || d.usStatus === 'uncertain')
   ).length;
 
   const renderPriceStatusLabel = (
@@ -93,6 +105,13 @@ export const PricingDiffSection: React.FC<PricingDiffSectionProps> = React.memo(
         </span>
       );
     }
+    if (status === 'uncertain') {
+      return (
+        <span className="px-1.5 py-0.5 rounded text-xs font-mono font-bold bg-violet-100 dark:bg-violet-900/60 text-violet-800 dark:text-violet-300">
+          {lang === 'de' ? 'Prüfen' : 'Review'}
+        </span>
+      );
+    }
     return null;
   };
 
@@ -102,8 +121,10 @@ export const PricingDiffSection: React.FC<PricingDiffSectionProps> = React.memo(
         className={`px-2.5 py-1.5 rounded-lg border flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 ${
           visibleChangedCount > 0
             ? 'border-amber-300 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/30'
-            : actionableDiffs.length > 0
+            : visibleMissingCount > 0
             ? 'border-blue-300 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/25'
+            : visibleUncertainCount > 0
+            ? 'border-violet-300 dark:border-violet-800 bg-violet-50/70 dark:bg-violet-950/25'
             : 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/25'
         }`}
         title={roundCurrencyTokensInText(lang === 'de' ? report.summaryDe : report.summaryEn)}
@@ -111,8 +132,10 @@ export const PricingDiffSection: React.FC<PricingDiffSectionProps> = React.memo(
         <div className="flex items-center gap-1.5 min-w-0">
           {visibleChangedCount > 0 ? (
             <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-          ) : actionableDiffs.length > 0 ? (
+          ) : visibleMissingCount > 0 ? (
             <AlertTriangle className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+          ) : visibleUncertainCount > 0 ? (
+            <HelpCircle className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400 shrink-0" />
           ) : (
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
           )}
@@ -130,6 +153,11 @@ export const PricingDiffSection: React.FC<PricingDiffSectionProps> = React.memo(
           {visibleMissingCount > 0 && (
             <span className="px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-900/60 text-blue-800 dark:text-blue-300 font-bold">
               {visibleMissingCount} {lang === 'de' ? 'fehlt' : 'missing'}
+            </span>
+          )}
+          {visibleUncertainCount > 0 && (
+            <span className="px-1.5 py-0.5 rounded bg-violet-100 dark:bg-violet-900/60 text-violet-800 dark:text-violet-300 font-bold">
+              {visibleUncertainCount} {lang === 'de' ? 'unklar' : 'unclear'}
             </span>
           )}
           {ignoredRows.length > 0 && (
@@ -193,6 +221,11 @@ export const PricingDiffSection: React.FC<PricingDiffSectionProps> = React.memo(
               <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800/80">
                 {actionableDiffs.map((item) => {
                   const isChanged = item.deStatus === 'changed' || item.usStatus === 'changed';
+                  const isUncertainOnly =
+                    !isChanged &&
+                    item.deStatus !== 'missing' &&
+                    item.usStatus !== 'missing' &&
+                    (item.deStatus === 'uncertain' || item.usStatus === 'uncertain');
                   const activeStatus = lang === 'de' ? item.deStatus : item.usStatus;
                   const activeCurrent = lang === 'de' ? item.currentDe : item.currentUs;
                   const activeLive = lang === 'de' ? item.liveDe : item.liveUs;
@@ -208,16 +241,31 @@ export const PricingDiffSection: React.FC<PricingDiffSectionProps> = React.memo(
                       className={
                         isChanged
                           ? 'bg-amber-50/45 dark:bg-amber-950/15'
+                          : isUncertainOnly
+                          ? 'bg-violet-50/40 dark:bg-violet-950/15'
                           : 'bg-white dark:bg-slate-900'
                       }
                     >
                       <td className="py-1 px-2 align-middle">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(selectedPriceIds[item.modelId])}
-                          onChange={() => onTogglePriceItem(item.modelId)}
-                          className="rounded border-slate-300 text-blue-600 cursor-pointer"
-                        />
+                        {isUncertainOnly ? (
+                          <span
+                            className="inline-flex items-center justify-center text-violet-500 dark:text-violet-400"
+                            title={
+                              lang === 'de'
+                                ? 'Nur Prüfhinweis – wird nicht automatisch überschrieben'
+                                : 'Review hint only — will not auto-overwrite'
+                            }
+                          >
+                            <HelpCircle className="w-3.5 h-3.5" />
+                          </span>
+                        ) : (
+                          <input
+                            type="checkbox"
+                            checked={Boolean(selectedPriceIds[item.modelId])}
+                            onChange={() => onTogglePriceItem(item.modelId)}
+                            className="rounded border-slate-300 text-blue-600 cursor-pointer"
+                          />
+                        )}
                       </td>
                       <td className="py-1 px-2 align-middle whitespace-nowrap">
                         <span className="font-semibold text-slate-900 dark:text-white">
@@ -240,7 +288,12 @@ export const PricingDiffSection: React.FC<PricingDiffSectionProps> = React.memo(
                         })()}
                         {item.matchedPlanName && (
                           <span className="ml-1.5 text-xs text-slate-700 dark:text-slate-300">
-                            {item.matchedPlanName.replace(/^(ChatGPT|Claude|Google AI|Grok|Kimi)\s+/i, '')}
+                            {item.matchedPlanName === 'Tarif unklar' && lang === 'en'
+                              ? 'Unclear tier'
+                              : item.matchedPlanName.replace(
+                                  /^(ChatGPT|Claude|Google AI|Grok|Kimi)\s+/i,
+                                  ''
+                                )}
                           </span>
                         )}
                       </td>
@@ -250,6 +303,13 @@ export const PricingDiffSection: React.FC<PricingDiffSectionProps> = React.memo(
                             <span className="text-slate-700 dark:text-slate-200">
                               {formatRegionalPriceCell(activeCurrent, lang)}
                             </span>
+                          ) : activeStatus === 'uncertain' ? (
+                            <>
+                              <span className="text-slate-700 dark:text-slate-200">
+                                {formatRegionalPriceCell(activeCurrent, lang)}
+                              </span>
+                              {renderPriceStatusLabel(activeStatus, item)}
+                            </>
                           ) : (
                             <>
                               <span className="text-slate-600 dark:text-slate-400 line-through">
@@ -262,7 +322,7 @@ export const PricingDiffSection: React.FC<PricingDiffSectionProps> = React.memo(
                               {renderPriceStatusLabel(activeStatus, item)}
                             </>
                           )}
-                          {otherStatus !== 'unchanged' && (
+                          {otherStatus !== 'unchanged' && otherStatus !== 'uncertain' && (
                             <span
                               className="px-1 py-0.5 rounded text-[10px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
                               title={`${otherLabel}: ${otherCurrent || '—'} → ${otherLive || '—'}`}

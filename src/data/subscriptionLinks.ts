@@ -108,7 +108,7 @@ export function getLabChatUrl(params: {
     if ((params.modelName || '').toLowerCase().includes('gemma')) {
       return 'https://aistudio.google.com/prompts/new_chat';
     }
-    if ((params.modelName || '').toLowerCase().includes('hydrogen')) {
+    if (/\b(?:hydrogen|helium)\b/i.test(params.modelName || '')) {
       return 'https://aistudio.google.com/prompts/new_chat';
     }
     return 'https://gemini.google.com/app';

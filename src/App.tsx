@@ -1046,6 +1046,8 @@ export default function App() {
         locationStatus={theme.locationStatus}
         onSelectTheme={theme.handleSelectTheme}
         onRequestGeoLocation={theme.requestGeoLocation}
+        onCopyShareLink={handleCopyShareLink}
+        shareCopied={shareCopied}
         onOpenCheckerModal={handleOpenCheckerModal}
         totalAlerts={monitors.totalAlerts}
         isAnyMonitorChecking={monitors.isAnyMonitorChecking}
@@ -1132,8 +1134,6 @@ export default function App() {
         showLabAdvanced={showLabAdvanced}
         onToggleLabAdvanced={handleToggleLabAdvancedFromTabBar}
         labActiveAdvancedFiltersCount={labActiveAdvancedFiltersCount}
-        onCopyShareLink={handleCopyShareLink}
-        shareCopied={shareCopied}
         compareQueuedCount={compareSelectedIds?.length ?? 0}
       />
 

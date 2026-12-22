@@ -69,6 +69,7 @@ export interface ResolvedBenchmarkTarget {
   currentIsBold?: boolean | null;
   imputedScore?: number | null;
   isIntegrityRawScale?: boolean;
+  isFutureRow?: boolean;
   isNewRowInsert?: boolean;
 }
 

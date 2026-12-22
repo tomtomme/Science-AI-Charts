@@ -202,6 +202,12 @@ export interface ResearchedBenchmarkCell {
   source?: string;
 }
 
+export interface GraduatingBenchmarkBaseline {
+  value: number;
+  isImputed: boolean;
+  isIntegrityRawScale?: boolean;
+}
+
 export interface NewModelRowDraft {
   sourceMonitor: 'aa' | 'gdpx' | 'vals' | 'simpleBench' | 'integrity' | 'freeApi';
   sourceId: string;
@@ -246,6 +252,10 @@ export interface NewModelRowDraft {
   /** When migrating a 🔮 Future row into a released row via the review dialog, tracks the exact Future row to replace. */
   graduatingFutureRowNumber?: number;
   graduatingFutureDisplayName?: string;
+  /** Existing forecast / imputed scores from the Future row being migrated, keyed by benchmark field. */
+  graduatingFutureBaselines?: Partial<
+    Record<keyof NewModelRowDraft['benchmarks'], GraduatingBenchmarkBaseline>
+  >;
 }
 
 export interface ModelResearchRequest {

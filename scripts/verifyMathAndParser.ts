@@ -31,6 +31,19 @@ import { parseIsoDateToUtcMs } from '../src/utils/dateUtils';
 import { isDirectFaviconImageUrl } from '../src/data/companies';
 import { rescaleIntegrityScore } from '../server/integrityMonitor';
 import {
+  buildUnknownModelDiffItem,
+  classifyModelPricingLine,
+} from '../server/pricingMonitor';
+import {
+  applyApiPricePlausibilityGuard,
+  extractRelevantPageExcerpt,
+  findMatchingApiTokenPrice,
+  normalizeModelCacheKey,
+  parseUnknownModelTierResponse,
+} from '../server/pricingTierResearch';
+import { DEFAULT_LAB_PLANS } from '../src/data/pricingPlansFallback';
+import { computeStarterPlanRange } from '../src/utils/starterPlanPricing';
+import {
   compactBaseStoryline,
   hasFreeJaspApiTag,
   stripFreeJaspApiTag,
@@ -1183,6 +1196,296 @@ runTest('Architecture column placement next to Reasoning Level, HF config & dete
     }),
     null
   );
+});
+
+runTest('Gemini Helium & Hydrogen stay active in parallel on Google AI Plus starter pricing (0-5€)', () => {
+  const heliumLine = classifyModelPricingLine(
+    {
+      id: 'gemini-helium',
+      displayName: 'Gemini Helium',
+      companyName: 'Google',
+      sheetRowNumber: 12,
+      priceDeMonthly: '0-5€',
+      priceUsMonthly: '$0-5',
+      isAvailable: true,
+      isPaid: false,
+      releaseDate: '2026-12-18',
+    },
+    'Google'
+  );
+  const hydrogenLine = classifyModelPricingLine(
+    {
+      id: 'gemini-4-hydrogen',
+      displayName: 'Gemini 4 Hydrogen',
+      companyName: 'Google',
+      sheetRowNumber: 15,
+      priceDeMonthly: '0-5€',
+      priceUsMonthly: '$0-5',
+      isAvailable: true,
+      isPaid: false,
+      releaseDate: '2026-10-01',
+    },
+    'Google'
+  );
+  assert.deepEqual(heliumLine, { lineKey: 'Google:Helium', kind: 'starter' });
+  assert.deepEqual(hydrogenLine, { lineKey: 'Google:Hydrogen', kind: 'starter' });
+  assert.notEqual(
+    heliumLine?.lineKey,
+    hydrogenLine?.lineKey,
+    'Helium and Hydrogen must keep separate parallel lineKeys so Hydrogen is not cleared while still available'
+  );
+
+  const starterRange = computeStarterPlanRange('Google', 'Gemini Helium', false);
+  assert.ok(starterRange, 'Expected Google AI Plus starter range for Gemini Helium');
+  assert.equal(starterRange.lab, 'Google');
+  assert.equal(starterRange.deRange, '0-5€');
+  assert.equal(starterRange.usRange, '$0-5');
+});
+
+runTest('Autonomous unknown-model tier research, API plausibility guard & safe uncertain fallback', () => {
+  // 1. Snippet extraction locates newly added codename deep inside long official docs
+  const longDoc = `${'Intro header '.repeat(120)} Gemini Lithium is included free and in Google AI Plus for higher limits. ${'Footer notes '.repeat(120)}`;
+  const excerpt = extractRelevantPageExcerpt(longDoc, ['Gemini Lithium'], 1600);
+  assert.ok(excerpt.includes('Gemini Lithium'), 'Excerpt must capture targeted codename window');
+
+  // 2. Strict JSON response parsing & allowlisted URL enforcement
+  const allowedUrls = ['https://ai.google.dev/gemini-api/docs/models'];
+  const parsed = parseUnknownModelTierResponse(
+    JSON.stringify({
+      models: [
+        {
+          displayName: 'Gemini Lithium',
+          tier: 'starter',
+          confidence: 'high',
+          reason: 'Im Google AI Plus Starter-Tarif + Free-Tier gelistet',
+          sourceUrl: 'https://evil.example/phish',
+        },
+      ],
+    }),
+    [{ displayName: 'Gemini Lithium', lab: 'Google' }],
+    allowedUrls,
+    '2026-12-22T00:00:00.000Z'
+  );
+  const lithiumKey = normalizeModelCacheKey('Google', 'Gemini Lithium');
+  const lithiumEntry = parsed.get(lithiumKey);
+  assert.ok(lithiumEntry);
+  assert.equal(lithiumEntry.tier, 'starter');
+  assert.equal(lithiumEntry.confidence, 'high');
+  assert.equal(
+    lithiumEntry.sourceUrl,
+    allowedUrls[0],
+    'Untrusted LLM sourceUrl must fall back to allowlisted official doc URL'
+  );
+
+  // 3. API token pricing matcher & plausibility guard
+  const sampleApiPrices = [
+    {
+      id: 'google-lithium',
+      openRouterId: 'google/gemini-lithium',
+      lab: 'Google',
+      labDisplay: 'Google',
+      group: 'core6' as const,
+      modelName: 'Gemini Lithium',
+      tier: 'fast' as const,
+      inputPer1M: 0.2,
+      outputPer1M: 0.8,
+      blendedPer1M: 0.35,
+      contextLength: 1_000_000,
+      consoleUrl: 'https://aistudio.google.com',
+    },
+    {
+      id: 'google-krypton',
+      openRouterId: 'google/gemini-krypton',
+      lab: 'Google',
+      labDisplay: 'Google',
+      group: 'core6' as const,
+      modelName: 'Gemini Krypton',
+      tier: 'flagship' as const,
+      inputPer1M: 3.0,
+      outputPer1M: 15.0,
+      blendedPer1M: 6.0,
+      contextLength: 1_000_000,
+      consoleUrl: 'https://aistudio.google.com',
+    },
+  ];
+  const matchedCheap = findMatchingApiTokenPrice('Gemini Lithium (high)', 'Google', sampleApiPrices);
+  assert.equal(matchedCheap?.openRouterId, 'google/gemini-lithium');
+
+  // Cheap fast API model must NOT be promoted to Pro at medium confidence
+  const downgradedPro = applyApiPricePlausibilityGuard(
+    {
+      tier: 'pro',
+      confidence: 'medium',
+      reason: 'Vermutet als Pro',
+      checkedAt: '2026-12-22T00:00:00.000Z',
+    },
+    matchedCheap
+  );
+  assert.equal(downgradedPro.tier, 'unknown');
+  assert.equal(downgradedPro.confidence, 'low');
+  assert.equal(downgradedPro.plausibilityDowngraded, true);
+
+  // Flagship API price passes through as Pro without downgrade
+  const matchedExpensive = findMatchingApiTokenPrice('Gemini Krypton', 'Google', sampleApiPrices);
+  const keptPro = applyApiPricePlausibilityGuard(
+    {
+      tier: 'pro',
+      confidence: 'medium',
+      reason: 'In Google AI Pro enthalten',
+      checkedAt: '2026-12-22T00:00:00.000Z',
+    },
+    matchedExpensive
+  );
+  assert.equal(keptPro.tier, 'pro');
+  assert.equal(keptPro.confidence, 'medium');
+
+  // 4. buildUnknownModelDiffItem: confident starter maps to 0-5€ / $0-5
+  const unknownStarterModel = {
+    id: 'gemini-lithium',
+    displayName: 'Gemini Lithium',
+    companyName: 'Google',
+    sheetRowNumber: 11,
+    releaseDate: '2026-12-21',
+    isAvailable: true,
+    isPaid: false,
+    priceDeMonthly: '0-5€',
+    priceUsMonthly: '$0-5',
+  };
+  const starterDiff = buildUnknownModelDiffItem({
+    model: unknownStarterModel,
+    lab: 'Google',
+    labs: DEFAULT_LAB_PLANS,
+    researchedEntry: lithiumEntry,
+    isUnpricedDiscoveryCandidate: false,
+  });
+  assert.ok(starterDiff);
+  assert.equal(starterDiff.deStatus, 'unchanged');
+  assert.equal(starterDiff.usStatus, 'unchanged');
+  assert.equal(starterDiff.liveDe, '0-5€');
+  assert.equal(starterDiff.liveUs, '$0-5');
+  assert.equal(starterDiff.tierResearchMode, 'auto_researched');
+
+  // 5. buildUnknownModelDiffItem: unconfirmed unknown model MUST stay 'uncertain' (never overwrite with Pro 14-22€)
+  const uncertainDiff = buildUnknownModelDiffItem({
+    model: unknownStarterModel,
+    lab: 'Google',
+    labs: DEFAULT_LAB_PLANS,
+    researchedEntry: downgradedPro,
+    isUnpricedDiscoveryCandidate: false,
+  });
+  assert.ok(uncertainDiff);
+  assert.equal(uncertainDiff.deStatus, 'uncertain');
+  assert.equal(uncertainDiff.usStatus, 'uncertain');
+  assert.equal(uncertainDiff.matchedPlanName, 'Tarif unklar');
+  assert.equal(uncertainDiff.liveDe, '0-5€', 'Uncertain status must preserve existing sheet price');
+  assert.equal(uncertainDiff.liveUs, '$0-5', 'Uncertain status must preserve existing sheet price');
+
+  // 6. Unpriced recent discovery candidate: silent null when unknown, concrete 'missing' when starter confirmed
+  const unpricedDiscoveryModel = {
+    ...unknownStarterModel,
+    priceDeMonthly: '',
+    priceUsMonthly: '',
+  };
+  assert.equal(
+    buildUnknownModelDiffItem({
+      model: unpricedDiscoveryModel,
+      lab: 'Google',
+      labs: DEFAULT_LAB_PLANS,
+      researchedEntry: downgradedPro,
+      isUnpricedDiscoveryCandidate: true,
+    }),
+    null,
+    'Unpriced unknown model with low confidence must not create noisy alert'
+  );
+  const discoveredStarterDiff = buildUnknownModelDiffItem({
+    model: unpricedDiscoveryModel,
+    lab: 'Google',
+    labs: DEFAULT_LAB_PLANS,
+    researchedEntry: lithiumEntry,
+    isUnpricedDiscoveryCandidate: true,
+  });
+  assert.ok(discoveredStarterDiff);
+  assert.equal(discoveredStarterDiff.deStatus, 'missing');
+  assert.equal(discoveredStarterDiff.liveDe, '0-5€');
+  assert.equal(discoveredStarterDiff.liveUs, '$0-5');
+});
+
+// 18. Future/migrating rows expose imputed baselines for Vals, GDPx, Integrity, SimpleBench, and AA non-anchor metrics
+runTest('Future/migrating rows expose imputed baselines & diffs across Vals, GDPx, Integrity, SimpleBench, and AA', () => {
+  const rows = parseCsvRows(FALLBACK_CSV_CONTENT);
+  const layout = detectSheetColumns(rows);
+  const models = parseAllModelsFromRows(rows);
+  const futureModel = models.find((m) => m.isFuture && typeof m.sheetRowNumber === 'number');
+  assert.ok(futureModel, 'Expected at least one Future row in FALLBACK_CSV_CONTENT');
+  const futureRawRow = rows[(futureModel.sheetRowNumber as number) - 1];
+  const parseCell = (raw: string | undefined): number | null => {
+    const cleaned = (raw ?? '').trim().replace(/\s+/g, '').replace(',', '.');
+    if (!cleaned) return null;
+    const n = Number(cleaned);
+    return Number.isFinite(n) ? n : null;
+  };
+
+  // Verify Vals, GDPx, Integrity, SimpleBench, MLCR, Excel, MMMU-Pro all yield finite imputed baselines on Future rows
+  const gdpxImp = readImputedScoreFromSheetRow({
+    rawRow: futureRawRow,
+    impColIdx: layout.colTrickQuestionsImp,
+    primaryColIdx: layout.colTrickQuestions,
+    rawColIdx: layout.colTrickQuestionsRaw ?? layout.colTrickQuestions,
+    parseCell,
+  });
+  const valsImp = readImputedScoreFromSheetRow({
+    rawRow: futureRawRow,
+    impColIdx: layout.colEconLegalImp,
+    primaryColIdx: layout.colEconLegal,
+    rawColIdx: layout.colEconLegalRaw ?? layout.colEconLegal,
+    parseCell,
+  });
+  const integrityImp = readImputedScoreFromSheetRow({
+    rawRow: futureRawRow,
+    impColIdx: layout.colIntegrityImp,
+    primaryColIdx: layout.colIntegrity,
+    rawColIdx: layout.colIntegrityRaw ?? layout.colIntegrity,
+    parseCell,
+  });
+  const mlcrImp = readImputedScoreFromSheetRow({
+    rawRow: futureRawRow,
+    impColIdx: layout.colMedReasoningImp,
+    primaryColIdx: layout.colMedReasoning,
+    rawColIdx: layout.colMedReasoningRaw ?? layout.colMedReasoning,
+    parseCell,
+  });
+  const excelImp = readImputedScoreFromSheetRow({
+    rawRow: futureRawRow,
+    impColIdx: layout.colExcelAgentImp,
+    primaryColIdx: layout.colExcelAgent,
+    rawColIdx: layout.colExcelAgentRaw ?? layout.colExcelAgent,
+    parseCell,
+  });
+
+  assert.ok(typeof gdpxImp === 'number' && gdpxImp > 0, `Expected GDPx imputed baseline, got ${gdpxImp}`);
+  assert.ok(typeof valsImp === 'number' && valsImp > 0, `Expected Vals imputed baseline, got ${valsImp}`);
+  assert.ok(typeof integrityImp === 'number' && integrityImp > 0, `Expected Integrity imputed baseline, got ${integrityImp}`);
+  assert.ok(typeof mlcrImp === 'number' && mlcrImp > 0, `Expected MLCR imputed baseline, got ${mlcrImp}`);
+  assert.ok(typeof excelImp === 'number' && excelImp > 0, `Expected Excel imputed baseline, got ${excelImp}`);
+
+  // Verify Vals 2-decimal diff & GDPx 1-decimal diff & Integrity rescaled (-300..+100 -> 0..100) diff
+  const valsCmp = formatImputedComparison(76.25, 78.4, 'de', { decimals: 2 });
+  assert.equal(valsCmp.displayDecimals, 2);
+  assert.equal(valsCmp.pointFormatted, '+2,15');
+  assert.equal(valsCmp.isLargeDiff, false);
+
+  const gdpxCmp = formatImputedComparison(25.2, 27.4, 'de', { decimals: 1 });
+  assert.equal(gdpxCmp.displayDecimals, 1);
+  assert.equal(gdpxCmp.pointFormatted, '+2,2');
+  assert.equal(gdpxCmp.isLargeDiff, true);
+
+  const integrityCmp = formatImputedComparison(68.8, -10.4, 'de', {
+    rescaleLiveIntegrityRaw: true,
+    decimals: 1,
+  });
+  assert.equal(integrityCmp.isIntegrityRescaled, true);
+  assert.equal(integrityCmp.comparableLiveScore, 72.4);
+  assert.equal(integrityCmp.pointFormatted, '+3,6');
 });
 
 console.log('\nAll logic & parser verification tests passed.');

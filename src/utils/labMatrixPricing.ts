@@ -336,7 +336,7 @@ export function resolveTierRowPrice(
   if (monitoredLab && consumerPlans.length > 0 && !hasPaidSheetModel) {
     const isStarterFreeTier =
       (monitoredLab === 'OpenAI' && (/\bluna\b/i.test(modelLow) || tierKey === 'medium')) ||
-      (monitoredLab === 'Google' && (/\bhydrogen\b/i.test(modelLow) || tierKey === 'massive')) ||
+      (monitoredLab === 'Google' && (/\b(?:hydrogen|helium)\b/i.test(modelLow) || tierKey === 'massive')) ||
       (monitoredLab === 'Anthropic' && (/\bsonnet\b/i.test(modelLow) || tierKey === 'massive')) ||
       (monitoredLab === 'SpaceXSI' && (/\bv4\b|\bgrok\s*4/i.test(modelLow) || tierKey === 'planetary')) ||
       (monitoredLab === 'Moonshot' && (/\bk3\b/i.test(modelLow) || tierKey === 'planetary'));

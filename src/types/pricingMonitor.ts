@@ -15,7 +15,7 @@ export type MonitoredLab =
   | 'Poe'
   | 'Kagi';
 
-export type PriceDiffStatus = 'changed' | 'missing' | 'unchanged';
+export type PriceDiffStatus = 'changed' | 'missing' | 'unchanged' | 'uncertain';
 
 export interface LabPlanInfo {
   lab: MonitoredLab;
@@ -61,6 +61,7 @@ export interface PricingDiffItem {
   sourceUrl?: string;
   supersededBy?: string;
   replacesModel?: string;
+  tierResearchMode?: 'deterministic' | 'auto_researched' | 'uncertain';
 }
 
 export interface GroundingSource {
@@ -107,6 +108,7 @@ export interface PricingCheckReport {
   diffs: PricingDiffItem[];
   changedCount: number;
   missingCount: number;
+  uncertainCount?: number;
   unchangedCount: number;
   summaryDe: string;
   summaryEn: string;

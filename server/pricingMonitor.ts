@@ -44,6 +44,13 @@ import {
 } from '../src/utils/starterPlanPricing.ts';
 import { enrichApiPricesWithEmpiricalTaskCost } from '../src/utils/apiTaskCostEnrichment.ts';
 import { getAaMonitorStatus } from './aaMonitor.ts';
+import {
+  ResearchedModelTierEntry,
+  UnknownModelResearchCandidate,
+  normalizeModelCacheKey,
+  researchUnknownModelTiers,
+  resolvePlanForResearchedTier,
+} from './pricingTierResearch.ts';
 
 const CACHE_FILE_PATH = path.join(os.tmpdir(), 'science-iq-pricing-monitor-cache-v18.json');
 const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -56,6 +63,7 @@ interface PersistedMonitorCache {
   cooldownUntil: string | null;
   searchGroundingCooldownUntil?: string | null;
   htmlLlmCooldownUntil?: string | null;
+  researchedModelTiers?: Record<string, ResearchedModelTierEntry>;
 }
 
 interface OfficialPageFetchResult {
@@ -91,6 +99,10 @@ async function readCache(): Promise<PersistedMonitorCache> {
       cooldownUntil: parsed.cooldownUntil ?? null,
       searchGroundingCooldownUntil: parsed.searchGroundingCooldownUntil ?? null,
       htmlLlmCooldownUntil: parsed.htmlLlmCooldownUntil ?? null,
+      researchedModelTiers:
+        parsed.researchedModelTiers && typeof parsed.researchedModelTiers === 'object'
+          ? parsed.researchedModelTiers
+          : {},
     };
     return inMemoryCache;
   }
@@ -101,6 +113,7 @@ async function readCache(): Promise<PersistedMonitorCache> {
     cooldownUntil: null,
     searchGroundingCooldownUntil: null,
     htmlLlmCooldownUntil: null,
+    researchedModelTiers: {},
   };
   return inMemoryCache;
 }
@@ -1641,22 +1654,40 @@ interface ModelPricingLine {
 }
 
 /**
+ * Returns true for explicitly known free / open-weights / mini / lite model families
+ * that should NOT be treated as unknown paid consumer-plan models.
+ */
+export function isExplicitlyExcludedFromPaidPlans(
+  displayName: string,
+  lab: MonitoredLab
+): boolean {
+  const nameLow = (displayName || '').toLowerCase();
+  if (lab === 'OpenAI') return /\bgpt[-\s]?oss\b|\bmini\b|\bnano\b|\bspark\b/i.test(nameLow);
+  if (lab === 'Anthropic') return /\bhaiku\b/i.test(nameLow);
+  if (lab === 'Google') return /\bgemma\b|\bflash[-\s]?lite\b/i.test(nameLow);
+  if (lab === 'Meta') return /\bllama\b|\bember\b|\bopen\b/i.test(nameLow);
+  if (lab === 'SpaceXSI') return /\bmini\b|\bfast\b|\bopen\b/i.test(nameLow);
+  if (lab === 'Moonshot') return /\bopen\b|\blite\b|\bmini\b/i.test(nameLow);
+  return false;
+}
+
+/**
  * Classifies a monitored-lab model into its consumer subscription family line so we can
  * detect when a newer release replaces an older model in the same subscription tier
  * (e.g. Gemini 4 Neon replacing Gemini 4 Argon, GPT-6.2 Sol replacing GPT-6.1 Sol,
  * Muse Spark 1.3 replacing Muse Spark 1.2, Claude Fable 5.2 replacing Fable 5.1).
- * Note: Muse Wonder and Muse Spark are distinct parallel model lines (Wonder does NOT
- * supersede Spark 1.3; Spark 1.3 remains active until Spark 1.4+ releases).
- * Returns null for free/open-weight lines that do not carry a consumer subscription price.
+ * Note: Parallel lines like Muse Wonder vs. Muse Spark and Gemini Hydrogen vs. Gemini Helium
+ * use separate lineKeys so both remain active in parallel without falsely clearing the older price.
+ * Returns null for excluded free/open-weight lines or brand-new unrecognized codenames.
  */
-function classifyModelPricingLine(
+export function classifyModelPricingLine(
   m: ModelPricingSnapshot,
   lab: MonitoredLab
 ): ModelPricingLine | null {
   const nameLow = (m.displayName || '').toLowerCase();
+  if (isExplicitlyExcludedFromPaidPlans(nameLow, lab)) return null;
 
   if (lab === 'OpenAI') {
-    if (/\bgpt[-\s]?oss\b|\bmini\b|\bnano\b|\bspark\b/i.test(nameLow)) return null;
     if (/\bastra\b|\bpro\b/i.test(nameLow)) return { lineKey: 'OpenAI:Pro', kind: 'paid' };
     if (/\bsol\b/i.test(nameLow)) return { lineKey: 'OpenAI:Sol', kind: 'paid' };
     if (/\bterra\b/i.test(nameLow)) return { lineKey: 'OpenAI:Terra', kind: 'paid' };
@@ -1665,7 +1696,6 @@ function classifyModelPricingLine(
   }
 
   if (lab === 'Anthropic') {
-    if (/\bhaiku\b/i.test(nameLow)) return null;
     if (/\bfable\b/i.test(nameLow)) return { lineKey: 'Anthropic:Fable', kind: 'paid' };
     if (/\bopus\b/i.test(nameLow)) return { lineKey: 'Anthropic:Opus', kind: 'paid' };
     if (/\bsonnet\b/i.test(nameLow)) return { lineKey: 'Anthropic:Sonnet', kind: 'starter' };
@@ -1673,10 +1703,12 @@ function classifyModelPricingLine(
   }
 
   if (lab === 'Google') {
-    if (/\bgemma\b|\bflash[-\s]?lite\b|\bhelium\b/i.test(nameLow)) return null;
     if (/\bcarbon\b|\bultra\b/i.test(nameLow)) return { lineKey: 'Google:Ultra', kind: 'paid' };
     if (/\bneon\b|\bargon\b|\bkrypton\b|\bxenon\b|\bpro\b/i.test(nameLow)) {
       return { lineKey: 'Google:Pro', kind: 'paid' };
+    }
+    if (/\bhelium\b/i.test(nameLow)) {
+      return { lineKey: 'Google:Helium', kind: 'starter' };
     }
     if (/\bhydrogen\b/i.test(nameLow)) {
       return { lineKey: 'Google:Hydrogen', kind: 'starter' };
@@ -1685,7 +1717,6 @@ function classifyModelPricingLine(
   }
 
   if (lab === 'Meta') {
-    if (/\bllama\b|\bember\b|\bopen\b/i.test(nameLow)) return null;
     if (/\bwonder\s+full\b/i.test(nameLow)) {
       return { lineKey: 'Meta:MuseCodePower', kind: 'paid' };
     }
@@ -1699,7 +1730,6 @@ function classifyModelPricingLine(
   }
 
   if (lab === 'SpaceXSI') {
-    if (/\bmini\b|\bfast\b|\bopen\b/i.test(nameLow)) return null;
     if (/\bgrok\b.*\bultra\b/i.test(nameLow)) return { lineKey: 'SpaceXSI:Ultra', kind: 'paid' };
     if (/\bgrok\b.*\bsuper\b/i.test(nameLow)) return { lineKey: 'SpaceXSI:Super', kind: 'paid' };
     if (/\bgrok\s*[456](\.\d+)?\b/i.test(nameLow)) {
@@ -1715,6 +1745,151 @@ function classifyModelPricingLine(
     return { lineKey: 'Moonshot:KimiStarter', kind: 'starter' };
   }
   return null;
+}
+
+/**
+ * Builds a PricingDiffItem for an unrecognized monitored-lab model using autonomous tier research.
+ * Key guarantee: if the tier cannot be reliably determined ('unknown' or 'low' confidence),
+ * this NEVER blindly overwrites the sheet with a default Pro/Plus tier; instead it emits
+ * an explicit 'uncertain' review item preserving the current sheet price.
+ */
+export function buildUnknownModelDiffItem(params: {
+  model: ModelPricingSnapshot;
+  lab: MonitoredLab;
+  labs: LabPlanInfo[];
+  researchedEntry: ResearchedModelTierEntry | undefined;
+  isUnpricedDiscoveryCandidate: boolean;
+}): PricingDiffItem | null {
+  const { model, lab, labs, researchedEntry, isUnpricedDiscoveryCandidate } = params;
+  const currentDe = roundCurrencyString((model.priceDeMonthly || '').trim());
+  const currentUs = roundCurrencyString((model.priceUsMonthly || '').trim());
+  const hasSheetPrice = Boolean(currentDe || currentUs);
+
+  const resolvedPlan = resolvePlanForResearchedTier({
+    entry: researchedEntry,
+    lab,
+    labs,
+  });
+
+  // Case 1: Unpriced recent free-flag candidate (discovered proactively)
+  // Only surface a diff if autonomous research confidently found a concrete starter/pro/ultra tier.
+  if (isUnpricedDiscoveryCandidate && !hasSheetPrice && !model.isPaid) {
+    if (!resolvedPlan || resolvedPlan.isFreeOnly) {
+      return null;
+    }
+    const liveDe = roundCurrencyString(resolvedPlan.liveDe);
+    const liveUs = roundCurrencyString(resolvedPlan.liveUs);
+    const deStatus = determineCellStatus(currentDe, liveDe, true);
+    const usStatus = determineCellStatus(currentUs, liveUs, true);
+    if (deStatus === 'unchanged' && usStatus === 'unchanged') {
+      return null;
+    }
+    return {
+      modelId: model.id,
+      displayName: model.displayName,
+      lab,
+      sheetRowNumber: model.sheetRowNumber,
+      isAvailable: model.isAvailable,
+      matchedPlanName: resolvedPlan.planName,
+      currentDe,
+      liveDe,
+      deStatus,
+      currentUs,
+      liveUs,
+      usStatus,
+      reason: roundCurrencyTokensInText(resolvedPlan.reason),
+      sourceUrl: resolvedPlan.sourceUrl,
+      tierResearchMode: 'auto_researched',
+    };
+  }
+
+  // Case 2: Priced or paid-flagged unknown model with confident researched tier
+  if (resolvedPlan) {
+    if (resolvedPlan.isFreeOnly) {
+      if (!hasSheetPrice) {
+        return {
+          modelId: model.id,
+          displayName: model.displayName,
+          lab,
+          sheetRowNumber: model.sheetRowNumber,
+          isAvailable: model.isAvailable,
+          matchedPlanName: 'Free',
+          currentDe,
+          liveDe: '',
+          deStatus: 'unchanged',
+          currentUs,
+          liveUs: '',
+          usStatus: 'unchanged',
+          reason: roundCurrencyTokensInText(resolvedPlan.reason),
+          sourceUrl: resolvedPlan.sourceUrl,
+          tierResearchMode: 'auto_researched',
+        };
+      }
+      // Sheet already carries a price while docs suggest free-only -> flag for human check instead of wiping or promoting to Pro
+      return {
+        modelId: model.id,
+        displayName: model.displayName,
+        lab,
+        sheetRowNumber: model.sheetRowNumber,
+        isAvailable: model.isAvailable,
+        matchedPlanName: 'Tarif unklar',
+        currentDe,
+        liveDe: currentDe,
+        deStatus: 'uncertain',
+        currentUs,
+        liveUs: currentUs,
+        usStatus: 'uncertain',
+        reason: roundCurrencyTokensInText(`${resolvedPlan.reason} – eingetragenen Preis bitte prüfen`),
+        sourceUrl: resolvedPlan.sourceUrl,
+        tierResearchMode: 'uncertain',
+      };
+    }
+
+    const liveDe = roundCurrencyString(resolvedPlan.liveDe);
+    const liveUs = roundCurrencyString(resolvedPlan.liveUs);
+    const deStatus = determineCellStatus(currentDe, liveDe, true);
+    const usStatus = determineCellStatus(currentUs, liveUs, true);
+
+    return {
+      modelId: model.id,
+      displayName: model.displayName,
+      lab,
+      sheetRowNumber: model.sheetRowNumber,
+      isAvailable: model.isAvailable,
+      matchedPlanName: resolvedPlan.planName,
+      currentDe,
+      liveDe,
+      deStatus,
+      currentUs,
+      liveUs,
+      usStatus,
+      reason: roundCurrencyTokensInText(resolvedPlan.reason),
+      sourceUrl: resolvedPlan.sourceUrl,
+      tierResearchMode: 'auto_researched',
+    };
+  }
+
+  // Case 3: Safe fallback — tier could not be confirmed -> NEVER default to Pro/Plus!
+  const reason =
+    researchedEntry?.reason ||
+    'Tarif unklar – neues Modell nicht eindeutig zugeordnet, bitte manuell prüfen';
+  return {
+    modelId: model.id,
+    displayName: model.displayName,
+    lab,
+    sheetRowNumber: model.sheetRowNumber,
+    isAvailable: model.isAvailable,
+    matchedPlanName: 'Tarif unklar',
+    currentDe,
+    liveDe: currentDe,
+    deStatus: 'uncertain',
+    currentUs,
+    liveUs: currentUs,
+    usStatus: 'uncertain',
+    reason: roundCurrencyTokensInText(reason),
+    sourceUrl: researchedEntry?.sourceUrl,
+    tierResearchMode: 'uncertain',
+  };
 }
 
 function compareSuccessionPriority(a: ModelPricingSnapshot, b: ModelPricingSnapshot): number {
@@ -1745,6 +1920,7 @@ export interface LivePricingSnapshot {
   htmlLlmVerifiedLabs: MonitoredLab[];
   nextSearchCooldownUntil: string | null;
   nextHtmlLlmCooldownUntil: string | null;
+  fetchedPages?: OfficialPageFetchResult[];
 }
 
 /**
@@ -1856,6 +2032,7 @@ export async function fetchLivePricingSnapshot(options?: {
     htmlLlmVerifiedLabs: Array.from(htmlLlmVerifiedLabs),
     nextSearchCooldownUntil,
     nextHtmlLlmCooldownUntil,
+    fetchedPages: directFetchedPages,
   };
 }
 
@@ -1933,10 +2110,45 @@ export async function runPricingCheck(options?: {
         }
       }
 
+      const isRecentUnknownUnpricedCandidate = (
+        m: ModelPricingSnapshot,
+        lab: MonitoredLab
+      ): boolean => {
+        if (!m.isAvailable || m.isPaid) return false;
+        const hasSheetPrice = Boolean(
+          (m.priceDeMonthly || '').trim() || (m.priceUsMonthly || '').trim()
+        );
+        if (hasSheetPrice) return false;
+        if (modelLineMap.has(m.id)) return false;
+        if (isExplicitlyExcludedFromPaidPlans(m.displayName, lab)) return false;
+        if (
+          /\b(?:flash|4o|o1|o3|o4|3\.5|3\.7|2\.5|2\.0|1\.5|scout|maverick)\b/i.test(
+            m.displayName || ''
+          )
+        ) {
+          return false;
+        }
+        const rel = (m.releaseDate || '').trim();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(rel)) return false;
+        const relMs = new Date(`${rel}T00:00:00Z`).getTime();
+        const todayMs = new Date(`${todayIso}T00:00:00Z`).getTime();
+        const ageDays = (todayMs - relMs) / (24 * 60 * 60 * 1000);
+        return Number.isFinite(ageDays) && ageDays >= 0 && ageDays <= 120;
+      };
+
+      const discoveryUnpricedIds = new Set<string>();
+      for (const m of candidateModels) {
+        const lab = normalizeLab(m.companyName) as MonitoredLab;
+        if (isRecentUnknownUnpricedCandidate(m, lab)) {
+          discoveryUnpricedIds.add(m.id);
+        }
+      }
+
       // Include:
       // 1. Any active winner of a known paid/starter subscription line (even if Col T/U is still empty -> price transfer!)
       // 2. Any superseded older model that STILL carries a price in Col T/U (-> clear old price!)
-      // 3. Any other available model that already carries a price in Col T/U (so its live price stays checked)
+      // 3. Any other available model that already carries a price in Col T/U or is marked paid
+      // 4. Recent unknown unpriced models (proactively researched via official docs + API pricing)
       const monitoredModels = candidateModels.filter((m) => {
         const hasSheetPrice = Boolean(
           (m.priceDeMonthly || '').trim() || (m.priceUsMonthly || '').trim()
@@ -1950,7 +2162,7 @@ export async function runPricingCheck(options?: {
           // Older superseded model: only include if it still has a lingering price cell to clear
           return hasSheetPrice;
         }
-        return m.isAvailable && (m.isPaid || hasSheetPrice);
+        return (m.isAvailable && (m.isPaid || hasSheetPrice)) || discoveryUnpricedIds.has(m.id);
       });
 
       const cacheBefore = await readCache();
@@ -1974,14 +2186,41 @@ export async function runPricingCheck(options?: {
       const directVerifiedLabs = new Set<MonitoredLab>(liveSnapshot.directVerifiedLabs);
       const searchVerifiedLabs = new Set<MonitoredLab>();
       const htmlLlmVerifiedLabs = new Set<MonitoredLab>(liveSnapshot.htmlLlmVerifiedLabs);
-      const combinedSources = liveSnapshot.sources;
+      const combinedSources = [...liveSnapshot.sources];
       const nextSearchCooldownUntil = liveSnapshot.nextSearchCooldownUntil;
       const nextHtmlLlmCooldownUntil = liveSnapshot.nextHtmlLlmCooldownUntil;
       const apiTokenPrices = liveSnapshot.apiTokenPrices;
       const apiTokenPricesCheckedAt = liveSnapshot.apiTokenPricesCheckedAt;
 
-      // Stage 3: Deterministic model-to-plan & succession-transfer diff calculation
-      const diffs: PricingDiffItem[] = monitoredModels.map((m) => {
+      // Stage 2b: Autonomous tier research for unrecognized models (official docs + API prices, NO Storyline, NO Search Grounding)
+      const unknownCandidates: UnknownModelResearchCandidate[] = [];
+      for (const m of monitoredModels) {
+        if (modelLineMap.has(m.id)) continue;
+        const lab = normalizeLab(m.companyName) as MonitoredLab;
+        if (isExplicitlyExcludedFromPaidPlans(m.displayName, lab)) continue;
+        unknownCandidates.push({ model: m, lab });
+      }
+
+      const tierResearch = await researchUnknownModelTiers({
+        candidates: unknownCandidates,
+        existingPricingPages: liveSnapshot.fetchedPages ?? [],
+        labs: finalLabs,
+        apiTokenPrices,
+        existingCache: cacheBefore.researchedModelTiers ?? {},
+        isHtmlLlmOnCooldown: isCooldownActive(nextHtmlLlmCooldownUntil),
+      });
+
+      const seenSourceUris = new Set(combinedSources.map((s) => s.uri));
+      for (const src of tierResearch.extraSources) {
+        if (src.uri && !seenSourceUris.has(src.uri)) {
+          seenSourceUris.add(src.uri);
+          combinedSources.push(src);
+        }
+      }
+
+      // Stage 3: Model-to-plan & succession-transfer diff calculation
+      const diffs: PricingDiffItem[] = [];
+      for (const m of monitoredModels) {
         const lab = normalizeLab(m.companyName) as MonitoredLab;
         const currentDe = roundCurrencyString((m.priceDeMonthly || '').trim());
         const currentUs = roundCurrencyString((m.priceUsMonthly || '').trim());
@@ -1990,7 +2229,7 @@ export async function runPricingCheck(options?: {
 
         // Case A: Superseded older model that still carries a price in Col T/U -> clear price ("")
         if (successor) {
-          return {
+          diffs.push({
             modelId: m.id,
             displayName: m.displayName,
             lab,
@@ -2005,10 +2244,29 @@ export async function runPricingCheck(options?: {
             usStatus: currentUs ? 'changed' : 'unchanged',
             reason: `Abgelöst durch ${successor.displayName} → Preis entfernen`,
             supersededBy: successor.displayName,
-          };
+            tierResearchMode: 'deterministic',
+          });
+          continue;
         }
 
-        // Case B: Active model (latest in its subscription line or standalone priced model)
+        // Case B: Unrecognized monitored-lab model -> use autonomous research + safe 'uncertain' fallback (NEVER blind Pro default!)
+        if (!line && !isExplicitlyExcludedFromPaidPlans(m.displayName, lab)) {
+          const researchKey = normalizeModelCacheKey(lab, m.displayName);
+          const researchedEntry = tierResearch.entriesByKey[researchKey];
+          const unknownDiff = buildUnknownModelDiffItem({
+            model: m,
+            lab,
+            labs: finalLabs,
+            researchedEntry,
+            isUnpricedDiscoveryCandidate: discoveryUnpricedIds.has(m.id),
+          });
+          if (unknownDiff) {
+            diffs.push(unknownDiff);
+          }
+          continue;
+        }
+
+        // Case C: Active deterministic model (latest in its subscription line or explicitly excluded priced model)
         const starterRange =
           line?.kind === 'starter'
             ? computeStarterPlanRange(m.companyName, m.displayName, false, finalLabs)
@@ -2026,6 +2284,25 @@ export async function runPricingCheck(options?: {
           liveUs = starterRange.usRange || currentUs;
           reason = `Gratis + ${starterRange.planName} (${starterRange.deRange} / ${starterRange.usRange})`;
           sourceUrl = starterRange.sourceUrl;
+        } else if (!line && isExplicitlyExcludedFromPaidPlans(m.displayName, lab)) {
+          // Explicitly free/mini/open model that somehow has a manual price cell -> keep safe instead of forcing Pro
+          diffs.push({
+            modelId: m.id,
+            displayName: m.displayName,
+            lab,
+            sheetRowNumber: m.sheetRowNumber,
+            isAvailable: m.isAvailable,
+            matchedPlanName: 'Tarif unklar',
+            currentDe,
+            liveDe: currentDe,
+            deStatus: currentDe || currentUs ? 'uncertain' : 'unchanged',
+            currentUs,
+            liveUs: currentUs,
+            usStatus: currentDe || currentUs ? 'uncertain' : 'unchanged',
+            reason: 'Gratis-/Open-Weights-Familie mit manuellem Preiseintrag – bitte prüfen',
+            tierResearchMode: 'uncertain',
+          });
+          continue;
         } else {
           const matched = matchPaidModelToPlan(m, lab, finalLabs);
           matchedPlanName = matched.planName;
@@ -2045,7 +2322,7 @@ export async function runPricingCheck(options?: {
         const deStatus = determineCellStatus(currentDe, liveDe, expectPrice);
         const usStatus = determineCellStatus(currentUs, liveUs, expectPrice);
 
-        return {
+        diffs.push({
           modelId: m.id,
           displayName: m.displayName,
           lab,
@@ -2060,11 +2337,12 @@ export async function runPricingCheck(options?: {
           usStatus,
           reason: roundCurrencyTokensInText(reason),
           sourceUrl,
+          tierResearchMode: 'deterministic',
           ...(replacedPredecessor && missingAnyPrice
             ? { replacesModel: replacedPredecessor.displayName }
             : {}),
-        };
-      });
+        });
+      }
 
       const changedCount = diffs.filter(
         (d) => d.deStatus === 'changed' || d.usStatus === 'changed'
@@ -2075,7 +2353,15 @@ export async function runPricingCheck(options?: {
           d.deStatus !== 'changed' &&
           d.usStatus !== 'changed'
       ).length;
-      const unchangedCount = diffs.length - changedCount - missingCount;
+      const uncertainCount = diffs.filter(
+        (d) =>
+          (d.deStatus === 'uncertain' || d.usStatus === 'uncertain') &&
+          d.deStatus !== 'changed' &&
+          d.usStatus !== 'changed' &&
+          d.deStatus !== 'missing' &&
+          d.usStatus !== 'missing'
+      ).length;
+      const unchangedCount = diffs.length - changedCount - missingCount - uncertainCount;
 
       const directCount = directVerifiedLabs.size;
       const searchCount = searchVerifiedLabs.size;
@@ -2099,22 +2385,31 @@ export async function runPricingCheck(options?: {
           ? `${directCount} direct + ${extraPartsEn.join(' + ')}`
           : `${directCount} verified direct`;
 
+      const uncertainSuffixDe =
+        uncertainCount > 0 ? `, ${uncertainCount} Tarif unklar` : '';
+      const uncertainSuffixEn =
+        uncertainCount > 0 ? `, ${uncertainCount} unclear tier` : '';
+
       const summaryDe =
         changedCount > 0 && missingCount > 0
-          ? `${changedCount} Änderung(en), ${missingCount} fehlend (${sourceNoteDe}).`
+          ? `${changedCount} Änderung(en), ${missingCount} fehlend${uncertainSuffixDe} (${sourceNoteDe}).`
           : missingCount > 0
-          ? `${missingCount} fehlende(r) Tarif(e) (z. B. 0-5€) für Spalte T/U gefunden (${sourceNoteDe}).`
+          ? `${missingCount} fehlende(r) Tarif(e) (z. B. 0-5€) für Spalte T/U gefunden${uncertainSuffixDe} (${sourceNoteDe}).`
           : changedCount > 0
-          ? `${changedCount} Preisänderung(en) erkannt (${sourceNoteDe}).`
+          ? `${changedCount} Preisänderung(en) erkannt${uncertainSuffixDe} (${sourceNoteDe}).`
+          : uncertainCount > 0
+          ? `${uncertainCount} unbekannte(s) Modell(e) mit unklarem Tarif – bitte prüfen (${sourceNoteDe}).`
           : `Alle Preise aktuell (${sourceNoteDe}).`;
 
       const summaryEn =
         changedCount > 0 && missingCount > 0
-          ? `${changedCount} change(s), ${missingCount} missing (${sourceNoteEn}).`
+          ? `${changedCount} change(s), ${missingCount} missing${uncertainSuffixEn} (${sourceNoteEn}).`
           : missingCount > 0
-          ? `Found ${missingCount} missing plan(s) (e.g. $0-5) for Columns T/U (${sourceNoteEn}).`
+          ? `Found ${missingCount} missing plan(s) (e.g. $0-5) for Columns T/U${uncertainSuffixEn} (${sourceNoteEn}).`
           : changedCount > 0
-          ? `Detected ${changedCount} pricing change(s) (${sourceNoteEn}).`
+          ? `Detected ${changedCount} pricing change(s)${uncertainSuffixEn} (${sourceNoteEn}).`
+          : uncertainCount > 0
+          ? `${uncertainCount} unknown model(s) with unclear tier – manual review needed (${sourceNoteEn}).`
           : `All prices up to date (${sourceNoteEn}).`;
 
       const now = new Date();
@@ -2127,6 +2422,7 @@ export async function runPricingCheck(options?: {
         diffs,
         changedCount,
         missingCount,
+        uncertainCount,
         unchangedCount,
         summaryDe,
         summaryEn,
@@ -2141,6 +2437,7 @@ export async function runPricingCheck(options?: {
         cooldownUntil: null,
         searchGroundingCooldownUntil: nextSearchCooldownUntil,
         htmlLlmCooldownUntil: nextHtmlLlmCooldownUntil,
+        researchedModelTiers: tierResearch.updatedCache,
       });
       return report;
     } catch (err) {
@@ -2153,6 +2450,7 @@ export async function runPricingCheck(options?: {
         cooldownUntil: null,
         searchGroundingCooldownUntil: existing.searchGroundingCooldownUntil ?? null,
         htmlLlmCooldownUntil: existing.htmlLlmCooldownUntil ?? null,
+        researchedModelTiers: existing.researchedModelTiers ?? {},
       });
       throw new Error(message);
     } finally {

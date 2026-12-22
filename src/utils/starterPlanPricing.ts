@@ -66,7 +66,7 @@ export function resolveStarterLabForFreeModel(
 
   const haystack = `${displayName} ${extraName || ''}`.toLowerCase();
   if (monitoredLab === 'OpenAI' && /\bluna\b/i.test(haystack)) return monitoredLab;
-  if (monitoredLab === 'Google' && /\bhydrogen\b/i.test(haystack)) return monitoredLab;
+  if (monitoredLab === 'Google' && /\b(?:hydrogen|helium)\b/i.test(haystack)) return monitoredLab;
   if (monitoredLab === 'Anthropic' && /\bsonnet\b/i.test(haystack)) return monitoredLab;
   if (monitoredLab === 'SpaceXSI' && /\bgrok\s*4(\.\d+)?\b/i.test(haystack)) return monitoredLab;
   if (monitoredLab === 'Moonshot' && /\bkimi\s*k3(\.\d+)?\b/i.test(haystack)) return monitoredLab;
@@ -83,16 +83,10 @@ export function isStarterSubscriptionFreeModel(
   return resolveStarterLabForFreeModel(companyName, displayName, isPaid, extraName) !== null;
 }
 
-export function computeStarterPlanRange(
-  companyName: string,
-  displayName: string,
-  isPaid: boolean,
-  livePlans?: LabPlanInfo[] | null,
-  extraName?: string
+export function computeStarterPlanRangeForLab(
+  lab: MonitoredLab,
+  livePlans?: LabPlanInfo[] | null
 ): ComputedStarterPlanRange | null {
-  const lab = resolveStarterLabForFreeModel(companyName, displayName, isPaid, extraName);
-  if (!lab) return null;
-
   const mergedPlans = mergePricingPlansWithDefaults(livePlans);
   const starterPlan = findStarterPlanForLab(lab, mergedPlans);
   if (!starterPlan) return null;
@@ -110,4 +104,17 @@ export function computeStarterPlanRange(
     usRange,
     sourceUrl: starterPlan.sourceUrl,
   };
+}
+
+export function computeStarterPlanRange(
+  companyName: string,
+  displayName: string,
+  isPaid: boolean,
+  livePlans?: LabPlanInfo[] | null,
+  extraName?: string
+): ComputedStarterPlanRange | null {
+  const lab = resolveStarterLabForFreeModel(companyName, displayName, isPaid, extraName);
+  if (!lab) return null;
+
+  return computeStarterPlanRangeForLab(lab, livePlans);
 }

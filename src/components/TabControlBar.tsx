@@ -4,12 +4,10 @@ import {
   BarChart3,
   BookOpen,
   Building2,
-  Check,
   Columns2,
   ExternalLink,
   GitCompare,
   Radar,
-  Share2,
   SlidersHorizontal,
   TrendingUp,
 } from 'lucide-react';
@@ -41,8 +39,6 @@ interface TabControlBarProps {
   onHoverCategory: (comp: BenchmarkComponent | null) => void;
   onScrollToParagraph: (targetId: string) => void;
   onNavigateToGlossaryTerm: (termId?: string) => void;
-  onCopyShareLink?: () => void;
-  shareCopied?: boolean;
   compareQueuedCount?: number;
 
   // BarChart controls
@@ -105,8 +101,6 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
   onHoverCategory,
   onScrollToParagraph,
   onNavigateToGlossaryTerm,
-  onCopyShareLink,
-  shareCopied = false,
   compareQueuedCount = 0,
   searchFilter,
   onClearSearchFilter,
@@ -249,56 +243,20 @@ export const TabControlBar: React.FC<TabControlBarProps> = React.memo(({
             </button>
           </div>
 
-          <div className="flex items-center gap-1.5 w-full min-[560px]:contents">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'labs'}
-              onClick={onSelectLabsTab}
-              className={`flex items-center justify-center min-[560px]:justify-start gap-1.5 min-[560px]:gap-0.5 md:gap-1 lg:gap-0.5 xl:gap-1.5 min-h-[40px] min-[560px]:min-h-0 px-3 min-[560px]:px-1 sm:px-1.5 md:px-2 lg:px-1.5 xl:px-3 py-2 min-[560px]:py-1.5 text-xs min-[560px]:text-[11px] md:text-xs lg:text-[11px] xl:text-xs font-semibold rounded-md transition-all cursor-pointer whitespace-nowrap shrink-0 flex-1 min-[560px]:flex-none ${
-                activeTab === 'labs'
-                  ? 'bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-xs'
-                  : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
-              }`}
-            >
-              <Building2 className="w-4 h-4 min-[560px]:w-3 min-[560px]:h-3 md:w-3.5 md:h-3.5 shrink-0" />
-              <span>{lang === 'de' ? 'Ökosystem' : 'Ecosystem'}</span>
-            </button>
-
-            {onCopyShareLink && (
-              <Tooltip
-                title={lang === 'de' ? 'Ansicht teilen' : 'Share current view'}
-                content={
-                  lang === 'de'
-                    ? 'Kopiert einen direkten Link mit allen aktuell aktiven Filtern, Kategorien, Vergleichsmodellen und Gewichtungen.'
-                    : 'Copies a direct link preserving all active filters, categories, compared models, and custom weights.'
-                }
-                align="right"
-                width="w-64"
-                className="shrink-0"
-              >
-                <button
-                  type="button"
-                  onClick={onCopyShareLink}
-                  className={`flex items-center justify-center gap-1.5 min-h-[40px] min-w-[44px] px-3 min-[560px]:min-h-0 min-[560px]:min-w-0 min-[560px]:px-2 py-2 min-[560px]:py-1.5 text-xs min-[560px]:text-[11px] font-mono font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                    shareCopied
-                      ? 'bg-emerald-600 text-white border-emerald-500 shadow-xs'
-                      : 'bg-white/80 dark:bg-slate-700/70 min-[560px]:bg-transparent border-slate-200/90 dark:border-slate-600/80 min-[560px]:border-transparent text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white dark:hover:bg-slate-700'
-                  }`}
-                  aria-label={lang === 'de' ? 'Link zur aktuellen Ansicht kopieren' : 'Copy link to current view'}
-                >
-                  {shareCopied ? (
-                    <>
-                      <Check className="w-4 h-4 min-[560px]:w-3.5 min-[560px]:h-3.5 shrink-0" />
-                      <span>{lang === 'de' ? 'Kopiert' : 'Copied'}</span>
-                    </>
-                  ) : (
-                    <Share2 className="w-4 h-4 min-[560px]:w-3.5 min-[560px]:h-3.5 shrink-0" />
-                  )}
-                </button>
-              </Tooltip>
-            )}
-          </div>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'labs'}
+            onClick={onSelectLabsTab}
+            className={`flex items-center justify-center min-[560px]:justify-start gap-1.5 min-[560px]:gap-0.5 md:gap-1 lg:gap-0.5 xl:gap-1.5 min-h-[40px] min-[560px]:min-h-0 px-3 min-[560px]:px-1 sm:px-1.5 md:px-2 lg:px-1.5 xl:px-3 py-2 min-[560px]:py-1.5 text-xs min-[560px]:text-[11px] md:text-xs lg:text-[11px] xl:text-xs font-semibold rounded-md transition-all cursor-pointer whitespace-nowrap shrink-0 w-full min-[560px]:w-auto ${
+              activeTab === 'labs'
+                ? 'bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-xs'
+                : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+            }`}
+          >
+            <Building2 className="w-4 h-4 min-[560px]:w-3 min-[560px]:h-3 md:w-3.5 md:h-3.5 shrink-0" />
+            <span>{lang === 'de' ? 'Ökosystem' : 'Ecosystem'}</span>
+          </button>
         </div>
 
         {/* Right section: Active filter reset notice + View-specific header controls */}

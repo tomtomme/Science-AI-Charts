@@ -312,9 +312,7 @@ function resolveSingleColTarget(params: {
     const maskCell = params.boldMask?.[overrideRow - 1]?.[params.colIdx];
     const currentScore = params.rawByRow.get(overrideRow) ?? null;
     const imputedScore =
-      currentScore === null && !sheetModel?.isFuture
-        ? params.imputedByRow?.get(overrideRow) ?? null
-        : null;
+      currentScore === null ? params.imputedByRow?.get(overrideRow) ?? null : null;
     return {
       sheetRowNumber: overrideRow,
       ...(params.allowNewRowInsert ? { isNewRowInsert: false } : {}),
@@ -322,6 +320,7 @@ function resolveSingleColTarget(params: {
       currentScore,
       currentIsBold: typeof maskCell === 'boolean' ? maskCell : null,
       imputedScore,
+      isFutureRow: Boolean(sheetModel?.isFuture),
       ...(params.isIntegrityRawScale ? { isIntegrityRawScale: true } : {}),
     };
   }
@@ -330,8 +329,7 @@ function resolveSingleColTarget(params: {
   const imputedScore =
     params.defaultScore === null &&
     typeof params.defaultRow === 'number' &&
-    params.defaultRow >= params.minHistoryRow &&
-    !defaultModel?.isFuture
+    params.defaultRow >= params.minHistoryRow
       ? params.imputedByRow?.get(params.defaultRow) ?? null
       : null;
   return {
@@ -341,6 +339,7 @@ function resolveSingleColTarget(params: {
     currentScore: params.defaultScore,
     currentIsBold: params.defaultIsBold,
     imputedScore,
+    isFutureRow: Boolean(defaultModel?.isFuture),
     ...(params.isIntegrityRawScale ? { isIntegrityRawScale: true } : {}),
   };
 }
@@ -780,7 +779,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       const rawRows = loadedData.rawRows;
       if (!rawRows) return map;
       for (const m of sheetRowsForPicker) {
-        if (typeof m.sheetRowNumber === 'number' && !m.isFuture) {
+        if (typeof m.sheetRowNumber === 'number') {
           const val = readImputedScoreFromSheetRow({
             rawRow: rawRows[m.sheetRowNumber - 1],
             impColIdx,
@@ -1030,7 +1029,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
             status = 'changed';
           }
           const imputedScore =
-            currentScore === null && liveScore !== null && !isFutureOverride
+            currentScore === null && liveScore !== null
               ? getAaImputedScore(overrideRow, metric)
               : null;
           return { metric, liveScore, currentScore, currentIsBold, imputedScore, status };
@@ -1047,8 +1046,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       const isFutureDefault = Boolean(defaultModel?.isFuture);
       const enrichedMetricDiffs: AaMetricDiffItem[] =
         typeof item.sheetRowNumber === 'number' &&
-        item.sheetRowNumber >= minHistoryRow &&
-        !isFutureDefault
+        item.sheetRowNumber >= minHistoryRow
           ? item.metricDiffs.map((md) =>
               md.currentScore === null && md.liveScore !== null
                 ? {
@@ -2012,6 +2010,16 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       const sheetModel = sheetRowByNumber.get(params.target.sheetRowNumber);
       const scoreDec = params.scoreDecimals ?? params.defaultDecimals;
       const isFutureForecastRow = Boolean(sheetModel?.isFuture);
+      const imputedCmp =
+        params.target.currentScore === null &&
+        typeof params.target.imputedScore === 'number' &&
+        Number.isFinite(params.target.imputedScore)
+          ? formatImputedComparison(params.target.imputedScore, params.liveScore, lang, {
+              rescaleLiveIntegrityRaw: params.target.isIntegrityRawScale,
+              decimals: params.target.isIntegrityRawScale ? 1 : Math.max(1, scoreDec),
+            })
+          : null;
+
       let forecastDeltaSuffix = '';
       if (isFutureForecastRow && params.target.currentScore !== null) {
         const rawDelta = params.liveScore - params.target.currentScore;
@@ -2027,6 +2035,11 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
           lang === 'de'
             ? ` [🔮→Veröffentlicht · Δ ${signedDelta} · wird chronologisch einsortiert]`
             : ` [🔮→Released · Δ ${signedDelta} · moved chronologically]`;
+      } else if (isFutureForecastRow && imputedCmp) {
+        forecastDeltaSuffix =
+          lang === 'de'
+            ? ` [🔮→Veröffentlicht · Δ ${imputedCmp.pointFormatted} vs. Imp · wird chronologisch einsortiert]`
+            : ` [🔮→Released · Δ ${imputedCmp.pointFormatted} vs. Imp · moved chronologically]`;
       } else if (isFutureForecastRow) {
         forecastDeltaSuffix =
           lang === 'de'
@@ -2045,29 +2058,30 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
           : '(empty)';
       let imputedComparisonNote: string | undefined;
       let imputedIsLargeDiff: boolean | undefined;
-      if (
-        params.target.currentScore === null &&
-        !isFutureForecastRow &&
-        typeof params.target.imputedScore === 'number' &&
-        Number.isFinite(params.target.imputedScore)
-      ) {
-        const cmp = formatImputedComparison(params.target.imputedScore, params.liveScore, lang, {
-          rescaleLiveIntegrityRaw: params.target.isIntegrityRawScale,
-          decimals: params.target.isIntegrityRawScale ? 1 : Math.max(1, scoreDec),
-        });
-        const impStr = formatExactScore(cmp.imputedScore, lang, cmp.displayDecimals);
-        const liveCmpStr = formatExactScore(cmp.comparableLiveScore, lang, cmp.displayDecimals);
-        imputedIsLargeDiff = cmp.isLargeDiff;
-        if (cmp.isIntegrityRescaled) {
+      if (imputedCmp) {
+        const impStr = formatExactScore(imputedCmp.imputedScore, lang, imputedCmp.displayDecimals);
+        const liveCmpStr = formatExactScore(
+          imputedCmp.comparableLiveScore,
+          lang,
+          imputedCmp.displayDecimals
+        );
+        imputedIsLargeDiff = imputedCmp.isLargeDiff;
+        const impLabelDe = isFutureForecastRow
+          ? 'Bisher imputiert (Prognose)'
+          : 'Bisher imputiert';
+        const impLabelEn = isFutureForecastRow
+          ? 'Previously imputed (Forecast)'
+          : 'Previously imputed';
+        if (imputedCmp.isIntegrityRescaled) {
           imputedComparisonNote =
             lang === 'de'
-              ? `Bisher imputiert (0–100): ${impStr} → ${liveCmpStr} (Δ ${cmp.pointFormatted} Pkt. / ${cmp.pctFormatted})`
-              : `Previously imputed (0–100): ${impStr} → ${liveCmpStr} (Δ ${cmp.pointFormatted} pts / ${cmp.pctFormatted})`;
+              ? `${impLabelDe} (0–100): ${impStr} → ${liveCmpStr} (Δ ${imputedCmp.pointFormatted} Pkt. / ${imputedCmp.pctFormatted})`
+              : `${impLabelEn} (0–100): ${impStr} → ${liveCmpStr} (Δ ${imputedCmp.pointFormatted} pts / ${imputedCmp.pctFormatted})`;
         } else {
           imputedComparisonNote =
             lang === 'de'
-              ? `Bisher imputiert: ${impStr} → ${liveCmpStr} (Δ ${cmp.pointFormatted} Pkt. / ${cmp.pctFormatted})`
-              : `Previously imputed: ${impStr} → ${liveCmpStr} (Δ ${cmp.pointFormatted} pts / ${cmp.pctFormatted})`;
+              ? `${impLabelDe}: ${impStr} → ${liveCmpStr} (Δ ${imputedCmp.pointFormatted} Pkt. / ${imputedCmp.pctFormatted})`
+              : `${impLabelEn}: ${impStr} → ${liveCmpStr} (Δ ${imputedCmp.pointFormatted} pts / ${imputedCmp.pctFormatted})`;
         }
       }
       const shouldBold = Boolean(params.applyBold || isFutureForecastRow);
@@ -3376,12 +3390,116 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
               (m) => m.isFuture && m.sheetRowNumber === graduatingFutureRowNumber
             )
           : undefined;
+      let graduatingFutureBaselines: NewModelRowDraft['graduatingFutureBaselines'];
+      if (gradFutureModel && typeof gradFutureModel.sheetRowNumber === 'number') {
+        const futureRow = loadedData.rawRows?.[gradFutureModel.sheetRowNumber - 1];
+        if (futureRow && layout) {
+          const baselines: NonNullable<NewModelRowDraft['graduatingFutureBaselines']> = {};
+          const benchSpecs: Array<{
+            key: keyof NewModelRowDraft['benchmarks'];
+            rawColIdx: number;
+            impColIdx?: number;
+            primaryColIdx?: number;
+            isIntegrityRawScale?: boolean;
+          }> = [
+            {
+              key: 'iq',
+              rawColIdx: aaColByMetric.iq,
+              impColIdx: layout.colActCodeReasonImp,
+              primaryColIdx: layout.colActCodeReason,
+            },
+            {
+              key: 'nonHallucination',
+              rawColIdx: aaColByMetric.nonHallucination,
+              impColIdx: layout.colNonHallucinationImp,
+              primaryColIdx: layout.colNonHallucination,
+            },
+            {
+              key: 'accuracy',
+              rawColIdx: aaColByMetric.accuracy,
+              impColIdx: layout.colScienceKnowledgeImp,
+              primaryColIdx: layout.colScienceKnowledge,
+            },
+            {
+              key: 'integrity',
+              rawColIdx: integrityColIdx,
+              impColIdx: layout.colIntegrityImp,
+              primaryColIdx: layout.colIntegrity,
+              isIntegrityRawScale:
+                typeof layout.colIntegrityRaw === 'number' &&
+                layout.colIntegrityRaw !== layout.colIntegrity,
+            },
+            {
+              key: 'mlcr',
+              rawColIdx: aaColByMetric.mlcr,
+              impColIdx: layout.colMedReasoningImp,
+              primaryColIdx: layout.colMedReasoning,
+            },
+            {
+              key: 'excelAgent',
+              rawColIdx: aaColByMetric.excelAgent,
+              impColIdx: layout.colExcelAgentImp,
+              primaryColIdx: layout.colExcelAgent,
+            },
+            {
+              key: 'gdpx',
+              rawColIdx: gdpxColIdx,
+              impColIdx: layout.colTrickQuestionsImp,
+              primaryColIdx: layout.colTrickQuestions,
+            },
+            {
+              key: 'vals',
+              rawColIdx: valsColIdx,
+              impColIdx: layout.colEconLegalImp,
+              primaryColIdx: layout.colEconLegal,
+            },
+            {
+              key: 'simpleBench',
+              rawColIdx: simpleBenchColIdx,
+              impColIdx: layout.colTrickOldImp,
+              primaryColIdx: layout.colTrickOld,
+            },
+            {
+              key: 'mmmuPro',
+              rawColIdx: aaColByMetric.mmmuPro,
+              impColIdx: layout.colMmmuProOldImp,
+              primaryColIdx: layout.colMmmuProOld,
+            },
+          ];
+          for (const spec of benchSpecs) {
+            const rawVal =
+              spec.rawColIdx >= 0 ? parseMonitorCellNumber(futureRow[spec.rawColIdx]) : null;
+            if (rawVal !== null && Number.isFinite(rawVal)) {
+              baselines[spec.key] = { value: rawVal, isImputed: false };
+            } else {
+              const impVal = readImputedScoreFromSheetRow({
+                rawRow: futureRow,
+                impColIdx: spec.impColIdx,
+                primaryColIdx: spec.primaryColIdx,
+                rawColIdx: spec.rawColIdx,
+                parseCell: parseMonitorCellNumber,
+              });
+              if (impVal !== null && Number.isFinite(impVal)) {
+                baselines[spec.key] = {
+                  value: impVal,
+                  isImputed: true,
+                  ...(spec.isIntegrityRawScale ? { isIntegrityRawScale: true } : {}),
+                };
+              }
+            }
+          }
+          if (Object.keys(baselines).length > 0) {
+            graduatingFutureBaselines = baselines;
+          }
+        }
+      }
       setActiveRowDraft(
         gradFutureModel && typeof gradFutureModel.sheetRowNumber === 'number'
           ? {
               ...draft,
               graduatingFutureRowNumber: gradFutureModel.sheetRowNumber,
               graduatingFutureDisplayName: gradFutureModel.displayName || gradFutureModel.name,
+              ...(graduatingFutureBaselines ? { graduatingFutureBaselines } : {}),
             }
           : draft
       );
@@ -4200,13 +4318,19 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         helperFnsRef.current.resolveIntegrityTarget(row.raw, intSel.manualRowOverrides),
       getPickerOptionsForRow: (row: (typeof integrityRows)[number]) =>
         helperFnsRef.current.getIntegrityPickerOptions(row),
-      onResearchNewModel: (row: (typeof integrityRows)[number]) =>
-        void helperFnsRef.current.handleResearchNewModel({
-          sourceMonitor: 'integrity',
-          sourceId: row.id,
-          modelName: row.name,
-          knownScores: { integrity: row.liveScore },
-        }),
+      onResearchNewModel: (
+        row: (typeof integrityRows)[number],
+        graduatingFutureRowNumber?: number
+      ) =>
+        void helperFnsRef.current.handleResearchNewModel(
+          {
+            sourceMonitor: 'integrity',
+            sourceId: row.id,
+            modelName: row.name,
+            knownScores: { integrity: row.liveScore },
+          },
+          graduatingFutureRowNumber
+        ),
     }),
     [
       integrityColLetter,
@@ -4257,14 +4381,20 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         helperFnsRef.current.resolveGdpxTarget(row.raw, gdpxSel.manualRowOverrides),
       getPickerOptionsForRow: (row: (typeof gdpxRows)[number]) =>
         helperFnsRef.current.getGdpxPickerOptions(row),
-      onResearchNewModel: (row: (typeof gdpxRows)[number]) =>
-        void helperFnsRef.current.handleResearchNewModel({
-          sourceMonitor: 'gdpx',
-          sourceId: row.id,
-          modelName: row.name,
-          creatorHint: row.raw.lab || undefined,
-          knownScores: { gdpx: row.liveScore },
-        }),
+      onResearchNewModel: (
+        row: (typeof gdpxRows)[number],
+        graduatingFutureRowNumber?: number
+      ) =>
+        void helperFnsRef.current.handleResearchNewModel(
+          {
+            sourceMonitor: 'gdpx',
+            sourceId: row.id,
+            modelName: row.name,
+            creatorHint: row.raw.lab || undefined,
+            knownScores: { gdpx: row.liveScore },
+          },
+          graduatingFutureRowNumber
+        ),
     }),
     [
       gdpxColLetter,
@@ -4315,22 +4445,28 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         helperFnsRef.current.resolveValsTarget(row.raw, valsSel.manualRowOverrides),
       getPickerOptionsForRow: (row: (typeof valsRows)[number]) =>
         helperFnsRef.current.getValsPickerOptions(row),
-      onResearchNewModel: (row: (typeof valsRows)[number]) =>
-        void helperFnsRef.current.handleResearchNewModel({
-          sourceMonitor: 'vals',
-          sourceId: row.id,
-          modelName: row.name,
-          creatorHint: row.raw.company || undefined,
-          ...(row.raw.archiveOnlyVersion
-            ? {
-                valsArchiveScores:
-                  row.raw.archiveScores ?? { [row.raw.archiveOnlyVersion]: row.liveScore },
-              }
-            : {
-                knownScores: { vals: row.liveScore },
-                ...(row.raw.archiveScores ? { valsArchiveScores: row.raw.archiveScores } : {}),
-              }),
-        }),
+      onResearchNewModel: (
+        row: (typeof valsRows)[number],
+        graduatingFutureRowNumber?: number
+      ) =>
+        void helperFnsRef.current.handleResearchNewModel(
+          {
+            sourceMonitor: 'vals',
+            sourceId: row.id,
+            modelName: row.name,
+            creatorHint: row.raw.company || undefined,
+            ...(row.raw.archiveOnlyVersion
+              ? {
+                  valsArchiveScores:
+                    row.raw.archiveScores ?? { [row.raw.archiveOnlyVersion]: row.liveScore },
+                }
+              : {
+                  knownScores: { vals: row.liveScore },
+                  ...(row.raw.archiveScores ? { valsArchiveScores: row.raw.archiveScores } : {}),
+                }),
+          },
+          graduatingFutureRowNumber
+        ),
     }),
     [
       valsColLetter,
@@ -4383,15 +4519,21 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         helperFnsRef.current.resolveSimpleBenchTarget(row.raw, sbSel.manualRowOverrides),
       getPickerOptionsForRow: (row: (typeof simpleBenchRows)[number]) =>
         helperFnsRef.current.getSimpleBenchPickerOptions(row),
-      onResearchNewModel: (row: (typeof simpleBenchRows)[number]) =>
-        void helperFnsRef.current.handleResearchNewModel({
-          sourceMonitor: 'simpleBench',
-          sourceId: row.id,
-          modelName: row.name,
-          creatorHint: row.raw.organization || undefined,
-          releaseDateHint: row.raw.dateAdded || undefined,
-          knownScores: { simpleBench: row.liveScore },
-        }),
+      onResearchNewModel: (
+        row: (typeof simpleBenchRows)[number],
+        graduatingFutureRowNumber?: number
+      ) =>
+        void helperFnsRef.current.handleResearchNewModel(
+          {
+            sourceMonitor: 'simpleBench',
+            sourceId: row.id,
+            modelName: row.name,
+            creatorHint: row.raw.organization || undefined,
+            releaseDateHint: row.raw.dateAdded || undefined,
+            knownScores: { simpleBench: row.liveScore },
+          },
+          graduatingFutureRowNumber
+        ),
     }),
     [
       simpleBenchColLetter,
@@ -4430,57 +4572,51 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         className="relative w-full max-w-[1440px] h-[100dvh] sm:h-auto sm:max-h-[94dvh] bg-white dark:bg-slate-900 border-0 sm:border border-slate-200 dark:border-slate-800 rounded-none sm:rounded-2xl flex flex-col overflow-hidden outline-none"
       >
         {/* Compact Responsive Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 px-3 sm:px-3.5 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/95 shrink-0">
-          <div className="flex items-center justify-between gap-2 min-w-0">
-            <div className="flex items-center gap-2 min-w-0 flex-wrap">
-              <div
-                className={`p-1 rounded-md shrink-0 ${
-                  totalBadgeAlerts > 0
-                    ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400'
-                    : 'bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400'
-                }`}
-              >
-                <Bell className="w-3.5 h-3.5" />
-              </div>
-              <h2
-                id="pricing-monitor-modal-title"
-                className="text-sm font-bold text-slate-900 dark:text-white leading-tight truncate"
-              >
-                {showBackendControls
-                  ? lang === 'de'
-                    ? 'Preise / Kosten & Prüfer'
-                    : 'Prices / Costs & Checker'
-                  : lang === 'de'
-                  ? 'Preise / Kosten'
-                  : 'Prices / Costs'}
-              </h2>
-              <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                · {formatMonitorTimestamp(displayedTimestamp, lang)}
-              </span>
-            </div>
-
-            {/* Mobile top-right close button */}
-            <button
-              type="button"
-              onClick={onClose}
-              className="sm:hidden p-2 -mr-1 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer shrink-0"
-              aria-label={lang === 'de' ? 'Schließen' : 'Close'}
+        <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1.5 sm:py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/95 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+            <div
+              className={`p-1 rounded-md shrink-0 ${
+                totalBadgeAlerts > 0
+                  ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400'
+                  : 'bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400'
+              }`}
             >
-              <X className="w-4 h-4" />
-            </button>
+              <Bell className="w-3.5 h-3.5" />
+            </div>
+            <h2
+              id="pricing-monitor-modal-title"
+              className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white leading-tight truncate"
+            >
+              {showBackendControls ? (
+                <>
+                  <span className="sm:hidden">{lang === 'de' ? 'Prüfer' : 'Checker'}</span>
+                  <span className="hidden sm:inline">
+                    {lang === 'de' ? 'Preise / Kosten & Prüfer' : 'Prices / Costs & Checker'}
+                  </span>
+                </>
+              ) : lang === 'de' ? (
+                'Preise / Kosten'
+              ) : (
+                'Prices / Costs'
+              )}
+            </h2>
+            <span className="hidden sm:inline text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
+              · {formatMonitorTimestamp(displayedTimestamp, lang)}
+            </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             {showBackendControls && (
               <>
-                <label className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer select-none">
+                <label className="inline-flex items-center gap-1 sm:gap-1.5 px-1.5 sm:px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] sm:text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={dailyAutoEnabled}
                     onChange={(e) => onToggleDailyAuto(e.target.checked)}
                     className="rounded border-slate-300 text-blue-600 cursor-pointer"
                   />
-                  <span>{lang === 'de' ? 'Auto (24 Std.)' : 'Auto (24h)'}</span>
+                  <span className="sm:hidden">Auto</span>
+                  <span className="hidden sm:inline">{lang === 'de' ? 'Auto (24 Std.)' : 'Auto (24h)'}</span>
                 </label>
 
                 <button
@@ -4494,10 +4630,19 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                         : 'Sign in with Google first'
                       : undefined
                   }
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:bg-slate-400 dark:disabled:bg-slate-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:bg-slate-400 dark:disabled:bg-slate-700 text-white text-[11px] sm:text-xs font-bold cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  <RefreshCw className={`w-3.5 h-3.5`} />
-                  <span>
+                  <RefreshCw className={`w-3.5 h-3.5 ${isAnyChecking ? 'animate-spin' : ''}`} />
+                  <span className="sm:hidden">
+                    {isAnyChecking
+                      ? lang === 'de'
+                        ? '…'
+                        : '…'
+                      : lang === 'de'
+                      ? 'Prüfen'
+                      : 'Check'}
+                  </span>
+                  <span className="hidden sm:inline">
                     {isAnyChecking
                       ? lang === 'de'
                         ? 'Prüfe…'
@@ -4513,7 +4658,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                     type="button"
                     onClick={() => void onSignIn()}
                     disabled={isSigningIn || !authWarmReady}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-800 dark:text-white text-xs font-semibold cursor-pointer disabled:opacity-55 shrink-0"
+                    className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-800 dark:text-white text-[11px] sm:text-xs font-semibold cursor-pointer disabled:opacity-55 shrink-0"
                   >
                     <svg className="w-3.5 h-3.5 block shrink-0" viewBox="0 0 48 48" aria-hidden="true">
                       <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
@@ -4521,7 +4666,14 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                       <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
                       <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
                     </svg>
-                    <span>
+                    <span className="sm:hidden">
+                      {isSigningIn
+                        ? '…'
+                        : !authWarmReady
+                        ? '…'
+                        : 'Login'}
+                    </span>
+                    <span className="hidden sm:inline">
                       {isSigningIn
                         ? lang === 'de'
                           ? 'Verbinde…'
@@ -4554,7 +4706,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="hidden sm:inline-flex p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer"
+              className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer"
               aria-label={lang === 'de' ? 'Schließen' : 'Close'}
             >
               <X className="w-4 h-4" />
@@ -4563,7 +4715,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2.5 sm:p-3 space-y-2.5">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2 sm:p-3 space-y-2 sm:space-y-2.5">
           {errorBanners.map((msg, idx) => (
             <div
               key={idx}

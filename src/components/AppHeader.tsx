@@ -1,5 +1,5 @@
 import React from 'react';
-import { BookOpen, Coins, MapPin, Moon, Sliders, Sun } from 'lucide-react';
+import { BookOpen, Check, Coins, MapPin, Moon, Share2, Sliders, Sun } from 'lucide-react';
 import { CsvHeaderMetadata } from '../utils/csvParser';
 import { AutoThemeResult, formatGeoCoords, GeoCoords, ThemePreference } from '../hooks/useAutoTheme';
 import { PricingCheckReport } from '../types/pricingMonitor';
@@ -29,6 +29,8 @@ interface AppHeaderProps {
   locationStatus: string | null;
   onSelectTheme: (mode: ThemePreference) => void;
   onRequestGeoLocation: (e?: React.MouseEvent) => void;
+  onCopyShareLink?: () => void;
+  shareCopied?: boolean;
   onOpenCheckerModal: () => void;
   totalAlerts: number;
   isAnyMonitorChecking: boolean;
@@ -66,6 +68,8 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
   locationStatus,
   onSelectTheme,
   onRequestGeoLocation,
+  onCopyShareLink,
+  shareCopied = false,
   onOpenCheckerModal,
   totalAlerts,
   isAnyMonitorChecking,
@@ -316,7 +320,7 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
                     : 'text-amber-600 dark:text-amber-400'
                 }`}
               />
-              <span>{lang === 'de' ? 'Preise / Kosten' : 'Prices / Costs'}</span>
+              <span>{lang === 'de' ? 'Kosten' : 'Costs'}</span>
               {totalAlerts > 0 && (
                 <span className="min-w-[17px] h-[17px] px-1 rounded-full text-[10px] leading-[17px] text-center font-mono font-bold tabular-nums bg-amber-600 text-white">
                   {totalAlerts}
@@ -367,70 +371,79 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
             </span>
           </button>
 
-          {/* Theme Mode Switcher (Light / Dark / Auto by timezone/GPS) */}
+          {/* Compact Theme Switcher (Single Sun/Moon toggle + Combined Auto/GPS) */}
           <div
-            className="flex items-center bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg p-0.5"
+            className="flex items-center bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg p-0.5 shrink-0"
             role="group"
             aria-label={
               lang === 'de'
-                ? 'Designmodus (Hell, Dunkel oder Automatisch)'
-                : 'Theme mode (Light, Dark or Automatic)'
+                ? 'Designmodus (Hell/Dunkel oder Auto mit GPS)'
+                : 'Theme mode (Light/Dark or Auto with GPS)'
             }
           >
             <Tooltip
-              title={lang === 'de' ? 'Hellmodus' : 'Light Mode'}
+              title={
+                effectiveTheme === 'dark'
+                  ? lang === 'de'
+                    ? 'Dunkelmodus aktiv'
+                    : 'Dark Mode active'
+                  : lang === 'de'
+                  ? 'Hellmodus aktiv'
+                  : 'Light Mode active'
+              }
               content={
-                lang === 'de'
-                  ? 'Hellmodus erzwingen (Auto-Modus überschreiben).'
-                  : 'Force Light Mode (Override Auto mode).'
+                effectiveTheme === 'dark'
+                  ? lang === 'de'
+                    ? 'Klicken wechselt manuell in den Hellmodus (überschreibt Auto-Modus).'
+                    : 'Click to switch manually to Light Mode (overrides Auto mode).'
+                  : lang === 'de'
+                  ? 'Klicken wechselt manuell in den Dunkelmodus (überschreibt Auto-Modus).'
+                  : 'Click to switch manually to Dark Mode (overrides Auto mode).'
               }
               align="center"
-              width="w-48"
+              width="w-52"
             >
               <button
                 type="button"
-                onClick={() => onSelectTheme('light')}
+                onClick={() => onSelectTheme(effectiveTheme === 'dark' ? 'light' : 'dark')}
                 className={`p-1.5 min-[560px]:px-1.5 min-[560px]:py-0.5 rounded text-xs font-bold transition-all cursor-pointer flex items-center justify-center ${
-                  themePref === 'light'
-                    ? 'bg-white dark:bg-slate-700 text-amber-500 shadow-2xs'
-                    : themePref === 'auto' && effectiveTheme === 'light'
-                    ? 'text-amber-500/80 hover:text-amber-500'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                }`}
-                aria-pressed={themePref === 'light'}
-              >
-                <Sun className="w-3.5 h-3.5" />
-              </button>
-            </Tooltip>
-
-            <Tooltip
-              title={lang === 'de' ? 'Dunkelmodus' : 'Dark Mode'}
-              content={
-                lang === 'de'
-                  ? 'Dunkelmodus erzwingen (Auto-Modus überschreiben).'
-                  : 'Force Dark Mode (Override Auto mode).'
-              }
-              align="center"
-              width="w-48"
-            >
-              <button
-                type="button"
-                onClick={() => onSelectTheme('dark')}
-                className={`p-1.5 min-[560px]:px-1.5 min-[560px]:py-0.5 rounded text-xs font-bold transition-all cursor-pointer flex items-center justify-center ${
-                  themePref === 'dark'
-                    ? 'bg-white dark:bg-slate-700 text-blue-500 shadow-2xs'
-                    : themePref === 'auto' && effectiveTheme === 'dark'
+                  themePref !== 'auto'
+                    ? effectiveTheme === 'dark'
+                      ? 'bg-white dark:bg-slate-700 text-blue-500 dark:text-blue-400 shadow-2xs'
+                      : 'bg-white dark:bg-slate-700 text-amber-500 shadow-2xs'
+                    : effectiveTheme === 'dark'
                     ? 'text-blue-400/80 hover:text-blue-400'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                    : 'text-amber-500/80 hover:text-amber-500'
                 }`}
-                aria-pressed={themePref === 'dark'}
+                aria-pressed={themePref !== 'auto'}
+                aria-label={
+                  effectiveTheme === 'dark'
+                    ? lang === 'de'
+                      ? 'Zum Hellmodus wechseln'
+                      : 'Switch to Light Mode'
+                    : lang === 'de'
+                    ? 'Zum Dunkelmodus wechseln'
+                    : 'Switch to Dark Mode'
+                }
               >
-                <Moon className="w-3.5 h-3.5" />
+                {effectiveTheme === 'dark' ? (
+                  <Moon className="w-3.5 h-3.5" />
+                ) : (
+                  <Sun className="w-3.5 h-3.5" />
+                )}
               </button>
             </Tooltip>
 
             <Tooltip
-              title={lang === 'de' ? 'Auto-Modus' : 'Auto Mode'}
+              title={
+                geoCoords
+                  ? lang === 'de'
+                    ? 'Auto-Modus + GPS aktiv'
+                    : 'Auto Mode + GPS active'
+                  : lang === 'de'
+                  ? 'Auto-Modus (GPS)'
+                  : 'Auto Mode (GPS)'
+              }
               badge={
                 themePref === 'auto'
                   ? lang === 'de'
@@ -442,67 +455,93 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
               }
               content={
                 themePref === 'auto'
-                  ? lang === 'de'
-                    ? `Auto-Modus aktiv: ${autoThemeInfo.detail}. Zum Deaktivieren auf Sonne oder Mond klicken.`
-                    : `Auto mode active: ${autoThemeInfo.detail}. Click Sun or Moon to deactivate.`
+                  ? geoCoords
+                    ? lang === 'de'
+                      ? `Auto-Modus aktiv (${autoThemeInfo.detail}). 📍 GPS: ${formatGeoCoords(geoCoords, 'de')} (Aufgang ${autoThemeInfo.sunriseStr || '-'}, Untergang ${autoThemeInfo.sunsetStr || '-'}). Erneuter Klick aktualisiert GPS.`
+                      : `Auto mode active (${autoThemeInfo.detail}). 📍 GPS: ${formatGeoCoords(geoCoords, 'en')} (Sunrise ${autoThemeInfo.sunriseStr || '-'}, Sunset ${autoThemeInfo.sunsetStr || '-'}). Click again to refresh GPS.`
+                    : lang === 'de'
+                    ? `Auto-Modus aktiv (${autoThemeInfo.detail}). Erneuter Klick fragt den GPS-Standort für exakte Sonnenauf- & -untergangszeiten ab.`
+                    : `Auto mode active (${autoThemeInfo.detail}). Click again to request GPS location for exact sunrise & sunset times.`
                   : lang === 'de'
-                  ? `Manuell überschrieben (${themePref === 'dark' ? 'Dunkel' : 'Hell'}). Klicken, um Auto-Modus (Zeitzonen- & GPS-Steuerung) zu aktivieren.`
-                  : `Manually overridden (${themePref === 'dark' ? 'Dark' : 'Light'}). Click to activate Auto mode (timezone & GPS control).`
-              }
-              align="center"
-              width="w-60"
-            >
-              <button
-                type="button"
-                onClick={() => onSelectTheme('auto')}
-                className={`px-2 min-[560px]:px-1.5 py-1 min-[560px]:py-0.5 rounded text-xs font-bold font-mono transition-all cursor-pointer ${
-                  themePref === 'auto'
-                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                }`}
-                aria-pressed={themePref === 'auto'}
-              >
-                Auto
-              </button>
-            </Tooltip>
-
-            <Tooltip
-              title={
-                geoCoords
-                  ? lang === 'de'
-                    ? 'GPS: Aktiv'
-                    : 'GPS: Active'
-                  : lang === 'de'
-                  ? 'GPS: Standort'
-                  : 'GPS: Location'
-              }
-              content={
-                geoCoords
-                  ? lang === 'de'
-                    ? `📍 GPS-Standort aktiv (${formatGeoCoords(geoCoords, 'de')}). Sonnenaufgang: ${autoThemeInfo.sunriseStr || '-'}, Sonnenuntergang: ${autoThemeInfo.sunsetStr || '-'}. Klicken zum erneuten Abfragen.`
-                    : `📍 GPS location active (${formatGeoCoords(geoCoords, 'en')}). Sunrise: ${autoThemeInfo.sunriseStr || '-'}, Sunset: ${autoThemeInfo.sunsetStr || '-'}. Click to re-query.`
-                  : lang === 'de'
-                  ? '📍 Standort abfragen (GPS): Klicken, damit der Browser um Erlaubnis fragt. Berechnet exakte Sonnenauf- & -untergangszeiten für Ihren Standort.'
-                  : '📍 Query location (GPS): Click to trigger browser location permission dialog. Calculates exact sunrise & sunset for your location.'
+                  ? `Manuell auf ${themePref === 'dark' ? 'Dunkel' : 'Hell'} gestellt. Klicken aktiviert den Auto-Modus; erneuter Klick im Auto-Modus fragt den GPS-Standort ab.`
+                  : `Manually set to ${themePref === 'dark' ? 'Dark' : 'Light'}. Click to enable Auto mode; click again while active to query GPS location.`
               }
               align="right"
               width="w-64"
             >
               <button
                 type="button"
-                onClick={onRequestGeoLocation}
-                disabled={isLocating}
-                className={`p-1.5 min-[560px]:p-1 min-[560px]:py-0.5 rounded text-xs transition-all cursor-pointer flex items-center justify-center ${
-                  geoCoords
-                    ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40'
+                onClick={(e) => {
+                  if (themePref !== 'auto') {
+                    onSelectTheme('auto');
+                  } else {
+                    onRequestGeoLocation(e);
+                  }
+                }}
+                disabled={isLocating && themePref === 'auto'}
+                className={`inline-flex items-center gap-1 px-2 min-[560px]:px-1.5 py-1 min-[560px]:py-0.5 rounded text-xs font-bold font-mono transition-all cursor-pointer ${
+                  themePref === 'auto'
+                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 } ${isLocating ? 'animate-pulse opacity-75' : ''}`}
-                aria-label={lang === 'de' ? 'Standort via GPS abfragen' : 'Query location via GPS'}
+                aria-pressed={themePref === 'auto'}
+                aria-label={
+                  themePref === 'auto'
+                    ? lang === 'de'
+                      ? 'Auto-Modus aktiv – klicken, um GPS-Standort abzufragen'
+                      : 'Auto mode active – click to query GPS location'
+                    : lang === 'de'
+                    ? 'Auto-Modus aktivieren'
+                    : 'Enable Auto mode'
+                }
               >
-                <MapPin className="w-3.5 h-3.5" />
+                <span>Auto</span>
+                <MapPin
+                  className={`w-3 h-3 shrink-0 ${
+                    isLocating
+                      ? 'text-blue-500'
+                      : geoCoords
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-slate-400 dark:text-slate-500'
+                  }`}
+                />
               </button>
             </Tooltip>
           </div>
+
+          {onCopyShareLink && (
+            <Tooltip
+              title={lang === 'de' ? 'Ansicht teilen' : 'Share current view'}
+              content={
+                lang === 'de'
+                  ? 'Kopiert einen direkten Link mit allen aktuell aktiven Filtern, Kategorien, Vergleichsmodellen und Gewichtungen.'
+                  : 'Copies a direct link preserving all active filters, categories, compared models, and custom weights.'
+              }
+              align="right"
+              width="w-64"
+              className="shrink-0"
+            >
+              <button
+                type="button"
+                onClick={onCopyShareLink}
+                className={`inline-flex items-center justify-center gap-1.5 px-2 py-1 rounded-lg text-xs sm:text-[11px] lg:text-xs font-mono font-bold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  shareCopied
+                    ? 'bg-emerald-600 text-white border-emerald-500 shadow-2xs'
+                    : 'bg-slate-100 dark:bg-slate-800/90 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700/80 hover:text-blue-600 dark:hover:text-blue-400'
+                }`}
+                aria-label={lang === 'de' ? 'Link zur aktuellen Ansicht kopieren' : 'Copy link to current view'}
+              >
+                {shareCopied ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 shrink-0" />
+                    <span>{lang === 'de' ? 'Kopiert' : 'Copied'}</span>
+                  </>
+                ) : (
+                  <Share2 className="w-3.5 h-3.5 shrink-0" />
+                )}
+              </button>
+            </Tooltip>
+          )}
 
           {locationStatus && (
             <span className="text-xs text-blue-600 dark:text-blue-400 font-mono whitespace-nowrap">

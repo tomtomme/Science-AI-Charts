@@ -73,7 +73,10 @@ interface SingleColSourceBundle<TRaw> {
   onRemoveManualMapping?: (id: string) => Promise<void>;
   resolveTarget: (row: BenchmarkDiffRowViewModel<TRaw>) => ResolvedBenchmarkTarget;
   getPickerOptionsForRow: (row: BenchmarkDiffRowViewModel<TRaw>) => BenchmarkPickerOption[];
-  onResearchNewModel?: (row: BenchmarkDiffRowViewModel<TRaw>) => void;
+  onResearchNewModel?: (
+    row: BenchmarkDiffRowViewModel<TRaw>,
+    graduatingFutureRowNumber?: number
+  ) => void;
 }
 
 export interface UnifiedScoreDiffSectionProps {
@@ -525,7 +528,7 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                       {combinedIgnoredRows.length} ign.
                     </button>
                   )}
-                  <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 font-bold">
+                  <span className="hidden sm:inline px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 font-bold">
                     {filteredStats.unchanged} OK
                   </span>
                 </>
@@ -533,18 +536,19 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
             </div>
           </div>
 
-          {/* Compact Source Filter Pills with external leaderboard links */}
-          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+          {/* Compact Source Filter Pills (single scrollable row on mobile portrait, wrapping on sm+) */}
+          <div className="flex flex-nowrap sm:flex-wrap items-center gap-1 sm:gap-1.5 pt-0.5 overflow-x-auto sm:overflow-visible -mx-0.5 px-0.5 pb-0.5 sm:pb-0">
             <button
               type="button"
               onClick={() => setSourceFilter('all')}
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-mono font-semibold cursor-pointer ${
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-mono font-semibold cursor-pointer shrink-0 ${
                 sourceFilter === 'all'
                   ? 'border-slate-900 dark:border-slate-200 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'
                   : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/90 text-slate-700 dark:text-slate-200 hover:border-slate-400'
               }`}
             >
-              <span>{lang === 'de' ? 'Alle Quellen' : 'All Sources'}</span>
+              <span className="sm:hidden">{lang === 'de' ? 'Alle' : 'All'}</span>
+              <span className="hidden sm:inline">{lang === 'de' ? 'Alle Quellen' : 'All Sources'}</span>
               <span
                 className={`px-1 py-0.1 rounded text-[10px] font-bold ${
                   sourceFilter === 'all'
@@ -564,7 +568,7 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
               return (
                 <div
                   key={s.key}
-                  className={`inline-flex items-center rounded-md border text-[11px] font-mono ${
+                  className={`inline-flex items-center rounded-md border text-[11px] font-mono shrink-0 ${
                     isActive ? style.pillActiveBg : style.pillBg
                   }`}
                 >
@@ -573,7 +577,7 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                     onClick={() =>
                       setSourceFilter((prev) => (prev === s.key ? 'all' : s.key))
                     }
-                    className="inline-flex items-center gap-1 px-2 py-0.5 font-semibold cursor-pointer"
+                    className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 font-semibold cursor-pointer"
                     title={`${s.label} · ${s.colHint}`}
                   >
                     {s.isChecking && (
@@ -598,7 +602,7 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                     href={s.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className={`pr-1.5 pl-0.5 py-0.5 inline-flex items-center opacity-75 hover:opacity-100 ${
+                    className={`hidden sm:inline-flex pr-1.5 pl-0.5 py-0.5 items-center opacity-75 hover:opacity-100 ${
                       isActive ? 'text-white' : 'text-slate-500 dark:text-slate-400'
                     }`}
                     title={`${s.domain} (${s.colHint})`}
@@ -665,10 +669,568 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
           </div>
         )}
 
-        {/* Unified Actionable Diffs Table across all active score sources */}
+        {/* Unified Actionable Diffs: Zero-horizontal-scroll Mobile Cards (< md) + Desktop Table (md+) */}
         {hasAnyEffectiveReport && filteredStats.actionable > 0 && (
           <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
-            <div className="overflow-x-auto max-h-[58dvh] sm:max-h-[540px] overflow-y-auto overscroll-contain">
+            {/* Mobile Portrait Card View (< md) */}
+            <div className="md:hidden divide-y divide-slate-200/80 dark:divide-slate-800/80">
+              {showAaRows &&
+                aaActionableRows.map((item) => {
+                  const rowKey = `aa:${item.aaId}`;
+                  const target = resolveAaTarget(item);
+                  const hasValidRow =
+                    typeof target.sheetRowNumber === 'number' &&
+                    target.sheetRowNumber >= minHistoryRow;
+                  const actionableMetrics = target.metricDiffs.filter(
+                    (m) =>
+                      m.liveScore !== null &&
+                      (m.status === 'missing' ||
+                        m.status === 'overwrite_estimate' ||
+                        m.status === 'changed')
+                  );
+                  const actionableKeys = actionableMetrics.map((m) => m.metric);
+                  const allRowChecked =
+                    hasValidRow &&
+                    actionableKeys.length > 0 &&
+                    actionableKeys.every((k) => Boolean(selectedAaCells[`${item.aaId}:${k}`]));
+                  const someRowChecked =
+                    hasValidRow &&
+                    actionableKeys.some((k) => Boolean(selectedAaCells[`${item.aaId}:${k}`]));
+                  const isManuallyMapped =
+                    item.status !== 'new_unmatched' && aaMappedIdSet.has(item.aaId);
+                  const isResearching = researchingRowId === rowKey;
+
+                  return (
+                    <div
+                      key={`m-${rowKey}`}
+                      className={`p-2 space-y-1.5 text-xs ${
+                        item.status === 'new_unmatched'
+                          ? 'bg-purple-50/35 dark:bg-purple-950/15'
+                          : 'bg-amber-50/30 dark:bg-amber-950/15'
+                      }`}
+                    >
+                      {/* Top line: checkbox + source + model name + status */}
+                      <div className="flex items-start gap-1.5 min-w-0">
+                        <input
+                          type="checkbox"
+                          checked={allRowChecked}
+                          ref={(el) => {
+                            if (el) el.indeterminate = !allRowChecked && someRowChecked;
+                          }}
+                          disabled={!hasValidRow || actionableKeys.length === 0}
+                          onChange={() =>
+                            onToggleAaRowAllMetrics(item.aaId, actionableKeys, !allRowChecked)
+                          }
+                          className="mt-0.5 rounded border-slate-300 text-violet-600 cursor-pointer disabled:opacity-40 shrink-0"
+                        />
+                        <span
+                          className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold shrink-0 ${SOURCE_BADGE_STYLES.aa.badge}`}
+                        >
+                          AA
+                        </span>
+                        <span className="font-semibold text-slate-900 dark:text-white leading-snug min-w-0 break-words flex-1">
+                          {item.aaName}
+                        </span>
+                        <span className="shrink-0">{renderStatusBadge(item.status)}</span>
+                      </div>
+
+                      {/* Target row + Migrate / Edit actions */}
+                      <div className="pl-5 flex flex-wrap items-center gap-1.5">
+                        {item.status === 'new_unmatched' || editingRowKey === rowKey ? (
+                          <div className="flex items-center gap-1 w-full">
+                            <LazyRowAssignSelect
+                              value={
+                                aaManualOverrides[item.aaId] ??
+                                (editingRowKey === rowKey && target.sheetRowNumber
+                                  ? target.sheetRowNumber
+                                  : '')
+                              }
+                              selectedRowLabel={target.matchedDisplayName}
+                              lang={lang}
+                              ignoreLabelDe="🚫 Ignorieren"
+                              getOptions={() => getAaPickerOptionsForRow(item)}
+                              onChange={(val) => {
+                                onAssignAaManualRow(item.aaId, val);
+                                if (editingRowKey === rowKey) setEditingRowKey(null);
+                              }}
+                              className="flex-1 min-w-0 px-1.5 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100"
+                            />
+                            {onResearchAaNewModel && (
+                              <button
+                                type="button"
+                                disabled={Boolean(researchingRowId)}
+                                onClick={() => onResearchAaNewModel(item)}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-violet-600 hover:bg-violet-700 disabled:bg-violet-400 text-white text-xs font-semibold cursor-pointer shrink-0"
+                              >
+                                {isResearching ? (
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                ) : (
+                                  <Sparkles className="w-3 h-3" />
+                                )}
+                                <span>{lang === 'de' ? 'Zeile' : 'Row'}</span>
+                              </button>
+                            )}
+                            {editingRowKey === rowKey && (
+                              <button
+                                type="button"
+                                onClick={() => setEditingRowKey(null)}
+                                className="p-1 rounded-md border border-slate-300 dark:border-slate-700 text-slate-500 cursor-pointer shrink-0"
+                                aria-label={lang === 'de' ? 'Abbrechen' : 'Cancel'}
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        ) : (
+                          <>
+                            <span className="text-[11px] text-slate-600 dark:text-slate-300 truncate max-w-full">
+                              → <span className="font-medium text-slate-800 dark:text-slate-100">{target.matchedDisplayName}</span>
+                            </span>
+                            {target.isFutureRow && onResearchAaNewModel && target.sheetRowNumber && (
+                              <button
+                                type="button"
+                                disabled={Boolean(researchingRowId)}
+                                onClick={() => onResearchAaNewModel(item, target.sheetRowNumber!)}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-violet-600 hover:bg-violet-700 disabled:bg-violet-400 text-white text-[11px] font-semibold cursor-pointer shrink-0"
+                              >
+                                {isResearching ? (
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                ) : (
+                                  <Sparkles className="w-3 h-3" />
+                                )}
+                                <span>{lang === 'de' ? '🔮→🚀 Migrieren' : '🔮→🚀 Migrate'}</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setEditingRowKey(rowKey)}
+                              className="p-1 rounded text-slate-400 hover:text-violet-600 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 cursor-pointer shrink-0"
+                              aria-label={lang === 'de' ? 'Zuordnung ändern' : 'Change mapping'}
+                            >
+                              <Pencil className="w-3 h-3" />
+                            </button>
+                            {isManuallyMapped && onRemoveAaManualMapping && (
+                              <button
+                                type="button"
+                                onClick={() => void onRemoveAaManualMapping(item.aaId)}
+                                className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 cursor-pointer shrink-0"
+                                aria-label={lang === 'de' ? 'Zuordnung aufheben' : 'Unlink'}
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </div>
+
+                      {/* Metric Chips */}
+                      <div className="pl-5">
+                        {hasValidRow ? (
+                          <div className="flex flex-wrap gap-1">
+                            {actionableMetrics.map((md) => {
+                              const cellKey = `${item.aaId}:${md.metric}`;
+                              const checked = Boolean(selectedAaCells[cellKey]);
+                              const label = AA_METRIC_LABELS[md.metric];
+                              const diffInfo =
+                                md.currentScore !== null && md.liveScore !== null
+                                  ? formatScoreDiff(md.currentScore, md.liveScore, lang)
+                                  : null;
+                              const imputedInfo =
+                                md.currentScore === null &&
+                                md.liveScore !== null &&
+                                typeof md.imputedScore === 'number' &&
+                                Number.isFinite(md.imputedScore)
+                                  ? formatImputedComparison(md.imputedScore, md.liveScore, lang, {
+                                      decimals: 1,
+                                    })
+                                  : null;
+                              const isTextOnlyZero = md.metric === 'mmmuPro' && md.liveScore === 0;
+                              return (
+                                <label
+                                  key={md.metric}
+                                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[11px] font-mono tabular-nums cursor-pointer select-none ${
+                                    checked
+                                      ? 'border-violet-400 dark:border-violet-600 bg-white dark:bg-slate-900'
+                                      : 'border-slate-200 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-900/40 opacity-65'
+                                  }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() => onToggleAaMetricCell(item.aaId, md.metric)}
+                                    className="rounded border-slate-300 text-violet-600 cursor-pointer w-3 h-3"
+                                  />
+                                  <span className="font-bold text-slate-700 dark:text-slate-300">
+                                    {label.short}
+                                  </span>
+                                  {md.currentScore !== null ? (
+                                    <span
+                                      className={
+                                        md.currentIsBold === false
+                                          ? 'text-slate-600 dark:text-slate-400'
+                                          : 'font-bold text-slate-600 dark:text-slate-300 line-through'
+                                      }
+                                    >
+                                      {formatExactScore(md.currentScore, lang)}
+                                    </span>
+                                  ) : imputedInfo ? (
+                                    <span className="text-indigo-600 dark:text-indigo-300">
+                                      <span className="text-[9px] opacity-80 mr-0.5">Imp</span>
+                                      {formatExactScore(
+                                        imputedInfo.imputedScore,
+                                        lang,
+                                        imputedInfo.displayDecimals
+                                      )}
+                                    </span>
+                                  ) : (
+                                    <span className="text-slate-400">—</span>
+                                  )}
+                                  <ArrowRight className="w-2.5 h-2.5 text-slate-400 shrink-0" />
+                                  <span
+                                    className={`font-bold ${
+                                      isTextOnlyZero
+                                        ? 'text-rose-700 dark:text-rose-300'
+                                        : 'text-emerald-700 dark:text-emerald-300'
+                                    }`}
+                                  >
+                                    {formatExactScore(md.liveScore, lang, isTextOnlyZero ? 0 : 1)}
+                                  </span>
+                                  {imputedInfo && !isTextOnlyZero && (
+                                    <span
+                                      className={
+                                        imputedInfo.isLargeDiff
+                                          ? 'font-bold text-rose-600 dark:text-rose-400'
+                                          : imputedInfo.pointDiff > 0
+                                          ? 'font-semibold text-emerald-700 dark:text-emerald-300'
+                                          : imputedInfo.pointDiff < 0
+                                          ? 'font-semibold text-amber-700 dark:text-amber-300'
+                                          : 'text-slate-500 dark:text-slate-400'
+                                      }
+                                    >
+                                      ({imputedInfo.pointFormatted})
+                                    </span>
+                                  )}
+                                  {diffInfo && md.status === 'changed' && (
+                                    <span
+                                      className={
+                                        diffInfo.isLargeDiff
+                                          ? 'font-bold text-rose-600 dark:text-rose-400'
+                                          : 'text-slate-500 dark:text-slate-400'
+                                      }
+                                    >
+                                      ({diffInfo.pctFormatted})
+                                    </span>
+                                  )}
+                                </label>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <div className="flex flex-wrap gap-1 font-mono tabular-nums text-[11px]">
+                            {AA_METRIC_KEYS.map((key) => {
+                              const val = item.liveScores[key];
+                              if (val === null) return null;
+                              return (
+                                <span
+                                  key={key}
+                                  className="px-1.5 py-0.5 rounded bg-white/80 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200"
+                                >
+                                  <span className="text-slate-500 dark:text-slate-400 mr-0.5">
+                                    {AA_METRIC_LABELS[key].short}
+                                  </span>
+                                  <strong>
+                                    {formatExactScore(val, lang, key === 'mmmuPro' && val === 0 ? 0 : 1)}
+                                  </strong>
+                                </span>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+
+              {visibleSingleSources.map((src) => {
+                const mappedSet = new Set(src.mappedRows.map((m) => m.id));
+                return src.actionableRows.map((item) => {
+                  const rowKey = `${src.key}:${item.id}`;
+                  const archiveOnlyVer = (
+                    item.raw as { archiveOnlyVersion?: string | null } | undefined
+                  )?.archiveOnlyVersion;
+                  const target = src.resolveTarget(item);
+                  const canSelect = Boolean(
+                    target.isNewRowInsert ||
+                      (target.sheetRowNumber && target.sheetRowNumber >= minHistoryRow)
+                  );
+                  const isManuallyMapped = item.status !== 'new_unmatched' && mappedSet.has(item.id);
+                  const isResearching = researchingRowId === rowKey;
+                  const liveDecimals = item.scoreDecimals ?? src.defaultLiveDecimals;
+                  const imputedInfo =
+                    target.currentScore === null &&
+                    typeof target.imputedScore === 'number' &&
+                    Number.isFinite(target.imputedScore)
+                      ? formatImputedComparison(target.imputedScore, item.liveScore, lang, {
+                          rescaleLiveIntegrityRaw: target.isIntegrityRawScale,
+                          decimals: target.isIntegrityRawScale ? 1 : Math.max(1, liveDecimals),
+                        })
+                      : null;
+                  const directDiff =
+                    target.currentScore !== null &&
+                    typeof target.currentScore === 'number' &&
+                    Number.isFinite(target.currentScore)
+                      ? formatScoreDiff(target.currentScore, item.liveScore, lang)
+                      : null;
+
+                  return (
+                    <div
+                      key={`m-${rowKey}`}
+                      className={`p-2 space-y-1.5 text-xs ${
+                        item.status === 'new_unmatched'
+                          ? 'bg-purple-50/35 dark:bg-purple-950/15'
+                          : 'bg-amber-50/35 dark:bg-amber-950/15'
+                      }`}
+                    >
+                      {/* Top line: checkbox + source + model name + status */}
+                      <div className="flex items-start gap-1.5 min-w-0">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(src.selectedIds[item.id])}
+                          disabled={!canSelect}
+                          onChange={() => src.onToggleItem(item.id)}
+                          className={`mt-0.5 rounded border-slate-300 ${src.checkboxClass} cursor-pointer disabled:opacity-40 shrink-0`}
+                        />
+                        <span
+                          className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono font-bold shrink-0 ${SOURCE_BADGE_STYLES[src.key].badge}`}
+                        >
+                          {archiveOnlyVer ? `Vals ${archiveOnlyVer}` : src.shortLabel}
+                        </span>
+                        <span className="font-semibold text-slate-900 dark:text-white leading-snug min-w-0 break-words flex-1">
+                          {item.name}
+                        </span>
+                        <span className="shrink-0">
+                          {renderStatusBadge(
+                            item.status,
+                            src.supportsInsertNewRow
+                              ? lang === 'de'
+                                ? 'Neu'
+                                : 'New'
+                              : undefined
+                          )}
+                        </span>
+                      </div>
+
+                      {/* Target row + Migrate / Edit */}
+                      <div className="pl-5 flex flex-wrap items-center gap-1.5">
+                        {item.status === 'new_unmatched' || editingRowKey === rowKey ? (
+                          <div className="flex items-center gap-1 w-full">
+                            <LazyRowAssignSelect
+                              value={
+                                src.manualRowOverrides[item.id] ??
+                                (editingRowKey === rowKey && target.sheetRowNumber
+                                  ? target.sheetRowNumber
+                                  : '')
+                              }
+                              selectedRowLabel={target.matchedDisplayName}
+                              lang={lang}
+                              supportsInsertNewRow={src.supportsInsertNewRow}
+                              getOptions={() => src.getPickerOptionsForRow(item)}
+                              onChange={(val) => {
+                                src.onAssignManualRow(item.id, val);
+                                if (editingRowKey === rowKey) setEditingRowKey(null);
+                              }}
+                              className="flex-1 min-w-0 px-1.5 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100"
+                            />
+                            {src.onResearchNewModel && (
+                              <button
+                                type="button"
+                                disabled={Boolean(researchingRowId)}
+                                onClick={() => src.onResearchNewModel?.(item)}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-violet-600 hover:bg-violet-700 disabled:bg-violet-400 text-white text-xs font-semibold cursor-pointer shrink-0"
+                              >
+                                {isResearching ? (
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                ) : (
+                                  <Sparkles className="w-3 h-3" />
+                                )}
+                                <span>{lang === 'de' ? 'Zeile' : 'Row'}</span>
+                              </button>
+                            )}
+                            {editingRowKey === rowKey && (
+                              <button
+                                type="button"
+                                onClick={() => setEditingRowKey(null)}
+                                className="p-1 rounded-md border border-slate-300 dark:border-slate-700 text-slate-500 cursor-pointer shrink-0"
+                                aria-label={lang === 'de' ? 'Abbrechen' : 'Cancel'}
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        ) : (
+                          <>
+                            <span className="text-[11px] text-slate-600 dark:text-slate-300 truncate max-w-full">
+                              → <span className="font-medium text-slate-800 dark:text-slate-100">{target.matchedDisplayName}</span>
+                            </span>
+                            {target.isFutureRow && src.onResearchNewModel && target.sheetRowNumber && (
+                              <button
+                                type="button"
+                                disabled={Boolean(researchingRowId)}
+                                onClick={() => src.onResearchNewModel?.(item, target.sheetRowNumber!)}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-violet-600 hover:bg-violet-700 disabled:bg-violet-400 text-white text-[11px] font-semibold cursor-pointer shrink-0"
+                              >
+                                {isResearching ? (
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                ) : (
+                                  <Sparkles className="w-3 h-3" />
+                                )}
+                                <span>{lang === 'de' ? '🔮→🚀 Migrieren' : '🔮→🚀 Migrate'}</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setEditingRowKey(rowKey)}
+                              className="p-1 rounded text-slate-400 hover:text-blue-600 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 cursor-pointer shrink-0"
+                              aria-label={lang === 'de' ? 'Zuordnung ändern' : 'Change mapping'}
+                            >
+                              <Pencil className="w-3 h-3" />
+                            </button>
+                            {isManuallyMapped && src.onRemoveManualMapping && (
+                              <button
+                                type="button"
+                                onClick={() => void src.onRemoveManualMapping?.(item.id)}
+                                className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 cursor-pointer shrink-0"
+                                aria-label={lang === 'de' ? 'Zuordnung aufheben' : 'Unlink'}
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </div>
+
+                      {/* Score Comparison */}
+                      <div className="pl-5 flex flex-wrap items-center gap-1.5 font-mono tabular-nums text-xs">
+                        {target.currentScore !== null ? (
+                          <span
+                            className={
+                              target.currentIsBold
+                                ? 'font-bold text-slate-700 dark:text-slate-200 line-through'
+                                : 'text-slate-700 dark:text-slate-300'
+                            }
+                          >
+                            {formatExactScore(target.currentScore, lang)}
+                          </span>
+                        ) : imputedInfo && !imputedInfo.isIntegrityRescaled ? (
+                          <span className="text-indigo-600 dark:text-indigo-300">
+                            <span className="text-[10px] opacity-80 mr-0.5">Imp</span>
+                            {formatExactScore(
+                              imputedInfo.imputedScore,
+                              lang,
+                              imputedInfo.displayDecimals
+                            )}
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
+                        <ArrowRight className="w-3 h-3 text-slate-400 shrink-0" />
+                        <span className="font-bold text-emerald-700 dark:text-emerald-300">
+                          {formatExactScore(item.liveScore, lang, liveDecimals)}
+                        </span>
+
+                        {imputedInfo && !imputedInfo.isIntegrityRescaled && (
+                          <span className="inline-flex items-center gap-1">
+                            <span
+                              className={
+                                imputedInfo.isLargeDiff
+                                  ? 'font-bold text-rose-700 dark:text-rose-300'
+                                  : imputedInfo.pointDiff > 0
+                                  ? 'font-semibold text-emerald-700 dark:text-emerald-300'
+                                  : imputedInfo.pointDiff < 0
+                                  ? 'font-semibold text-amber-700 dark:text-amber-300'
+                                  : 'text-slate-500 dark:text-slate-400'
+                              }
+                            >
+                              ({imputedInfo.pointFormatted})
+                            </span>
+                            {imputedInfo.isLargeDiff && (
+                              <span className="px-1 rounded text-[10px] font-bold bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300">
+                                !
+                              </span>
+                            )}
+                          </span>
+                        )}
+
+                        {imputedInfo && imputedInfo.isIntegrityRescaled && (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-indigo-50/90 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-800/70 text-[11px]">
+                            <span className="text-indigo-600 dark:text-indigo-300">
+                              Imp{' '}
+                              {formatExactScore(
+                                imputedInfo.imputedScore,
+                                lang,
+                                imputedInfo.displayDecimals
+                              )}
+                            </span>
+                            <ArrowRight className="w-2.5 h-2.5 text-slate-400" />
+                            <span className="font-semibold text-slate-700 dark:text-slate-200">
+                              {formatExactScore(
+                                imputedInfo.comparableLiveScore,
+                                lang,
+                                imputedInfo.displayDecimals
+                              )}
+                            </span>
+                            <span
+                              className={
+                                imputedInfo.isLargeDiff
+                                  ? 'font-bold text-rose-700 dark:text-rose-300'
+                                  : imputedInfo.pointDiff > 0
+                                  ? 'font-semibold text-emerald-700 dark:text-emerald-300'
+                                  : imputedInfo.pointDiff < 0
+                                  ? 'font-semibold text-amber-700 dark:text-amber-300'
+                                  : 'text-slate-500 dark:text-slate-400'
+                              }
+                            >
+                              ({imputedInfo.pointFormatted})
+                            </span>
+                            {imputedInfo.isLargeDiff && (
+                              <span className="px-1 rounded text-[10px] font-bold bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300">
+                                !
+                              </span>
+                            )}
+                          </span>
+                        )}
+
+                        {directDiff && (
+                          <span className="inline-flex items-center gap-1">
+                            <span
+                              className={
+                                directDiff.isLargeDiff
+                                  ? 'font-bold text-rose-700 dark:text-rose-300'
+                                  : directDiff.pointDiff > 0
+                                  ? 'font-semibold text-emerald-700 dark:text-emerald-300'
+                                  : directDiff.pointDiff < 0
+                                  ? 'font-semibold text-amber-700 dark:text-amber-300'
+                                  : 'text-slate-500 dark:text-slate-400'
+                              }
+                            >
+                              ({directDiff.pctFormatted})
+                            </span>
+                            {directDiff.isLargeDiff && (
+                              <span className="px-1 rounded text-[10px] font-bold bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300">
+                                !
+                              </span>
+                            )}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                });
+              })}
+            </div>
+
+            {/* Desktop Table View (md+) */}
+            <div className="hidden md:block overflow-x-auto max-h-[540px] overflow-y-auto overscroll-contain">
               <table className="w-full text-left border-collapse text-xs">
                 <thead className="sticky top-0 z-10">
                   <tr className="bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 font-mono text-[11px] text-slate-700 dark:text-slate-300">
@@ -969,7 +1531,11 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                                       : md.status === 'missing'
                                       ? imputedInfo
                                         ? lang === 'de'
-                                          ? `${label.de}: Bisher imputiert ${formatExactScore(
+                                          ? `${label.de}: ${
+                                              target.isFutureRow
+                                                ? 'Bisher imputiert (Prognose)'
+                                                : 'Bisher imputiert'
+                                            } ${formatExactScore(
                                               imputedInfo.imputedScore,
                                               lang,
                                               imputedInfo.displayDecimals
@@ -980,7 +1546,11 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                                             )} (Abweichung: ${imputedInfo.pointFormatted} Pkt. / ${
                                               imputedInfo.pctFormatted
                                             })`
-                                          : `${label.en}: Previously imputed ${formatExactScore(
+                                          : `${label.en}: ${
+                                              target.isFutureRow
+                                                ? 'Previously imputed (Forecast)'
+                                                : 'Previously imputed'
+                                            } ${formatExactScore(
                                               imputedInfo.imputedScore,
                                               lang,
                                               imputedInfo.displayDecimals
@@ -1294,6 +1864,38 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                             ) : (
                               <span className="inline-flex items-center gap-1.5 text-xs text-slate-800 dark:text-slate-200">
                                 <span>{target.matchedDisplayName}</span>
+                                {target.isFutureRow &&
+                                  src.onResearchNewModel &&
+                                  target.sheetRowNumber && (
+                                    <button
+                                      type="button"
+                                      disabled={Boolean(researchingRowId)}
+                                      onClick={() =>
+                                        src.onResearchNewModel?.(item, target.sheetRowNumber!)
+                                      }
+                                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-violet-600 hover:bg-violet-700 disabled:bg-violet-400 text-white text-[11px] font-semibold cursor-pointer disabled:cursor-wait shrink-0"
+                                      title={
+                                        lang === 'de'
+                                          ? 'Zukunftsmodell als Release prüfen & migrieren (Name, alle Scores, Links, Preise, Storyline & API-Infos auf den Prüfstand)'
+                                          : 'Review & migrate Future model to Released (name, all scores, links, prices, storyline & API info)'
+                                      }
+                                    >
+                                      {isResearching ? (
+                                        <Loader2 className="w-3 h-3" />
+                                      ) : (
+                                        <Sparkles className="w-3 h-3" />
+                                      )}
+                                      <span>
+                                        {isResearching
+                                          ? lang === 'de'
+                                            ? 'Lädt…'
+                                            : 'Loading…'
+                                          : lang === 'de'
+                                          ? '🔮→🚀 Migrieren'
+                                          : '🔮→🚀 Migrate'}
+                                      </span>
+                                    </button>
+                                  )}
                                 <button
                                   type="button"
                                   onClick={() => setEditingRowKey(rowKey)}
@@ -1344,10 +1946,17 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                                     )
                                   : null;
 
+                              const impPrefixDe = target.isFutureRow
+                                ? 'Bisher imputiert (Prognose)'
+                                : 'Bisher imputiert';
+                              const impPrefixEn = target.isFutureRow
+                                ? 'Previously imputed (Forecast)'
+                                : 'Previously imputed';
+
                               const imputedTooltip = imputedInfo
                                 ? imputedInfo.isIntegrityRescaled
                                   ? lang === 'de'
-                                    ? `Bisher imputiert (0–100): ${formatExactScore(
+                                    ? `${impPrefixDe} (0–100): ${formatExactScore(
                                         imputedInfo.imputedScore,
                                         lang,
                                         imputedInfo.displayDecimals
@@ -1362,7 +1971,7 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                                       )} · Abweichung: ${imputedInfo.pointFormatted} Pkt. (${
                                         imputedInfo.pctFormatted
                                       })`
-                                    : `Previously imputed (0–100): ${formatExactScore(
+                                    : `${impPrefixEn} (0–100): ${formatExactScore(
                                         imputedInfo.imputedScore,
                                         lang,
                                         imputedInfo.displayDecimals
@@ -1378,7 +1987,7 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                                         imputedInfo.pctFormatted
                                       })`
                                   : lang === 'de'
-                                  ? `Bisher imputiert: ${formatExactScore(
+                                  ? `${impPrefixDe}: ${formatExactScore(
                                       imputedInfo.imputedScore,
                                       lang,
                                       imputedInfo.displayDecimals
@@ -1389,7 +1998,7 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                                     )} · Abweichung: ${imputedInfo.pointFormatted} Pkt. (${
                                       imputedInfo.pctFormatted
                                     })`
-                                  : `Previously imputed: ${formatExactScore(
+                                  : `${impPrefixEn}: ${formatExactScore(
                                       imputedInfo.imputedScore,
                                       lang,
                                       imputedInfo.displayDecimals
