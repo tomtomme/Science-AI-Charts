@@ -459,7 +459,18 @@ export function applyPlanApiAccessDefaults(plans: LabPlanInfo[]): LabPlanInfo[] 
   });
 }
 
-const ALL_DEFAULT_LAB_PLANS: LabPlanInfo[] = [...DEFAULT_LAB_PLANS, ...EXTRA_DEFAULT_LAB_PLANS];
+const ALL_DEFAULT_LAB_PLANS: LabPlanInfo[] = (() => {
+  const seen = new Set<string>();
+  const deduped: LabPlanInfo[] = [];
+  for (const plan of [...DEFAULT_LAB_PLANS, ...EXTRA_DEFAULT_LAB_PLANS]) {
+    const lab = normalizeMonitoredLab(plan.lab);
+    const key = `${lab}|${(plan.planName || '').trim().toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    deduped.push(lab === plan.lab ? plan : { ...plan, lab });
+  }
+  return deduped;
+})();
 
 const DEFAULT_PLAN_BY_KEY = new Map<string, LabPlanInfo>(
   applyPlanApiAccessDefaults(ALL_DEFAULT_LAB_PLANS).map((p) => [

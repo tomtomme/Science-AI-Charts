@@ -3119,7 +3119,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
           boldSpecs,
           accessToken,
           formulaCopySpecs,
-          56,
+          typeof layout?.colCompany === 'number' && layout.colCompany > 40 ? layout.colCompany : 59,
           sheetTitle
         );
         didMutateSheet = true;
@@ -3152,7 +3152,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
           maxTableColumnExclusive:
             typeof layout?.colCompany === 'number' && layout.colCompany > 40
               ? layout.colCompany
-              : 56,
+              : 59,
           accessToken,
         });
         rowOps.push({ type: 'delete', row: liveFutureRowToDelete });
@@ -3241,7 +3241,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
           boldSpecs,
           accessToken,
           formulaCopySpecs,
-          56,
+          typeof layout?.colCompany === 'number' && layout.colCompany > 40 ? layout.colCompany : 59,
           sheetTitle
         );
         didMutateSheet = true;
@@ -3749,7 +3749,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         boldSpecs,
         accessToken,
         formulaCopySpecs,
-        56,
+        typeof layout?.colCompany === 'number' && layout.colCompany > 40 ? layout.colCompany : 59,
         sheetTitle
       );
 
@@ -3807,7 +3807,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
           maxTableColumnExclusive:
             typeof layout?.colCompany === 'number' && layout.colCompany > 40
               ? layout.colCompany
-              : 56,
+              : 59,
           accessToken,
         });
         removedFutureRowNum = origFutureRow;

@@ -37,6 +37,7 @@ interface ScoreSliderProps {
   lang: Language;
   allowRetiredScores?: boolean;
   row33Meta?: Row33Metadata;
+  className?: string;
 }
 
 export const ScoreSlider: React.FC<ScoreSliderProps> = ({
@@ -55,6 +56,7 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
   lang,
   allowRetiredScores = false,
   row33Meta,
+  className = 'w-full min-[560px]:w-auto',
 }) => {
   const t = TRANSLATIONS[lang];
   const maxVal = allowRetiredScores
@@ -271,7 +273,7 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
       </button>
 
       {/* Badge button showing active criterion/score mode flanked directly by - and + */}
-      <div className="min-w-0 flex-1 min-[560px]:flex-none min-[560px]:w-[118px] sm:w-[132px] md:w-[152px] lg:w-[132px] xl:w-[172px] overflow-hidden flex items-center">
+      <div className="min-w-0 flex-1 min-[560px]:flex-none min-[560px]:w-[118px] sm:w-[132px] xl:w-[172px] overflow-hidden flex items-center">
         {unifiedSliderValue === 0 && (
           <button
             type="button"
@@ -317,7 +319,7 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
   );
 
   if (!activeScoreTooltip) {
-    return sliderControl;
+    return <div className={`${className} max-w-full min-w-0`}>{sliderControl}</div>;
   }
 
   return (
@@ -327,7 +329,7 @@ export const ScoreSlider: React.FC<ScoreSliderProps> = ({
       position="bottom"
       align="center"
       width="w-[380px]"
-      className="w-full min-[560px]:w-auto max-w-full min-w-0"
+      className={`${className} max-w-full min-w-0`}
       content={
         <div className="space-y-1.5">
           <p className="leading-snug">{activeScoreTooltip.desc}</p>

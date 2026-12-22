@@ -721,9 +721,16 @@ export default function App() {
   const compareActiveAdvancedFiltersCount = useMemo(() => {
     let count = 0;
     if (isCompareScopeCustomized) count += 1;
+    if (filters.reasoningFilter !== 'all') count += 1;
+    if (filters.weightsFilter !== 'all') count += 1;
     if (compareImputationStep !== 9) count += 1;
     return count;
-  }, [isCompareScopeCustomized, compareImputationStep]);
+  }, [
+    isCompareScopeCustomized,
+    filters.reasoningFilter,
+    filters.weightsFilter,
+    compareImputationStep,
+  ]);
 
   const timelineActiveAdvancedFiltersCount = useMemo(() => {
     let count = 0;
@@ -1225,6 +1232,7 @@ export default function App() {
                     onReasoningFilterChange={filters.setReasoningFilter}
                     weightsFilter={filters.weightsFilter}
                     onWeightsFilterChange={filters.setWeightsFilter}
+                    onNavigateToGlossaryTerm={navigateToGlossaryTerm}
                   />
                 </Suspense>
               </AppErrorBoundary>
@@ -1307,6 +1315,7 @@ export default function App() {
                     onReasoningFilterChange={filters.setReasoningFilter}
                     weightsFilter={filters.weightsFilter}
                     onWeightsFilterChange={filters.setWeightsFilter}
+                    onNavigateToGlossaryTerm={navigateToGlossaryTerm}
                   />
                 </Suspense>
               </AppErrorBoundary>
@@ -1377,6 +1386,11 @@ export default function App() {
                     eraCounts={filters.eraCounts}
                     isScopeCustomized={isCompareScopeCustomized}
                     onResetScope={handleResetModelScope}
+                    reasoningFilter={filters.reasoningFilter}
+                    onReasoningFilterChange={filters.setReasoningFilter}
+                    weightsFilter={filters.weightsFilter}
+                    onWeightsFilterChange={filters.setWeightsFilter}
+                    onNavigateToGlossaryTerm={navigateToGlossaryTerm}
                     onScrollToParagraph={scrollToParagraph}
                     onSelectCompany={handleCompareSelectCompany}
                     externalCompareIds={compareSelectedIds}
@@ -1419,6 +1433,7 @@ export default function App() {
                   imputationStep={filters.rankingImputationStep}
                   onImputationStepChange={filters.setRankingImputationStep}
                   onOpenImputationMethodology={handleOpenImputationMethodology}
+                  onNavigateToGlossaryTerm={navigateToGlossaryTerm}
                 />
 
                 <div className="w-full">

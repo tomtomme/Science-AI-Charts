@@ -19,9 +19,11 @@ import {
   LabEntry,
   ModelEra,
   ModelRecord,
+  ReasoningFilter,
   ScoreMode,
   ModelScope,
   Row33Metadata,
+  WeightsFilter,
 } from '../types';
 import { DEFAULT_BENCHMARK_WEIGHTS, getNormalizedWeights } from '../utils/weighting';
 import {
@@ -64,6 +66,8 @@ import { CompareModelsCard } from './compare/CompareModelsCard';
 import { CompareRadarChart } from './compare/CompareRadarChart';
 import { UnifiedImputationSlider } from './UnifiedImputationSlider';
 import { ModelEraFilterControls } from './ModelEraFilterControls';
+import { ModelAttributeFilterControls } from './ModelAttributeFilterControls';
+import { matchesModelAttributeFilters } from '../utils/modelAttributeFilters';
 
 export interface CompareViewProps {
   allModels: ModelRecord[];
@@ -91,6 +95,11 @@ export interface CompareViewProps {
   eraCounts?: { past: number; present: number; future: number };
   isScopeCustomized?: boolean;
   onResetScope?: () => void;
+  reasoningFilter?: ReasoningFilter;
+  onReasoningFilterChange?: (next: ReasoningFilter) => void;
+  weightsFilter?: WeightsFilter;
+  onWeightsFilterChange?: (next: WeightsFilter) => void;
+  onNavigateToGlossaryTerm?: (termId?: string) => void;
   onScrollToParagraph?: (targetId: string) => void;
   onSelectCompany?: (company: string) => void;
   externalCompareIds?: string[] | null;
@@ -123,6 +132,11 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
   eraCounts,
   isScopeCustomized = false,
   onResetScope,
+  reasoningFilter = 'all',
+  onReasoningFilterChange,
+  weightsFilter = 'all',
+  onWeightsFilterChange,
+  onNavigateToGlossaryTerm,
   onScrollToParagraph,
   onSelectCompany,
   externalCompareIds = null,
@@ -147,6 +161,7 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
     const wantPast = scope.includes('past');
     const wantFuture = scope.includes('future') && clampedImputationStep > 0;
     const scopeFiltered = allModels.filter((m) => {
+      if (!matchesModelAttributeFilters(m, reasoningFilter, weightsFilter)) return false;
       if (m.isFuture) return wantFuture && (getScoreForMode(m, scoreMode) ?? 0) > 0;
       if (hasAnyUnimputedScores && clampedImputationStep < 9) {
         if (countActiveRawSubBenchmarks(m) < minMeasuredForCompare) return false;
@@ -167,7 +182,16 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
       const nb = b.scoreNew ?? b.scoreNewReported ?? (b.hasAll9Benchmarks ? b.scoreNewCalculated : -9999);
       return nb - na;
     });
-  }, [allModels, scope, scoreMode, clampedImputationStep, minMeasuredForCompare, hasAnyUnimputedScores]);
+  }, [
+    allModels,
+    scope,
+    scoreMode,
+    clampedImputationStep,
+    minMeasuredForCompare,
+    hasAnyUnimputedScores,
+    reasoningFilter,
+    weightsFilter,
+  ]);
 
   const rankMap = useMemo(() => {
     const map = new Map<string, number>();
@@ -828,26 +852,30 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
 
   return (
     <div className="w-full space-y-3">
-      {/* Collapsible Advanced Drawer (Past/Present/Future & Imputation) */}
+      {/* Collapsible Advanced Drawer (Past/Present/Future, Reasoning/Weights & Imputation) */}
       {showAdvanced && (
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-2 sm:p-2.5 xl:px-3 xl:py-2 shadow-2xs flex flex-wrap items-center justify-between gap-2 w-full min-w-0">
           <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full sm:w-auto min-w-0">
             {modelScope && onToggleModelEra && eraCounts && (
-              <>
-                <ModelEraFilterControls
-                  lang={lang}
-                  modelScope={modelScope}
-                  onToggleModelEra={onToggleModelEra}
-                  eraCounts={eraCounts}
-                  compact={true}
-                />
-                {onImputationStepChange && (
-                  <span
-                    className="hidden sm:block w-px h-5 bg-slate-200 dark:bg-slate-700/80 shrink-0"
-                    aria-hidden="true"
-                  />
-                )}
-              </>
+              <ModelEraFilterControls
+                lang={lang}
+                modelScope={modelScope}
+                onToggleModelEra={onToggleModelEra}
+                eraCounts={eraCounts}
+                compact={true}
+              />
+            )}
+
+            {onReasoningFilterChange && onWeightsFilterChange && (
+              <ModelAttributeFilterControls
+                lang={lang}
+                reasoningFilter={reasoningFilter}
+                onReasoningFilterChange={onReasoningFilterChange}
+                weightsFilter={weightsFilter}
+                onWeightsFilterChange={onWeightsFilterChange}
+                onNavigateToGlossaryTerm={onNavigateToGlossaryTerm}
+                compact={true}
+              />
             )}
 
             {onImputationStepChange && (
@@ -862,11 +890,16 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
             )}
           </div>
 
-          {(isScopeCustomized || clampedImputationStep !== 9) && (
+          {(isScopeCustomized ||
+            reasoningFilter !== 'all' ||
+            weightsFilter !== 'all' ||
+            clampedImputationStep !== 9) && (
             <button
               type="button"
               onClick={() => {
                 onResetScope?.();
+                onReasoningFilterChange?.('all');
+                onWeightsFilterChange?.('all');
                 onImputationStepChange?.(9);
               }}
               className="text-xs font-mono font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer shrink-0 ml-auto"
@@ -880,17 +913,13 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
       {/* Quick Presets + 2/8 Model Mode Toolbar */}
       <section
         aria-label={lang === 'de' ? 'Schnellauswahl und Vergleichsoptionen' : 'Quick presets and comparison options'}
-        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-2.5 sm:px-3 py-2 shadow-xs flex flex-wrap items-center justify-between gap-1.5 xl:gap-2"
+        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-2 sm:px-2.5 xl:px-3 py-1.5 xl:py-2 shadow-xs flex flex-wrap items-center justify-between gap-1.5 xl:gap-2"
       >
         <div className="flex flex-wrap items-center gap-1 xl:gap-1.5">
-          <span className="text-xs font-mono uppercase tracking-wider text-slate-700 dark:text-slate-300 font-semibold mr-0.5 xl:mr-1">
-            {lang === 'de' ? 'Vorlagen:' : 'Presets:'}
-          </span>
-
           <button
             type="button"
             onClick={() => handleApplyPreset('newest')}
-            className={`inline-flex items-center gap-1 xl:gap-1.5 px-2 xl:px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1 xl:gap-1.5 px-2 min-[560px]:px-1.5 xl:px-2.5 min-h-[32px] min-[560px]:min-h-0 py-1 rounded-lg text-xs min-[560px]:text-[11px] xl:text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
               activePreset === 'newest'
                 ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
                 : 'bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -911,7 +940,7 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
             type="button"
             onClick={() => handleApplyPreset('same_price')}
             disabled={priceGroups.length === 0}
-            className={`inline-flex items-center gap-1 xl:gap-1.5 px-2 xl:px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-40 ${
+            className={`inline-flex items-center gap-1 xl:gap-1.5 px-2 min-[560px]:px-1.5 xl:px-2.5 min-h-[32px] min-[560px]:min-h-0 py-1 rounded-lg text-xs min-[560px]:text-[11px] xl:text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap ${
               activePreset === 'same_price'
                 ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
                 : 'bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -930,7 +959,7 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
             type="button"
             onClick={() => handleApplyPreset('same_family')}
             disabled={familyGroups.length === 0}
-            className={`inline-flex items-center gap-1 xl:gap-1.5 px-2 xl:px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-40 ${
+            className={`inline-flex items-center gap-1 xl:gap-1.5 px-2 min-[560px]:px-1.5 xl:px-2.5 min-h-[32px] min-[560px]:min-h-0 py-1 rounded-lg text-xs min-[560px]:text-[11px] xl:text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap ${
               activePreset === 'same_family'
                 ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
                 : 'bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -949,7 +978,7 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
             type="button"
             onClick={() => handleApplyPreset('same_size')}
             disabled={sizeGroups.length === 0}
-            className={`inline-flex items-center gap-1 xl:gap-1.5 px-2 xl:px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-40 ${
+            className={`inline-flex items-center gap-1 xl:gap-1.5 px-2 min-[560px]:px-1.5 xl:px-2.5 min-h-[32px] min-[560px]:min-h-0 py-1 rounded-lg text-xs min-[560px]:text-[11px] xl:text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap ${
               activePreset === 'same_size'
                 ? 'bg-violet-600 text-white border-violet-600 shadow-2xs'
                 : 'bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -975,7 +1004,7 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 min-[560px]:gap-1.5 xl:gap-2 w-full sm:w-auto shrink-0">
+        <div className="flex flex-wrap items-center justify-between min-[560px]:justify-end gap-1.5 xl:gap-2 w-full min-[560px]:w-auto shrink-0">
           <button
             type="button"
             onClick={handleSwapOrRotate}
@@ -988,11 +1017,11 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
                 ? 'Chatbots A und B tauschen'
                 : 'Swap Chatbots A and B'
             }
-            className={`${STANDALONE_BTN_BASE} ${STANDALONE_BTN_IDLE}`}
+            className={`inline-flex items-center justify-center gap-1 px-2.5 min-[560px]:px-1.5 xl:px-2.5 min-h-[36px] min-[560px]:min-h-[32px] py-1 rounded-lg text-xs min-[560px]:text-[11px] xl:text-xs font-mono font-bold border transition-all cursor-pointer whitespace-nowrap shrink-0 shadow-2xs ${STANDALONE_BTN_IDLE}`}
           >
             {effectiveCount > 2 ? (
               <>
-                <RotateCw className="w-4 h-4 min-[560px]:w-3.5 min-[560px]:h-3.5 text-slate-600 dark:text-slate-300 shrink-0" />
+                <RotateCw className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300 shrink-0" />
                 <span>
                   {effectiveCount === 3
                     ? 'A→B→C'
@@ -1001,7 +1030,7 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
               </>
             ) : (
               <>
-                <ArrowLeftRight className="w-4 h-4 min-[560px]:w-3.5 min-[560px]:h-3.5 text-slate-600 dark:text-slate-300 shrink-0" />
+                <ArrowLeftRight className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300 shrink-0" />
                 <span>A↔B</span>
               </>
             )}
@@ -1009,7 +1038,7 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
 
           {/* Model Count Stepper (2 to 8 models) */}
           <div
-            className={`${CONTROL_SHELL_CLASS} inline-flex items-center gap-1.5 min-[560px]:gap-1 flex-1 min-[560px]:flex-none justify-between min-[560px]:justify-start`}
+            className={`${CONTROL_SHELL_CLASS} inline-flex items-center gap-1.5 min-[560px]:gap-0.5 xl:gap-1 flex-1 min-[560px]:flex-none justify-between min-[560px]:justify-start`}
             title={
               lang === 'de'
                 ? 'Anzahl gleichzeitig verglichener Modelle (2 bis 8)'
@@ -1026,7 +1055,7 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
               <Minus className={STEPPER_ICON_CLASS} />
             </button>
             <span
-              className={`${STEPPER_VALUE_CLASS} flex-1 min-[560px]:flex-none min-w-[74px] bg-white/80 dark:bg-slate-900/70 text-slate-800 dark:text-slate-100 border border-slate-200/80 dark:border-slate-700/70 text-center`}
+              className="h-7 min-[560px]:h-6 px-2 min-[560px]:px-1.5 xl:px-2 rounded-md text-xs min-[560px]:text-[11px] xl:text-xs font-mono font-bold inline-flex items-center justify-center whitespace-nowrap tabular-nums flex-1 min-[560px]:flex-none min-w-[66px] xl:min-w-[74px] bg-white/80 dark:bg-slate-900/70 text-slate-800 dark:text-slate-100 border border-slate-200/80 dark:border-slate-700/70 text-center"
             >
               {effectiveCount} {lang === 'de' ? 'Modelle' : 'Models'}
             </span>

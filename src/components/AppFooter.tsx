@@ -1,6 +1,7 @@
 import React from 'react';
 import { FileSpreadsheet, Github, RefreshCw } from 'lucide-react';
 import { GITHUB_REPO_URL } from '../data/rawCsvFallback';
+import { LABS_SHEET_GID, MAIN_SHEET_GID } from '../data/sheetConstants';
 import { LoadedDatasets } from '../services/dataService';
 import { Language, TRANSLATIONS } from '../utils/i18n';
 import { AuthorSocialSubtitle } from './AuthorSocialIcons';
@@ -112,17 +113,57 @@ export const AppFooter: React.FC<AppFooterProps> = React.memo(({
             </button>
           </Tooltip>
 
-          {/* Data Source Link */}
-          <Tooltip content={t.googleSheetOpen} position="top" align="right" width="w-44">
+          {/* Chatbot Data Source Link */}
+          <Tooltip
+            content={
+              lang === 'de'
+                ? 'Google-Tabelle der Chatbot-Benchmarks öffnen'
+                : 'Open Chatbot Benchmarks Google Sheet'
+            }
+            position="top"
+            align="right"
+            width="w-56"
+          >
             <a
-              href={`https://docs.google.com/spreadsheets/d/${activeSpreadsheetId}/edit?gid=${loadedData.activeSheetId ?? 170267419}#gid=${loadedData.activeSheetId ?? 170267419}`}
+              href={`https://docs.google.com/spreadsheets/d/${activeSpreadsheetId}/edit?gid=${loadedData.activeSheetId ?? MAIN_SHEET_GID}#gid=${loadedData.activeSheetId ?? MAIN_SHEET_GID}`}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors"
-              aria-label={t.googleSheetOpen}
+              aria-label={
+                lang === 'de'
+                  ? 'Google-Tabelle der Chatbot-Benchmarks öffnen'
+                  : 'Open Chatbot Benchmarks Google Sheet'
+              }
             >
               <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span>{lang === 'de' ? 'Datenquelle' : 'Data Source'}</span>
+              <span>{lang === 'de' ? 'Chatbot-Daten' : 'Chatbot Data'}</span>
+            </a>
+          </Tooltip>
+
+          {/* AI Labs Data Source Link */}
+          <Tooltip
+            content={
+              lang === 'de'
+                ? 'Google-Tabelle der KI-Labore & Ökosystem-Matrix öffnen'
+                : 'Open AI Labs & Ecosystem Matrix Google Sheet'
+            }
+            position="top"
+            align="right"
+            width="w-56"
+          >
+            <a
+              href={`https://docs.google.com/spreadsheets/d/${activeSpreadsheetId}/edit?gid=${LABS_SHEET_GID}#gid=${LABS_SHEET_GID}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors"
+              aria-label={
+                lang === 'de'
+                  ? 'Google-Tabelle der KI-Labore & Ökosystem-Matrix öffnen'
+                  : 'Open AI Labs & Ecosystem Matrix Google Sheet'
+              }
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <span>{lang === 'de' ? 'KI-Labor-Daten' : 'AI Lab Data'}</span>
             </a>
           </Tooltip>
 

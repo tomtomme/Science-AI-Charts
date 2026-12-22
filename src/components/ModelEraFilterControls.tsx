@@ -1,5 +1,4 @@
 import React from 'react';
-import { Clock } from 'lucide-react';
 import { ModelEra, ModelScope } from '../types';
 import { Language, TRANSLATIONS } from '../utils/i18n';
 import { Tooltip } from './Tooltip';
@@ -26,20 +25,15 @@ export const ModelEraFilterControls: React.FC<ModelEraFilterControlsProps> = Rea
   const t = TRANSLATIONS[lang];
   const isDe = lang === 'de';
 
-  const groupShellClass = compact
-    ? 'flex sm:inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 font-mono text-[11px] w-full sm:w-auto max-w-full min-w-0 shrink-0'
-    : 'flex sm:inline-flex items-center gap-0.5 p-1 min-[560px]:p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 font-mono text-[11px] xl:text-xs shadow-2xs w-full sm:w-auto max-w-full min-w-0 shrink-0';
+  const groupShellClass =
+    'flex min-[560px]:inline-flex items-center gap-0.5 p-1 min-[560px]:p-0.5 min-h-[36px] min-[560px]:min-h-[32px] rounded-lg bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 font-mono text-xs min-[560px]:text-[11px] xl:text-xs shadow-2xs w-full min-[560px]:w-auto max-w-full min-w-0 shrink-0';
 
   const btnBaseClass = compact
-    ? 'inline-flex items-center justify-center gap-1 w-full sm:w-auto h-8 sm:h-6 px-1.5 rounded-md font-bold transition-all whitespace-nowrap min-w-0'
-    : 'inline-flex items-center justify-center gap-1 w-full sm:w-auto h-8 min-[560px]:h-6 px-2 rounded-md font-bold transition-all whitespace-nowrap min-w-0';
+    ? 'inline-flex items-center justify-center gap-1 w-full min-[560px]:w-auto h-7 min-[560px]:h-6 px-2 min-[560px]:px-1.5 xl:px-2 rounded-md font-bold transition-all whitespace-nowrap min-w-0'
+    : 'inline-flex items-center justify-center gap-1 w-full min-[560px]:w-auto h-7 min-[560px]:h-6 px-2 rounded-md font-bold transition-all whitespace-nowrap min-w-0';
 
   const idleBtnClass =
     'text-slate-700 dark:text-slate-300 hover:bg-white/80 dark:hover:bg-slate-700/70 hover:text-slate-950 dark:hover:text-white cursor-pointer';
-
-  const labelClass = compact
-    ? 'hidden sm:inline-flex text-[11px] font-mono font-semibold text-slate-600 dark:text-slate-400 items-center gap-1 pl-1 pr-0.5 shrink-0 select-none'
-    : 'hidden sm:inline-flex text-xs min-[560px]:text-[11px] font-mono font-semibold text-slate-600 dark:text-slate-400 items-center gap-1 pl-1.5 pr-0.5 shrink-0 select-none';
 
   const eraButtons: Array<{
     era: ModelEra;
@@ -78,11 +72,6 @@ export const ModelEraFilterControls: React.FC<ModelEraFilterControlsProps> = Rea
       aria-label={t.scopeLabel}
       aria-disabled={isSearchOverridingScope}
     >
-      <span className={labelClass}>
-        <Clock className="w-3 h-3 text-blue-500 shrink-0" />
-        <span>{isDe ? 'Zeitraum' : 'Era'}</span>
-      </span>
-
       {eraButtons.map(({ era, label, desc, count, activeClass }) => {
         const isDisabled = isSearchOverridingScope;
         const isActive = isSearchOverridingScope || modelScope.includes(era);
@@ -104,7 +93,7 @@ export const ModelEraFilterControls: React.FC<ModelEraFilterControlsProps> = Rea
             }
             align="center"
             width="w-64"
-            className="flex-auto sm:flex-none min-w-0"
+            className="flex-auto min-[560px]:flex-none min-w-0"
           >
             <button
               type="button"
@@ -121,7 +110,7 @@ export const ModelEraFilterControls: React.FC<ModelEraFilterControlsProps> = Rea
             >
               <span className="truncate">{label}</span>
               <span
-                className={`hidden sm:inline text-[10px] tabular-nums ${
+                className={`hidden min-[560px]:inline text-[10px] tabular-nums ${
                   isActive ? 'opacity-85' : 'text-slate-500 dark:text-slate-400'
                 }`}
               >

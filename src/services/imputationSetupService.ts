@@ -1233,9 +1233,11 @@ export function fitAllLiveImputations(
       for (const rowNum of modelRowNumbers) {
         const row = rows[rowNum - 1];
         if (!row) continue;
-        const xVal = parseSheetNumericValue(row[colX]);
-        const yRaw = parseSheetNumericValue(row[colY]);
-        if (xVal === null || yRaw === null) continue;
+        const xRaw = parseSheetNumericValue(row[colX]);
+        const yRawVal = parseSheetNumericValue(row[colY]);
+        if (xRaw === null || yRawVal === null) continue;
+        const xVal = round1(xRaw);
+        const yRaw = round1(yRawVal);
         obs.push({
           x: normalizeArchiveVal(key, xVal, colX),
           y: yIsTargetRaw ? normalizeTargetVal(key, yRaw) : normalizeArchiveVal(key, yRaw, colY),
@@ -1472,8 +1474,9 @@ export function fitAllLiveImputations(
     }
     const bridges = fittedArchives[key] ?? [];
     for (const bridge of bridges) {
-      const avRaw = parseSheetNumericValue(row[bridge.colIndex]);
-      if (avRaw !== null) {
+      const avRawParsed = parseSheetNumericValue(row[bridge.colIndex]);
+      if (avRawParsed !== null) {
+        const avRaw = round1(avRawParsed);
         const av = bridge.rescaleIntegrityRaw ? (avRaw + 300) / 4 : avRaw;
         return round1(Math.min(maxVal, Math.max(minVal, evalBridgeVal(bridge, av))));
       }
@@ -1486,8 +1489,9 @@ export function fitAllLiveImputations(
     const bridged = readBridgedMetric(row, 'iq', iqRawCol, 1, 95);
     if (bridged !== null) return bridged;
     if (!iqOldCoveredByArchive && iqOldCol !== undefined) {
-      const legacy = parseSheetNumericValue(row[iqOldCol]);
-      if (legacy !== null && legacy > 0) {
+      const legacyRaw = parseSheetNumericValue(row[iqOldCol]);
+      if (legacyRaw !== null && legacyRaw > 0) {
+        const legacy = round1(legacyRaw);
         return round1(Math.min(95, Math.max(1, 1.63 + 0.07 * legacy + 0.015 * legacy * legacy)));
       }
     }
@@ -4255,10 +4259,12 @@ function decomposeLiveFittedFormula(normFormula: string): {
     searchPos = start + '+__CREATORS__'.length;
   }
 
-  // 2. Protect non-fitted structural numeric literals so they MUST match 100% verbatim
+  // 2. Protect non-fitted structural numeric literals so they MUST match 100% verbatim.
+  // Use non-identifier delimiters (§H0§) instead of underscores so an immediately following
+  // positive intercept (e.g. MAX(0,3.42+...)) never collides with the identifier lookbehind!
   const protectedTokens: string[] = [];
   const hold = (token: string): string => {
-    const id = `__HOLD_${protectedTokens.length}__`;
+    const id = `§H${protectedTokens.length}§`;
     protectedTokens.push(token);
     return id;
   };
@@ -4281,20 +4287,25 @@ function decomposeLiveFittedFormula(normFormula: string): {
   work = work.replace(/,0\)/g, () => `,${hold('0)')}`);
   work = work.replace(/,([012])\)/g, (_, d: string) => `,${hold(`${d})`)}`);
 
-  // 3. Extract remaining numeric literals (strictly the fitted regression coefficients!)
+  // 3. Extract remaining numeric literals (strictly the fitted regression coefficients!).
+  // Allow explicit +/- signs right after identifiers (e.g. X_IQ-0.0012*X_SCI_EFF) so near-zero
+  // slopes flipping sign across 0 still produce an identical skeleton and signed numeric comparison.
   const coeffs: number[] = [];
-  const skeleton = work.replace(/(?<![A-Z0-9_.])([+-]?\d+(?:\.\d+)?)(?![A-Z0-9_.])/g, (full) => {
-    const val = Number(full);
-    if (!Number.isFinite(val)) return full;
-    coeffs.push(val);
-    // Normalize explicit leading '+' vs '-' into canonical '+__C__' so sign flips still compare numerically
-    return full.startsWith('+') || full.startsWith('-') ? '+__C__' : '__C__';
-  });
+  const skeleton = work.replace(
+    /([+-]\d+(?:\.\d+)?|(?<![A-Z0-9_.])\d+(?:\.\d+)?)(?![A-Z0-9_.])/g,
+    (full) => {
+      const val = Number(full);
+      if (!Number.isFinite(val)) return full;
+      coeffs.push(val);
+      // Normalize explicit leading '+' vs '-' into canonical '+__C__' so sign flips still compare numerically
+      return full.startsWith('+') || full.startsWith('-') ? '+__C__' : '__C__';
+    }
+  );
 
   // Restore protected tokens into skeleton so exact structural equality is checked;
   // also normalize unary '+__C__' right after ',' or '(' so intercepts crossing 0 still match structurally.
   const restoredSkeleton = skeleton
-    .replace(/__HOLD_(\d+)__/g, (_, idx) => protectedTokens[Number(idx)] ?? '')
+    .replace(/§H(\d+)§/g, (_, idx) => protectedTokens[Number(idx)] ?? '')
     .replace(/([,(])\+__C__/g, '$1__C__');
 
   return { skeleton: restoredSkeleton, coeffs, creatorOffsets };

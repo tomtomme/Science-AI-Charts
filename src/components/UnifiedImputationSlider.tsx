@@ -257,7 +257,7 @@ export const UnifiedImputationSlider: React.FC<UnifiedImputationSliderProps> = (
             }
             className={STEPPER_INFO_BTN_CLASS}
           >
-            <Sigma className="w-4 h-4 min-[560px]:w-3.5 min-[560px]:h-3.5" />
+            <Sigma className="w-3.5 h-3.5" />
           </button>
         </Tooltip>
       )}

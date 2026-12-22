@@ -693,6 +693,7 @@ interface TopBoundaryFormulaSnapshot {
 interface SheetRowShiftContext {
   resolvedTitle: string | null;
   sheetColumnCount: number;
+  lookupStartCol: number;
   lookupEndColExclusive: number;
   spillingDataCols: Set<number>;
   topBoundaryFormulas: TopBoundaryFormulaSnapshot[];
@@ -700,7 +701,7 @@ interface SheetRowShiftContext {
 
 /**
  * Resolves sheet tab title & column count (needed to counter-shift the Favicon & Link Lookup Table
- * in columns `maxColExclusive..sheetColumnCount` inside the same atomic batchUpdate as whole-row
+ * in columns `lookupStartCol..lookupEndColExclusive` inside the same atomic batchUpdate as whole-row
  * `insertDimension` / `deleteDimension`), and records any Row 1..insertAtRow-1 spilling/FILTER/MAP
  * formulas (including Row 3 `A3` Top-30 FILTER and Row 35 `=MAP(...)`) whose top row boundary
  * (`insertAtRow1Based`) may get pushed down by Google Sheets when inserting right at that boundary.
@@ -714,7 +715,7 @@ async function prepareWholeRowShiftContext(
   accessToken: string
 ): Promise<SheetRowShiftContext> {
   let resolvedTitle: string | null = sheetTitle || null;
-  let sheetColumnCount = 60;
+  let sheetColumnCount = Math.max(64, maxColExclusive + 6);
 
   try {
     const meta = await fetchSpreadsheetMetadata(spreadsheetId, accessToken);
@@ -726,16 +727,17 @@ async function prepareWholeRowShiftContext(
       }
     }
   } catch {
-    // Fall back to default columnCount = 60 if metadata fetch fails
+    // Fall back to default columnCount if metadata fetch fails
   }
 
-  // Default lookup table span: BE..BH (maxColExclusive..maxColExclusive+4), never spilling into far-right archive cols (BI+)
+  // Default lookup table span: Company..Flag (maxColExclusive..maxColExclusive+4), never spilling into far-right archive cols
   const defaultLookupEndCol = Math.min(sheetColumnCount, maxColExclusive + 4);
 
   if (!resolvedTitle) {
     return {
       resolvedTitle: null,
       sheetColumnCount,
+      lookupStartCol: maxColExclusive,
       lookupEndColExclusive: defaultLookupEndCol,
       spillingDataCols: new Set(),
       topBoundaryFormulas: [],
@@ -747,12 +749,25 @@ async function prepareWholeRowShiftContext(
     const spillingDataCols = new Set<number>();
     const topBoundaryFormulas: TopBoundaryFormulaSnapshot[] = [];
 
-    // Dynamically detect the exact end of the Favicon & Link Lookup Table (Company / Domain / Flag in BF:BH)
-    // so far-right archive columns (BI: Vals v1, BJ+, etc.) are NEVER counter-shifted away from model rows!
-    let lookupEndColExclusive = defaultLookupEndCol;
+    // Dynamically detect the exact start (Company / Hersteller) and end (Flag / Flagge) of the
+    // Favicon & Link Lookup Table in Row 2 so newly added benchmark columns directly before Company
+    // (e.g., Vals v2.1 / v2.2 in BE:BF) ALWAYS shift in 100% lockstep with model rows even if a
+    // caller passes an outdated maxColExclusive hint!
     const row2 = formulaRows[1] || [];
-    const maxLookupScan = Math.min(row2.length, maxColExclusive + 10);
-    for (let c = maxColExclusive; c < maxLookupScan; c++) {
+    let lookupStartCol = maxColExclusive;
+    const companyScanStart = Math.max(30, maxColExclusive - 6);
+    const companyScanEnd = Math.min(row2.length, maxColExclusive + 16);
+    for (let c = companyScanStart; c < companyScanEnd; c++) {
+      const h2 = String(row2[c] || '').trim().toLowerCase();
+      if (h2 === 'company' || h2 === 'hersteller') {
+        lookupStartCol = c;
+        break;
+      }
+    }
+
+    let lookupEndColExclusive = Math.min(sheetColumnCount, lookupStartCol + 4);
+    const maxLookupScan = Math.min(row2.length, lookupStartCol + 10);
+    for (let c = lookupStartCol; c < maxLookupScan; c++) {
       const h2 = String(row2[c] || '').trim().toLowerCase();
       if (h2 === 'flag' || h2 === 'flagge') {
         lookupEndColExclusive = Math.min(sheetColumnCount, c + 1);
@@ -781,7 +796,7 @@ async function prepareWholeRowShiftContext(
 
     for (let r0 = 0; r0 <= maxScanRow0; r0++) {
       const fRow = formulaRows[r0] || [];
-      for (let c = 0; c < Math.min(maxColExclusive, fRow.length); c++) {
+      for (let c = 0; c < Math.min(lookupStartCol, fRow.length); c++) {
         const fCell = (fRow[c] || '').trim();
         if (!TOP_BOUNDARY_FORMULA_REGEX.test(fCell)) continue;
         // Columns with Row 32..35 spilling MAP/ARRAYFORMULA should never receive PASTE_FORMULA
@@ -795,6 +810,7 @@ async function prepareWholeRowShiftContext(
     return {
       resolvedTitle,
       sheetColumnCount,
+      lookupStartCol,
       lookupEndColExclusive,
       spillingDataCols,
       topBoundaryFormulas,
@@ -803,6 +819,7 @@ async function prepareWholeRowShiftContext(
     return {
       resolvedTitle,
       sheetColumnCount,
+      lookupStartCol: maxColExclusive,
       lookupEndColExclusive: defaultLookupEndCol,
       spillingDataCols: new Set(),
       topBoundaryFormulas: [],
@@ -937,7 +954,7 @@ export async function insertRowAndWriteSparseCells(
   boldCells: CellBoldSpec[],
   accessToken: string,
   formulaCopySpecs: FormulaCopySpec[] = [],
-  maxTableColumnExclusive = 56,
+  maxTableColumnExclusive = 59,
   sheetTitle?: string
 ): Promise<{ totalUpdatedCells: number }> {
   const batchUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
@@ -953,13 +970,14 @@ export async function insertRowAndWriteSparseCells(
     safeEndCol,
     accessToken
   );
+  const lookupStartCol = ctx.lookupStartCol;
 
   const safeFormulaCopySpecs = formulaCopySpecs.filter(
     (spec) => !ctx.spillingDataCols.has(spec.col0Based)
   );
 
   const requests: Array<Record<string, unknown>> = [
-    // 1. Insert 1 full row at insertAtRow1Based (keeps all A:BD columns, MAPs, A3 FILTER & footers in lockstep)
+    // 1. Insert 1 full row at insertAtRow1Based (keeps all model & benchmark columns, MAPs, A3 FILTER & footers in lockstep)
     {
       insertDimension: {
         range: {
@@ -973,16 +991,16 @@ export async function insertRowAndWriteSparseCells(
     },
   ];
 
-  // 2. Immediately delete the inserted blank cell ONLY in the Lookup Table (BE:BH),
-  // leaving far-right archive columns (BI+) shifting in 100% lockstep with model rows!
-  if (ctx.lookupEndColExclusive > safeEndCol) {
+  // 2. Immediately delete the inserted blank cell ONLY in the Lookup Table (Company..Flag),
+  // leaving all benchmark columns before Company (including Vals v2.1/v2.2) and far-right archive columns shifting in lockstep!
+  if (ctx.lookupEndColExclusive > lookupStartCol) {
     requests.push({
       deleteRange: {
         range: {
           sheetId,
           startRowIndex: insertAtRow1Based - 1,
           endRowIndex: insertAtRow1Based,
-          startColumnIndex: safeEndCol,
+          startColumnIndex: lookupStartCol,
           endColumnIndex: ctx.lookupEndColExclusive,
         },
         shiftDimension: 'ROWS',
@@ -1032,7 +1050,7 @@ export async function insertRowAndWriteSparseCells(
     ctx,
     insertAtRow1Based,
     1,
-    safeEndCol,
+    lookupStartCol,
     accessToken
   );
 
@@ -1047,7 +1065,7 @@ export async function insertRowAndWriteSparseCells(
         sheetId,
         sheetTitle: ctx.resolvedTitle || sheetTitle || 'Sheet1',
         deleteRow1Based: insertAtRow1Based,
-        maxTableColumnExclusive: safeEndCol,
+        maxTableColumnExclusive: lookupStartCol,
         accessToken,
       });
     } catch {
@@ -1116,7 +1134,7 @@ export async function replaceAndInsertMultipleRows(
     copyFormulaSourceRow1BasedAfterInsert,
     cellUpdates,
     rowStyle,
-    maxTableColumnExclusive = 56,
+    maxTableColumnExclusive = 59,
     transformHeaderFormula,
   } = options;
 
@@ -1150,21 +1168,22 @@ export async function replaceAndInsertMultipleRows(
     safeEndCol,
     accessToken
   );
+  const lookupStartCol = ctx.lookupStartCol;
 
   const requests: Array<Record<string, unknown>> = [];
 
-  // Optional delete block: FIRST insert buffer rows ONLY in BE:BH, THEN deleteDimension whole rows so BE:BH snaps back while BI+ archive cols shift in lockstep!
+  // Optional delete block: FIRST insert buffer rows ONLY in Lookup Table (Company..Flag), THEN deleteDimension whole rows
   if (hasDeleteRange && deleteRange1Based) {
     const delStart0 = deleteRange1Based.startRow1Based - 1;
     const delEnd0 = deleteRange1Based.endRow1BasedInclusive;
-    if (ctx.lookupEndColExclusive > safeEndCol) {
+    if (ctx.lookupEndColExclusive > lookupStartCol) {
       requests.push({
         insertRange: {
           range: {
             sheetId,
             startRowIndex: delStart0,
             endRowIndex: delEnd0,
-            startColumnIndex: safeEndCol,
+            startColumnIndex: lookupStartCol,
             endColumnIndex: ctx.lookupEndColExclusive,
           },
           shiftDimension: 'ROWS',
@@ -1183,7 +1202,7 @@ export async function replaceAndInsertMultipleRows(
     });
   }
 
-  // Insert block: FIRST insertDimension whole rows, THEN deleteRange the blank rows ONLY in BE:BH so BE:BH snaps back while BI+ archive cols shift in lockstep!
+  // Insert block: FIRST insertDimension whole rows, THEN deleteRange the blank rows ONLY in Lookup Table (Company..Flag)
   const insStart0 = insertAtRow1Based - 1;
   const insEnd0 = insStart0 + rowCount;
   requests.push({
@@ -1197,14 +1216,14 @@ export async function replaceAndInsertMultipleRows(
       inheritFromBefore: false,
     },
   });
-  if (ctx.lookupEndColExclusive > safeEndCol) {
+  if (ctx.lookupEndColExclusive > lookupStartCol) {
     requests.push({
       deleteRange: {
         range: {
           sheetId,
           startRowIndex: insStart0,
           endRowIndex: insEnd0,
-          startColumnIndex: safeEndCol,
+          startColumnIndex: lookupStartCol,
           endColumnIndex: ctx.lookupEndColExclusive,
         },
         shiftDimension: 'ROWS',
@@ -1372,7 +1391,7 @@ export async function replaceAndInsertMultipleRows(
     ctx,
     insertAtRow1Based,
     rowCount,
-    safeEndCol,
+    lookupStartCol,
     accessToken,
     transformHeaderFormula
   );
@@ -1390,7 +1409,7 @@ export async function replaceAndInsertMultipleRows(
           sheetId,
           sheetTitle: ctx.resolvedTitle || sheetTitle || 'Sheet1',
           deleteRow1Based: insertAtRow1Based,
-          maxTableColumnExclusive: safeEndCol,
+          maxTableColumnExclusive: lookupStartCol,
           accessToken,
         });
       } catch {
@@ -1425,7 +1444,7 @@ export async function deleteWholeRowPreservingLookupTable(options: {
     sheetId,
     sheetTitle,
     deleteRow1Based,
-    maxTableColumnExclusive = 56,
+    maxTableColumnExclusive = 59,
     accessToken,
     restorePurpleBorderOnRow1Based,
   } = options;
@@ -1447,20 +1466,21 @@ export async function deleteWholeRowPreservingLookupTable(options: {
     safeEndCol,
     accessToken
   );
+  const lookupStartCol = ctx.lookupStartCol;
 
   const delStart0 = deleteRow1Based - 1;
   const delEnd0 = deleteRow1Based;
   const requests: Array<Record<string, unknown>> = [];
 
-  // Counter-shift ONLY BE:BH down by 1 first so deleteDimension snaps BE:BH back while BI+ archive cols shift in lockstep
-  if (ctx.lookupEndColExclusive > safeEndCol) {
+  // Counter-shift ONLY the Lookup Table (Company..Flag) down by 1 first so deleteDimension snaps it back while all model & benchmark cols shift in lockstep
+  if (ctx.lookupEndColExclusive > lookupStartCol) {
     requests.push({
       insertRange: {
         range: {
           sheetId,
           startRowIndex: delStart0,
           endRowIndex: delEnd0,
-          startColumnIndex: safeEndCol,
+          startColumnIndex: lookupStartCol,
           endColumnIndex: ctx.lookupEndColExclusive,
         },
         shiftDimension: 'ROWS',
@@ -1494,7 +1514,7 @@ export async function deleteWholeRowPreservingLookupTable(options: {
           startRowIndex: borderRowAfterDelete1Based - 1,
           endRowIndex: borderRowAfterDelete1Based,
           startColumnIndex: 0,
-          endColumnIndex: safeEndCol,
+          endColumnIndex: lookupStartCol,
         },
         bottom: {
           style: 'SOLID_MEDIUM',

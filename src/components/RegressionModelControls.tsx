@@ -173,7 +173,7 @@ export const RegressionModelControls: React.FC<RegressionModelControlsProps> = (
         }`}
       >
         {activeRegression.id === 'polynomial' ? (
-          <div className="w-[76px] min-[560px]:w-[68px] xl:w-[76px] h-8 min-[560px]:h-6 flex items-center bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-md px-1.5 min-[560px]:px-1 xl:px-1.5 shadow-2xs">
+          <div className="w-[76px] min-[560px]:w-[68px] xl:w-[76px] h-7 min-[560px]:h-6 flex items-center bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-md px-1.5 min-[560px]:px-1 xl:px-1.5 shadow-2xs">
             <input
               type="number"
               min={2}
@@ -185,14 +185,14 @@ export const RegressionModelControls: React.FC<RegressionModelControlsProps> = (
                 const val = parseInt(e.target.value, 10);
                 if (!isNaN(val)) onPolyDegreeChange(Math.min(4, Math.max(2, val)));
               }}
-              className="w-full bg-transparent font-mono text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-hidden text-right pr-1"
+              className="w-full bg-transparent font-mono text-xs min-[560px]:text-[11px] xl:text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-hidden text-right pr-1"
             />
-            <span className="text-xs min-[560px]:text-[11px] font-mono text-slate-600 dark:text-slate-400 select-none">
+            <span className="text-xs min-[560px]:text-[11px] xl:text-xs font-mono text-slate-600 dark:text-slate-400 select-none">
               {lang === 'de' ? 'Grad' : 'deg'}
             </span>
           </div>
         ) : activeRegression.id === 'loess' ? (
-          <div className="w-[76px] min-[560px]:w-[68px] xl:w-[76px] h-8 min-[560px]:h-6 flex items-center bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-md px-1.5 min-[560px]:px-1 xl:px-1.5 shadow-2xs">
+          <div className="w-[76px] min-[560px]:w-[68px] xl:w-[76px] h-7 min-[560px]:h-6 flex items-center bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-md px-1.5 min-[560px]:px-1 xl:px-1.5 shadow-2xs">
             <input
               type="number"
               min={10}
@@ -204,14 +204,14 @@ export const RegressionModelControls: React.FC<RegressionModelControlsProps> = (
                 const val = parseInt(e.target.value, 10);
                 if (!isNaN(val)) onLoessSpanChange(Math.min(100, Math.max(10, val)));
               }}
-              className="w-full bg-transparent font-mono text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-hidden text-right pr-1"
+              className="w-full bg-transparent font-mono text-xs min-[560px]:text-[11px] xl:text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-hidden text-right pr-1"
             />
-            <span className="text-xs min-[560px]:text-[11px] font-mono text-slate-600 dark:text-slate-400 select-none">
+            <span className="text-xs min-[560px]:text-[11px] xl:text-xs font-mono text-slate-600 dark:text-slate-400 select-none">
               %
             </span>
           </div>
         ) : (
-          <div className="w-[76px] min-[560px]:w-[68px] xl:w-[76px] h-8 min-[560px]:h-6 flex items-center justify-center font-mono text-xs text-slate-500 dark:text-slate-400 bg-white/50 dark:bg-slate-700/40 rounded-md border border-transparent select-none">
+          <div className="w-[76px] min-[560px]:w-[68px] xl:w-[76px] h-7 min-[560px]:h-6 flex items-center justify-center font-mono text-xs min-[560px]:text-[11px] xl:text-xs text-slate-500 dark:text-slate-400 bg-white/50 dark:bg-slate-700/40 rounded-md border border-transparent select-none">
             —
           </div>
         )}

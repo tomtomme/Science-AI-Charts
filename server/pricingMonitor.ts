@@ -1376,7 +1376,7 @@ async function fetchUnresolvedLabsViaGeminiFallback(
   return result;
 }
 
-function matchPaidModelToPlan(
+export function matchPaidModelToPlan(
   m: ModelPricingSnapshot,
   lab: MonitoredLab,
   labs: LabPlanInfo[]

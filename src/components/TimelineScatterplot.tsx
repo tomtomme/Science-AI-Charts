@@ -81,6 +81,7 @@ interface TimelineScatterplotProps {
   onReasoningFilterChange?: (next: ReasoningFilter) => void;
   weightsFilter?: WeightsFilter;
   onWeightsFilterChange?: (next: WeightsFilter) => void;
+  onNavigateToGlossaryTerm?: (termId?: string) => void;
 }
 
 const REGRESSION_OPTIONS = TIMELINE_REGRESSION_OPTIONS;
@@ -798,6 +799,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
   onReasoningFilterChange,
   weightsFilter = 'all',
   onWeightsFilterChange,
+  onNavigateToGlossaryTerm,
 }) => {
   // Regression Model state with controlled/internal fallbacks
   const [internalRegressionIndex, setInternalRegressionIndex] = useState<number>(DEFAULT_TIMELINE_REGRESSION_INDEX);
@@ -1935,36 +1937,25 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-2 sm:p-2.5 xl:px-3 xl:py-2 shadow-2xs flex flex-wrap items-center justify-between gap-2 w-full min-w-0">
           <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full sm:w-auto min-w-0">
             {modelScope && onToggleModelEra && eraCounts && (
-              <>
-                <ModelEraFilterControls
-                  lang={lang}
-                  modelScope={modelScope}
-                  onToggleModelEra={onToggleModelEra}
-                  eraCounts={eraCounts}
-                  compact={true}
-                />
-                <span
-                  className="hidden xl:block w-px h-5 bg-slate-200 dark:bg-slate-700/80 shrink-0"
-                  aria-hidden="true"
-                />
-              </>
+              <ModelEraFilterControls
+                lang={lang}
+                modelScope={modelScope}
+                onToggleModelEra={onToggleModelEra}
+                eraCounts={eraCounts}
+                compact={true}
+              />
             )}
 
             {onReasoningFilterChange && onWeightsFilterChange && (
-              <>
-                <ModelAttributeFilterControls
-                  lang={lang}
-                  reasoningFilter={reasoningFilter}
-                  onReasoningFilterChange={onReasoningFilterChange}
-                  weightsFilter={weightsFilter}
-                  onWeightsFilterChange={onWeightsFilterChange}
-                  compact={true}
-                />
-                <span
-                  className="hidden xl:block w-px h-5 bg-slate-200 dark:bg-slate-700/80 shrink-0"
-                  aria-hidden="true"
-                />
-              </>
+              <ModelAttributeFilterControls
+                lang={lang}
+                reasoningFilter={reasoningFilter}
+                onReasoningFilterChange={onReasoningFilterChange}
+                weightsFilter={weightsFilter}
+                onWeightsFilterChange={onWeightsFilterChange}
+                onNavigateToGlossaryTerm={onNavigateToGlossaryTerm}
+                compact={true}
+              />
             )}
 
             <UnifiedImputationSlider
@@ -2022,16 +2013,9 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
         ref={containerRef}
         className="relative bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-visible select-none flex flex-col"
       >
-        {/* Diagram Header Bar: Criterion info + n= badge on the left, Correlation + Multi-level on the right */}
+        {/* Diagram Header Bar: n= badge on the left, Correlation + Multi-level on the right */}
         <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 px-2.5 py-2 sm:px-4 bg-slate-50/70 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-800 rounded-t-2xl">
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-            <span className="text-xs font-mono font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-              <Calendar className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-              <span>
-                {activeCategoryName ? activeCategoryName : newScoreLabel}
-              </span>
-            </span>
-
             <SampleSizeDeltaBadge
               step={imputationSliderStep}
               currentCount={renderedDots.length}
@@ -2204,6 +2188,7 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
               onReasoningFilterChange={onReasoningFilterChange}
               weightsFilter={weightsFilter}
               onWeightsFilterChange={onWeightsFilterChange}
+              onNavigateToGlossaryTerm={onNavigateToGlossaryTerm}
               compact={true}
             />
             {(reasoningFilter !== 'all' || weightsFilter !== 'all') && (
@@ -2269,8 +2254,6 @@ export const TimelineScatterplot: React.FC<TimelineScatterplotProps> = memo(({
                 {lang === 'de' ? 'Standard (3)' : 'Default (3)'}
               </button>
             )}
-
-            <div className="h-4 w-px bg-slate-300 dark:bg-slate-700 hidden sm:block shrink-0 mx-0.5" />
 
             {TIMELINE_MAIN_LAB_LEVELS.map((lab) => {
               const isSelected = selectedLabLevels.includes(lab.id);

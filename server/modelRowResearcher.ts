@@ -24,7 +24,11 @@ import { getGdpxMonitorStatus } from './gdpxMonitor.ts';
 import { getValsMonitorStatus } from './valsMonitor.ts';
 import { getSimpleBenchMonitorStatus } from './simpleBenchMonitor.ts';
 import { getIntegrityMonitorStatus } from './integrityMonitor.ts';
-import { getActiveLabPlans } from './pricingMonitor.ts';
+import {
+  classifyModelPricingLine,
+  getActiveLabPlans,
+  matchPaidModelToPlan,
+} from './pricingMonitor.ts';
 import {
   NVIDIA_CHAT_ENDPOINT_URL,
   OPENROUTER_CHAT_ENDPOINT_URL,
@@ -38,6 +42,7 @@ import {
   syncStorylineFreeJaspTag,
 } from '../src/utils/storylineUtils.ts';
 import { hasPaidChatPrice } from '../src/utils/priceFormat.ts';
+import { computeStarterPlanRange } from '../src/utils/starterPlanPricing.ts';
 
 function normalizeCompact(raw: string): string {
   return applyKnownModelAliases(
@@ -1970,14 +1975,50 @@ export async function researchNewModelRowDraft(
     todayIso
   );
 
-  // Pull canonical lab consumer pricing summary (live cached report merged with 12-lab defaults)
-  const matchedMonitoredLab = matchMonitoredLabKey(baseCompanyName);
+  // Pull canonical lab consumer pricing summary (live cached report merged with 15-lab defaults)
+  const matchedMonitoredLab = matchMonitoredLabKey(baseCompanyName) || matchMonitoredLabKey(baseCanonical);
   const matchingLabPlans = allLabPlans.filter((plan) => {
     if (matchedMonitoredLab) return plan.lab === matchedMonitoredLab;
     const a = plan.lab.toLowerCase();
     const b = baseCompanyName.toLowerCase();
     return Boolean(b) && (a === b || a.includes(b) || b.includes(a));
   });
+  const baseStarterPlanRange = !baseOpenWeights
+    ? computeStarterPlanRange(baseCompanyName, baseCanonical, false, allLabPlans)
+    : null;
+  const basePricingLine =
+    !baseOpenWeights && matchedMonitoredLab
+      ? classifyModelPricingLine(
+          {
+            id: baseCanonical,
+            displayName: baseCanonical,
+            companyName: baseCompanyName,
+            sheetRowNumber: 0,
+            isAvailable: true,
+            isPaid: false,
+            priceDeMonthly: '',
+            priceUsMonthly: '',
+          },
+          matchedMonitoredLab
+        )
+      : null;
+  const baseKnownPaidPlan =
+    !baseOpenWeights && !baseStarterPlanRange && matchedMonitoredLab && basePricingLine?.kind === 'paid'
+      ? matchPaidModelToPlan(
+          {
+            id: baseCanonical,
+            displayName: baseCanonical,
+            companyName: baseCompanyName,
+            sheetRowNumber: 0,
+            isAvailable: true,
+            isPaid: true,
+            priceDeMonthly: '',
+            priceUsMonthly: '',
+          },
+          matchedMonitoredLab,
+          allLabPlans
+        )
+      : null;
 
   // Stage 2: Free-Tier Gemini synthesis over live-fetched web metadata (NO paid Google Search Grounding required!)
   let researchTier: NewModelRowDraft['researchTier'] = 'deterministic';
@@ -2046,6 +2087,11 @@ export async function researchNewModelRowDraft(
         ? `Known lab browser plans for ${matchingLabPlans[0].lab}: ${matchingLabPlans
             .map((p) => `${p.planName} (DE: ${p.deMonthly || '-'}, US: ${p.usMonthly || '-'})`)
             .join('; ')}`
+        : '',
+      baseStarterPlanRange
+        ? `Authoritative consumer pricing for this free-plus-starter model line (${baseStarterPlanRange.lab} / ${baseStarterPlanRange.planName}): free browser chat + optional starter subscription -> priceDeMonthly="${baseStarterPlanRange.deRange}", priceUsMonthly="${baseStarterPlanRange.usRange}", isPaidOnly=false`
+        : baseKnownPaidPlan
+        ? `Authoritative consumer pricing for this paid-only model line (${baseKnownPaidPlan.planName}): priceDeMonthly="${baseKnownPaidPlan.liveDe}", priceUsMonthly="${baseKnownPaidPlan.liveUs}", isPaidOnly=true`
         : '',
       knownCompanyNames
         ? `Existing company names in Sheet (prefer exact match if same lab): ${knownCompanyNames}`
@@ -2206,8 +2252,10 @@ ${contextLines}`;
         matchingLabPlans.find((p) => p.tierKey === 'pro') ||
         matchingLabPlans[0]
       : undefined;
-  const defaultPriceDe = stdPlan?.deMonthly || '';
-  const defaultPriceUs = stdPlan?.usMonthly || '';
+  const defaultPriceDe =
+    baseStarterPlanRange?.deRange || baseKnownPaidPlan?.liveDe || stdPlan?.deMonthly || '';
+  const defaultPriceUs =
+    baseStarterPlanRange?.usRange || baseKnownPaidPlan?.liveUs || stdPlan?.usMonthly || '';
 
   const finalDisplayColB = defaultDisplayNameColB(finalCanonical, finalCompany);
   const finalFlag =
@@ -2456,13 +2504,62 @@ ${contextLines}`;
     needsAiApiCheck ? verifyHttpUrlReachable(rawAiApiLink) : Promise.resolve(''),
   ]);
 
-  // Respect Gemini's explicit "" (= free / no consumer subscription) instead of overwriting it with a paid lab plan.
-  // Open-weight models never inherit a lab's paid flagship subscription (e.g. Google AI Plus 5€ for Gemma 4).
+  // Authoritative consumer pricing:
+  // 1. Open-weight models never inherit a lab's paid flagship subscription (e.g. Google AI Plus 5€ for Gemma 4).
+  // 2. Known free-plus-starter model lines (e.g. Claude Sonnet, Gemini Helium/Hydrogen, GPT Luna, Grok 4/5/6, Kimi K3)
+  //    authoritatively receive their "0-x€" / "$0-x" starter range and isPaidOnly = false (never overwritten by Opus/Pro!).
+  // 3. Known paid-only model lines (e.g. Claude Opus/Fable, GPT Sol/Terra/Astra, Gemini Neon/Carbon) inherit their exact plan.
+  // 4. Otherwise respect Gemini's explicit "" (= free / no consumer subscription) instead of overwriting with a paid lab plan.
+  const finalMonitoredLab = matchMonitoredLabKey(finalCompany) || matchMonitoredLabKey(finalCanonical);
+  const finalStarterPlanRange = !finalIsOpenWeights
+    ? computeStarterPlanRange(finalCompany, finalCanonical, false, allLabPlans)
+    : null;
+  const finalPricingLine =
+    !finalIsOpenWeights && finalMonitoredLab
+      ? classifyModelPricingLine(
+          {
+            id: finalCanonical,
+            displayName: finalCanonical,
+            companyName: finalCompany,
+            sheetRowNumber: 0,
+            isAvailable: true,
+            isPaid: false,
+            priceDeMonthly: '',
+            priceUsMonthly: '',
+          },
+          finalMonitoredLab
+        )
+      : null;
+  const finalKnownPaidPlan =
+    !finalIsOpenWeights &&
+    !finalStarterPlanRange &&
+    finalMonitoredLab &&
+    finalPricingLine?.kind === 'paid'
+      ? matchPaidModelToPlan(
+          {
+            id: finalCanonical,
+            displayName: finalCanonical,
+            companyName: finalCompany,
+            sheetRowNumber: 0,
+            isAvailable: true,
+            isPaid: true,
+            priceDeMonthly: '',
+            priceUsMonthly: '',
+          },
+          finalMonitoredLab,
+          allLabPlans
+        )
+      : null;
+
   const aiProvidedPriceDe = aiResult ? String(aiResult.priceDeMonthly || '').trim() : null;
   const aiProvidedPriceUs = aiResult ? String(aiResult.priceUsMonthly || '').trim() : null;
   const finalPriceDe = (
     finalIsOpenWeights
       ? ''
+      : finalStarterPlanRange
+      ? finalStarterPlanRange.deRange
+      : finalKnownPaidPlan
+      ? finalKnownPaidPlan.liveDe
       : aiProvidedPriceDe !== null
       ? aiProvidedPriceDe
       : defaultPriceDe
@@ -2470,12 +2567,20 @@ ${contextLines}`;
   const finalPriceUs = (
     finalIsOpenWeights
       ? ''
+      : finalStarterPlanRange
+      ? finalStarterPlanRange.usRange
+      : finalKnownPaidPlan
+      ? finalKnownPaidPlan.liveUs
       : aiProvidedPriceUs !== null
       ? aiProvidedPriceUs
       : defaultPriceUs
   ).slice(0, 30);
   const effectiveIsPaidOnly = finalIsOpenWeights
     ? false
+    : finalStarterPlanRange
+    ? false
+    : finalKnownPaidPlan
+    ? true
     : hasPaidChatPrice(finalPriceDe, finalPriceUs) || finalIsPaidOnly;
 
   // Consequent links: for paid-only models, use the developer portal link directly so archived/unpriced rows

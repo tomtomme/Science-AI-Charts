@@ -31,6 +31,7 @@ interface SearchBarProps {
   imputationStep?: number;
   onImputationStepChange?: (step: number) => void;
   onOpenImputationMethodology?: () => void;
+  onNavigateToGlossaryTerm?: (termId?: string) => void;
 }
 
 export const SearchBar: React.FC<SearchBarProps> = React.memo(({
@@ -56,6 +57,7 @@ export const SearchBar: React.FC<SearchBarProps> = React.memo(({
   imputationStep = 9,
   onImputationStepChange,
   onOpenImputationMethodology,
+  onNavigateToGlossaryTerm,
 }) => {
   const t = TRANSLATIONS[lang];
 
@@ -86,16 +88,6 @@ export const SearchBar: React.FC<SearchBarProps> = React.memo(({
                 compact={true}
               />
             )}
-            {modelScope &&
-              onToggleModelEra &&
-              eraCounts &&
-              onReasoningFilterChange &&
-              onWeightsFilterChange && (
-                <span
-                  className="hidden xl:block w-px h-5 bg-slate-200 dark:bg-slate-700/80 shrink-0"
-                  aria-hidden="true"
-                />
-              )}
             {onReasoningFilterChange && onWeightsFilterChange && (
               <ModelAttributeFilterControls
                 lang={lang}
@@ -103,24 +95,19 @@ export const SearchBar: React.FC<SearchBarProps> = React.memo(({
                 onReasoningFilterChange={onReasoningFilterChange}
                 weightsFilter={weightsFilter}
                 onWeightsFilterChange={onWeightsFilterChange}
+                onNavigateToGlossaryTerm={onNavigateToGlossaryTerm}
                 compact={true}
               />
             )}
             {onImputationStepChange && (
-              <>
-                <span
-                  className="hidden xl:block w-px h-5 bg-slate-200 dark:bg-slate-700/80 shrink-0"
-                  aria-hidden="true"
-                />
-                <UnifiedImputationSlider
-                  step={imputationStep}
-                  onChange={onImputationStepChange}
-                  lang={lang}
-                  onOpenImputationMethodology={onOpenImputationMethodology}
-                  tooltipAlign="left"
-                  compact={true}
-                />
-              </>
+              <UnifiedImputationSlider
+                step={imputationStep}
+                onChange={onImputationStepChange}
+                lang={lang}
+                onOpenImputationMethodology={onOpenImputationMethodology}
+                tooltipAlign="left"
+                compact={true}
+              />
             )}
           </div>
           {(isScopeCustomized ||

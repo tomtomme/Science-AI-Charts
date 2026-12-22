@@ -438,7 +438,7 @@ export function restoreShiftedTopRowInMapFormula(
   formula: string,
   targetStartRow1Based: number,
   shiftedStartRow1Based: number,
-  maxDataColIndexExclusive = 56
+  maxDataColIndexExclusive = 59
 ): string {
   if (!formula || targetStartRow1Based >= shiftedStartRow1Based) return formula;
   const re = new RegExp(
@@ -718,7 +718,7 @@ export async function deleteFutureRowFromSheet(params: DeleteFutureRowParams): P
   }
 
   const maxTableColExclusive =
-    typeof layout.colCompany === 'number' && layout.colCompany > 40 ? layout.colCompany : 56;
+    typeof layout.colCompany === 'number' && layout.colCompany > 40 ? layout.colCompany : 59;
 
   await deleteWholeRowPreservingLookupTable({
     spreadsheetId,
@@ -994,7 +994,7 @@ export async function applyFutureRumorDiffUpdatesToSheet(
     existingFutureRange.startRow1Based >= minProtectedModelRow
   ) {
     const maxTableColExclusive =
-      typeof layout.colCompany === 'number' && layout.colCompany > 40 ? layout.colCompany : 56;
+      typeof layout.colCompany === 'number' && layout.colCompany > 40 ? layout.colCompany : 59;
     const sortRes = await reorderSheetBlockRowsInPlace({
       spreadsheetId,
       sheetId,
@@ -1266,9 +1266,9 @@ export async function writeFutureRumorsToSheet(
     )
   );
 
-  // Stop row insertions/deletions strictly before the Favicon & Link Lookup Table (BF = index 57)
+  // Stop row insertions/deletions strictly before the Favicon & Link Lookup Table (Company col)
   const maxTableColExclusive =
-    typeof layout.colCompany === 'number' && layout.colCompany > 40 ? layout.colCompany : 56;
+    typeof layout.colCompany === 'number' && layout.colCompany > 40 ? layout.colCompany : 59;
 
   const maxStyledCol = Math.min(
     maxTableColExclusive,

@@ -57,6 +57,7 @@ export interface CorrelationsScatterplotProps {
   onReasoningFilterChange?: (next: ReasoningFilter) => void;
   weightsFilter?: WeightsFilter;
   onWeightsFilterChange?: (next: WeightsFilter) => void;
+  onNavigateToGlossaryTerm?: (termId?: string) => void;
 }
 
 export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = memo(({
@@ -91,6 +92,7 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
   onReasoningFilterChange,
   weightsFilter = 'all',
   onWeightsFilterChange,
+  onNavigateToGlossaryTerm,
 }) => {
   const row2Labels: Row2LabelContext = useMemo(
     () => ({
@@ -411,36 +413,25 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-2 sm:p-2.5 xl:px-3 xl:py-2 shadow-2xs flex flex-wrap items-center justify-between gap-2 w-full min-w-0">
           <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full sm:w-auto min-w-0">
             {modelScope && onToggleModelEra && eraCounts && (
-              <>
-                <ModelEraFilterControls
-                  lang={lang}
-                  modelScope={modelScope}
-                  onToggleModelEra={onToggleModelEra}
-                  eraCounts={eraCounts}
-                  compact={true}
-                />
-                <span
-                  className="hidden xl:block w-px h-5 bg-slate-200 dark:bg-slate-700/80 shrink-0"
-                  aria-hidden="true"
-                />
-              </>
+              <ModelEraFilterControls
+                lang={lang}
+                modelScope={modelScope}
+                onToggleModelEra={onToggleModelEra}
+                eraCounts={eraCounts}
+                compact={true}
+              />
             )}
 
             {onReasoningFilterChange && onWeightsFilterChange && (
-              <>
-                <ModelAttributeFilterControls
-                  lang={lang}
-                  reasoningFilter={reasoningFilter}
-                  onReasoningFilterChange={onReasoningFilterChange}
-                  weightsFilter={weightsFilter}
-                  onWeightsFilterChange={onWeightsFilterChange}
-                  compact={true}
-                />
-                <span
-                  className="hidden xl:block w-px h-5 bg-slate-200 dark:bg-slate-700/80 shrink-0"
-                  aria-hidden="true"
-                />
-              </>
+              <ModelAttributeFilterControls
+                lang={lang}
+                reasoningFilter={reasoningFilter}
+                onReasoningFilterChange={onReasoningFilterChange}
+                weightsFilter={weightsFilter}
+                onWeightsFilterChange={onWeightsFilterChange}
+                onNavigateToGlossaryTerm={onNavigateToGlossaryTerm}
+                compact={true}
+              />
             )}
 
             <UnifiedImputationSlider
@@ -506,6 +497,7 @@ export const CorrelationsScatterplot: React.FC<CorrelationsScatterplotProps> = m
             onReasoningFilterChange={onReasoningFilterChange}
             weightsFilter={weightsFilter}
             onWeightsFilterChange={onWeightsFilterChange}
+            onNavigateToGlossaryTerm={onNavigateToGlossaryTerm}
             compact={true}
           />
           <div className="flex items-center gap-2 text-xs font-mono text-slate-600 dark:text-slate-400">

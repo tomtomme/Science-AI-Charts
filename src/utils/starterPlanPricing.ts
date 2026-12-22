@@ -65,11 +65,21 @@ export function resolveStarterLabForFreeModel(
   if (!monitoredLab) return null;
 
   const haystack = `${displayName} ${extraName || ''}`.toLowerCase();
-  if (monitoredLab === 'OpenAI' && /\bluna\b/i.test(haystack)) return monitoredLab;
-  if (monitoredLab === 'Google' && /\b(?:hydrogen|helium)\b/i.test(haystack)) return monitoredLab;
-  if (monitoredLab === 'Anthropic' && /\bsonnet\b/i.test(haystack)) return monitoredLab;
-  if (monitoredLab === 'SpaceXSI' && /\bgrok\s*4(\.\d+)?\b/i.test(haystack)) return monitoredLab;
-  if (monitoredLab === 'Moonshot' && /\bkimi\s*k3(\.\d+)?\b/i.test(haystack)) return monitoredLab;
+  if (monitoredLab === 'OpenAI' && /\bluna\b/i.test(haystack) && !/\b(?:pro|astra|mini|nano|oss)\b/i.test(haystack)) {
+    return monitoredLab;
+  }
+  if (monitoredLab === 'Google' && /\b(?:hydrogen|helium)\b/i.test(haystack) && !/\b(?:pro|ultra|gemma|flash[-\s]?lite)\b/i.test(haystack)) {
+    return monitoredLab;
+  }
+  if (monitoredLab === 'Anthropic' && /\bsonnet\b/i.test(haystack) && !/\b(?:opus|fable|haiku)\b/i.test(haystack)) {
+    return monitoredLab;
+  }
+  if (monitoredLab === 'SpaceXSI' && /\bgrok\s*[456](\.\d+)?\b/i.test(haystack) && !/\b(?:ultra|super|mini|fast|open)\b/i.test(haystack)) {
+    return monitoredLab;
+  }
+  if (monitoredLab === 'Moonshot' && /\bkimi\s*k[345](\.\d+)?\b/i.test(haystack) && !/\b(?:ultra|max|open|lite|mini)\b/i.test(haystack)) {
+    return monitoredLab;
+  }
 
   return null;
 }
