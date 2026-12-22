@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useRef, useEffect, useCallback, useDeferredValue, memo } from 'react';
-import { ExternalLink, TrendingUp, Calendar, Building2, Plus, Minus, Sparkles, Layers, EyeOff, ArrowLeftRight } from 'lucide-react';
+import { ExternalLink, TrendingUp, Calendar, Building2, Plus, Minus, Sparkles, Layers, EyeOff, ArrowLeftRight, Pin, X } from 'lucide-react';
 import { ModelEra, ModelRecord, ModelScope, ReasoningFilter, RegressionType, ScoreMode, TimelineDataPoint, Row33Metadata, WeightsFilter } from '../types';
 import { BENCHMARK_COMPONENTS, FINAL_SCORE_TOOLTIP_DESCRIPTION, RETIRED_TIMELINE_BENCHMARKS, formatSourceLinkHost, getBenchmarkCategoryLabel, getCompositeScoreLabel, resolveBenchmarkSourceMeta } from '../data/benchmarks';
 import { calculateMultiLevelRegression, calculateRegression, extractFrontierPoints, isMultiLevelSupported } from '../utils/mathRegression';
@@ -426,12 +426,8 @@ const TimelineChartCanvas = memo<TimelineChartCanvasProps>(function TimelineChar
   emptyNotice,
   ...svgProps
 }) {
-  const [hoveredDot, setHoveredDot] = useState<{
-    dot: RenderedTimelineDot;
-    screenX: number;
-    screenY: number;
-    containerWidth: number;
-  } | null>(null);
+  const [hoveredDot, setHoveredDot] = useState<RenderedTimelineDot | null>(null);
+  const [pinnedDot, setPinnedDot] = useState<RenderedTimelineDot | null>(null);
 
   const plotBoxRef = useRef<HTMLDivElement>(null);
   const closeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -444,26 +440,13 @@ const TimelineChartCanvas = memo<TimelineChartCanvasProps>(function TimelineChar
     }
   }, []);
 
-  const showDotTooltip = useCallback(
-    (clientX: number, clientY: number, dot: RenderedTimelineDot) => {
+  const handleDotMouseEnter = useCallback(
+    (_e: React.MouseEvent, dot: RenderedTimelineDot) => {
+      if (lastPointerTypeRef.current === 'touch') return;
       clearCloseTimeout();
-      const rect = plotBoxRef.current?.getBoundingClientRect();
-      setHoveredDot({
-        dot,
-        screenX: clientX - (rect?.left || 0),
-        screenY: clientY - (rect?.top || 0),
-        containerWidth: rect?.width || 900,
-      });
+      setHoveredDot(dot);
     },
     [clearCloseTimeout]
-  );
-
-  const handleDotMouseEnter = useCallback(
-    (e: React.MouseEvent, dot: RenderedTimelineDot) => {
-      if (lastPointerTypeRef.current === 'touch') return;
-      showDotTooltip(e.clientX, e.clientY, dot);
-    },
-    [showDotTooltip]
   );
 
   const handleDotMouseLeave = useCallback(() => {
@@ -471,18 +454,7 @@ const TimelineChartCanvas = memo<TimelineChartCanvasProps>(function TimelineChar
     clearCloseTimeout();
     closeTimeoutRef.current = setTimeout(() => {
       setHoveredDot(null);
-    }, 1800);
-  }, [clearCloseTimeout]);
-
-  const handleTooltipMouseEnter = useCallback(() => {
-    clearCloseTimeout();
-  }, [clearCloseTimeout]);
-
-  const handleTooltipMouseLeave = useCallback(() => {
-    clearCloseTimeout();
-    closeTimeoutRef.current = setTimeout(() => {
-      setHoveredDot(null);
-    }, 1000);
+    }, 150);
   }, [clearCloseTimeout]);
 
   const handleDotPointerDown = useCallback((e: React.PointerEvent) => {
@@ -492,41 +464,39 @@ const TimelineChartCanvas = memo<TimelineChartCanvasProps>(function TimelineChar
   const handleDotClick = useCallback(
     (e: React.MouseEvent, dot: RenderedTimelineDot) => {
       e.stopPropagation();
-      // On touch devices, tap inspects the dot tooltip instead of jumping straight out to chatUrl
-      if (lastPointerTypeRef.current === 'touch') {
-        showDotTooltip(e.clientX, e.clientY, dot);
-        return;
-      }
-      const chatUrl = dot.point.chatUrl;
-      if (!chatUrl) return;
-      try {
-        const parsed = new URL(chatUrl);
-        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return;
-        const a = document.createElement('a');
-        a.href = parsed.toString();
-        a.target = '_blank';
-        a.rel = 'noopener noreferrer';
-        a.click();
-      } catch {
-        // Ignore malformed URLs
-      }
+      clearCloseTimeout();
+      setPinnedDot((prev) => (prev?.point.id === dot.point.id ? null : dot));
+      setHoveredDot(null);
     },
-    [showDotTooltip]
+    [clearCloseTimeout]
   );
 
+  // Drop pinned/hovered dot if active filters remove it from the chart
   useEffect(() => {
-    if (!hoveredDot) return;
+    const ids = new Set(svgProps.renderedDots.map((d) => d.point.id));
+    setPinnedDot((prev) => (prev && !ids.has(prev.point.id) ? null : prev));
+    setHoveredDot((prev) => (prev && !ids.has(prev.point.id) ? null : prev));
+  }, [svgProps.renderedDots]);
+
+  useEffect(() => {
+    if (!pinnedDot) return;
     const handleOutsidePointer = (e: PointerEvent) => {
       const target = e.target as Node | null;
       if (target && plotBoxRef.current?.contains(target)) return;
-      clearCloseTimeout();
-      setHoveredDot(null);
+      setPinnedDot(null);
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPinnedDot(null);
+      }
     };
     document.addEventListener('pointerdown', handleOutsidePointer, true);
+    document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('pointerdown', handleOutsidePointer, true);
+      document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [hoveredDot, clearCloseTimeout]);
+  }, [pinnedDot]);
 
   useEffect(() => {
     return () => {
@@ -535,7 +505,8 @@ const TimelineChartCanvas = memo<TimelineChartCanvasProps>(function TimelineChar
   }, [clearCloseTimeout]);
 
   const svgRef = useRef<SVGSVGElement | null>(null);
-  const activeDot = hoveredDot?.dot;
+  const isPinned = Boolean(pinnedDot);
+  const activeDot = pinnedDot ?? hoveredDot;
 
   if (emptyNotice) {
     return (
@@ -545,21 +516,14 @@ const TimelineChartCanvas = memo<TimelineChartCanvasProps>(function TimelineChar
     );
   }
 
-  const tooltipMaxWidth = hoveredDot ? Math.min(320, Math.max(220, hoveredDot.containerWidth - 16)) : 320;
-  const tooltipLeft = hoveredDot
-    ? Math.max(
-        8,
-        Math.min(hoveredDot.containerWidth - tooltipMaxWidth - 8, hoveredDot.screenX - tooltipMaxWidth / 2)
-      )
-    : 16;
-
   return (
     <div
       ref={plotBoxRef}
       className="p-2 sm:p-4 overflow-visible relative w-full min-w-0"
       onClick={() => {
-        if (hoveredDot) {
+        if (pinnedDot || hoveredDot) {
           clearCloseTimeout();
+          setPinnedDot(null);
           setHoveredDot(null);
         }
       }}
@@ -598,7 +562,7 @@ const TimelineChartCanvas = memo<TimelineChartCanvasProps>(function TimelineChar
             onDotClick={handleDotClick}
           />
 
-          {/* Lightweight Hover Highlight Overlay (only 1 dot re-renders on hover!) */}
+          {/* Lightweight Hover / Pinned Highlight Overlay (only 1 dot re-renders!) */}
           {activeDot && (
             <g className="pointer-events-none">
               {activeDot.isFrontier && (
@@ -617,15 +581,15 @@ const TimelineChartCanvas = memo<TimelineChartCanvasProps>(function TimelineChar
                 cy={activeDot.cy}
                 r={13}
                 fill="none"
-                stroke="#f43f5e"
+                stroke={isPinned ? '#3b82f6' : '#f43f5e'}
                 strokeWidth="2.5"
-                className="animate-pulse"
+                className={isPinned ? undefined : 'animate-pulse'}
               />
               <circle
                 cx={activeDot.cx}
                 cy={activeDot.cy}
                 r={7}
-                fill="#f43f5e"
+                fill={isPinned ? '#3b82f6' : '#f43f5e'}
                 stroke="#ffffff"
                 strokeWidth={2}
               />
@@ -635,21 +599,18 @@ const TimelineChartCanvas = memo<TimelineChartCanvasProps>(function TimelineChar
         </div>
       </div>
 
-      {/* Hover / Tap Tooltip Popup (no backdrop-blur, no clipping on small screens) */}
-      {hoveredDot && activeDot && (
+      {/* Fixed Top-Left Hover Preview / Click-to-Pin Info Card */}
+      {activeDot && (
         <div
-          style={{
-            left: `${Math.round(tooltipLeft)}px`,
-            top: `${Math.max(8, Math.round(hoveredDot.screenY - 132))}px`,
-            maxWidth: `${Math.round(tooltipMaxWidth)}px`,
-          }}
-          className="absolute z-40 bg-slate-900/[0.97] text-white p-3 rounded-xl shadow-xl border border-slate-700/80 pointer-events-auto w-max min-w-[220px] before:content-[''] before:absolute before:-bottom-6 before:left-0 before:right-0 before:h-8"
+          className={`absolute top-10 left-2 sm:top-3 sm:left-3 z-40 w-max min-w-[220px] max-w-[calc(100%-16px)] sm:max-w-[320px] bg-slate-900/[0.97] text-white p-3 rounded-xl shadow-xl border transition-colors ${
+            isPinned
+              ? 'pointer-events-auto border-blue-400/80 ring-1 ring-blue-500/35'
+              : 'pointer-events-none border-slate-700/80'
+          }`}
           onClick={(e) => e.stopPropagation()}
-          onMouseEnter={handleTooltipMouseEnter}
-          onMouseLeave={handleTooltipMouseLeave}
         >
           <div className="flex items-start justify-between gap-2 mb-1.5">
-            <div>
+            <div className="min-w-0">
               <h4 className="font-bold text-sm text-white flex items-center gap-1.5 leading-tight flex-wrap">
                 <span>{activeDot.point.displayName}</span>
                 {activeDot.point.flag && <span>{activeDot.point.flag}</span>}
@@ -678,29 +639,42 @@ const TimelineChartCanvas = memo<TimelineChartCanvasProps>(function TimelineChar
                 )}
               </h4>
               <div className="text-xs text-slate-400 flex items-center gap-1 mt-0.5">
-                <Building2 className="w-3 h-3 text-slate-400" />
-                <span>{activeDot.point.company}</span>
+                <Building2 className="w-3 h-3 text-slate-400 shrink-0" />
+                <span className="truncate">{activeDot.point.company}</span>
               </div>
             </div>
 
-            {activeDot.point.chatUrl && (
-              <a
-                href={activeDot.point.chatUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-2 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded text-xs font-semibold flex items-center gap-1 shrink-0 transition-colors"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <span>
-                  {activeDot.point.isFuture
-                    ? svgProps.lang === 'de'
-                      ? 'Quelle'
-                      : 'Source'
-                    : 'Chat'}
-                </span>
-                <ExternalLink className="w-3 h-3" />
-              </a>
-            )}
+            <div className="flex items-center gap-1 shrink-0">
+              {activeDot.point.chatUrl && (
+                <a
+                  href={activeDot.point.chatUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-2 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded text-xs font-semibold flex items-center gap-1 shrink-0 transition-colors"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <span>
+                    {activeDot.point.isFuture
+                      ? svgProps.lang === 'de'
+                        ? 'Quelle'
+                        : 'Source'
+                      : 'Chat'}
+                  </span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              )}
+              {isPinned && (
+                <button
+                  type="button"
+                  onClick={() => setPinnedDot(null)}
+                  aria-label={svgProps.lang === 'de' ? 'Fixierung lösen' : 'Unpin tooltip'}
+                  title={svgProps.lang === 'de' ? 'Schließen (Esc)' : 'Close (Esc)'}
+                  className="p-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-slate-800">
@@ -747,6 +721,19 @@ const TimelineChartCanvas = memo<TimelineChartCanvasProps>(function TimelineChar
                 {activeDot.point.releaseDate}
               </span>
             </div>
+          </div>
+
+          <div className="mt-1.5 pt-1.5 border-t border-slate-800/80 flex items-center gap-1 text-[11px] font-mono text-slate-400">
+            <Pin className={`w-3 h-3 shrink-0 ${isPinned ? 'text-blue-400' : 'text-slate-500'}`} />
+            <span>
+              {isPinned
+                ? svgProps.lang === 'de'
+                  ? 'Fixiert · Klick ins Leere oder Esc zum Lösen'
+                  : 'Pinned · Click canvas or press Esc to unpin'
+                : svgProps.lang === 'de'
+                ? 'Klick auf Punkt zum Fixieren'
+                : 'Click dot to pin'}
+            </span>
           </div>
         </div>
       )}
