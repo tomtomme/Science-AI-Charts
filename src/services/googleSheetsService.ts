@@ -2638,9 +2638,9 @@ export interface GridRangeCellBlock {
 /**
  * Atomically writes rectangular blocks of formulas, numbers, and strings via spreadsheets.batchUpdate
  * (`updateCells` with `fields: 'userEnteredValue'` or `'userEnteredValue,userEnteredFormat.textFormat.bold'`).
- * Unlike `values:batchUpdate` (`USER_ENTERED`), `userEnteredValue.formulaValue` is 100% locale-independent:
- * canonical English/US formula syntax (English function names, `,` separators, `.` decimals) is always
- * parsed cleanly and displayed natively in the spreadsheet's locale (including `de_DE`).
+ * Note: `userEnteredValue.formulaValue` keeps English function names, but argument/decimal separators
+ * must match the spreadsheet locale (`,` / `.` for `en_US`, `;` / `,` for `de_DE`). Callers constructing
+ * formulas should pass them through `localizeFormulaForLocale` before calling this function.
  */
 export async function batchUpdateCellsGrid(
   spreadsheetId: string,

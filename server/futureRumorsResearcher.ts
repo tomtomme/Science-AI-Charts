@@ -1519,7 +1519,7 @@ export async function researchFutureRumoredModels(
       .map(([lab, items]) => {
         const extraNote =
           lab === 'Mistral'
-            ? ' (Le Chat Free + Pro; NOTE: Mistral discontinued its free API tier on 2026-11-05)'
+            ? ' (Vibe/Le Chat Free + Pro 15€ + Max 75€; NOTE: Mistral discontinued its free API tier on 2026-11-05)'
             : '';
         return `- ${lab}: ${items.join('; ')}${extraNote}`;
       })
@@ -2169,8 +2169,8 @@ Return ONLY valid JSON (no markdown commentary outside the JSON):
     ) {
       const deHi = parsePriceUpper(dePrice);
       const usHi = parsePriceUpper(usPrice);
-      if (deHi > 0 && (deHi < 13 || deHi > 30)) dePrice = tierPriceBaseline.dePrice;
-      if (usHi > 0 && (usHi < 13 || usHi > 30)) usPrice = tierPriceBaseline.usPrice;
+      if (deHi > 0 && (deHi < 13 || deHi > 80)) dePrice = tierPriceBaseline.dePrice;
+      if (usHi > 0 && (usHi < 13 || usHi > 80)) usPrice = tierPriceBaseline.usPrice;
     }
 
     const rawChatUrl = cleanOptStr(raw?.chatUrl, 240);

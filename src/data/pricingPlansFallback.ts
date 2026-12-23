@@ -425,6 +425,30 @@ export const PLAN_API_ACCESS_DEFAULTS: Record<string, PlanApiAccessMeta> = {
   'MiniMax|m plan explore': MINIMAX_M_PLAN_API_META,
   'MiniMax|m plan build': MINIMAX_M_PLAN_API_META,
   'MiniMax|m plan scale': MINIMAX_M_PLAN_API_META,
+  'Mistral|mistral pro': {
+    includesApiKey: true,
+    apiAccessKind: 'credits',
+    apiKeyNoteDe:
+      'Inkl. 15 USD/Mo. eigenständiges Mistral-API-Guthaben (auch für Drittanbieter-Tools/Agenten nutzbar) zusätzlich zum separaten Vibe-Kontingent',
+    apiKeyNoteEn:
+      'Includes 15 USD/mo standalone Mistral API credits (usable in third-party tools/agents) alongside the separate Vibe allowance',
+  },
+  'Mistral|mistral team': {
+    includesApiKey: true,
+    apiAccessKind: 'credits',
+    apiKeyNoteDe:
+      'Inkl. monatliches Mistral-API-Guthaben pro Nutzer im globalen Abo zusätzlich zum separaten Vibe-Kontingent',
+    apiKeyNoteEn:
+      'Includes monthly standalone Mistral API credits per user under Mistral’s global subscription alongside the separate Vibe allowance',
+  },
+  'Mistral|mistral max': {
+    includesApiKey: true,
+    apiAccessKind: 'credits',
+    apiKeyNoteDe:
+      'Inkl. 75 USD/Mo. eigenständiges Mistral-API-Guthaben (auch für Drittanbieter-Tools/Agenten nutzbar) zusätzlich zu ca. 1.500 USD API-Äquivalent in Mistral Vibe (5x Pro)',
+    apiKeyNoteEn:
+      'Includes 75 USD/mo standalone Mistral API credits (usable in third-party tools/agents) alongside ~1,500 USD API-equivalent allowance in Mistral Vibe (5x Pro)',
+  },
   'Proton|lumo ultra': {
     includesApiKey: true,
     apiAccessKind: 'credits',

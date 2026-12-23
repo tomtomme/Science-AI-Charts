@@ -51,8 +51,55 @@ import {
   researchUnknownModelTiers,
   resolvePlanForResearchedTier,
 } from './pricingTierResearch.ts';
+import {
+  DIRECT_EXPORT_LAB_CSV_URL,
+  FALLBACK_LAB_ENTRIES,
+} from '../src/data/rawLabCsvFallback.ts';
+import {
+  type EcosystemLineIndex,
+  type ModelPricingLine,
+  type PricingLineKind,
+  buildEcosystemLineIndex,
+  classifyModelLineWithEcosystem,
+  isExcludedFromPaidPlans,
+  parseEcosystemTierEntriesFromCsv,
+} from '../src/utils/ecosystemLineClassifier.ts';
 
-const CACHE_FILE_PATH = path.join(os.tmpdir(), 'science-iq-pricing-monitor-cache-v18.json');
+const CACHE_FILE_PATH = path.join(os.tmpdir(), 'science-iq-pricing-monitor-cache-v21.json');
+const ECOSYSTEM_LINE_CACHE_TTL_MS = 20 * 60 * 1000;
+const DEFAULT_ECOSYSTEM_LINE_INDEX: EcosystemLineIndex =
+  buildEcosystemLineIndex(FALLBACK_LAB_ENTRIES);
+let liveEcosystemLineCache: { index: EcosystemLineIndex; fetchedAt: number } | null = null;
+
+async function getLiveEcosystemLineIndex(): Promise<EcosystemLineIndex> {
+  if (
+    liveEcosystemLineCache &&
+    Date.now() - liveEcosystemLineCache.fetchedAt < ECOSYSTEM_LINE_CACHE_TTL_MS
+  ) {
+    return liveEcosystemLineCache.index;
+  }
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    const res = await fetch(DIRECT_EXPORT_LAB_CSV_URL, {
+      signal: controller.signal,
+      headers: { 'User-Agent': 'ScienceIQPricingMonitor/1.0' },
+    });
+    clearTimeout(timer);
+    if (res.ok) {
+      const csv = await res.text();
+      const entries = parseEcosystemTierEntriesFromCsv(csv, FALLBACK_LAB_ENTRIES);
+      const index = buildEcosystemLineIndex(entries);
+      if (index.size > 0) {
+        liveEcosystemLineCache = { index, fetchedAt: Date.now() };
+        return index;
+      }
+    }
+  } catch {
+    // Non-fatal: fall back to bundled Ecosystem snapshot
+  }
+  return liveEcosystemLineCache?.index ?? DEFAULT_ECOSYSTEM_LINE_INDEX;
+}
 const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const GEMINI_OVERLOAD_COOLDOWN_MS = 30 * 60 * 1000; // 30 min on 503
 const GEMINI_QUOTA_COOLDOWN_MS = 6 * 60 * 60 * 1000; // 6 h on 429 / free-tier search restriction
@@ -793,16 +840,20 @@ function buildLiveLabPlansFromPages(pages: OfficialPageFetchResult[]): {
   // --- 7. Mistral (Vibe / Le Chat) ---
   const mistralText = byKey.get('mistral_pricing')?.text || '';
   const mistralProUsd = extractFirstNumber(mistralText, [
-    /\bPro\b[\s\S]{0,160}?\$(\d+(?:\.\d{1,2})?)\s*\/\s*mo/i,
+    /\bPro\b[\s\S]{0,160}?\$(\d+(?:\.\d{1,2})?)(?:\s*\/\s*mo)?/i,
+  ]);
+  const mistralMaxUsd = extractFirstNumber(mistralText, [
+    /\bMax\b[\s\S]{0,160}?\$(\d+(?:\.\d{1,2})?)(?:\s*\/\s*mo)?/i,
   ]);
   const mistralTeamUsd = extractFirstNumber(mistralText, [
-    /\bTeam\b[\s\S]{0,160}?\$(\d+(?:\.\d{1,2})?)\s*\/\s*(?:user\s*\/\s*)?mo/i,
+    /\bTeam\b[\s\S]{0,160}?\$(\d+(?:\.\d{1,2})?)(?:\s*\/\s*(?:user\s*\/\s*)?mo)?/i,
   ]);
   if (mistralProUsd !== null) {
     directVerifiedLabs.add('Mistral');
   }
   const finalMistralPro = mistralProUsd ?? 15;
   const finalMistralTeam = mistralTeamUsd ?? 25;
+  const finalMistralMax = mistralMaxUsd ?? 75;
   labs.push(
     {
       lab: 'Mistral',
@@ -810,16 +861,27 @@ function buildLiveLabPlansFromPages(pages: OfficialPageFetchResult[]): {
       tierKey: 'pro',
       usMonthly: `$${finalMistralPro}`,
       deMonthly: `${finalMistralPro}€`,
-      billingNotes: 'Vibe (Le Chat), 6x limits, Vibe CLI/IDE (Student ~6€)',
+      billingNotes:
+        'Vibe (Le Chat), Vibe CLI/IDE & Desktop, 15 USD/mo standalone API credits (excl. VAT; Student plan discontinued)',
       sourceUrl: 'https://mistral.ai/pricing',
     },
     {
       lab: 'Mistral',
       planName: 'Mistral Team',
-      tierKey: 'ultra',
+      tierKey: 'pro',
       usMonthly: `$${finalMistralTeam}`,
       deMonthly: `${finalMistralTeam}€`,
-      billingNotes: 'Higher limits, 30GB/user, team workspace',
+      billingNotes: 'Team workspace, 30GB/user, higher limits + API credits (excl. VAT)',
+      sourceUrl: 'https://mistral.ai/pricing',
+    },
+    {
+      lab: 'Mistral',
+      planName: 'Mistral Max',
+      tierKey: 'ultra',
+      usMonthly: `$${finalMistralMax}`,
+      deMonthly: `${finalMistralMax}€`,
+      billingNotes:
+        '5x Pro usage in Vibe & API (~1,500 USD Vibe eq. + 75 USD/mo standalone API credits), priority peak access (excl. VAT)',
       sourceUrl: 'https://mistral.ai/pricing',
     }
   );
@@ -1646,105 +1708,29 @@ export function matchPaidModelToPlan(
   };
 }
 
-type PricingLineKind = 'paid' | 'starter';
-
-interface ModelPricingLine {
-  lineKey: string;
-  kind: PricingLineKind;
-}
-
 /**
  * Returns true for explicitly known free / open-weights / mini / lite model families
- * that should NOT be treated as unknown paid consumer-plan models.
+ * (and open-weight Ecosystem tiers of closed/hybrid labs) that should NOT be treated
+ * as unknown paid consumer-plan models.
  */
 export function isExplicitlyExcludedFromPaidPlans(
   displayName: string,
-  lab: MonitoredLab
+  lab: MonitoredLab,
+  ecosystemIndex: EcosystemLineIndex = liveEcosystemLineCache?.index ?? DEFAULT_ECOSYSTEM_LINE_INDEX
 ): boolean {
-  const nameLow = (displayName || '').toLowerCase();
-  if (lab === 'OpenAI') return /\bgpt[-\s]?oss\b|\bmini\b|\bnano\b|\bspark\b/i.test(nameLow);
-  if (lab === 'Anthropic') return /\bhaiku\b/i.test(nameLow);
-  if (lab === 'Google') return /\bgemma\b|\bflash[-\s]?lite\b/i.test(nameLow);
-  if (lab === 'Meta') return /\bllama\b|\bember\b|\bopen\b/i.test(nameLow);
-  if (lab === 'SpaceXSI') return /\bmini\b|\bfast\b|\bopen\b/i.test(nameLow);
-  if (lab === 'Moonshot') return /\bopen\b|\blite\b|\bmini\b/i.test(nameLow);
-  return false;
+  return isExcludedFromPaidPlans(displayName, lab, ecosystemIndex);
 }
 
 /**
- * Classifies a monitored-lab model into its consumer subscription family line so we can
- * detect when a newer release replaces an older model in the same subscription tier
- * (e.g. Gemini 4 Neon replacing Gemini 4 Argon, GPT-6.2 Sol replacing GPT-6.1 Sol,
- * Muse Spark 1.3 replacing Muse Spark 1.2, Claude Fable 5.2 replacing Fable 5.1).
- * Note: Parallel lines like Muse Wonder vs. Muse Spark and Gemini Hydrogen vs. Gemini Helium
- * use separate lineKeys so both remain active in parallel without falsely clearing the older price.
- * Returns null for excluded free/open-weight lines or brand-new unrecognized codenames.
+ * Classifies a monitored-lab model into its parallel product/subscription line using the
+ * generalized 2-layer Ecosystem + universal product-class classifier.
  */
 export function classifyModelPricingLine(
   m: ModelPricingSnapshot,
-  lab: MonitoredLab
+  lab: MonitoredLab,
+  ecosystemIndex: EcosystemLineIndex = liveEcosystemLineCache?.index ?? DEFAULT_ECOSYSTEM_LINE_INDEX
 ): ModelPricingLine | null {
-  const nameLow = (m.displayName || '').toLowerCase();
-  if (isExplicitlyExcludedFromPaidPlans(nameLow, lab)) return null;
-
-  if (lab === 'OpenAI') {
-    if (/\bastra\b|\bpro\b/i.test(nameLow)) return { lineKey: 'OpenAI:Pro', kind: 'paid' };
-    if (/\bsol\b/i.test(nameLow)) return { lineKey: 'OpenAI:Sol', kind: 'paid' };
-    if (/\bterra\b/i.test(nameLow)) return { lineKey: 'OpenAI:Terra', kind: 'paid' };
-    if (/\bluna\b/i.test(nameLow)) return { lineKey: 'OpenAI:Luna', kind: 'starter' };
-    return null;
-  }
-
-  if (lab === 'Anthropic') {
-    if (/\bfable\b/i.test(nameLow)) return { lineKey: 'Anthropic:Fable', kind: 'paid' };
-    if (/\bopus\b/i.test(nameLow)) return { lineKey: 'Anthropic:Opus', kind: 'paid' };
-    if (/\bsonnet\b/i.test(nameLow)) return { lineKey: 'Anthropic:Sonnet', kind: 'starter' };
-    return null;
-  }
-
-  if (lab === 'Google') {
-    if (/\bcarbon\b|\bultra\b/i.test(nameLow)) return { lineKey: 'Google:Ultra', kind: 'paid' };
-    if (/\bneon\b|\bargon\b|\bkrypton\b|\bxenon\b|\bpro\b/i.test(nameLow)) {
-      return { lineKey: 'Google:Pro', kind: 'paid' };
-    }
-    if (/\bhelium\b/i.test(nameLow)) {
-      return { lineKey: 'Google:Helium', kind: 'starter' };
-    }
-    if (/\bhydrogen\b/i.test(nameLow)) {
-      return { lineKey: 'Google:Hydrogen', kind: 'starter' };
-    }
-    return null;
-  }
-
-  if (lab === 'Meta') {
-    if (/\bwonder\s+full\b/i.test(nameLow)) {
-      return { lineKey: 'Meta:MuseCodePower', kind: 'paid' };
-    }
-    if (/\bmuse\s+wonder\b/i.test(nameLow)) {
-      return { lineKey: 'Meta:MuseWonder', kind: 'paid' };
-    }
-    if (/\bmuse\s+spark\b/i.test(nameLow)) {
-      return { lineKey: 'Meta:MuseSpark', kind: 'paid' };
-    }
-    return null;
-  }
-
-  if (lab === 'SpaceXSI') {
-    if (/\bgrok\b.*\bultra\b/i.test(nameLow)) return { lineKey: 'SpaceXSI:Ultra', kind: 'paid' };
-    if (/\bgrok\b.*\bsuper\b/i.test(nameLow)) return { lineKey: 'SpaceXSI:Super', kind: 'paid' };
-    if (/\bgrok\s*[456](\.\d+)?\b/i.test(nameLow)) {
-      return { lineKey: 'SpaceXSI:GrokStarter', kind: 'starter' };
-    }
-    return null;
-  }
-
-  // Moonshot (Kimi)
-  if (/\bkimi\b.*\bultra\b/i.test(nameLow)) return { lineKey: 'Moonshot:Ultra', kind: 'paid' };
-  if (/\bkimi\b.*\bmax\b/i.test(nameLow)) return { lineKey: 'Moonshot:Max', kind: 'paid' };
-  if (/\bkimi\s*k[345](\.\d+)?\b/i.test(nameLow)) {
-    return { lineKey: 'Moonshot:KimiStarter', kind: 'starter' };
-  }
-  return null;
+  return classifyModelLineWithEcosystem(m.displayName, lab, ecosystemIndex);
 }
 
 /**
@@ -2068,7 +2054,11 @@ export async function runPricingCheck(options?: {
         .filter((m) => !isFutureSnapshot(m))
         .filter((m) => !/\bgpt[-\s]?4[-\s]?turbo\b/i.test(m.displayName));
 
-      // Group models by (lab, subscription family line) to identify active winners & superseded predecessors
+      // Fetch live Ecosystem tab tiers so newly added parallel model lines (e.g. Mythos, Titanium, Cyber)
+      // automatically isolate their own succession buckets without manual hardcoding.
+      const ecosystemIndex = await getLiveEcosystemLineIndex();
+
+      // Group models by (lab, parallel Ecosystem/product line) to identify active winners & superseded predecessors
       const lineBuckets = new Map<
         string,
         { kind: PricingLineKind; models: ModelPricingSnapshot[] }
@@ -2077,7 +2067,7 @@ export async function runPricingCheck(options?: {
 
       for (const m of candidateModels) {
         const lab = normalizeLab(m.companyName) as MonitoredLab;
-        const line = classifyModelPricingLine(m, lab);
+        const line = classifyModelPricingLine(m, lab, ecosystemIndex);
         if (!line) continue;
         modelLineMap.set(m.id, line);
         const bucket = lineBuckets.get(line.lineKey);
@@ -2119,8 +2109,9 @@ export async function runPricingCheck(options?: {
           (m.priceDeMonthly || '').trim() || (m.priceUsMonthly || '').trim()
         );
         if (hasSheetPrice) return false;
-        if (modelLineMap.has(m.id)) return false;
-        if (isExplicitlyExcludedFromPaidPlans(m.displayName, lab)) return false;
+        const existingLine = modelLineMap.get(m.id);
+        if (existingLine && existingLine.kind !== 'ecosystem') return false;
+        if (isExplicitlyExcludedFromPaidPlans(m.displayName, lab, ecosystemIndex)) return false;
         if (
           /\b(?:flash|4o|o1|o3|o4|3\.5|3\.7|2\.5|2\.0|1\.5|scout|maverick)\b/i.test(
             m.displayName || ''
@@ -2148,7 +2139,7 @@ export async function runPricingCheck(options?: {
       // 1. Any active winner of a known paid/starter subscription line (even if Col T/U is still empty -> price transfer!)
       // 2. Any superseded older model that STILL carries a price in Col T/U (-> clear old price!)
       // 3. Any other available model that already carries a price in Col T/U or is marked paid
-      // 4. Recent unknown unpriced models (proactively researched via official docs + API pricing)
+      // 4. Recent unknown/new-Ecosystem unpriced models (proactively researched via official docs + API pricing)
       const monitoredModels = candidateModels.filter((m) => {
         const hasSheetPrice = Boolean(
           (m.priceDeMonthly || '').trim() || (m.priceUsMonthly || '').trim()
@@ -2157,6 +2148,9 @@ export async function runPricingCheck(options?: {
         if (line) {
           const winner = winnerByLine.get(line.lineKey);
           if (winner?.id === m.id) {
+            if (line.kind === 'ecosystem') {
+              return (m.isAvailable && (m.isPaid || hasSheetPrice)) || discoveryUnpricedIds.has(m.id);
+            }
             return m.isAvailable || hasSheetPrice;
           }
           // Older superseded model: only include if it still has a lingering price cell to clear
@@ -2192,12 +2186,14 @@ export async function runPricingCheck(options?: {
       const apiTokenPrices = liveSnapshot.apiTokenPrices;
       const apiTokenPricesCheckedAt = liveSnapshot.apiTokenPricesCheckedAt;
 
-      // Stage 2b: Autonomous tier research for unrecognized models (official docs + API prices, NO Storyline, NO Search Grounding)
+      // Stage 2b: Autonomous tier research for unrecognized & brand-new Ecosystem-only models (official docs + API prices, NO Storyline, NO Search Grounding)
       const unknownCandidates: UnknownModelResearchCandidate[] = [];
       for (const m of monitoredModels) {
-        if (modelLineMap.has(m.id)) continue;
+        if (supersededByMap.has(m.id)) continue;
+        const line = modelLineMap.get(m.id);
+        if (line && line.kind !== 'ecosystem') continue;
         const lab = normalizeLab(m.companyName) as MonitoredLab;
-        if (isExplicitlyExcludedFromPaidPlans(m.displayName, lab)) continue;
+        if (isExplicitlyExcludedFromPaidPlans(m.displayName, lab, ecosystemIndex)) continue;
         unknownCandidates.push({ model: m, lab });
       }
 
@@ -2249,8 +2245,8 @@ export async function runPricingCheck(options?: {
           continue;
         }
 
-        // Case B: Unrecognized monitored-lab model -> use autonomous research + safe 'uncertain' fallback (NEVER blind Pro default!)
-        if (!line && !isExplicitlyExcludedFromPaidPlans(m.displayName, lab)) {
+        // Case B: Unrecognized or brand-new Ecosystem-only model -> use autonomous research + safe 'uncertain' fallback (NEVER blind Pro default!)
+        if ((!line || line.kind === 'ecosystem') && !isExplicitlyExcludedFromPaidPlans(m.displayName, lab, ecosystemIndex)) {
           const researchKey = normalizeModelCacheKey(lab, m.displayName);
           const researchedEntry = tierResearch.entriesByKey[researchKey];
           const unknownDiff = buildUnknownModelDiffItem({
@@ -2284,7 +2280,7 @@ export async function runPricingCheck(options?: {
           liveUs = starterRange.usRange || currentUs;
           reason = `Gratis + ${starterRange.planName} (${starterRange.deRange} / ${starterRange.usRange})`;
           sourceUrl = starterRange.sourceUrl;
-        } else if (!line && isExplicitlyExcludedFromPaidPlans(m.displayName, lab)) {
+        } else if (!line && isExplicitlyExcludedFromPaidPlans(m.displayName, lab, ecosystemIndex)) {
           // Explicitly free/mini/open model that somehow has a manual price cell -> keep safe instead of forcing Pro
           diffs.push({
             modelId: m.id,

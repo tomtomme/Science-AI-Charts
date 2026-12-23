@@ -77,7 +77,7 @@ export function resolveStarterLabForFreeModel(
   if (monitoredLab === 'SpaceXSI' && /\bgrok\s*[456](\.\d+)?\b/i.test(haystack) && !/\b(?:ultra|super|mini|fast|open)\b/i.test(haystack)) {
     return monitoredLab;
   }
-  if (monitoredLab === 'Moonshot' && /\bkimi\s*k[345](\.\d+)?\b/i.test(haystack) && !/\b(?:ultra|max|open|lite|mini)\b/i.test(haystack)) {
+  if (monitoredLab === 'Moonshot' && /\bkimi\s*k?[345](\.\d+)?\b/i.test(haystack) && !/\b(?:ultra|max|open|lite|mini)\b/i.test(haystack)) {
     return monitoredLab;
   }
 

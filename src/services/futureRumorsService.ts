@@ -17,6 +17,7 @@ import {
   columnIndexToA1,
   deleteWholeRowPreservingLookupTable,
   fetchSheetValues,
+  fetchSpreadsheetMetadata,
   GridRangeCellBlock,
   quoteSheetTitle,
   reorderSheetBlockRowsInPlace,
@@ -31,7 +32,9 @@ import {
   DEFAULT_FUTURE_CORE_ANCHOR_KEYS,
   evaluateLiveImputedFutureScores,
   fitLiveImputationsFromRows,
+  isCommaDecimalLocale,
   LiveImputationContext,
+  localizeFormulaForLocale,
 } from './imputationSetupService';
 
 const KNOWN_LAB_API_DEFAULTS: Record<string, { source: string; endpoint: string }> = {
@@ -291,9 +294,12 @@ function escapeSheetsStringLiteral(raw: string): string {
 }
 
 /**
- * Builds a canonical (locale-independent) Google Sheets formula for Col B (`colNameLabel`) on a Future row
- * that dynamically derives `<Flag> 🔮 <Model Name>` from Col AI (`colModelName`) + Col AV (`colModelCreator`)
- * via the Favicon/Flag Lookup Table (`BF:BH`). Editing Col AI or Col AV directly in Sheets keeps Col B in sync.
+ * Builds a canonical US/EN Google Sheets formula for Col B (`colNameLabel`) on a Future row
+ * that dynamically derives `<Flag> 🔮 <Model Name>` from Col AI (`colModelName`) + the creator column
+ * (`colModelCreator`) via the Favicon/Flag Lookup Table (`colCompany:colFlag`, currently `BI:BK`).
+ * Uses neutral `"🌐"` in `IFNA(...)` instead of hardcoding a country flag so flags always come from
+ * the Lookup Table and missing/shifted lookups are immediately visible.
+ * Must be passed through `localizeFormulaForLocale` before writing via `batchUpdateCellsGrid`.
  */
 export function buildFutureNameLabelFormula(
   rowNum: number,
@@ -302,26 +308,27 @@ export function buildFutureNameLabelFormula(
 ): string | null {
   if (layout.colModelName < 0 || layout.colModelCreator < 0) return null;
   const aiRef = `${columnIndexToA1(layout.colModelName)}${rowNum}`;
-  const avRef = `${columnIndexToA1(layout.colModelCreator)}${rowNum}`;
-  const safeFallback = escapeSheetsStringLiteral((fallbackFlag || '').trim() || '🌐');
+  const creatorRef = `${columnIndexToA1(layout.colModelCreator)}${rowNum}`;
   if (
     typeof layout.colCompany === 'number' &&
     layout.colCompany >= 0 &&
     typeof layout.colFlag === 'number' &&
     layout.colFlag >= layout.colCompany
   ) {
-    const bfCol = columnIndexToA1(layout.colCompany);
-    const bhCol = columnIndexToA1(layout.colFlag);
+    const compCol = columnIndexToA1(layout.colCompany);
+    const flagCol = columnIndexToA1(layout.colFlag);
     const flagColIdx = layout.colFlag - layout.colCompany + 1;
-    return `=IF(TRIM(${aiRef})="","",IFNA(VLOOKUP(TRIM(REGEXREPLACE(${avRef},"\\s*\\([^)]*\\)","")),$${bfCol}$35:$${bhCol},${flagColIdx},FALSE),"${safeFallback}")&" 🔮 "&TRIM(${aiRef}))`;
+    return `=IF(TRIM(${aiRef})="","",IFNA(VLOOKUP(TRIM(REGEXREPLACE(${creatorRef},"\\s*\\([^)]*\\)","")),$${compCol}$35:$${flagCol},${flagColIdx},FALSE),"🌐")&" 🔮 "&TRIM(${aiRef}))`;
   }
+  const safeFallback = escapeSheetsStringLiteral((fallbackFlag || '').trim() || '🌐');
   return `=IF(TRIM(${aiRef})="","","${safeFallback} 🔮 "&TRIM(${aiRef}))`;
 }
 
 /**
- * Builds a canonical Google Sheets formula for Col C (`colCreatorYear`) on a Future row
+ * Builds a canonical US/EN Google Sheets formula for Col C (`colCreatorYear`) on a Future row
  * referencing Col AV (`colModelCreator`) and Col AU (`colReleaseDate`), handling both native
- * Sheets Date serial numbers and ISO YYYY-MM-DD text cells across DE/EN locales.
+ * Sheets Date serial numbers and ISO YYYY-MM-DD text cells. Must be passed through `localizeFormulaForLocale`
+ * before writing via `batchUpdateCellsGrid`.
  */
 export function buildFutureCreatorYearFormula(
   rowNum: number,
@@ -739,6 +746,77 @@ export interface ApplyFutureRumorDiffUpdatesParams {
   existingFutureRange?: { startRow1Based: number; endRow1BasedInclusive: number; count: number } | null;
   accessToken: string;
   rawRows?: string[][];
+  spreadsheetLocale?: string;
+}
+
+function detectCommaDecimalFromFormulaRows(formulaRows: string[][] | undefined): boolean {
+  if (!formulaRows) return false;
+  for (const row of formulaRows) {
+    for (const cell of row) {
+      if (typeof cell !== 'string' || !cell.startsWith('=')) continue;
+      let inDoubleQ = false;
+      let inSingleQ = false;
+      let braceDepth = 0;
+      for (let i = 1; i < cell.length; i++) {
+        const ch = cell[i];
+        if (inDoubleQ) {
+          if (ch === '"' && cell[i + 1] === '"') i += 1;
+          else if (ch === '"') inDoubleQ = false;
+        } else if (inSingleQ) {
+          if (ch === "'" && cell[i + 1] === "'") i += 1;
+          else if (ch === "'") inSingleQ = false;
+        } else if (ch === '"') {
+          inDoubleQ = true;
+        } else if (ch === "'") {
+          inSingleQ = true;
+        } else if (ch === '{') {
+          braceDepth += 1;
+        } else if (ch === '}') {
+          braceDepth = Math.max(0, braceDepth - 1);
+        } else if (ch === ';' && braceDepth === 0) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+async function resolveCommaDecimalLocale(
+  spreadsheetId: string,
+  accessToken: string,
+  explicitLocale?: string,
+  fallbackFormulaRows?: string[][]
+): Promise<boolean> {
+  if (explicitLocale) {
+    return isCommaDecimalLocale(explicitLocale);
+  }
+  try {
+    const meta = await fetchSpreadsheetMetadata(spreadsheetId, accessToken);
+    if (meta.locale) {
+      return isCommaDecimalLocale(meta.locale);
+    }
+  } catch {
+    // Fall back to inspecting live formulas below
+  }
+  return detectCommaDecimalFromFormulaRows(fallbackFormulaRows);
+}
+
+function localizeFormulaBlocks(
+  blocks: GridRangeCellBlock[],
+  commaDecimal: boolean
+): GridRangeCellBlock[] {
+  if (!commaDecimal) return blocks;
+  return blocks.map((block) => ({
+    ...block,
+    rows: block.rows.map((row) =>
+      row.map((cell) =>
+        typeof cell === 'string' && cell.startsWith('=')
+          ? localizeFormulaForLocale(cell, true)
+          : cell
+      )
+    ),
+  }));
 }
 
 /**
@@ -760,6 +838,7 @@ export async function applyFutureRumorDiffUpdatesToSheet(
     existingFutureRange,
     accessToken,
     rawRows,
+    spreadsheetLocale,
   } = params;
   if (updates.length === 0) {
     return { totalUpdatedCells: 0, updatedRowCount: 0, reorderedRowCount: 0 };
@@ -774,8 +853,10 @@ export async function applyFutureRumorDiffUpdatesToSheet(
   // Inspect Row 32..35 spilling =MAP formulas so we never overwrite a spilling column
   const spillingFormulaCols = new Set<number>();
   const minProtectedModelRow = Math.max(36, layout.historyStartRow || 36);
+  let inspectedFormulaRows: string[][] | undefined;
   try {
     const formulaRows = await fetchSheetValues(spreadsheetId, sheetTitle, accessToken, 'FORMULA');
+    inspectedFormulaRows = formulaRows;
     const scanStart0 = Math.max(0, minProtectedModelRow - 5);
     const scanEnd0 = Math.min(formulaRows.length - 1, minProtectedModelRow - 2);
     for (let r0 = scanStart0; r0 <= scanEnd0; r0++) {
@@ -980,7 +1061,14 @@ export async function applyFutureRumorDiffUpdatesToSheet(
     totalUpdatedCells += res.totalUpdatedCells;
   }
   if (formulaBlocks.length > 0 && typeof sheetId === 'number') {
-    const fRes = await batchUpdateCellsGrid(spreadsheetId, sheetId, formulaBlocks, accessToken);
+    const useCommaDecimalSyntax = await resolveCommaDecimalLocale(
+      spreadsheetId,
+      accessToken,
+      spreadsheetLocale,
+      inspectedFormulaRows
+    );
+    const localizedBlocks = localizeFormulaBlocks(formulaBlocks, useCommaDecimalSyntax);
+    const fRes = await batchUpdateCellsGrid(spreadsheetId, sheetId, localizedBlocks, accessToken);
     totalUpdatedCells += fRes.totalUpdatedCells;
   }
 
@@ -1028,6 +1116,7 @@ export interface WriteFutureRumorsToSheetParams {
   rumors: FutureRumorModel[];
   releasedModels?: ModelRecord[];
   accessToken: string;
+  spreadsheetLocale?: string;
 }
 
 function parsePriceUpperBound(priceStr: string | undefined): number {
@@ -1135,6 +1224,7 @@ export async function writeFutureRumorsToSheet(
     rumors,
     releasedModels,
     accessToken,
+    spreadsheetLocale,
   } = params;
 
   if (rumors.length === 0) {
@@ -1169,9 +1259,11 @@ export async function writeFutureRumorsToSheet(
   const singleRowFormulaBelowCols = new Set<number>();
   const spillingFormulaBelowCols = new Set<number>();
   let hasLegacyFutureEmojiGuardInHeader = false;
+  let inspectedFormulaRows: string[][] | undefined;
 
   try {
     const formulaRows = await fetchSheetValues(spreadsheetId, sheetTitle, accessToken, 'FORMULA');
+    inspectedFormulaRows = formulaRows;
     const scanStart0 = Math.max(0, minProtectedModelRow - 5);
     const scanEnd0 = Math.min(formulaRows.length - 1, minProtectedModelRow - 2);
     for (let r0 = scanStart0; r0 <= scanEnd0; r0++) {
@@ -1625,7 +1717,14 @@ export async function writeFutureRumorsToSheet(
 
     let extraFormulaCells = 0;
     if (allFormulaBlocks.length > 0) {
-      const fRes = await batchUpdateCellsGrid(spreadsheetId, sheetId, allFormulaBlocks, accessToken);
+      const useCommaDecimalSyntax = await resolveCommaDecimalLocale(
+        spreadsheetId,
+        accessToken,
+        spreadsheetLocale,
+        inspectedFormulaRows
+      );
+      const localizedBlocks = localizeFormulaBlocks(allFormulaBlocks, useCommaDecimalSyntax);
+      const fRes = await batchUpdateCellsGrid(spreadsheetId, sheetId, localizedBlocks, accessToken);
       extraFormulaCells = fRes.totalUpdatedCells;
     }
 
@@ -1652,6 +1751,7 @@ export async function writeFutureRumorsToSheet(
   let workingFirstReleasedRow = firstReleasedHistoryRow;
   let totalUpdatedCells = 0;
   const insertedRows: number[] = [];
+  let cachedCommaDecimal: boolean | null = null;
 
   for (let i = 0; i < sortedRumors.length; i++) {
     const rumor = sortedRumors[i];
@@ -1704,7 +1804,16 @@ export async function writeFutureRumorsToSheet(
 
     totalUpdatedCells += res.totalUpdatedCells;
     if (formulaBlocks.length > 0) {
-      const fRes = await batchUpdateCellsGrid(spreadsheetId, sheetId, formulaBlocks, accessToken);
+      if (cachedCommaDecimal === null) {
+        cachedCommaDecimal = await resolveCommaDecimalLocale(
+          spreadsheetId,
+          accessToken,
+          spreadsheetLocale,
+          inspectedFormulaRows
+        );
+      }
+      const localizedBlocks = localizeFormulaBlocks(formulaBlocks, cachedCommaDecimal);
+      const fRes = await batchUpdateCellsGrid(spreadsheetId, sheetId, localizedBlocks, accessToken);
       totalUpdatedCells += fRes.totalUpdatedCells;
     }
     // Update previously recorded inserted row indices if this insert landed above them
