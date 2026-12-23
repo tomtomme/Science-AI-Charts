@@ -17,8 +17,10 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "openWeights": {
       "medium": false,
       "massive": false,
+      "colossal": false,
       "planetary": false,
-      "singularity": false
+      "singularity": false,
+      "godTier": false
     },
     "parameterSizes": {
       "tiny": "",
@@ -26,10 +28,10 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
       "medium": "Haiku",
       "large": "",
       "massive": "Sonnet",
-      "colossal": "",
-      "planetary": "Opus",
-      "singularity": "Fable/Mythos",
-      "godTier": ""
+      "colossal": "Opus",
+      "planetary": "Fable",
+      "singularity": "Mythos",
+      "godTier": "Model X"
     },
     "subscriptionTiers": "Free, Pro, Max, Ultra, Team, Enterprise | separat ab Max API Guthaben über Claude Console",
     "harnessSdk": "Claude SDK +Managed Agents",
@@ -53,7 +55,8 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
       "massive": false,
       "colossal": false,
       "planetary": false,
-      "singularity": false
+      "singularity": false,
+      "godTier": false
     },
     "parameterSizes": {
       "tiny": "Gemma 2-4B",
@@ -63,8 +66,8 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
       "massive": "Hydrogen",
       "colossal": "Helium",
       "planetary": "Neon",
-      "singularity": "Carbon/Titanium",
-      "godTier": ""
+      "singularity": "Carbon",
+      "godTier": "Titanium"
     },
     "subscriptionTiers": "Free, Plus, Pro, Ultra | kostenloser API Schlüssel für Hydrogen; separat ab AI Pro API Guthaben über Cloud-Billing-Konto",
     "harnessSdk": "Antigravity Harness",
@@ -150,8 +153,10 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
       "medium": true,
       "large": false,
       "massive": false,
+      "colossal": false,
       "planetary": false,
-      "singularity": false
+      "singularity": false,
+      "godTier": false
     },
     "parameterSizes": {
       "tiny": "",
@@ -159,10 +164,10 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
       "medium": "gpt-oss 120B",
       "large": "Luna",
       "massive": "Terra",
-      "colossal": "",
-      "planetary": "Sol",
-      "singularity": "Astra/Cyber",
-      "godTier": ""
+      "colossal": "Sol",
+      "planetary": "Astra",
+      "singularity": "Cyber",
+      "godTier": "Ada"
     },
     "subscriptionTiers": "Free, Go, Plus, Pro, Business, Enterprise | separat ab Pro API Guthaben über platform.openai.com",
     "harnessSdk": "Codex Harness",
