@@ -281,18 +281,20 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "engineName": "Kimi",
     "weightsType": "hybrid",
     "openWeights": {
-      "massive": false,
+      "medium": true,
+      "large": false,
+      "massive": true,
       "colossal": true,
       "planetary": true
     },
     "parameterSizes": {
       "tiny": "",
       "small": "",
-      "medium": "",
-      "large": "",
-      "massive": "K1",
-      "colossal": "K2",
-      "planetary": "K3",
+      "medium": "Linear",
+      "large": "K1",
+      "massive": "K2",
+      "colossal": "K3 Flash",
+      "planetary": "K3 Pro",
       "singularity": "",
       "godTier": ""
     },
