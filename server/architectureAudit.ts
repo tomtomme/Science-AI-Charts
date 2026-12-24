@@ -1,6 +1,9 @@
 import {
   extractJsonObject,
   getOptionalGeminiClient,
+  isGeminiModelCoolingDown,
+  isGeminiRateLimitError,
+  markGeminiModelRateLimited,
 } from './utils/geminiPolicy.ts';
 import { applyKnownModelAliases } from './utils/modelAliases.ts';
 import { fetchTextWithTimeout } from './utils/monitorBase.ts';
@@ -18,10 +21,10 @@ const HF_CONFIG_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const HF_FETCH_CONCURRENCY = 12;
 const HF_FETCH_TIMEOUT_MS = 4_500;
 const HF_STAGE_BUDGET_MS = 35_000;
-const TOTAL_AUDIT_BUDGET_MS = 85_000;
-const GEMINI_BATCH_SIZE = 60;
-const GEMINI_CONCURRENCY = 2;
-const GEMINI_CALL_TIMEOUT_MS = 22_000;
+const TOTAL_AUDIT_BUDGET_MS = 95_000;
+const GEMINI_BATCH_SIZE = 20;
+const GEMINI_CONCURRENCY = 3;
+const GEMINI_CALL_TIMEOUT_MS = 35_000;
 const AUDIT_GEMINI_MODELS = ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.5-flash-lite'] as const;
 
 interface OrCatalogCache {
@@ -699,13 +702,17 @@ function isKnownUndisclosedClosedModel(row: ArchitectureAuditInputRow): boolean 
   if (/\bgemini\s*1\.5\b/.test(nameLow)) return false;
   if (/\b(moe|looped|dense)\b/.test(nameLow)) return false;
   return (
-    /\bclaude\s*(?:instant|[1-5]|opus|sonnet|haiku)\b/.test(nameLow) ||
-    /\bgpt[-\s]?(?:4|4o|4\.1|4\.5|5(?:\.\d+)?)\b/.test(nameLow) ||
+    /\bclaude\b/.test(nameLow) ||
+    /\bgpt[-\s]?(?:4|4o|4\.1|4\.5|[5-7](?:\.\d+)?|ada|marigold|saffron)\b/.test(nameLow) ||
     /\bo[134](?:[-\s]?(?:mini|pro|preview|high|low|medium))?\b/.test(nameLow) ||
-    /\bgemini\s*(?:2|2\.5|3(?:\.\d+)?)\b/.test(nameLow) ||
-    /\bgrok[-\s]?(?:1\.5|2|3|4(?:\.\d+)?)\b/.test(nameLow) ||
-    /\bamazon\s+nova\b|\bnova\s+(?:micro|lite|pro|premier)\b/.test(nameLow) ||
-    /\bperplexity\s+sonar\b|\bsonar[-\s]?(?:pro|reasoning|deep)\b/.test(nameLow)
+    /\bgemini\s*(?:1\.0|[2-5](?:\.\d+)?)\b/.test(nameLow) ||
+    /\bgrok[-\s]?(?:1\.5|[2-5](?:\.\d+)?)\b/.test(nameLow) ||
+    /\bmuse\s+(?:spark|wonder)\b/.test(nameLow) ||
+    /\bamazon\s+nova\b|\bnova\s+(?:2(?:\.\d+)?|micro|lite|pro|premier|omni)\b/.test(nameLow) ||
+    /\bperplexity\s+sonar\b|\bsonar[-\s]?(?:pro|reasoning|deep)\b/.test(nameLow) ||
+    /^(?:bard|deepl|linguee|translate|babel\s*fish|deep\s*blue|eliza|siri|alexa|cortana|watson|assistant\s*&\s*alphago|bert\s*&\s*alphafold)\b/.test(
+      (row.displayName || '').trim().toLowerCase()
+    )
   );
 }
 
@@ -777,25 +784,44 @@ ${JSON.stringify(compactPayload)}
 
 Return strictly JSON matching the schema.`;
 
-        for (const modelName of AUDIT_GEMINI_MODELS) {
+        const batchErrors: string[] = [];
+        let batchSucceeded = false;
+
+        // Skip models currently cooling down after a 429 quota error (unless all models are cooling down,
+        // in which case try the last fallback once).
+        const candidateModels = AUDIT_GEMINI_MODELS.filter((m) => !isGeminiModelCoolingDown(m));
+        const modelsToTry =
+          candidateModels.length > 0
+            ? candidateModels
+            : [AUDIT_GEMINI_MODELS[AUDIT_GEMINI_MODELS.length - 1]];
+
+        for (const modelName of modelsToTry) {
           const remainingMs = deadlineMs - Date.now();
           if (remainingMs < 3_000) return;
           const callTimeoutMs = Math.min(GEMINI_CALL_TIMEOUT_MS, remainingMs);
+          // 'minimal' is supported on gemini-helium and gemini-3.5-flash-lite for lowest latency;
+          // gemini-4-hydrogen requires at least 'low'.
+          const thinkingLevel = modelName === 'gemini-4-hydrogen' ? 'low' : 'minimal';
           try {
+            // Pass maxRetries: 0 so a 429 daily-quota error fails in ~120ms and immediately falls back
+            // to the next model instead of blocking ~32s inside the SDK's default retry backoff.
             const interaction = await withTimeout(
-              ai.interactions.create({
-                model: modelName,
-                input: prompt,
-                system_instruction:
-                  'You are a rigorous AI architecture registry curator. Only assign Dense, Dense-Looped, MoE, or MoE-Looped when officially confirmed; otherwise strictly return Unknown. Return valid JSON only.',
-                generation_config: { thinking_level: 'low' },
-                response_format: {
-                  type: 'text',
-                  mime_type: 'application/json',
-                  schema: GEMINI_ARCH_SCHEMA as unknown as Record<string, unknown>,
+              ai.interactions.create(
+                {
+                  model: modelName,
+                  input: prompt,
+                  system_instruction:
+                    'You are a rigorous AI architecture registry curator. Only assign Dense, Dense-Looped, MoE, or MoE-Looped when officially confirmed; otherwise strictly return Unknown. Return valid JSON only.',
+                  generation_config: { thinking_level: thinkingLevel },
+                  response_format: {
+                    type: 'text',
+                    mime_type: 'application/json',
+                    schema: GEMINI_ARCH_SCHEMA as unknown as Record<string, unknown>,
+                  },
+                  store: false,
                 },
-                store: false,
-              }),
+                { maxRetries: 0 }
+              ),
               callTimeoutMs,
               `Gemini architecture batch (${modelName})`
             );
@@ -812,7 +838,10 @@ Return strictly JSON matching the schema.`;
                 }>)
               : [];
 
-            if (list.length === 0) continue;
+            if (list.length === 0) {
+              batchErrors.push(`${modelName}: empty decisions list`);
+              continue;
+            }
 
             for (const item of list) {
               const rowNum = Number(item.sheetRowNumber);
@@ -840,13 +869,22 @@ Return strictly JSON matching the schema.`;
                     : 'Architecture not publicly disclosed'),
               });
             }
+            batchSucceeded = true;
             break;
           } catch (err) {
-            console.warn(
-              `[architectureAudit] ${modelName} failed:`,
-              err instanceof Error ? err.message : err
+            if (isGeminiRateLimitError(err)) {
+              markGeminiModelRateLimited(modelName, err);
+            }
+            batchErrors.push(
+              `${modelName}: ${err instanceof Error ? err.message : String(err)}`
             );
           }
+        }
+
+        if (!batchSucceeded && batchErrors.length > 0) {
+          console.warn(
+            `[architectureAudit] All Gemini models failed for batch (${batch.length} rows): ${batchErrors.join(' | ')}`
+          );
         }
       }
     }

@@ -60,6 +60,34 @@ export function getOptionalGeminiClient(): GoogleGenAI | null {
   });
 }
 
+const modelCooldownUntilMs = new Map<string, number>();
+
+export function isGeminiRateLimitError(err: unknown): boolean {
+  const status = (err as { status?: number; code?: number })?.status ?? (err as { code?: number })?.code;
+  if (status === 429) return true;
+  const msg = err instanceof Error ? err.message : String(err || '');
+  return /\b429\b|rate\s*limit|resource_exhausted|quota/i.test(msg);
+}
+
+export function isGeminiModelCoolingDown(modelName: string): boolean {
+  const until = modelCooldownUntilMs.get(modelName);
+  if (!until) return false;
+  if (Date.now() >= until) {
+    modelCooldownUntilMs.delete(modelName);
+    return false;
+  }
+  return true;
+}
+
+export function markGeminiModelRateLimited(modelName: string, err?: unknown): void {
+  const msg = err instanceof Error ? err.message : String(err || '');
+  // Daily quota exhaustion ("per day" or multi-hour retry) gets a 15-minute cooldown;
+  // transient per-minute rate limits get a 60-second cooldown.
+  const isDaily = /per\s+day|retry\s+in\s+\d+h/i.test(msg);
+  const ttlMs = isDaily ? 15 * 60 * 1000 : 60 * 1000;
+  modelCooldownUntilMs.set(modelName, Date.now() + ttlMs);
+}
+
 /**
  * Extracts and parses a JSON object from raw LLM text (with or without markdown fences).
  * Returns null if no valid JSON object can be extracted.
