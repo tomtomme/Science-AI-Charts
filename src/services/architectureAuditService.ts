@@ -16,7 +16,7 @@ export async function requestArchitectureAudit(
       headers,
       body: JSON.stringify({ rows }),
     },
-    120_000
+    210_000
   );
   const data = await res.json();
   if (!res.ok) {

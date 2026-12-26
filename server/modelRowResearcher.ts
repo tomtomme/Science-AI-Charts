@@ -2137,7 +2137,7 @@ Context:
 ${contextLines}`;
 
     let lastErrMsg = '';
-    for (const model of ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'] as const) {
+    for (const model of ['gemini-helium', 'gemini-4-hydrogen'] as const) {
       try {
         const res = await ai.models.generateContent({
           model,

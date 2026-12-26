@@ -9,8 +9,12 @@ import {
   RefreshCw,
   Save,
   ShieldCheck,
-  Sparkles,
 } from 'lucide-react';
+import {
+  CHECKER_SECONDARY_BTN_CLASS,
+  CheckerRunButton,
+  CheckerSourcesBar,
+} from './CheckerRowPrimitives';
 import { ModelRecord, SheetColumnLayout } from '../../types';
 import type {
   OpenWeightsAuditInputRow,
@@ -83,8 +87,13 @@ function getSourceBadgeMeta(
       };
     case 'openrouter_hf':
       return {
-        label: 'HuggingFace',
+        label: 'OpenRouter/HF',
         className: 'bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300',
+      };
+    case 'hf_hub':
+      return {
+        label: 'HF Hub',
+        className: 'bg-orange-100 dark:bg-orange-900/50 text-orange-800 dark:text-orange-300',
       };
     case 'models_dev':
       return {
@@ -354,17 +363,13 @@ export const OpenWeightsAuditSection: React.FC<OpenWeightsAuditSectionProps> = R
           return next;
         });
 
-        const headerNoteDe = !targetColumn.alreadyHasHeader
-          ? ` (inkl. Spaltenkopf „Weights“ in ${targetColLetter}2)`
-          : '';
-        const headerNoteEn = !targetColumn.alreadyHasHeader
-          ? ` (incl. "Weights" header in ${targetColLetter}2)`
-          : '';
+        const headerNoteDe = !targetColumn.alreadyHasHeader ? ' (inkl. Header „Weights“)' : '';
+        const headerNoteEn = !targetColumn.alreadyHasHeader ? ' (incl. "Weights" header)' : '';
 
         onWriteSuccess(
           isDe
-            ? `${selectedUpdates.length} Open/Closed-Weights-Einträge in Spalte ${targetColLetter} geschrieben${headerNoteDe}.`
-            : `Wrote ${selectedUpdates.length} Open/Closed Weights entries to column ${targetColLetter}${headerNoteEn}.`
+            ? `${selectedUpdates.length} Weights-Einträge geschrieben${headerNoteDe}.`
+            : `Wrote ${selectedUpdates.length} Weights entries${headerNoteEn}.`
         );
         await onRefreshFromSheets(activeSpreadsheetId);
       } catch (err) {
@@ -386,138 +391,117 @@ export const OpenWeightsAuditSection: React.FC<OpenWeightsAuditSectionProps> = R
     const allFilled = missingRows.length === 0 && targetColumn.alreadyHasHeader;
 
     return (
-      <div className="space-y-1.5">
-        <div
-          className={`px-2.5 py-1.5 rounded-lg border flex flex-wrap items-center justify-between gap-2 ${
-            allFilled
-              ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/25'
-              : 'border-teal-300 dark:border-teal-800 bg-teal-50/70 dark:bg-teal-950/25'
-          }`}
-        >
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 overflow-hidden w-full min-w-0 max-w-full">
+        <div className="px-2.5 py-2 bg-slate-50/90 dark:bg-slate-900/90 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-1.5 sm:gap-2 min-w-0 max-w-full">
           <button
             type="button"
             onClick={() => setIsExpanded((prev) => !prev)}
             className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer"
           >
             {isExpanded ? (
-              <ChevronDown className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
             ) : (
-              <ChevronRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+              <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
             )}
-            {allFilled ? (
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            ) : (
-              <LockOpen className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
-            )}
-            <span className="text-xs font-bold text-slate-900 dark:text-white leading-snug sm:whitespace-nowrap">
+            <LockOpen
+              className={`w-3.5 h-3.5 shrink-0 ${
+                allFilled
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-indigo-600 dark:text-indigo-400'
+              }`}
+            />
+            <span className="text-xs font-bold text-slate-900 dark:text-white leading-snug truncate">
               {isDe
-                ? `Open / Closed Weights (Spalte ${targetColLetter}${targetColumn.alreadyHasHeader ? '' : ' · neu'})`
-                : `Open / Closed Weights (Col ${targetColLetter}${targetColumn.alreadyHasHeader ? '' : ' · new'})`}
+                ? `Open / Closed Weights${targetColumn.alreadyHasHeader ? '' : ' · neu'}`
+                : `Open / Closed Weights${targetColumn.alreadyHasHeader ? '' : ' · new'}`}
             </span>
           </button>
 
-          <div className="flex items-center gap-1.5 font-mono tabular-nums text-[11px] shrink-0 flex-wrap">
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:ml-auto font-mono tabular-nums text-[10px] min-w-0 max-w-full shrink-0">
             {allFilled ? (
-              <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 font-bold">
-                OK · {filledCount}/{allRows.length}
+              <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 font-bold whitespace-nowrap">
+                {filledCount}/{allRows.length} OK
               </span>
             ) : (
-              <span className="px-1.5 py-0.5 rounded bg-teal-100 dark:bg-teal-900/60 text-teal-800 dark:text-teal-300 font-bold">
-                {missingRows.length} {isDe ? 'offen / fehlend' : 'missing'}
-                {filledCount > 0 ? ` · ${filledCount} OK` : ''}
-              </span>
+              <>
+                <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300 font-bold whitespace-nowrap">
+                  {missingRows.length} {isDe ? 'offen' : 'open'}
+                </span>
+                <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 font-bold whitespace-nowrap">
+                  {filledCount}/{allRows.length} OK
+                </span>
+              </>
             )}
 
             {auditReport && (
-              <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">
+              <span className="px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold whitespace-nowrap">
                 {openTotal} Open · {closedTotal} Closed
               </span>
             )}
 
-            {apiAvailable && (
-              <>
-                {missingRows.length > 0 && (
-                  <button
-                    type="button"
-                    disabled={isAuditing || !accessToken}
-                    onClick={() => void handleRunAudit('missing')}
-                    title={
-                      !accessToken
-                        ? isDe
-                          ? 'Bitte zuerst mit Google anmelden'
-                          : 'Sign in with Google first'
-                        : isDe
-                        ? `Recherchiert den Open/Closed-Weights-Status für ${missingRows.length} fehlende Modelle (AA, GDPx, models.dev, HuggingFace, Regeln + KI)`
-                        : `Researches Open/Closed Weights status for ${missingRows.length} missing models`
-                    }
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-teal-600 hover:bg-teal-700 disabled:bg-slate-400 dark:disabled:bg-slate-700 text-white font-sans text-[11px] font-semibold cursor-pointer disabled:cursor-not-allowed"
-                  >
-                    {isAuditing ? (
-                      <Loader2 className="w-3 h-3 animate-spin" />
-                    ) : (
-                      <Sparkles className="w-3 h-3" />
-                    )}
-                    <span>
-                      {isAuditing
-                        ? isDe
-                          ? 'Recherchiere…'
-                          : 'Researching…'
-                        : filledCount > 0
-                        ? isDe
-                          ? `Fehlende prüfen (${missingRows.length})`
-                          : `Check missing (${missingRows.length})`
-                        : isDe
-                        ? `Alle recherchieren (${allRows.length})`
-                        : `Research all (${allRows.length})`}
-                    </span>
-                  </button>
-                )}
-
-                {filledCount > 0 && (
-                  <button
-                    type="button"
-                    disabled={isAuditing || !accessToken}
-                    onClick={() => void handleRunAudit('all')}
-                    title={
-                      !accessToken
-                        ? isDe
-                          ? 'Bitte zuerst mit Google anmelden'
-                          : 'Sign in with Google first'
-                        : isDe
-                        ? `Alle ${allRows.length} Modelle komplett neu prüfen`
-                        : `Re-audit all ${allRows.length} models`
-                    }
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 text-slate-700 dark:text-slate-200 font-sans text-[11px] font-semibold cursor-pointer disabled:cursor-not-allowed"
-                  >
-                    <RefreshCw className={`w-3 h-3 ${isAuditing ? 'animate-spin' : ''}`} />
-                    <span>{isDe ? 'Alle prüfen' : 'Re-check all'}</span>
-                  </button>
-                )}
-              </>
+            {filledCount > 0 && missingRows.length > 0 && apiAvailable && (
+              <button
+                type="button"
+                disabled={isAuditing || !accessToken}
+                onClick={() => void handleRunAudit('all')}
+                title={
+                  isDe
+                    ? `Alle ${allRows.length} Modelle komplett neu prüfen`
+                    : `Re-audit all ${allRows.length} models`
+                }
+                className={CHECKER_SECONDARY_BTN_CLASS}
+              >
+                <RefreshCw className={`w-3 h-3 shrink-0 ${isAuditing ? 'animate-spin' : ''}`} />
+                <span>{isDe ? 'Alle' : 'All'}</span>
+              </button>
             )}
+
+            <CheckerRunButton
+              lang={lang}
+              isRunning={isAuditing}
+              disabled={!apiAvailable || !accessToken || allRows.length === 0}
+              title={
+                !accessToken
+                  ? isDe
+                    ? 'Bitte zuerst mit Google anmelden'
+                    : 'Sign in with Google first'
+                  : missingRows.length > 0
+                  ? isDe
+                    ? `Prüft ${missingRows.length} fehlende Modelle`
+                    : `Checks ${missingRows.length} missing models`
+                  : isDe
+                  ? `Prüft alle ${allRows.length} Modelle`
+                  : `Checks all ${allRows.length} models`
+              }
+              onClick={() => void handleRunAudit(missingRows.length > 0 ? 'missing' : 'all')}
+            />
           </div>
         </div>
 
         {auditError && (
-          <div className="flex items-start gap-2 px-2.5 py-1.5 rounded-lg border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200 text-xs">
+          <div className="flex items-start gap-2 px-2.5 py-1.5 border-t border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200 text-xs">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
             <span>{auditError}</span>
           </div>
         )}
 
         {isExpanded && (
-          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
-            {!auditReport && !isAuditing && (
-              <div className="p-3 text-xs text-slate-600 dark:text-slate-300 space-y-1">
-                <p>
-                  {targetColumn.alreadyHasHeader
-                    ? isDe
-                      ? `Zielspalte: ${targetColLetter} („Weights“). ${filledCount} von ${allRows.length} Modellen haben bereits einen Open/Closed-Eintrag.`
-                      : `Target column: ${targetColLetter} ("Weights"). ${filledCount} of ${allRows.length} models already have an Open/Closed value.`
-                    : isDe
-                    ? `Die freie Zwischenspalte ${targetColLetter} (direkt zwischen API-Link und Modellname) wird als neue Spalte „Weights“ (Header in ${targetColLetter}2) genutzt – keine neue Spalte ganz rechts nötig.`
-                    : `The empty interior column ${targetColLetter} (right between API link and Model Name) will be used as the new "Weights" column (header in ${targetColLetter}2) — no far-right column appended.`}
-                </p>
+          <div className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 overflow-hidden">
+            <CheckerSourcesBar
+              lang={lang}
+              sources={[
+                { label: 'Artificial Analysis', url: 'https://artificialanalysis.ai/' },
+                { label: 'GDPx' },
+                { label: 'models.dev', url: 'https://models.dev/' },
+                { label: 'OpenRouter API', url: 'https://openrouter.ai/models' },
+                { label: 'Hugging Face Hub', url: 'https://huggingface.co/models' },
+                { label: isDe ? 'Labor-Regeln' : 'Lab rules' },
+                { label: 'Gemini' },
+              ]}
+            />
+            {!auditReport && !isAuditing && !targetColumn.alreadyHasHeader && (
+              <div className="px-3 py-2 text-xs text-slate-500 dark:text-slate-400">
+                {isDe ? 'Neue Spalte „Weights“ wird angelegt.' : 'New "Weights" column will be created.'}
               </div>
             )}
 
@@ -697,11 +681,11 @@ export const OpenWeightsAuditSection: React.FC<OpenWeightsAuditSectionProps> = R
                         ? 'Zum Schreiben bitte oben mit Google anmelden.'
                         : 'Sign in with Google above to write updates.'
                       : isDe
-                      ? `${selectedUpdates.length} Modell(e) für Spalte ${targetColLetter} ausgewählt${
-                          !targetColumn.alreadyHasHeader ? ` (+ Header „Weights“ in ${targetColLetter}2)` : ''
+                      ? `${selectedUpdates.length} ausgewählt${
+                          !targetColumn.alreadyHasHeader ? ' (+ Header „Weights“)' : ''
                         }`
-                      : `${selectedUpdates.length} model(s) selected for column ${targetColLetter}${
-                          !targetColumn.alreadyHasHeader ? ` (+ "Weights" header in ${targetColLetter}2)` : ''
+                      : `${selectedUpdates.length} selected${
+                          !targetColumn.alreadyHasHeader ? ' (+ "Weights" header)' : ''
                         }`}
                   </span>
 
@@ -728,8 +712,8 @@ export const OpenWeightsAuditSection: React.FC<OpenWeightsAuditSectionProps> = R
                           ? 'Schreibe…'
                           : 'Writing…'
                         : isDe
-                        ? `${selectedUpdates.length} Weights-Werte in Spalte ${targetColLetter} schreiben`
-                        : `Write ${selectedUpdates.length} Weights values to Col ${targetColLetter}`}
+                        ? `${selectedUpdates.length} schreiben`
+                        : `Write ${selectedUpdates.length}`}
                     </span>
                   </button>
                 </div>

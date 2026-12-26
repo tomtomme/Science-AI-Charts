@@ -26,7 +26,7 @@ export const LazyRowAssignSelect: React.FC<LazyRowAssignSelectProps> = React.mem
     selectedRowLabel,
     lang,
     supportsInsertNewRow = false,
-    ignoreLabelDe = '🚫 Ignorieren (nicht mehr nachfragen)',
+    ignoreLabelDe = 'Ignorieren (nicht mehr nachfragen)',
     className,
     getOptions,
     onChange,
@@ -72,11 +72,11 @@ export const LazyRowAssignSelect: React.FC<LazyRowAssignSelectProps> = React.mem
         </option>
         {supportsInsertNewRow && (
           <option value={INSERT_NEW_ROW_OPTION_VALUE}>
-            {lang === 'de' ? '➕ Als neues Modell ergänzen' : '➕ Add as new model'}
+            {lang === 'de' ? 'Als neues Modell ergänzen' : 'Add as new model'}
           </option>
         )}
         <option value={IGNORE_OPTION_VALUE}>
-          {lang === 'de' ? ignoreLabelDe : "🚫 Ignore (don't ask again)"}
+          {lang === 'de' ? ignoreLabelDe : "Ignore (don't ask again)"}
         </option>
         {options !== null ? (
           options.map((opt) => (

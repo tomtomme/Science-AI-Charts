@@ -169,7 +169,7 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = Rea
               >
                 <span className="sm:hidden">
                   {form.graduatingFutureRowNumber
-                    ? `🔮→🚀 ${form.graduatingFutureDisplayName || form.canonicalName} (Z.${effectiveInsertRow})`
+                    ? `${form.graduatingFutureDisplayName || form.canonicalName} (Z.${effectiveInsertRow})`
                     : `${form.canonicalName} (Z.${effectiveInsertRow})`}
                 </span>
                 <span className="hidden sm:inline">
@@ -210,8 +210,8 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = Rea
           {form.graduatingFutureRowNumber && (
             <div className="hidden sm:block px-3 py-2 rounded-lg border border-violet-300 dark:border-violet-700 bg-violet-50/80 dark:bg-violet-950/40 text-violet-900 dark:text-violet-200">
               {lang === 'de'
-                ? `🔮→🚀 Migration: Zukunftszeile #${form.graduatingFutureRowNumber} („${form.graduatingFutureDisplayName || form.canonicalName}“) wird beim Speichern durch diese neu recherchierte Release-Zeile (Name, Scores, Links, Preise, Storyline & API-Infos) ersetzt.`
-                : `🔮→🚀 Migration: Future row #${form.graduatingFutureRowNumber} ("${form.graduatingFutureDisplayName || form.canonicalName}") will be replaced by this newly researched release row (name, scores, links, prices, storyline & API info).`}
+                ? `Migration: Zukunftszeile #${form.graduatingFutureRowNumber} („${form.graduatingFutureDisplayName || form.canonicalName}“) wird beim Speichern durch diese neu recherchierte Release-Zeile (Name, Scores, Links, Preise, Storyline & API-Infos) ersetzt.`
+                : `Migration: Future row #${form.graduatingFutureRowNumber} ("${form.graduatingFutureDisplayName || form.canonicalName}") will be replaced by this newly researched release row (name, scores, links, prices, storyline & API info).`}
             </div>
           )}
           {form.researchNote && (
@@ -604,8 +604,8 @@ export const NewModelRowDraftDialog: React.FC<NewModelRowDraftDialogProps> = Rea
                     }`}
                     title={
                       lang === 'de'
-                        ? 'Wird automatisch aus den Preis-Spalten (DE/US) bestimmt – kein manuelles „paid“ im Chat-Link mehr nötig.'
-                        : 'Automatically derived from DE/US price cells — no manual "paid" keyword in Chat Link needed.'
+                        ? 'Aus Preis DE/US'
+                        : 'From DE/US price'
                     }
                   >
                     {paidByPrice

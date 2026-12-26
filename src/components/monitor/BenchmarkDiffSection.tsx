@@ -642,14 +642,14 @@ function BenchmarkDiffSectionInner<TRaw>({
                                   {supportsInsertNewRow && (
                                     <option value={INSERT_NEW_ROW_OPTION_VALUE}>
                                       {lang === 'de'
-                                        ? '➕ Als neues Modell ergänzen'
-                                        : '➕ Add as new model'}
+                                        ? 'Als neues Modell ergänzen'
+                                        : 'Add as new model'}
                                     </option>
                                   )}
                                   <option value={IGNORE_OPTION_VALUE}>
                                     {lang === 'de'
-                                      ? '🚫 Ignorieren (nicht mehr nachfragen)'
-                                      : "🚫 Ignore (don't ask again)"}
+                                      ? 'Ignorieren (nicht mehr nachfragen)'
+                                      : "Ignore (don't ask again)"}
                                   </option>
                                   {getPickerOptionsForRow(item).map((opt) => (
                                     <option key={opt.id} value={opt.sheetRowNumber}>

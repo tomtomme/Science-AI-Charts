@@ -1,3 +1,5 @@
+import { readGlobalTrackedBenchmarkFallback } from './benchmarkMigrationService';
+
 export interface NotesColumnLayout {
   colCreatorYear?: number;
   colWorstCaseScore: number;
@@ -318,8 +320,8 @@ function auditHowToReadText(
   }
 
   // 3. Final Score (formerly NEW) weighting: update outdated 8-benchmark or 13.1% description to 9 benchmarks (0.5x IQ, Excel & Vals + MMMU-Pro²/100 -> /7.5)
-  const targetAaVer = activeVersions.aaIq || 'v5.1';
-  const targetValsVer = activeVersions.vals || 'v2.3';
+  const targetAaVer = activeVersions.aaIq || readGlobalTrackedBenchmarkFallback('aa_iq', 'v5.1.1');
+  const targetValsVer = activeVersions.vals || readGlobalTrackedBenchmarkFallback('vals', 'v2.3');
   const oldNewPattern =
     /- NEW: Averages all benchmarks detailed above except SimpleBench and MMMU-Pro, as those two are saturated\.([^\n]*?)The non-hallucination-rate weight is 13\.1%\./;
   if (oldNewPattern.test(next)) {

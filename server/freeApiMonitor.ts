@@ -734,7 +734,7 @@ export function buildFreeApiDiffs(
         proposedApiSource: entry.providerLabel,
         proposedApiEndpointUrl: entry.endpointUrl,
         reason: apiSynced
-          ? 'Free-Endpoint bereits aktiv — „+free JASP API use“ im Kurzkommentar (Spalte O) ergänzen.'
+          ? 'Free-Endpoint bereits aktiv — „+free JASP API use“ in Storyline ergänzen.'
           : isUpgrade
           ? 'Primärer NVIDIA NIM (Free) Endpoint verfügbar (bisher OpenRouter Free).'
           : entry.provider === 'nvidia_nim'

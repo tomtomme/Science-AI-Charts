@@ -1612,8 +1612,6 @@ export default function App() {
               onPersistFreeApiMapping={monitors.handlePersistFreeApiMapping}
               onRemoveFreeApiMapping={monitors.handleRemoveFreeApiMapping}
               onSaveManualMappings={monitors.handleSaveManualMappings}
-              dailyAutoEnabled={monitors.dailyAutoCheckEnabled}
-              onToggleDailyAuto={monitors.handleToggleDailyAutoCheck}
               loadedData={syncAuth.loadedData}
               labs={syncAuth.labs}
               accessToken={syncAuth.oauthAccessToken}

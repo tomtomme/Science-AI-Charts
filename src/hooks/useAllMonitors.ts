@@ -113,14 +113,7 @@ export function useAllMonitors({
   const [pricingApiAvailable, setPricingApiAvailable] = useState<boolean>(
     () => !isGitHubPagesHost()
   );
-  const [dailyAutoCheckEnabled, setDailyAutoCheckEnabled] = useState<boolean>(() => {
-    try {
-      const saved = localStorage.getItem('science_iq_daily_pricing_auto');
-      return saved === null ? true : saved === 'true';
-    } catch {
-      return true;
-    }
-  });
+  const [dailyAutoCheckEnabled, setDailyAutoCheckEnabled] = useState<boolean>(false);
   const hasAutoCheckedSessionRef = useRef<boolean>(false);
   const isCheckingPricingRef = useRef(isCheckingPricing);
   isCheckingPricingRef.current = isCheckingPricing;
@@ -258,48 +251,8 @@ export function useAllMonitors({
     (async () => {
       lastPricingStatusFetchRef.current = { authUid: authUser?.uid ?? null, at: Date.now() };
       const status = await checkPricingMonitorStatusRef.current();
-      if (
-        cancelled ||
-        !status ||
-        !authUser?.uid ||
-        !isSheetsConnected ||
-        loadedModelsRef.current.length === 0
-      ) {
-        return;
-      }
-
-      const cachedMatchesLive =
-        Boolean(status.report) &&
-        doesPricingReportMatchRef.current(status.report as PricingCheckReport, loadedModelsRef.current);
-      const needsRun = !cachedMatchesLive || status.isDue;
-      const inCooldown =
-        Boolean(status.cooldownUntil) &&
-        new Date(status.cooldownUntil as string).getTime() > Date.now();
-
-      if (
-        isModalOpen &&
-        !cachedMatchesLive &&
-        !isCheckingPricingRef.current &&
-        !hasAutoCheckedSessionRef.current &&
-        !inCooldown
-      ) {
-        hasAutoCheckedSessionRef.current = true;
-        await handleRunPricingCheckRef.current('manual');
-        return;
-      }
-
-      if (
-        !hasAutoCheckedSessionRef.current &&
-        dailyAutoCheckEnabled &&
-        needsRun &&
-        status.hasGeminiKey &&
-        !status.isRunning &&
-        !status.lastError &&
-        !inCooldown
-      ) {
-        hasAutoCheckedSessionRef.current = true;
-        await handleRunPricingCheckRef.current('daily_auto');
-      }
+      if (cancelled || !status) return;
+      // Automatic/scheduled live checks are disabled — all checkers run manually via their Prüfen button.
     })();
 
     return () => {

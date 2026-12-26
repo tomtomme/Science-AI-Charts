@@ -2,13 +2,13 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  ChevronDown,
+  ChevronRight,
   Cpu,
   ExternalLink,
   EyeOff,
   Loader2,
   Pencil,
-  RefreshCw,
-  ShieldCheck,
   Sparkles,
   Trophy,
   X,
@@ -42,6 +42,7 @@ import {
   formatScoreDiff,
 } from './monitorTypes';
 import { LazyRowAssignSelect } from './LazyRowAssignSelect';
+import { CheckerRunButton } from './CheckerRowPrimitives';
 
 export type ScoreSourceKey = 'aa' | 'integrity' | 'gdpx' | 'vals' | 'simpleBench';
 export type ScoreSourceFilter = 'all' | ScoreSourceKey;
@@ -84,6 +85,9 @@ export interface UnifiedScoreDiffSectionProps {
   isSheetsConnected: boolean;
   minHistoryRow: number;
   researchingRowId: string | null;
+  liveVersionsSlot?: React.ReactNode;
+  canRunCheck?: boolean;
+  onRunCheck?: () => void;
   // AA (6 columns)
   isCheckingAa: boolean;
   aaRawReport: AaCheckReport | null;
@@ -165,6 +169,9 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
     isSheetsConnected,
     minHistoryRow,
     researchingRowId,
+    liveVersionsSlot,
+    canRunCheck = false,
+    onRunCheck,
     isCheckingAa,
     aaRawReport,
     aaEffectiveReport,
@@ -187,6 +194,7 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
     valsSource,
     simpleBenchSource,
   }) => {
+    const [isExpanded, setIsExpanded] = useState(false);
     const [sourceFilter, setSourceFilter] = useState<ScoreSourceFilter>('all');
     const [showMapped, setShowMapped] = useState(false);
     const [showIgnored, setShowIgnored] = useState(false);
@@ -217,21 +225,13 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
         simpleBenchSource.effectiveReport
     );
 
-    const hasAnyRawReport = Boolean(
-      aaRawReport ||
-        integritySource.rawReport ||
-        gdpxSource.rawReport ||
-        valsSource.rawReport ||
-        simpleBenchSource.rawReport
-    );
-
     // Per-source counts
     const sourceMetaList = useMemo(
       () => [
         {
           key: 'aa' as const,
           label: 'AA (6)',
-          colHint: lang === 'de' ? 'Spalten D–L, P–U, AR–AT' : 'Cols D–L, P–U, AR–AT',
+          colHint: lang === 'de' ? 'AA-Leaderboards' : 'AA leaderboards',
           url: 'https://artificialanalysis.ai/leaderboards/models',
           domain: 'artificialanalysis.ai',
           isChecking: isCheckingAa,
@@ -414,52 +414,212 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
     );
 
     return (
-      <div className="space-y-1.5">
-        {/* Unified Benchmark / Score Checker Header & Filter Bar */}
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 overflow-hidden w-full min-w-0 max-w-full">
+        {/* Uniform Collapsible Score Checker Header */}
         <div
-          className={`px-2.5 py-2 rounded-lg border space-y-1.5 ${
+          className={`px-2.5 py-2 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 min-w-0 max-w-full ${
             hasAnyEffectiveReport
               ? totalActionableRows > 0
-                ? 'border-amber-300 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/30'
-                : 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/25'
-              : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60'
+                ? 'bg-amber-50/80 dark:bg-amber-950/30'
+                : 'bg-emerald-50/70 dark:bg-emerald-950/25'
+              : 'bg-slate-50/90 dark:bg-slate-900/90'
           }`}
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 min-w-0">
-              {isAnyScoreChecking && !hasAnyEffectiveReport ? (
-                <RefreshCw className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
-              ) : hasAnyEffectiveReport ? (
-                totalActionableRows > 0 ? (
-                  <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-                ) : (
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                )
-              ) : (
-                <Trophy className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
-              )}
-              <h3 className="text-xs font-bold text-slate-900 dark:text-white leading-snug sm:whitespace-nowrap">
-                {lang === 'de' ? 'Benchmark-Scores' : 'Benchmark Scores'}
-              </h3>
-              {isAnyScoreChecking && (
-                <span className="text-[11px] text-slate-600 dark:text-slate-400 truncate">
-                  · {lang === 'de' ? 'Prüfe Live-Leaderboards…' : 'Checking live leaderboards…'}
-                </span>
-              )}
-              {!isSheetsConnected && hasAnyRawReport && !hasAnyEffectiveReport && (
-                <span className="text-[11px] text-slate-600 dark:text-slate-400 truncate">
-                  ·{' '}
-                  {lang === 'de'
-                    ? 'Mit Google verbinden für Tabellen-Abgleich'
-                    : 'Connect Google Sheets for live diff'}
-                </span>
-              )}
-            </div>
+          <button
+            type="button"
+            onClick={() => setIsExpanded((prev) => !prev)}
+            aria-expanded={isExpanded}
+            className="flex items-center gap-1.5 text-left min-w-0 flex-1 cursor-pointer"
+          >
+            {isExpanded ? (
+              <ChevronDown className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+            ) : (
+              <ChevronRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+            )}
+            <Trophy
+              className={`w-3.5 h-3.5 shrink-0 ${
+                hasAnyEffectiveReport
+                  ? totalActionableRows > 0
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-blue-600 dark:text-blue-400'
+              }`}
+            />
+            <span className="text-xs font-bold text-slate-900 dark:text-white leading-snug truncate">
+              {lang === 'de' ? 'Scores (5 Quellen)' : 'Scores (5 sources)'}
+            </span>
+          </button>
 
-            {/* Right-side summary pills & Select All / Mapped / Ignored toggles */}
-            <div className="flex items-center gap-1 font-mono tabular-nums text-[11px] shrink-0 flex-wrap">
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:ml-auto font-mono tabular-nums text-[10px] min-w-0 max-w-full shrink-0">
+            {hasAnyEffectiveReport && (
+              <>
+                {filteredStats.unmatched > 0 && (
+                  <span className="px-1.5 py-0.5 rounded bg-purple-100 dark:bg-purple-900/60 text-purple-800 dark:text-purple-300 font-bold whitespace-nowrap">
+                    {filteredStats.unmatched} {lang === 'de' ? 'Neu/Offen' : 'New'}
+                  </span>
+                )}
+                {filteredStats.missing > 0 && (
+                  <span className="px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-900/60 text-blue-800 dark:text-blue-300 font-bold whitespace-nowrap">
+                    {filteredStats.missing} {lang === 'de' ? 'Fehlt' : 'Missing'}
+                  </span>
+                )}
+                {filteredStats.estimate > 0 && (
+                  <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 font-bold whitespace-nowrap">
+                    {filteredStats.estimate} {lang === 'de' ? 'Schätz.' : 'Est.'}
+                  </span>
+                )}
+                {filteredStats.changed > 0 && (
+                  <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 font-bold whitespace-nowrap">
+                    {filteredStats.changed} {lang === 'de' ? 'Geänd.' : 'Chg.'}
+                  </span>
+                )}
+                {combinedMappedRows.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsExpanded(true);
+                      setShowMapped((prev) => !prev);
+                    }}
+                    className="px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-semibold hover:bg-slate-300/80 dark:hover:bg-slate-700 cursor-pointer whitespace-nowrap"
+                    title={
+                      lang === 'de'
+                        ? 'Gespeicherte Zuordnungen anzeigen / verwalten (getrennt pro Quelle)'
+                        : 'Show / manage saved mappings (stored per source)'
+                    }
+                  >
+                    {combinedMappedRows.length} {lang === 'de' ? 'zugeo.' : 'mapped'}
+                  </button>
+                )}
+                {combinedIgnoredRows.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsExpanded(true);
+                      setShowIgnored((prev) => !prev);
+                    }}
+                    className="px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-semibold hover:bg-slate-300/80 dark:hover:bg-slate-700 cursor-pointer whitespace-nowrap"
+                    title={
+                      lang === 'de'
+                        ? 'Ignorierte Modelle anzeigen / wiederherstellen (getrennt pro Quelle)'
+                        : 'Show / restore ignored models (stored per source)'
+                    }
+                  >
+                    {combinedIgnoredRows.length} ign.
+                  </button>
+                )}
+                <span className="hidden sm:inline px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 font-bold whitespace-nowrap">
+                  {filteredStats.unchanged} OK
+                </span>
+              </>
+            )}
+            {onRunCheck && (
+              <CheckerRunButton
+                lang={lang}
+                isRunning={isAnyScoreChecking}
+                disabled={!canRunCheck}
+                title={
+                  !canRunCheck
+                    ? lang === 'de'
+                      ? 'Bitte zuerst mit Google anmelden'
+                      : 'Sign in with Google first'
+                    : lang === 'de'
+                    ? 'Alle 5 Live-Leaderboards (AA, Integrity, GDPx, Vals, SimpleBench) prüfen'
+                    : 'Check all 5 live leaderboards (AA, Integrity, GDPx, Vals, SimpleBench)'
+                }
+                onClick={() => {
+                  setIsExpanded(true);
+                  onRunCheck();
+                }}
+              />
+            )}
+          </div>
+        </div>
+
+        {isExpanded && (
+          <div className="border-t border-slate-200 dark:border-slate-800 p-2.5 space-y-2 bg-white dark:bg-slate-900/70 w-full min-w-0 max-w-full overflow-hidden">
+            {liveVersionsSlot}
+
+            {/* Compact Source Filter Pills & Select All / None */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-nowrap sm:flex-wrap items-center gap-1 sm:gap-1.5 overflow-x-auto sm:overflow-visible -mx-0.5 px-0.5 pb-0.5 sm:pb-0 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setSourceFilter('all')}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-mono font-semibold cursor-pointer shrink-0 ${
+                    sourceFilter === 'all'
+                      ? 'border-slate-900 dark:border-slate-200 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'
+                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/90 text-slate-700 dark:text-slate-200 hover:border-slate-400'
+                  }`}
+                >
+                  <span className="sm:hidden">{lang === 'de' ? 'Alle' : 'All'}</span>
+                  <span className="hidden sm:inline">{lang === 'de' ? 'Alle Quellen' : 'All Sources'}</span>
+                  <span
+                    className={`px-1 py-0.1 rounded text-[10px] font-bold ${
+                      sourceFilter === 'all'
+                        ? 'bg-white/20 dark:bg-slate-900/15 text-white dark:text-slate-900'
+                        : totalActionableRows > 0
+                        ? 'bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300'
+                        : 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300'
+                    }`}
+                  >
+                    {totalActionableRows}
+                  </span>
+                </button>
+
+                {sourceMetaList.map((s) => {
+                  const isActive = sourceFilter === s.key;
+                  const style = SOURCE_BADGE_STYLES[s.key];
+                  return (
+                    <div
+                      key={s.key}
+                      className={`inline-flex items-center rounded-md border text-[11px] font-mono shrink-0 ${
+                        isActive ? style.pillActiveBg : style.pillBg
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSourceFilter((prev) => (prev === s.key ? 'all' : s.key))
+                        }
+                        className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 font-semibold cursor-pointer"
+                        title={`${s.label} · ${s.colHint}`}
+                      >
+                        {s.isChecking && (
+                          <Loader2 className="w-2.5 h-2.5 animate-spin shrink-0" />
+                        )}
+                        <span>{s.label}</span>
+                        {s.hasReport && (
+                          <span
+                            className={`px-1 py-0.1 rounded text-[10px] font-bold ${
+                              isActive
+                                ? 'bg-white/20 text-white'
+                                : s.actionableCount > 0
+                                ? 'bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300'
+                                : 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300'
+                            }`}
+                          >
+                            {s.actionableCount > 0 ? s.actionableCount : '✓'}
+                          </span>
+                        )}
+                      </button>
+                      <a
+                        href={s.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={`hidden sm:inline-flex pr-1.5 pl-0.5 py-0.5 items-center opacity-75 hover:opacity-100 ${
+                          isActive ? 'text-white' : 'text-slate-500 dark:text-slate-400'
+                        }`}
+                        title={`${s.domain} (${s.colHint})`}
+                      >
+                        <ExternalLink className="w-2.5 h-2.5" />
+                      </a>
+                    </div>
+                  );
+                })}
+              </div>
+
               {filteredStats.actionable > 1 && (
-                <span className="inline-flex items-center gap-1 mr-1">
+                <span className="inline-flex items-center gap-1 font-mono text-[11px] shrink-0">
                   <button
                     type="button"
                     onClick={() => handleToggleVisibleAll(true)}
@@ -477,143 +637,7 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                   </button>
                 </span>
               )}
-
-              {hasAnyEffectiveReport && (
-                <>
-                  {filteredStats.unmatched > 0 && (
-                    <span className="px-1.5 py-0.5 rounded bg-purple-100 dark:bg-purple-900/60 text-purple-800 dark:text-purple-300 font-bold">
-                      {filteredStats.unmatched} {lang === 'de' ? 'Neu/Offen' : 'New'}
-                    </span>
-                  )}
-                  {filteredStats.missing > 0 && (
-                    <span className="px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-900/60 text-blue-800 dark:text-blue-300 font-bold">
-                      {filteredStats.missing} {lang === 'de' ? 'Fehlt' : 'Missing'}
-                    </span>
-                  )}
-                  {filteredStats.estimate > 0 && (
-                    <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 font-bold">
-                      {filteredStats.estimate} {lang === 'de' ? 'Schätz.' : 'Est.'}
-                    </span>
-                  )}
-                  {filteredStats.changed > 0 && (
-                    <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 font-bold">
-                      {filteredStats.changed} {lang === 'de' ? 'Geänd.' : 'Chg.'}
-                    </span>
-                  )}
-                  {combinedMappedRows.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setShowMapped((prev) => !prev)}
-                      className="px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-semibold hover:bg-slate-300/80 dark:hover:bg-slate-700 cursor-pointer"
-                      title={
-                        lang === 'de'
-                          ? 'Gespeicherte Zuordnungen anzeigen / verwalten (getrennt pro Quelle)'
-                          : 'Show / manage saved mappings (stored per source)'
-                      }
-                    >
-                      {combinedMappedRows.length} {lang === 'de' ? 'zugeo.' : 'mapped'}
-                    </button>
-                  )}
-                  {combinedIgnoredRows.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setShowIgnored((prev) => !prev)}
-                      className="px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-semibold hover:bg-slate-300/80 dark:hover:bg-slate-700 cursor-pointer"
-                      title={
-                        lang === 'de'
-                          ? 'Ignorierte Modelle anzeigen / wiederherstellen (getrennt pro Quelle)'
-                          : 'Show / restore ignored models (stored per source)'
-                      }
-                    >
-                      {combinedIgnoredRows.length} ign.
-                    </button>
-                  )}
-                  <span className="hidden sm:inline px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 font-bold">
-                    {filteredStats.unchanged} OK
-                  </span>
-                </>
-              )}
             </div>
-          </div>
-
-          {/* Compact Source Filter Pills (single scrollable row on mobile portrait, wrapping on sm+) */}
-          <div className="flex flex-nowrap sm:flex-wrap items-center gap-1 sm:gap-1.5 pt-0.5 overflow-x-auto sm:overflow-visible -mx-0.5 px-0.5 pb-0.5 sm:pb-0">
-            <button
-              type="button"
-              onClick={() => setSourceFilter('all')}
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-mono font-semibold cursor-pointer shrink-0 ${
-                sourceFilter === 'all'
-                  ? 'border-slate-900 dark:border-slate-200 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'
-                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/90 text-slate-700 dark:text-slate-200 hover:border-slate-400'
-              }`}
-            >
-              <span className="sm:hidden">{lang === 'de' ? 'Alle' : 'All'}</span>
-              <span className="hidden sm:inline">{lang === 'de' ? 'Alle Quellen' : 'All Sources'}</span>
-              <span
-                className={`px-1 py-0.1 rounded text-[10px] font-bold ${
-                  sourceFilter === 'all'
-                    ? 'bg-white/20 dark:bg-slate-900/15 text-white dark:text-slate-900'
-                    : totalActionableRows > 0
-                    ? 'bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300'
-                    : 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300'
-                }`}
-              >
-                {totalActionableRows}
-              </span>
-            </button>
-
-            {sourceMetaList.map((s) => {
-              const isActive = sourceFilter === s.key;
-              const style = SOURCE_BADGE_STYLES[s.key];
-              return (
-                <div
-                  key={s.key}
-                  className={`inline-flex items-center rounded-md border text-[11px] font-mono shrink-0 ${
-                    isActive ? style.pillActiveBg : style.pillBg
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setSourceFilter((prev) => (prev === s.key ? 'all' : s.key))
-                    }
-                    className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 font-semibold cursor-pointer"
-                    title={`${s.label} · ${s.colHint}`}
-                  >
-                    {s.isChecking && (
-                      <RefreshCw className="w-2.5 h-2.5 shrink-0" />
-                    )}
-                    <span>{s.label}</span>
-                    {s.hasReport && (
-                      <span
-                        className={`px-1 py-0.1 rounded text-[10px] font-bold ${
-                          isActive
-                            ? 'bg-white/20 text-white'
-                            : s.actionableCount > 0
-                            ? 'bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300'
-                            : 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300'
-                        }`}
-                      >
-                        {s.actionableCount > 0 ? s.actionableCount : '✓'}
-                      </span>
-                    )}
-                  </button>
-                  <a
-                    href={s.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={`hidden sm:inline-flex pr-1.5 pl-0.5 py-0.5 items-center opacity-75 hover:opacity-100 ${
-                      isActive ? 'text-white' : 'text-slate-500 dark:text-slate-400'
-                    }`}
-                    title={`${s.domain} (${s.colHint})`}
-                  >
-                    <ExternalLink className="w-2.5 h-2.5" />
-                  </a>
-                </div>
-              );
-            })}
-          </div>
-        </div>
 
         {/* Source-badged Saved Mappings Drawer */}
         {hasAnyEffectiveReport && showMapped && combinedMappedRows.length > 0 && (
@@ -747,7 +771,7 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                               }
                               selectedRowLabel={target.matchedDisplayName}
                               lang={lang}
-                              ignoreLabelDe="🚫 Ignorieren"
+                              ignoreLabelDe="Ignorieren"
                               getOptions={() => getAaPickerOptionsForRow(item)}
                               onChange={(val) => {
                                 onAssignAaManualRow(item.aaId, val);
@@ -798,7 +822,7 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                                 ) : (
                                   <Sparkles className="w-3 h-3" />
                                 )}
-                                <span>{lang === 'de' ? '🔮→🚀 Migrieren' : '🔮→🚀 Migrate'}</span>
+                                <span>{lang === 'de' ? 'Migrieren' : 'Migrate'}</span>
                               </button>
                             )}
                             <button
@@ -1084,7 +1108,7 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                                 ) : (
                                   <Sparkles className="w-3 h-3" />
                                 )}
-                                <span>{lang === 'de' ? '🔮→🚀 Migrieren' : '🔮→🚀 Migrate'}</span>
+                                <span>{lang === 'de' ? 'Migrieren' : 'Migrate'}</span>
                               </button>
                             )}
                             <button
@@ -1365,7 +1389,7 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                                   }
                                   selectedRowLabel={target.matchedDisplayName}
                                   lang={lang}
-                                  ignoreLabelDe="🚫 Ignorieren (nicht mehr fragen)"
+                                  ignoreLabelDe="Ignorieren (nicht mehr fragen)"
                                   getOptions={() => getAaPickerOptionsForRow(item)}
                                   onChange={(val) => {
                                     onAssignAaManualRow(item.aaId, val);
@@ -1424,11 +1448,11 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                                     className="px-1 py-0.2 rounded text-[10px] font-mono font-bold bg-sky-100 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300"
                                     title={
                                       lang === 'de'
-                                        ? 'Exakt über Spalte AH zugeordnet'
-                                        : 'Matched via Column AH exact AA name'
+                                        ? 'Exakt über AA-Namen zugeordnet'
+                                        : 'Matched via exact AA name'
                                     }
                                   >
-                                    AH
+                                    AA
                                   </span>
                                 )}
                                 {isManuallyMapped && (
@@ -1466,8 +1490,8 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                                           ? 'Lädt…'
                                           : 'Loading…'
                                         : lang === 'de'
-                                        ? '🔮→🚀 Migrieren'
-                                        : '🔮→🚀 Migrate'}
+                                        ? 'Migrieren'
+                                        : 'Migrate'}
                                     </span>
                                   </button>
                                 )}
@@ -1891,8 +1915,8 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                                             ? 'Lädt…'
                                             : 'Loading…'
                                           : lang === 'de'
-                                          ? '🔮→🚀 Migrieren'
-                                          : '🔮→🚀 Migrate'}
+                                          ? 'Migrieren'
+                                          : 'Migrate'}
                                       </span>
                                     </button>
                                   )}
@@ -2186,6 +2210,8 @@ export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = R
                 </tbody>
               </table>
             </div>
+          </div>
+        )}
           </div>
         )}
       </div>

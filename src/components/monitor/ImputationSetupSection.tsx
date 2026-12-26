@@ -6,11 +6,11 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  Columns,
   Loader2,
-  ShieldCheck,
+  Sigma,
   Sparkles,
 } from 'lucide-react';
+import { CheckerRunButton, CheckerSourcesBar } from './CheckerRowPrimitives';
 import { useModalDialog } from '../../hooks/useModalDialog';
 import { SheetColumnLayout } from '../../types';
 import { AaCheckReport } from '../../types/aaMonitor';
@@ -31,32 +31,7 @@ import {
   ImputationVariableKey,
   planImputationColumnsSetup,
   promoteImpFormulasToLive,
-  syncImpTestFormulasOnly,
 } from '../../services/imputationSetupService';
-
-const WEEKLY_IMP_AUTO_SYNC_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
-const WEEKLY_IMP_AUTO_SYNC_TS_PREFIX = 'science_ai_weekly_imp_autosync_ts_v1:';
-
-function readLastImpSyncTs(spreadsheetId: string): number | null {
-  if (!spreadsheetId) return null;
-  try {
-    const raw = window.localStorage.getItem(`${WEEKLY_IMP_AUTO_SYNC_TS_PREFIX}${spreadsheetId}`);
-    if (!raw) return null;
-    const parsed = Number(raw);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
-function writeLastImpSyncTs(spreadsheetId: string, ts: number): void {
-  if (!spreadsheetId) return;
-  try {
-    window.localStorage.setItem(`${WEEKLY_IMP_AUTO_SYNC_TS_PREFIX}${spreadsheetId}`, String(ts));
-  } catch {
-    // Ignore storage quota errors
-  }
-}
 
 interface ImputationSetupSectionProps {
   lang: Language;
@@ -140,15 +115,9 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
     const [showPromoteConfirmDialog, setShowPromoteConfirmDialog] = useState(false);
     const [isExecuting, setIsExecuting] = useState(false);
     const [isPromotingLive, setIsPromotingLive] = useState(false);
-    const [isAutoSyncingImp, setIsAutoSyncingImp] = useState(false);
     const confirmDialogRef = useRef<HTMLDivElement>(null);
     const promoteDialogRef = useRef<HTMLDivElement>(null);
     const hasManualSelectionRef = useRef(false);
-    const autoSyncAttemptedForSheetRef = useRef<string | null>(null);
-
-    useEffect(() => {
-      autoSyncAttemptedForSheetRef.current = null;
-    }, [activeSpreadsheetId]);
 
     const existingReadyCount = useMemo(() => {
       if (!columnLayout) return 0;
@@ -234,9 +203,10 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
       compositeSelection,
     ]);
 
-    // Compare live Google Sheet formulas against current checker MAP formulas and auto-check ONLY changed rows
+    // Check live Google Sheet formulas ONLY when explicitly triggered by the user ("Prüfen")
     useEffect(() => {
       if (
+        formulaCheckVersion <= 0 ||
         !isSheetsConnected ||
         !accessToken ||
         !activeSpreadsheetId ||
@@ -288,73 +258,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
               finalScore: changedCompSet.has('finalScore'),
             });
           }
-          const autoSyncCandidates = res.changedKeys.filter(
-            (key) => res.statusByVar[key] === 'formula_changed'
-          );
-          const storedLastSync = readLastImpSyncTs(activeSpreadsheetId);
-          const isWeeklyDue =
-            storedLastSync === null ||
-            Date.now() - storedLastSync >= WEEKLY_IMP_AUTO_SYNC_INTERVAL_MS;
-          const shouldAutoSyncImp =
-            isWeeklyDue &&
-            autoSyncCandidates.length > 0 &&
-            !hasManualSelectionRef.current &&
-            autoSyncAttemptedForSheetRef.current !== activeSpreadsheetId &&
-            !isExecuting &&
-            !isPromotingLive;
-
-          if (shouldAutoSyncImp) {
-            autoSyncAttemptedForSheetRef.current = activeSpreadsheetId;
-            setIsAutoSyncingImp(true);
-            syncImpTestFormulasOnly({
-              spreadsheetId: activeSpreadsheetId,
-              sheetId: activeSheetId ?? MAIN_SHEET_GID,
-              sheetTitle: activeSheetTitle,
-              accessToken,
-              keys: autoSyncCandidates,
-            })
-              .then(async (syncRes) => {
-                if (cancelled) return;
-                if (syncRes.updatedCount > 0) {
-                  writeLastImpSyncTs(activeSpreadsheetId, Date.now());
-                  setLiveFormulaStatus((prev) => {
-                    const next = { ...prev };
-                    for (const k of syncRes.updatedKeys) {
-                      next[k] = 'up_to_date';
-                    }
-                    return next;
-                  });
-                  setSelection((prev) => {
-                    const next = { ...prev };
-                    for (const k of syncRes.updatedKeys) {
-                      next[k] = {
-                        enabled: false,
-                        writeFormula: prev[k]?.writeFormula ?? true,
-                      };
-                    }
-                    return next;
-                  });
-                  onWriteSuccess(
-                    lang === 'de'
-                      ? `Wöchentlicher Auto-Sync: ${syncRes.updatedCount} Imp-Test-Formel(n) aktualisiert (${syncRes.updatedLabels.join(', ')}). Live-Spalten & Finale Punktzahl bleiben unverändert — Freigabe weiterhin manuell über „Test → Live“.`
-                      : `Weekly auto-sync: updated ${syncRes.updatedCount} Imp test formula(s) (${syncRes.updatedLabels.join(', ')}). Live columns & Final Score stay untouched — promote manually via "Promote Live".`
-                  );
-                  await onRefreshFromSheets(activeSpreadsheetId);
-                  if (!cancelled) {
-                    setFormulaCheckVersion((v) => v + 1);
-                  }
-                }
-              })
-              .catch((err) => {
-                if (cancelled) return;
-                if (err instanceof GoogleSheetsApiError && err.isAuthError) {
-                  onSheetsAuthExpired?.();
-                }
-              })
-              .finally(() => {
-                if (!cancelled) setIsAutoSyncingImp(false);
-              });
-          } else if (
+          if (
             res.changedKeys.length > 0 ||
             res.changedCompositeKeys.length > 0 ||
             res.promotableLiveKeys.length > 0
@@ -562,9 +466,6 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
         const writtenVarKeys = IMPUTATION_VARIABLE_SPECS.filter(
           (spec) => selection[spec.key]?.enabled
         ).map((spec) => spec.key);
-        if (writtenVarKeys.length > 0) {
-          writeLastImpSyncTs(activeSpreadsheetId, Date.now());
-        }
         const wroteFinalScore = Boolean(compositeSelection.finalScore);
         setLiveFormulaStatus((prev) => {
           const next = { ...prev };
@@ -634,81 +535,81 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
     };
 
     return (
-      <div className="space-y-1.5">
-        {/* Compact Header Bar */}
-        <div
-          className={`px-2.5 py-1.5 rounded-lg border flex flex-wrap items-center justify-between gap-2 ${
-            formulaErrorCount > 0
-              ? 'border-amber-400 dark:border-amber-700 bg-amber-50/80 dark:bg-amber-950/35'
-              : allReady
-              ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/25'
-              : 'border-indigo-300 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/30'
-          }`}
-        >
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 overflow-hidden w-full min-w-0 max-w-full">
+        {/* Unified Compact Header Bar */}
+        <div className="px-2.5 py-2 bg-slate-50/90 dark:bg-slate-900/90 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-1.5 sm:gap-2 min-w-0 max-w-full">
           <button
             type="button"
             onClick={() => setIsExpanded((v) => !v)}
-            className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1 text-left cursor-pointer"
+            className="flex items-center gap-1.5 min-w-0 flex-1 text-left cursor-pointer"
           >
             {isExpanded ? (
-              <ChevronDown className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
             ) : (
-              <ChevronRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+              <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
             )}
-            {formulaErrorCount > 0 ? (
-              <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-            ) : allReady ? (
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            ) : (
-              <Columns className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
-            )}
-            <h3 className="text-xs font-bold text-slate-900 dark:text-white leading-snug sm:whitespace-nowrap">
+            <Sigma
+              className={`w-3.5 h-3.5 shrink-0 ${
+                formulaErrorCount > 0
+                  ? 'text-amber-600 dark:text-amber-400'
+                  : allReady
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-indigo-600 dark:text-indigo-400'
+              }`}
+            />
+            <h3 className="text-xs font-bold text-slate-900 dark:text-white leading-snug truncate">
               {lang === 'de'
                 ? 'Imputations- & Final-Formeln'
                 : 'Imputation & Final Formulas'}
             </h3>
-            <span className="text-[11px] font-mono text-slate-600 dark:text-slate-400">
-              · {existingReadyCount}/{IMPUTATION_VARIABLE_SPECS.length}{' '}
-              {lang === 'de' ? 'aktiv' : 'active'}
-            </span>
-            {(isCheckingLiveFormulas || isAutoSyncingImp) && (
+            {isCheckingLiveFormulas && (
               <Loader2 className="w-3 h-3 animate-spin text-indigo-500 shrink-0" />
-            )}
-            {formulaChangedCount > 0 && (
-              <span className="px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 font-mono text-[10px] font-bold whitespace-nowrap">
-                {formulaChangedCount}{' '}
-                {lang === 'de'
-                  ? formulaChangedCount === 1
-                    ? 'neue Formel'
-                    : 'neue Formeln'
-                  : formulaChangedCount === 1
-                  ? 'new formula'
-                  : 'new formulas'}
-              </span>
-            )}
-            {promotableKeys.length > 0 && (
-              <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 font-mono text-[10px] font-bold whitespace-nowrap">
-                {promotableKeys.length}{' '}
-                {lang === 'de' ? 'bereit für Live' : 'ready for Live'}
-              </span>
-            )}
-            {formulaErrorCount > 0 && (
-              <span className="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 font-mono text-[10px] font-bold whitespace-nowrap">
-                {formulaErrorCount} #ERROR!
-              </span>
             )}
           </button>
 
-          <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:ml-auto font-mono tabular-nums text-[10px] min-w-0 max-w-full shrink-0">
+            <span
+              className={`px-1.5 py-0.5 rounded font-bold whitespace-nowrap ${
+                allReady && formulaErrorCount === 0
+                  ? 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300'
+                  : 'bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+              }`}
+            >
+              {existingReadyCount}/{IMPUTATION_VARIABLE_SPECS.length}{' '}
+              {lang === 'de' ? 'aktiv' : 'active'}
+            </span>
+            {formulaChangedCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 font-bold whitespace-nowrap">
+                {formulaChangedCount}{' '}
+                {lang === 'de'
+                  ? formulaChangedCount === 1
+                    ? 'neu'
+                    : 'neu'
+                  : formulaChangedCount === 1
+                  ? 'new'
+                  : 'new'}
+              </span>
+            )}
+            {promotableKeys.length > 0 && (
+              <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 font-bold whitespace-nowrap">
+                {promotableKeys.length}{' '}
+                {lang === 'de' ? 'bereit' : 'ready'}
+              </span>
+            )}
+            {formulaErrorCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-900/50 text-rose-700 dark:text-rose-300 font-bold whitespace-nowrap">
+                {formulaErrorCount} #ERROR!
+              </span>
+            )}
             {plan.totalNewColumns > 0 && (
-              <span className="px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/60 text-indigo-800 dark:text-indigo-200 font-mono text-[11px] font-bold">
+              <span className="px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/50 text-indigo-800 dark:text-indigo-200 font-bold whitespace-nowrap">
                 +{plan.totalNewColumns} {lang === 'de' ? 'Spalten' : 'Cols'}
               </span>
             )}
             {promotableKeys.length > 0 && (
               <button
                 type="button"
-                disabled={isPromotingLive || isExecuting || isAutoSyncingImp || !canPromoteLive}
+                disabled={isPromotingLive || isExecuting || !canPromoteLive}
                 onClick={handleOpenPromoteDialog}
                 title={
                   !accessToken
@@ -719,23 +620,23 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                     ? 'Geprüfte Imp-Test-Formeln sicher in die Live-Spalten übernehmen'
                     : 'Safely promote verified Imp test formulas into Live columns'
                 }
-                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md font-sans font-bold text-[11px] bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-sans font-semibold text-[11px] bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed whitespace-nowrap"
               >
                 {isPromotingLive ? (
-                  <Loader2 className="w-3 h-3" />
+                  <Loader2 className="w-3 h-3 animate-spin" />
                 ) : (
                   <ArrowRightLeft className="w-3 h-3" />
                 )}
                 <span>
                   {lang === 'de'
-                    ? `Test → Live (${promotableKeys.length})…`
-                    : `Promote Live (${promotableKeys.length})…`}
+                    ? `Test → Live (${promotableKeys.length})`
+                    : `Promote (${promotableKeys.length})`}
                 </span>
               </button>
             )}
             <button
               type="button"
-              disabled={isExecuting || isPromotingLive || isAutoSyncingImp || !canExecute}
+              disabled={isExecuting || isPromotingLive || !canExecute}
               onClick={() => setShowConfirmDialog(true)}
               title={
                 !accessToken
@@ -748,7 +649,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                     : 'No pending formula updates selected'
                   : undefined
               }
-              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md font-sans font-bold text-[11px] ${
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-sans font-semibold text-[11px] whitespace-nowrap ${
                 !canExecute
                   ? 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 cursor-not-allowed'
                   : formulaErrorCount > 0
@@ -757,7 +658,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
               }`}
             >
               {isExecuting ? (
-                <Loader2 className="w-3 h-3" />
+                <Loader2 className="w-3 h-3 animate-spin" />
               ) : !canExecute && totalSelectedFormulaCols === 0 ? (
                 <CheckCircle2 className="w-3 h-3" />
               ) : (
@@ -765,12 +666,41 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
               )}
               <span>{actionButtonLabel}</span>
             </button>
+            <CheckerRunButton
+              lang={lang}
+              isRunning={isCheckingLiveFormulas}
+              disabled={!isSheetsConnected || !accessToken || !activeSpreadsheetId}
+              title={
+                !accessToken
+                  ? lang === 'de'
+                    ? 'Bitte oben rechts mit Google anmelden'
+                    : 'Please sign in with Google at the top right'
+                  : lang === 'de'
+                  ? 'Live-Formeln und #ERROR!-Zellen im Sheet erneut prüfen'
+                  : 'Re-check live formulas and #ERROR! cells in the Sheet'
+              }
+              onClick={() => {
+                setIsExpanded(true);
+                setFormulaCheckVersion((v) => v + 1);
+              }}
+            />
           </div>
         </div>
 
         {/* Expanded Variable Table */}
         {isExpanded && (
-          <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-slate-900/70">
+          <div className="border-t border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-slate-900/70">
+            <CheckerSourcesBar
+              lang={lang}
+              sources={[
+                {
+                  label:
+                    lang === 'de'
+                      ? 'Google Sheets (Live-Formeln & Messwerte — interner Check)'
+                      : 'Google Sheets (live formulas & raw scores — internal check)',
+                },
+              ]}
+            />
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>

@@ -1,6 +1,11 @@
 import {
+  createInteractionWithThinkingFallback,
   extractJsonObject,
   getOptionalGeminiClient,
+  isGeminiModelCoolingDown,
+  RESEARCH_GEMINI_MODELS,
+  RESEARCH_THINKING_LEVELS,
+  RESEARCH_THINKING_TIMEOUTS_MS,
 } from './utils/geminiPolicy.ts';
 import {
   fetchLiveAaLeaderboard,
@@ -10,6 +15,12 @@ import {
 import { getGdpxMonitorStatus } from './gdpxMonitor.ts';
 import { applyKnownModelAliases } from './utils/modelAliases.ts';
 import { fetchTextWithTimeout } from './utils/monitorBase.ts';
+import {
+  buildBaseFamilyKey,
+  buildSameCreatorBatches,
+  DEFAULT_RESEARCH_BATCH_SIZE,
+  getSharedExternalCatalogs,
+} from './utils/modelEvidence.ts';
 import type {
   OpenWeightsAuditInputRow,
   OpenWeightsAuditItem,
@@ -20,9 +31,13 @@ import type {
 
 const MODELS_DEV_URL = 'https://models.dev/api.json';
 const OPENROUTER_MODELS_URL = 'https://openrouter.ai/api/v1/models';
+const HF_SEARCH_API_URL = 'https://huggingface.co/api/models';
 const CATALOG_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
-const GEMINI_BATCH_SIZE = 35;
-const AUDIT_GEMINI_MODELS = ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.5-flash-lite'] as const;
+const HF_SEARCH_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const GEMINI_BATCH_SIZE = DEFAULT_RESEARCH_BATCH_SIZE;
+const AUDIT_GEMINI_MODELS = RESEARCH_GEMINI_MODELS;
+
+const hfHubSearchCache = new Map<string, { fetchedAt: number; hit: { repoId: string; downloads: number } | null }>();
 
 const OFFICIAL_PROVIDER_HINTS = new Set([
   'openai',
@@ -488,49 +503,78 @@ async function classifyRemainingWithGemini(
   const ai = getOptionalGeminiClient();
   if (!ai) return results;
 
-  for (let start = 0; start < unresolvedRows.length; start += GEMINI_BATCH_SIZE) {
-    const batch = unresolvedRows.slice(start, start + GEMINI_BATCH_SIZE);
-    const compactPayload = batch.map((r) => ({
-      sheetRowNumber: r.sheetRowNumber,
-      name: r.displayName,
-      company: r.companyName,
-      releaseDate: r.releaseDate || '',
-      apiModelName: r.apiModelName || '',
-      storyline: (r.storyline || '').slice(0, 140),
-    }));
+  const sharedCatalog = await getSharedExternalCatalogs();
+  const batches = buildSameCreatorBatches(unresolvedRows, GEMINI_BATCH_SIZE);
 
-    const prompt = `Classify whether each AI language model below has publicly downloadable OPEN WEIGHTS ("Open" — e.g. Apache 2.0, MIT, Llama license, CC-BY-NC, weights downloadable on HuggingFace/GitHub/ModelScope for local self-hosting) OR CLOSED / PROPRIETARY WEIGHTS ("Closed" — hosted API/chat only, weights NOT downloadable).
+  for (const batch of batches) {
+    const creatorLabel = batch[0]?.companyName || 'Unknown';
+    const compactPayload = batch.map((r) => {
+      const keys = buildLookupKeys([r.displayName, r.aaModelName, r.apiModelName]);
+      let openRouterDescription = '';
+      let modelsDevHint = '';
+      for (const k of keys) {
+        if (!openRouterDescription) {
+          const d = sharedCatalog.orDescriptionByKey.get(k);
+          if (d) openRouterDescription = d;
+        }
+        if (!modelsDevHint) {
+          const md = sharedCatalog.modelsDevByKey.get(k);
+          if (md) {
+            modelsDevHint = `${md.provider}/${md.id} (open_weights=${md.openWeights ?? 'unknown'})`;
+          }
+        }
+      }
+      const entry: Record<string, unknown> = {
+        sheetRowNumber: r.sheetRowNumber,
+        name: r.displayName,
+        familyGroup: buildBaseFamilyKey(r.companyName, r.displayName),
+        company: r.companyName,
+        releaseDate: r.releaseDate || '',
+        apiModelName: r.apiModelName || '',
+      };
+      if (openRouterDescription) entry.openRouterDescription = openRouterDescription;
+      if (modelsDevHint) entry.modelsDevHint = modelsDevHint;
+      return entry;
+    });
 
-Important distinctions:
-- Models from Mistral: Mistral Medium, Mistral Large 2402/2407 (research-only/closed? Actually Mistral Large 2 2407/2411 had MRL open weights, Mistral Medium 2/3 & Mistral Small 3.2/4? Check each model carefully: Mistral 7B, Mixtral 8x7B/8x22B, Mistral Nemo, Mistral Small 3/3.1, Devstral, Magistral Small are Open; Mistral Medium 3 / Mistral Large 1 / Codestral / Saba are Closed unless open weights were published).
+    const prompt = `All models in this batch come from the same creator: "${creatorLabel}".
+Classify whether each AI language model below has publicly downloadable OPEN WEIGHTS ("Open" — e.g. Apache 2.0, MIT, Llama license, CC-BY-NC, weights downloadable on HuggingFace/GitHub/ModelScope for local self-hosting) OR CLOSED / PROPRIETARY WEIGHTS ("Closed" — hosted API/chat only, weights NOT downloadable).
+
+Important rules:
+- VARIANT CONSISTENCY: Models sharing the exact same "familyGroup" should get consistent Open/Closed status unless evidence explicitly indicates otherwise.
+- Models from Mistral: Mistral 7B, Mixtral 8x7B/8x22B, Mistral Nemo, Mistral Small 3/3.1, Devstral, Magistral Small are Open; Mistral Medium 3 / Mistral Large 1 / Codestral / Saba are Closed unless open weights were published.
 - Models from Cohere: Command R / Command R+ / Command A / Aya are Open (CC-BY-NC downloadable on HuggingFace); older Command Light/Nightly were Closed.
-- Models from Zhipu/Z.ai (GLM-4-9B, GLM-4.5, GLM-4.5 Air, GLM-4.6, GLM-4.7, GLM-5, GLM-5.1 open releases are Open; GLM-4 Plus / GLM-4-0520 / GLM-4.5V proprietary variants are Closed unless weights published).
-- Models from Moonshot (Kimi K2, Kimi K2.5, Kimi K2 Thinking are Open; older Kimi K1.5 / K3 proprietary if unverified -> check carefully).
-- Models from MiniMax (MiniMax-01, MiniMax-M1, MiniMax-M2, MiniMax-M2.5 are Open; MiniMax-Text-01? Open; abab6.5 Closed).
-- Models from ByteDance (Seed-OSS is Open; Doubao / Seed 1.5/1.6/2.0 Pro are Closed).
-- Models from Xiaomi (MiMo-7B, MiMo-V2-Flash are Open; MiMo-V2-Pro Closed unless open weights released).
-- Models from StepFun (Step-2-16K Closed, Step-3 / Step-3.5 Flash Open).
+- Models from Zhipu/Z.ai: GLM-4-9B, GLM-4.5, GLM-4.5 Air, GLM-4.6, GLM-4.7, GLM-5, GLM-5.1 open releases are Open; proprietary variants are Closed unless weights published.
+- Models from Moonshot: Kimi K2, Kimi K2.5, Kimi K2 Thinking are Open; older Kimi K1.5 / K3 proprietary if unverified.
+- Models from MiniMax: MiniMax-01, MiniMax-M1, MiniMax-M2, MiniMax-M2.5 are Open; abab6.5 Closed.
+- Models from ByteDance: Seed-OSS is Open; Doubao / Seed 1.5/1.6/2.0 Pro are Closed.
+- Models from Xiaomi: MiMo-7B, MiMo-V2-Flash are Open; MiMo-V2-Pro Closed unless open weights released.
+- Models from StepFun: Step-2-16K Closed, Step-3 / Step-3.5 Flash Open.
 - Keep reasonDe and reasonEn concise (<= 75 chars).
 
-Models to classify:
+Models to classify (same creator, max ${GEMINI_BATCH_SIZE}):
 ${JSON.stringify(compactPayload)}
 
 Return strictly JSON matching the schema.`;
 
-    for (const modelName of AUDIT_GEMINI_MODELS) {
+    const candidateModels = AUDIT_GEMINI_MODELS.filter((m) => !isGeminiModelCoolingDown(m));
+
+    for (const modelName of candidateModels) {
       try {
-        const interaction = await ai.interactions.create({
+        const { interaction } = await createInteractionWithThinkingFallback({
+          ai,
           model: modelName,
           input: prompt,
           system_instruction:
             'You are an expert AI model registry curator. Accurately distinguish Open Weights (downloadable weights) vs Closed Weights (API/hosted only). Return strictly valid JSON.',
-          generation_config: { thinking_level: 'low' },
           response_format: {
             type: 'text',
             mime_type: 'application/json',
             schema: STAGE4_RESPONSE_SCHEMA as unknown as Record<string, unknown>,
           },
-          store: false,
+          thinkingLevels: [...RESEARCH_THINKING_LEVELS],
+          timeoutsMs: RESEARCH_THINKING_TIMEOUTS_MS,
+          label: `OpenWeightsAudit (${creatorLabel} / ${modelName})`,
         });
 
         const rawText = interaction.output_text || '';
@@ -769,11 +813,84 @@ export async function auditOpenWeights(
     unresolved.push(row);
   }
 
+  // Stage 3.5: Direct Hugging Face Hub API check strictly for unresolved models
+  const stillUnresolved: OpenWeightsAuditInputRow[] = [];
+  if (unresolved.length > 0) {
+    const hfTargets = unresolved.slice(0, 30);
+    const hfSkipped = unresolved.slice(30);
+    let cursor = 0;
+    const hfResults = new Map<number, { repoId: string; downloads: number }>();
+    const workers = Array.from({ length: Math.min(6, hfTargets.length) }, async () => {
+      while (cursor < hfTargets.length) {
+        const row = hfTargets[cursor++];
+        const cleanQuery = stripEmojiAndFlags(row.displayName).trim();
+        const key = normalizeForKey(cleanQuery);
+        if (key.length < 4) continue;
+        const cached = hfHubSearchCache.get(key);
+        if (cached && Date.now() - cached.fetchedAt < HF_SEARCH_CACHE_TTL_MS) {
+          if (cached.hit) hfResults.set(row.sheetRowNumber, cached.hit);
+          continue;
+        }
+        try {
+          const url = `${HF_SEARCH_API_URL}?search=${encodeURIComponent(cleanQuery)}&limit=5&sort=downloads&direction=-1`;
+          const raw = await fetchTextWithTimeout(url, 'ScienceAICharts/1.0', 'application/json', 4_500);
+          if (!raw) {
+            hfHubSearchCache.set(key, { fetchedAt: Date.now(), hit: null });
+            continue;
+          }
+          const list = JSON.parse(raw) as Array<{
+            id?: string;
+            downloads?: number;
+            private?: boolean;
+            library_name?: string;
+          }>;
+          const match = (list || []).find((entry) => {
+            if (!entry?.id || entry.private) return false;
+            const tail = entry.id.split('/').pop() || entry.id;
+            const normTail = normalizeForKey(tail);
+            return (
+              (normTail === key || (normTail.startsWith(key) && normTail.length <= key.length + 10)) &&
+              (entry.downloads ?? 0) >= 500
+            );
+          });
+          if (match?.id) {
+            const hit = { repoId: match.id, downloads: match.downloads ?? 0 };
+            hfHubSearchCache.set(key, { fetchedAt: Date.now(), hit });
+            hfResults.set(row.sheetRowNumber, hit);
+          } else {
+            hfHubSearchCache.set(key, { fetchedAt: Date.now(), hit: null });
+          }
+        } catch {
+          // Non-fatal
+        }
+      }
+    });
+    await Promise.all(workers);
+
+    for (const row of hfTargets) {
+      const hit = hfResults.get(row.sheetRowNumber);
+      if (hit) {
+        record(
+          row,
+          true,
+          'medium',
+          'hf_hub',
+          `Hugging Face Hub (${hit.repoId}, ${hit.downloads.toLocaleString('en-US')} Downloads)`,
+          `Hugging Face Hub (${hit.repoId}, ${hit.downloads.toLocaleString('en-US')} downloads)`,
+          `https://huggingface.co/${hit.repoId}`
+        );
+      } else {
+        stillUnresolved.push(row);
+      }
+    }
+    stillUnresolved.push(...hfSkipped);
+  }
+
   // Stage 4: Free-Tier Gemini classification strictly for remaining ambiguous models
   let usedGeminiCount = 0;
-  if (unresolved.length > 0) {
-    const geminiDecisions = await classifyRemainingWithGemini(unresolved);
-    for (const row of unresolved) {
+  if (stillUnresolved.length > 0) {
+    const geminiDecisions = await classifyRemainingWithGemini(stillUnresolved);
+    for (const row of stillUnresolved) {
       const hit = geminiDecisions.get(row.sheetRowNumber);
       if (hit) {
         usedGeminiCount++;
@@ -808,6 +925,7 @@ export async function auditOpenWeights(
     gdpx: 0,
     models_dev: 0,
     openrouter_hf: 0,
+    hf_hub: 0,
     sheet_signal: 0,
     lab_policy: 0,
     gemini_llm: 0,

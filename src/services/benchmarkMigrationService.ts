@@ -43,7 +43,24 @@ export type TrackedBenchmarkVersionMap = Partial<
 >;
 
 const TRACKED_VERSIONS_PREFIX = 'science_ai_benchmark_versions_v1:';
+const TRACKED_VERSIONS_LATEST_KEY = 'science_ai_benchmark_versions_latest_v1';
 const KEPT_REMOVED_PREFIX = 'science_ai_kept_removed_cells_v1:';
+
+export function readGlobalTrackedBenchmarkFallback(
+  key: VersionedBenchmarkKey,
+  hardDefault: string
+): string {
+  if (typeof window === 'undefined') return hardDefault;
+  try {
+    const raw = window.localStorage.getItem(TRACKED_VERSIONS_LATEST_KEY);
+    if (!raw) return hardDefault;
+    const parsed = JSON.parse(raw) as TrackedBenchmarkVersionMap;
+    const val = parsed?.[key]?.version?.trim();
+    return val || hardDefault;
+  } catch {
+    return hardDefault;
+  }
+}
 
 export function readTrackedBenchmarkVersions(
   spreadsheetId: string
@@ -66,20 +83,35 @@ export function writeTrackedBenchmarkVersion(
   options?: { source?: TrackedVersionSource; ackedFromVersion?: string }
 ): TrackedBenchmarkVersionMap {
   const current = readTrackedBenchmarkVersions(spreadsheetId);
+  const record: TrackedBenchmarkVersionRecord = {
+    version: version.trim(),
+    updatedAt: new Date().toISOString(),
+    source: options?.source ?? 'migrated',
+    ...(options?.ackedFromVersion ? { ackedFromVersion: options.ackedFromVersion.trim() } : {}),
+  };
   const next: TrackedBenchmarkVersionMap = {
     ...current,
-    [key]: {
-      version: version.trim(),
-      updatedAt: new Date().toISOString(),
-      source: options?.source ?? 'migrated',
-      ...(options?.ackedFromVersion ? { ackedFromVersion: options.ackedFromVersion.trim() } : {}),
-    },
+    [key]: record,
   };
-  if (spreadsheetId && typeof window !== 'undefined') {
+  if (typeof window !== 'undefined') {
+    if (spreadsheetId) {
+      try {
+        window.localStorage.setItem(
+          `${TRACKED_VERSIONS_PREFIX}${spreadsheetId}`,
+          JSON.stringify(next)
+        );
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
     try {
+      const latestRaw = window.localStorage.getItem(TRACKED_VERSIONS_LATEST_KEY);
+      const parsedLatest = latestRaw ? JSON.parse(latestRaw) : null;
+      const latest: TrackedBenchmarkVersionMap =
+        parsedLatest && typeof parsedLatest === 'object' ? parsedLatest : {};
       window.localStorage.setItem(
-        `${TRACKED_VERSIONS_PREFIX}${spreadsheetId}`,
-        JSON.stringify(next)
+        TRACKED_VERSIONS_LATEST_KEY,
+        JSON.stringify({ ...latest, [key]: record })
       );
     } catch {
       // Ignore storage quota errors

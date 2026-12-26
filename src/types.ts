@@ -1,5 +1,10 @@
 import type { ReasoningLevel } from './types/aaMonitor';
-import type { ModelArchitecture } from './types/architectureAudit';
+import type {
+  ArchitectureAttention,
+  ArchitectureDecoding,
+  ArchitectureDepth,
+  ModelArchitecture,
+} from './types/architectureAudit';
 
 export interface BenchmarkComponent {
   id: string;
@@ -72,7 +77,10 @@ export interface ModelRecord {
   isBlind?: boolean;
   openWeights?: boolean; // true = Open Weights, false = Closed Weights (undefined if column empty/absent)
   reasoningLevel?: ReasoningLevel; // Parsed from colReasoning (e.g. Col AX): None, Minimal, Low, Medium, High, Xhigh, Max, Reasoning
-  architecture?: ModelArchitecture; // Parsed from colArchitecture (e.g. next to colReasoning): Dense, Dense-Looped, MoE, MoE-Looped
+  architecture?: ModelArchitecture; // Routing column: Dense, Dense?, MoE, MoE? (legacy: Dense-Looped, MoE-Looped)
+  architectureDepth?: ArchitectureDepth; // Depth column: Standard, Standard?, Looped, Looped?
+  architectureDecoding?: ArchitectureDecoding; // Decoding column: AR, AR?, Diffusion, Diffusion?, Hybrid, Hybrid?
+  architectureAttention?: ArchitectureAttention; // Attention column: Full, Full?, MLA, MLA?, Sparse, Sparse?, Linear/Hybrid, Linear/Hybrid?
   creator: string;
   creatorClean: string;
   companyName: string;
@@ -173,7 +181,10 @@ export interface SheetColumnLayout {
   colFlag: number;
   colAaModelName?: number; // default 33/34 (exact Artificial Analysis model name)
   colReasoning?: number; // Reasoning Level column ("None" / "Minimal" / "Low" / "Medium" / "High" / "Xhigh" / "Max" / "Reasoning", legacy "Yes"/"No")
-  colArchitecture?: number; // Model Architecture column ("Dense" / "Dense-Looped" / "MoE" / "MoE-Looped"), placed directly next to colReasoning
+  colArchitecture?: number; // Routing column ("Architecture": Dense / Dense? / MoE / MoE?)
+  colArchitectureDepth?: number; // Depth column ("Depth": Standard / Standard? / Looped / Looped?)
+  colArchitectureDecoding?: number; // Decoding column ("Decoding": AR / AR? / Diffusion / Diffusion?)
+  colArchitectureAttention?: number; // Attention column ("Attention": Full / MLA / Sparse / Linear/Hybrid + ?)
   colOpenWeights?: number; // Open/Closed Weights column ("Open" / "Closed", placed in interior empty col e.g. AH)
   colApiModelName?: number; // Col AO: API model name / identifier
   colApiModelSource?: number; // Col AP: API provider / source

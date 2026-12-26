@@ -1,6 +1,8 @@
 import {
+  createInteractionWithThinkingFallback,
   extractJsonObject,
   getOptionalGeminiClient,
+  isGeminiModelCoolingDown,
   sanitizeHttpUrl,
 } from './utils/geminiPolicy.ts';
 import type {
@@ -733,7 +735,7 @@ export function resolvePlanForResearchedTier(params: {
  * 1. Disk cache (14d for confirmed tiers, 24h for unknown)
  * 2. Direct server-side HTTP fetch of allowlisted official lab pricing + model/help docs (NO Search Grounding, NO Storyline)
  * 3. Live API token pricing signals + plausibility guard
- * 4. Free-tier Gemini chain (`gemini-helium` -> `gemini-4-hydrogen` -> `gemini-3.5-flash-lite`)
+ * 4. Free-tier Gemini chain (`gemini-helium` -> `gemini-4-hydrogen`)
  */
 export async function researchUnknownModelTiers(params: {
   candidates: UnknownModelResearchCandidate[];
@@ -820,13 +822,10 @@ export async function researchUnknownModelTiers(params: {
 
   const freeTierAttempts: Array<{
     model: string;
-    thinkingLevel?: 'low' | 'minimal';
-    timeoutMs: number;
     delayBeforeMs?: number;
   }> = [
-    { model: 'gemini-helium', thinkingLevel: 'low', timeoutMs: 18_000 },
-    { model: 'gemini-4-hydrogen', thinkingLevel: 'low', timeoutMs: 18_000, delayBeforeMs: 600 },
-    { model: 'gemini-3.5-flash-lite', timeoutMs: 15_000, delayBeforeMs: 600 },
+    { model: 'gemini-helium' },
+    { model: 'gemini-4-hydrogen', delayBeforeMs: 400 },
   ];
 
   for (const [lab, labCandidates] of uncachedByLab.entries()) {
@@ -876,36 +875,34 @@ export async function researchUnknownModelTiers(params: {
     const allowedUrls = labPages.map((p) => p.url);
     let parsedMap = new Map<string, ResearchedModelTierEntry>();
 
-    for (let idx = 0; idx < freeTierAttempts.length; idx++) {
-      const attempt = freeTierAttempts[idx];
+    const activeAttempts = freeTierAttempts.filter((a) => !isGeminiModelCoolingDown(a.model));
+    const attemptsToRun =
+      activeAttempts.length > 0
+        ? activeAttempts
+        : [freeTierAttempts[freeTierAttempts.length - 1]];
+    const attemptErrors: string[] = [];
+
+    for (let idx = 0; idx < attemptsToRun.length; idx++) {
+      const attempt = attemptsToRun[idx];
       if (idx > 0 && attempt.delayBeforeMs) {
         await new Promise((resolve) => setTimeout(resolve, attempt.delayBeforeMs));
       }
 
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const timeoutPromise = new Promise<never>((_, reject) => {
-        timer = setTimeout(
-          () => reject(new Error(`${attempt.model} unknown-tier research timed out`)),
-          attempt.timeoutMs
-        );
-      });
-
       try {
-        const interaction = await Promise.race([
-          ai.interactions.create({
-            model: attempt.model,
-            input: prompt,
-            store: false,
-            response_format: { type: 'text', mime_type: 'application/json' },
-            ...(attempt.thinkingLevel
-              ? { generation_config: { thinking_level: attempt.thinkingLevel } }
-              : {}),
-          }),
-          timeoutPromise,
-        ]);
+        const { interaction } = await createInteractionWithThinkingFallback({
+          ai,
+          model: attempt.model,
+          input: prompt,
+          response_format: { type: 'text', mime_type: 'application/json' },
+          timeoutsMs: { medium: 22_000, low: 16_000, minimal: 12_000 },
+          label: `${attempt.model} unknown-tier research`,
+        });
 
         const rawText = interaction.output_text || '';
-        if (!rawText.trim()) continue;
+        if (!rawText.trim()) {
+          attemptErrors.push(`${attempt.model}: empty response`);
+          continue;
+        }
 
         parsedMap = parseUnknownModelTierResponse(
           rawText,
@@ -916,14 +913,17 @@ export async function researchUnknownModelTiers(params: {
         if (parsedMap.size > 0) {
           break;
         }
+        attemptErrors.push(`${attempt.model}: no parseable entries`);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err || '');
-        console.info(
-          `[PricingTierResearch] ${lab} attempt ${attempt.model} failed: ${msg.slice(0, 120)}`
-        );
-      } finally {
-        if (timer) clearTimeout(timer);
+        attemptErrors.push(`${attempt.model}: ${msg.slice(0, 120)}`);
       }
+    }
+
+    if (parsedMap.size === 0 && attemptErrors.length > 0) {
+      console.info(
+        `[PricingTierResearch] ${lab} fell back to manual unknown (${attemptErrors.join(' | ')})`
+      );
     }
 
     for (const cand of labCandidates) {

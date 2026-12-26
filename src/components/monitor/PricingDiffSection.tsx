@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AlertTriangle, ArrowRight, EyeOff, HelpCircle, RotateCcw, ShieldCheck } from 'lucide-react';
+import { ArrowRight, EyeOff, HelpCircle, RotateCcw, Tag } from 'lucide-react';
 import { PricingCheckReport, PricingDiffItem } from '../../types/pricingMonitor';
 import { Language } from '../../utils/i18n';
 import { roundCurrencyString, roundCurrencyTokensInText } from '../../utils/priceFormat';
@@ -130,15 +130,17 @@ export const PricingDiffSection: React.FC<PricingDiffSectionProps> = React.memo(
         title={roundCurrencyTokensInText(lang === 'de' ? report.summaryDe : report.summaryEn)}
       >
         <div className="flex items-center gap-1.5 min-w-0">
-          {visibleChangedCount > 0 ? (
-            <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-          ) : visibleMissingCount > 0 ? (
-            <AlertTriangle className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
-          ) : visibleUncertainCount > 0 ? (
-            <HelpCircle className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400 shrink-0" />
-          ) : (
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-          )}
+          <Tag
+            className={`w-3.5 h-3.5 shrink-0 ${
+              visibleChangedCount > 0
+                ? 'text-amber-600 dark:text-amber-400'
+                : visibleMissingCount > 0
+                ? 'text-blue-600 dark:text-blue-400'
+                : visibleUncertainCount > 0
+                ? 'text-violet-600 dark:text-violet-400'
+                : 'text-emerald-600 dark:text-emerald-400'
+            }`}
+          />
           <span className="text-xs font-bold text-slate-900 dark:text-white whitespace-nowrap">
             {lang === 'de' ? 'Preise (DE)' : 'Prices (US)'}
           </span>

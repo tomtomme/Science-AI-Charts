@@ -59,7 +59,127 @@ interface BenchmarkVersionAndRemovedSectionProps {
   onSheetsAuthExpired?: () => void;
   onWriteSuccess: (message: string) => void;
   onWriteError: (message: string) => void;
+  hideLiveVersionsBar?: boolean;
 }
+
+export interface BenchmarkLiveVersionsBarProps {
+  lang: Language;
+  rawRows?: string[][];
+  layout?: SheetColumnLayout;
+  aaReport: AaCheckReport | null;
+  valsReport: ValsCheckReport | null;
+}
+
+export const BenchmarkLiveVersionsBar: React.FC<BenchmarkLiveVersionsBarProps> = React.memo(
+  ({ lang, rawRows, layout, aaReport, valsReport }) => {
+    const sheetVersions = useMemo(
+      () => extractSheetBenchmarkVersions(rawRows, layout),
+      [rawRows, layout]
+    );
+
+    const liveVersionBadges = useMemo(() => {
+      const list: Array<{ label: string; tone: string }> = [];
+      if (aaReport?.versionLabels?.iq) {
+        const live = aaReport.versionLabels.iq;
+        const sheet = sheetVersions.aa_iq;
+        const mismatch = Boolean(sheet && !areBenchmarkVersionsEquivalent(sheet, live));
+        list.push({
+          label: mismatch ? `AA IQ ${live} (Sheet: ${sheet})` : `AA IQ ${live}`,
+          tone: mismatch
+            ? 'bg-amber-100/90 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 border-amber-400 dark:border-amber-700'
+            : 'bg-violet-100/80 dark:bg-violet-950/60 text-violet-800 dark:text-violet-300 border-violet-200 dark:border-violet-800',
+        });
+      }
+      if (aaReport?.versionLabels?.omniscience) {
+        const live = aaReport.versionLabels.omniscience;
+        const sheet = sheetVersions.aa_nonHallu || sheetVersions.aa_science;
+        const mismatch = Boolean(sheet && !areBenchmarkVersionsEquivalent(sheet, live));
+        list.push({
+          label: mismatch ? `Omniscience ${live} (Sheet: ${sheet})` : `Omniscience ${live}`,
+          tone: mismatch
+            ? 'bg-amber-100/90 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 border-amber-400 dark:border-amber-700'
+            : 'bg-violet-100/80 dark:bg-violet-950/60 text-violet-800 dark:text-violet-300 border-violet-200 dark:border-violet-800',
+        });
+      }
+      if (valsReport?.versionLabel) {
+        const live = valsReport.versionLabel;
+        const sheet = sheetVersions.vals;
+        const mismatch = Boolean(sheet && !areBenchmarkVersionsEquivalent(sheet, live));
+        list.push({
+          label: mismatch ? `Vals ${live} (Sheet: ${sheet})` : `Vals ${live}`,
+          tone: mismatch
+            ? 'bg-amber-100/90 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 border-amber-400 dark:border-amber-700'
+            : 'bg-cyan-100/80 dark:bg-cyan-950/60 text-cyan-800 dark:text-cyan-300 border-cyan-200 dark:border-cyan-800',
+        });
+      }
+      return list;
+    }, [aaReport, valsReport, sheetVersions]);
+
+    const archiveSummaryText = useMemo(() => {
+      if (!layout?.archiveColumns) return '';
+      const parts: string[] = [];
+      const valsArch = layout.archiveColumns.vals;
+      if (valsArch && valsArch.length > 0) {
+        parts.push(`Vals (${valsArch.map((c) => c.header).join(' → ')})`);
+      }
+      for (const [k, list] of Object.entries(layout.archiveColumns)) {
+        if (k === 'vals' || !list || list.length === 0) continue;
+        parts.push(list.map((c) => c.header).join(', '));
+      }
+      return parts.join(' · ');
+    }, [layout]);
+
+    const relevantUnderReview = useMemo(() => {
+      const trackedSlugs = new Set([
+        'artificial-analysis-intelligence-index',
+        'omniscience',
+        'mmmu-pro',
+        'mlcr-aa',
+        'aa-analyst-agent',
+      ]);
+      return (aaReport?.underReviewBenchmarks ?? []).filter((s) => trackedSlugs.has(s));
+    }, [aaReport]);
+
+    if (
+      liveVersionBadges.length === 0 &&
+      !archiveSummaryText &&
+      relevantUnderReview.length === 0
+    ) {
+      return null;
+    }
+
+    return (
+      <div className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+          <span className="font-semibold text-slate-600 dark:text-slate-400">
+            {lang === 'de' ? 'Live-Versionen:' : 'Live versions:'}
+          </span>
+          {liveVersionBadges.map((b) => (
+            <span
+              key={b.label}
+              className={`px-1.5 py-0.5 rounded border font-mono font-semibold ${b.tone}`}
+            >
+              {b.label}
+            </span>
+          ))}
+          {relevantUnderReview.length > 0 && (
+            <span className="px-1.5 py-0.5 rounded border border-amber-300 dark:border-amber-800 bg-amber-100/70 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 font-mono">
+              {lang === 'de' ? 'AA Prüfung:' : 'AA review:'} {relevantUnderReview.join(', ')}
+            </span>
+          )}
+        </div>
+        {archiveSummaryText && (
+          <div className="flex items-center gap-1 text-slate-500 dark:text-slate-400 font-mono truncate">
+            <Archive className="w-3 h-3 shrink-0" />
+            <span className="truncate">
+              {lang === 'de' ? 'Archiv-Brücken:' : 'Archive bridges:'} {archiveSummaryText}
+            </span>
+          </div>
+        )}
+      </div>
+    );
+  }
+);
 
 interface UnifiedRemovedEntry {
   key: string;
@@ -112,6 +232,7 @@ export const BenchmarkVersionAndRemovedSection: React.FC<BenchmarkVersionAndRemo
       onSheetsAuthExpired,
       onWriteSuccess,
       onWriteError,
+      hideLiveVersionsBar = false,
     }) => {
       const [trackedVersions, setTrackedVersions] = useState<TrackedBenchmarkVersionMap>(() =>
         readTrackedBenchmarkVersions(activeSpreadsheetId)
@@ -424,7 +545,7 @@ export const BenchmarkVersionAndRemovedSection: React.FC<BenchmarkVersionAndRemo
         return (aaReport?.underReviewBenchmarks ?? []).filter((s) => trackedSlugs.has(s));
       }, [aaReport]);
 
-      const handleAcknowledgeVersion = (alert: BenchmarkVersionAlert) => {
+      const handleAcknowledgeVersion = async (alert: BenchmarkVersionAlert) => {
         const next = writeTrackedBenchmarkVersion(
           activeSpreadsheetId,
           alert.key,
@@ -435,6 +556,65 @@ export const BenchmarkVersionAndRemovedSection: React.FC<BenchmarkVersionAndRemo
           }
         );
         setTrackedVersions(next);
+
+        if (
+          alert.reasonType === 'version_bump' &&
+          isSheetsConnected &&
+          accessToken &&
+          activeSpreadsheetId &&
+          rawRows &&
+          layout
+        ) {
+          let hasLabelUpdates = false;
+          try {
+            const plan = planBenchmarkVersionMigration({
+              alert,
+              rawRows,
+              layout,
+              valsReport,
+              aaReport,
+              clearStaleRows: false,
+            });
+            hasLabelUpdates = plan.sourcesLabelUpdates.length > 0;
+          } catch {
+            hasLabelUpdates = false;
+          }
+          if (!hasLabelUpdates) return;
+
+          setBusyKey(`ack:${alert.id}`);
+          try {
+            const result = await executeBenchmarkVersionMigration({
+              spreadsheetId: activeSpreadsheetId,
+              sheetId: activeSheetId,
+              sheetTitle: activeSheetTitle,
+              accessToken,
+              alert,
+              valsReport,
+              aaReport,
+              archiveOldValues: false,
+              clearStaleRows: false,
+              updateSourcesLabels: true,
+            });
+            setTrackedVersions(readTrackedBenchmarkVersions(activeSpreadsheetId));
+            await onRefreshFromSheets(activeSpreadsheetId);
+            if (result.updatedLabelCount > 0) {
+              onWriteSuccess(
+                lang === 'de'
+                  ? `${alert.labelDe} auf ${alert.liveVersion} bestätigt (Sheet-Label aktualisiert).`
+                  : `${alert.labelEn} confirmed as ${alert.liveVersion} (Sheet label updated).`
+              );
+            }
+          } catch (err) {
+            if (err instanceof GoogleSheetsApiError && err.status === 401) {
+              onSheetsAuthExpired?.();
+            }
+            onWriteError(
+              err instanceof Error ? err.message : 'Failed to update version label in Sheet.'
+            );
+          } finally {
+            setBusyKey(null);
+          }
+        }
       };
 
       const handleOpenMigrationDialog = (alert: BenchmarkVersionAlert) => {
@@ -467,8 +647,8 @@ export const BenchmarkVersionAndRemovedSection: React.FC<BenchmarkVersionAndRemo
           if (result.archivedCount > 0) {
             summaryParts.push(
               lang === 'de'
-                ? `${result.archivedCount} Werte in Spalte ${result.archiveColLetter} (${result.archiveHeader}) archiviert`
-                : `archived ${result.archivedCount} values into col ${result.archiveColLetter} (${result.archiveHeader})`
+                ? `${result.archivedCount} Werte in „${result.archiveHeader}“ archiviert`
+                : `archived ${result.archivedCount} values into "${result.archiveHeader}"`
             );
           }
           if (result.clearedCount > 0) {
@@ -481,24 +661,18 @@ export const BenchmarkVersionAndRemovedSection: React.FC<BenchmarkVersionAndRemo
           if (result.updatedLabelCount > 0) {
             summaryParts.push(
               lang === 'de'
-                ? `${result.updatedLabelCount} Sources-&-Notes-Label auf ${activeMigrationAlert.liveVersion} aktualisiert`
-                : `updated ${result.updatedLabelCount} Sources & Notes label(s) to ${activeMigrationAlert.liveVersion}`
+                ? `${result.updatedLabelCount} Label auf ${activeMigrationAlert.liveVersion}`
+                : `${result.updatedLabelCount} label(s) to ${activeMigrationAlert.liveVersion}`
             );
           }
-          const bridgeHint =
-            result.archivedCount > 0
-              ? lang === 'de'
-                ? ' Anschließend kannst du die neuen Scores übernehmen und unter „Imputation“ die neue Archiv-Brücke neu fitten.'
-                : ' Next you can apply the new scores and re-fit the archive bridge under Imputation.'
-              : '';
           onWriteSuccess(
             lang === 'de'
               ? `${activeMigrationAlert.labelDe} auf ${activeMigrationAlert.liveVersion} umgestellt${
                   summaryParts.length > 0 ? `: ${summaryParts.join(', ')}` : ''
-                }.${bridgeHint}`
+                }.`
               : `${activeMigrationAlert.labelEn} migrated to ${activeMigrationAlert.liveVersion}${
                   summaryParts.length > 0 ? `: ${summaryParts.join(', ')}` : ''
-                }.${bridgeHint}`
+                }.`
           );
         } catch (err) {
           if (err instanceof GoogleSheetsApiError && err.status === 401) {
@@ -526,8 +700,8 @@ export const BenchmarkVersionAndRemovedSection: React.FC<BenchmarkVersionAndRemo
           await onRefreshFromSheets(activeSpreadsheetId);
           onWriteSuccess(
             lang === 'de'
-              ? `Zelle ${item.colLetter}${item.sheetRowNumber} (${item.displayName}) geleert.`
-              : `Cleared cell ${item.colLetter}${item.sheetRowNumber} (${item.displayName}).`
+              ? `Zeile #${item.sheetRowNumber} (${item.displayName}) geleert.`
+              : `Cleared row #${item.sheetRowNumber} (${item.displayName}).`
           );
         } catch (err) {
           if (err instanceof GoogleSheetsApiError && err.status === 401) {
@@ -578,19 +752,17 @@ export const BenchmarkVersionAndRemovedSection: React.FC<BenchmarkVersionAndRemo
         setKeptKeys(removeKeptRemovedKey(activeSpreadsheetId, itemKey));
       };
 
-      if (
-        liveVersionBadges.length === 0 &&
-        versionAlerts.length === 0 &&
-        allRemovedEntries.length === 0 &&
-        relevantUnderReview.length === 0
-      ) {
+      const hasInlineBar =
+        !hideLiveVersionsBar &&
+        (liveVersionBadges.length > 0 || relevantUnderReview.length > 0);
+      if (!hasInlineBar && versionAlerts.length === 0 && allRemovedEntries.length === 0) {
         return null;
       }
 
       return (
         <div className="space-y-1.5">
           {/* Compact Live Versions & Archive Bridges Bar */}
-          {(liveVersionBadges.length > 0 || archiveSummaryText || relevantUnderReview.length > 0) && (
+          {!hideLiveVersionsBar && (liveVersionBadges.length > 0 || archiveSummaryText || relevantUnderReview.length > 0) && (
             <div className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 flex flex-wrap items-center justify-between gap-2 text-[11px]">
               <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                 <span className="font-semibold text-slate-600 dark:text-slate-400">
@@ -676,10 +848,15 @@ export const BenchmarkVersionAndRemovedSection: React.FC<BenchmarkVersionAndRemo
                 )}
                 <button
                   type="button"
-                  onClick={() => handleAcknowledgeVersion(alert)}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-amber-400/80 dark:border-amber-700 bg-white/80 dark:bg-slate-900/60 hover:bg-amber-100/70 dark:hover:bg-amber-900/40 text-amber-900 dark:text-amber-200 text-xs font-medium cursor-pointer"
+                  disabled={busyKey === `ack:${alert.id}`}
+                  onClick={() => void handleAcknowledgeVersion(alert)}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-amber-400/80 dark:border-amber-700 bg-white/80 dark:bg-slate-900/60 hover:bg-amber-100/70 dark:hover:bg-amber-900/40 text-amber-900 dark:text-amber-200 text-xs font-medium cursor-pointer disabled:opacity-60"
                 >
-                  <Check className="w-3.5 h-3.5" />
+                  {busyKey === `ack:${alert.id}` ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Check className="w-3.5 h-3.5" />
+                  )}
                   <span>{lang === 'de' ? 'Als aktuell bestätigen' : 'Mark current'}</span>
                 </button>
               </div>
@@ -783,17 +960,13 @@ export const BenchmarkVersionAndRemovedSection: React.FC<BenchmarkVersionAndRemo
                           {item.sourceBadge}
                         </span>
                         <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
-                          {item.colLetter}
-                          {item.sheetRowNumber}
+                          #{item.sheetRowNumber}
                         </span>
                         <span className="font-semibold text-slate-900 dark:text-white truncate">
                           {item.displayName}
                         </span>
                         <span className="font-mono text-rose-700 dark:text-rose-400 font-bold shrink-0">
                           {item.currentScore}
-                        </span>
-                        <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate hidden md:inline">
-                          · {item.reason}
                         </span>
                       </div>
 
@@ -848,8 +1021,7 @@ export const BenchmarkVersionAndRemovedSection: React.FC<BenchmarkVersionAndRemo
                               className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400"
                             >
                               <span className="truncate">
-                                [{item.sourceBadge}] {item.colLetter}
-                                {item.sheetRowNumber} · {item.displayName} ({item.currentScore})
+                                [{item.sourceBadge}] #{item.sheetRowNumber} · {item.displayName} ({item.currentScore})
                               </span>
                               <button
                                 type="button"
@@ -920,20 +1092,11 @@ export const BenchmarkVersionAndRemovedSection: React.FC<BenchmarkVersionAndRemo
                           <div className="font-semibold text-slate-900 dark:text-white">
                             {migrationPlan.existingArchiveColIndex !== null
                               ? lang === 'de'
-                                ? `Fehlende Werte in bestehende Archivspalte ${migrationPlan.insertAtColLetter} („${migrationPlan.archiveHeader}“) ergänzen (${migrationPlan.rowsToCopyToArchive.length} Zellen)`
-                                : `Fill missing cells in existing archive column ${migrationPlan.insertAtColLetter} ("${migrationPlan.archiveHeader}") (${migrationPlan.rowsToCopyToArchive.length} cells)`
+                                ? `Archiv „${migrationPlan.archiveHeader}“ ergänzen (${migrationPlan.rowsToCopyToArchive.length})`
+                                : `Fill archive "${migrationPlan.archiveHeader}" (${migrationPlan.rowsToCopyToArchive.length})`
                               : lang === 'de'
-                              ? `Neue Archivspalte ${migrationPlan.insertAtColLetter} („${migrationPlan.archiveHeader}“) einfügen & ${migrationPlan.rowsToCopyToArchive.length} Raw-Werte sichern`
-                              : `Insert new archive column ${migrationPlan.insertAtColLetter} ("${migrationPlan.archiveHeader}") & archive ${migrationPlan.rowsToCopyToArchive.length} Raw values`}
-                          </div>
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                            {migrationPlan.existingArchiveColIndex === null && migrationPlan.requiresColumnInsert
-                              ? lang === 'de'
-                                ? `Wird direkt in „${migrationPlan.archiveGroupTitle}“ einsortiert; nachfolgende Spalten und Standardformeln rücken automatisch mit. Die Imputation bindet die Archivspalte anschließend automatisch ein.`
-                                : `Inserted directly into "${migrationPlan.archiveGroupTitle}"; downstream columns and standard formulas shift automatically. Imputation automatically uses the archive column afterwards.`
-                              : lang === 'de'
-                              ? 'Bereits archivierte Zellen werden niemals überschrieben. Die Imputation bindet die Archivspalte anschließend automatisch ein.'
-                              : 'Already archived cells are never overwritten. Imputation automatically uses the archive column afterwards.'}
+                              ? `Archivspalte „${migrationPlan.archiveHeader}“ anlegen (${migrationPlan.rowsToCopyToArchive.length} Werte)`
+                              : `Create archive "${migrationPlan.archiveHeader}" (${migrationPlan.rowsToCopyToArchive.length} values)`}
                           </div>
                         </div>
                       </label>
@@ -949,13 +1112,8 @@ export const BenchmarkVersionAndRemovedSection: React.FC<BenchmarkVersionAndRemo
                           <div className="min-w-0">
                             <div className="font-semibold text-slate-900 dark:text-white">
                               {lang === 'de'
-                                ? `${migrationPlan.staleRawRowsToClear.length} nicht mehr in ${activeMigrationAlert.liveVersion} enthaltene Werte aus ${migrationPlan.rawColLetter} (Raw) leeren`
-                                : `Clear ${migrationPlan.staleRawRowsToClear.length} values from ${migrationPlan.rawColLetter} (Raw) no longer in ${activeMigrationAlert.liveVersion}`}
-                            </div>
-                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                              {lang === 'de'
-                                ? 'Unveröffentlichte 🔮-Modelle bleiben unberührt.'
-                                : 'Unreleased 🔮 rumor rows are untouched.'}
+                                ? `${migrationPlan.staleRawRowsToClear.length} Alt-Werte in Raw leeren`
+                                : `Clear ${migrationPlan.staleRawRowsToClear.length} stale Raw values`}
                             </div>
                           </div>
                         </label>
@@ -972,13 +1130,13 @@ export const BenchmarkVersionAndRemovedSection: React.FC<BenchmarkVersionAndRemo
                           <div className="min-w-0">
                             <div className="font-semibold text-slate-900 dark:text-white">
                               {lang === 'de'
-                                ? `Versionslabel in „Sources & Notes“ auf ${activeMigrationAlert.liveVersion} aktualisieren (${migrationPlan.sourcesLabelUpdates.length} Zelle${migrationPlan.sourcesLabelUpdates.length === 1 ? '' : 'n'})`
-                                : `Update version label in "Sources & Notes" to ${activeMigrationAlert.liveVersion} (${migrationPlan.sourcesLabelUpdates.length} cell${migrationPlan.sourcesLabelUpdates.length === 1 ? '' : 's'})`}
+                                ? `Versionslabel auf ${activeMigrationAlert.liveVersion} (${migrationPlan.sourcesLabelUpdates.length})`
+                                : `Version label to ${activeMigrationAlert.liveVersion} (${migrationPlan.sourcesLabelUpdates.length})`}
                             </div>
                             <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono break-all">
                               {migrationPlan.sourcesLabelUpdates
                                 .slice(0, 2)
-                                .map((u) => `${u.colLetter}${u.rowNumber1Based}: „${u.before}“ → „${u.after}“`)
+                                .map((u) => `„${u.before}“ → „${u.after}“`)
                                 .join(' · ')}
                               {migrationPlan.sourcesLabelUpdates.length > 2
                                 ? ` (+${migrationPlan.sourcesLabelUpdates.length - 2})`
@@ -997,8 +1155,7 @@ export const BenchmarkVersionAndRemovedSection: React.FC<BenchmarkVersionAndRemo
                             className="px-2.5 py-1 flex items-center justify-between gap-2"
                           >
                             <span className="truncate min-w-0">
-                              {migrationPlan.rawColLetter}
-                              {row.sheetRowNumber} · {row.displayName}
+                              #{row.sheetRowNumber} · {row.displayName}
                             </span>
                             <span className="font-mono text-rose-600 dark:text-rose-400 shrink-0">
                               {row.value} → ∅

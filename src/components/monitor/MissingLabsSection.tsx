@@ -9,10 +9,9 @@ import {
   Loader2,
   RotateCcw,
   Save,
-  ShieldCheck,
-  Sparkles,
   X,
 } from 'lucide-react';
+import { CheckerRunButton, CheckerSourcesBar } from './CheckerRowPrimitives';
 import { LabEntry, ModelRecord, SheetColumnLayout } from '../../types';
 import { Language } from '../../utils/i18n';
 import { expandCompanyLookupCandidates, getCompanyMeta } from '../../data/companies';
@@ -557,6 +556,31 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = React.memo(
     );
   }, [models, lookupMap, ecosystemLabIndex]);
 
+  const totalTrackedLabs = useMemo(() => {
+    const keys = new Set<string>();
+    for (const m of models) {
+      if (m.isFuture || !m.hasConcreteReleaseDate || !m.releaseDate || m.releaseDate < '2025-01-01') {
+        continue;
+      }
+      if (!hasAnyBenchmarkScore(m)) continue;
+      const companyName = (m.companyName || '').trim();
+      if (!companyName) continue;
+      const low = companyName.toLowerCase();
+      if (
+        low === 'unknown' ||
+        low === 'human' ||
+        low === 'unbekannt' ||
+        low === 'tba' ||
+        low === 'tbd' ||
+        /\b(stealth|codename|suspected|mystery|unreleased|anonymous|cloaked|tarnname)\b/i.test(low)
+      ) {
+        continue;
+      }
+      keys.add(low);
+    }
+    return keys.size;
+  }, [models]);
+
   const IGNORED_LABS_STORAGE_KEY = 'science-ai-charts:ignored-missing-labs-v1';
   const [ignoredLabsMap, setIgnoredLabsMap] = useState<Record<string, string>>(() => {
     try {
@@ -885,44 +909,40 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = React.memo(
   const lookupRangeLabel =`${colCompanyLetter}:${colFlagLetter}`;
 
   return (
-    <div className="space-y-1.5">
-      <div
-        className={`px-2.5 py-1.5 rounded-lg border flex flex-wrap items-center justify-between gap-2 ${
-          visibleMissingLabs.length > 0
-            ? 'border-indigo-300 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/25'
-            : 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/25'
-        }`}
-      >
+    <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 overflow-hidden w-full min-w-0 max-w-full">
+      <div className="px-2.5 py-2 bg-slate-50/90 dark:bg-slate-900/90 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-1.5 sm:gap-2 min-w-0 max-w-full">
         <button
           type="button"
           onClick={() => setIsExpanded((prev) => !prev)}
           className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer"
         >
-          {visibleMissingLabs.length > 0 ? (
-            isExpanded ? (
-              <ChevronDown className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-            ) : (
-              <ChevronRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-            )
+          {isExpanded ? (
+            <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
           ) : (
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
           )}
-          <Building2 className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
-          <span className="text-xs font-bold text-slate-900 dark:text-white leading-snug sm:whitespace-nowrap">
+          <Building2
+            className={`w-3.5 h-3.5 shrink-0 ${
+              visibleMissingLabs.length === 0
+                ? 'text-emerald-600 dark:text-emerald-400'
+                : 'text-indigo-600 dark:text-indigo-400'
+            }`}
+          />
+          <span className="text-xs font-bold text-slate-900 dark:text-white leading-snug truncate">
             {lang === 'de'
-              ? `Fehlende Labore (${lookupRangeLabel} & Ökosystem)`
-              : `Missing Labs (${lookupRangeLabel} & Ecosystem)`}
+              ? 'Fehlende Labore & Ökosystem'
+              : 'Missing Labs & Ecosystem'}
           </span>
         </button>
 
-        <div className="flex items-center gap-1.5 font-mono tabular-nums text-[11px] shrink-0 flex-wrap">
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:ml-auto font-mono tabular-nums text-[10px] min-w-0 max-w-full shrink-0">
           {missingLookupCount > 0 && (
-            <span className="px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-900/60 text-blue-800 dark:text-blue-300 font-bold">
+            <span className="px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold whitespace-nowrap">
               {missingLookupCount} {lang === 'de' ? 'Zuordnung fehlt' : 'missing lookup'}
             </span>
           )}
           {missingEcosystemCount > 0 && (
-            <span className="px-1.5 py-0.5 rounded bg-purple-100 dark:bg-purple-900/60 text-purple-800 dark:text-purple-300 font-bold">
+            <span className="px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold whitespace-nowrap">
               {missingEcosystemCount} {lang === 'de' ? 'Ökosystem fehlt' : 'missing ecosystem'}
             </span>
           )}
@@ -930,7 +950,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = React.memo(
             <button
               type="button"
               onClick={() => setShowIgnoredLabs((prev) => !prev)}
-              className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-700 font-bold cursor-pointer"
+              className="px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-700 font-bold cursor-pointer whitespace-nowrap"
               title={
                 lang === 'de'
                   ? 'Ignorierte Labore anzeigen / wiederherstellen'
@@ -940,45 +960,35 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = React.memo(
               {ignoredLabEntries.length} ign.
             </button>
           )}
-          {visibleMissingLabs.length === 0 ? (
-            <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 font-bold">
-              OK
-            </span>
-          ) : (
-            apiAvailable && (
-              <button
-                type="button"
-                disabled={isResearching}
-                onClick={() => void handleResearchAll()}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-violet-600 hover:bg-violet-700 disabled:bg-violet-400 text-white font-sans text-[11px] font-semibold cursor-pointer disabled:cursor-wait"
-                title={
-                  lang === 'de'
-                    ? 'Domain, Länderflagge, Land, Gruppe & Parameterklasse für fehlende Labore automatisch per Web-Suche & KI vorschlagen'
-                    : 'Automatically suggest domain, country flag, country, group & size tier via web search & AI'
-                }
-              >
-                {isResearching ? (
-                  <Loader2 className="w-3 h-3" />
-                ) : (
-                  <Sparkles className="w-3 h-3" />
-                )}
-                <span>
-                  {isResearching
-                    ? lang === 'de'
-                      ? 'Recherchiere…'
-                      : 'Researching…'
-                    : lang === 'de'
-                    ? 'Mit KI ausfüllen'
-                    : 'Fill with AI'}
-                </span>
-              </button>
-            )
-          )}
+          <span
+            className={`px-1.5 py-0.5 rounded font-bold whitespace-nowrap ${
+              visibleMissingLabs.length === 0
+                ? 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300'
+                : 'bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+            }`}
+          >
+            {Math.max(0, totalTrackedLabs - visibleMissingLabs.length)}/{totalTrackedLabs} OK
+          </span>
+          <CheckerRunButton
+            lang={lang}
+            isRunning={isResearching}
+            disabled={!apiAvailable || !accessToken || visibleMissingLabs.length === 0}
+            title={
+              !accessToken
+                ? lang === 'de'
+                  ? 'Bitte zuerst mit Google anmelden'
+                  : 'Sign in with Google first'
+                : lang === 'de'
+                ? 'Domain, Länderflagge, Land, Gruppe & Parameterklasse für fehlende Labore vorschlagen'
+                : 'Suggest domain, country flag, country, group & size tier for missing labs'
+            }
+            onClick={() => void handleResearchAll()}
+          />
         </div>
       </div>
 
       {showIgnoredLabs && ignoredLabEntries.length > 0 && (
-        <div className="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 space-y-1.5">
+        <div className="px-2.5 py-2 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 space-y-1.5">
           <div className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
             {lang === 'de'
               ? 'Dauerhaft ignorierte Labore (Klick hebt Ignorier-Status wieder auf):'
@@ -1002,14 +1012,26 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = React.memo(
       )}
 
       {researchError && (
-        <div className="flex items-start gap-2 px-2.5 py-1.5 rounded-lg border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200 text-xs">
+        <div className="flex items-start gap-2 px-2.5 py-1.5 border-t border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200 text-xs">
           <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
           <span>{researchError}</span>
         </div>
       )}
 
       {isExpanded && visibleMissingLabs.length > 0 && (
-        <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+        <div className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 overflow-hidden">
+          <CheckerSourcesBar
+            lang={lang}
+            sources={[
+              {
+                label:
+                  lang === 'de'
+                    ? 'Google Sheets (Lookup- & Ökosystem-Tab)'
+                    : 'Google Sheets (Lookup & Ecosystem tabs)',
+              },
+              { label: 'Gemini' },
+            ]}
+          />
           <div className="divide-y divide-slate-200/80 dark:divide-slate-800/80 max-h-[55dvh] sm:max-h-[420px] overflow-y-auto overscroll-contain">
             {visibleMissingLabs.map((lab) => {
               const d = drafts[lab.key];
@@ -1042,7 +1064,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = React.memo(
                       )}
                       {lab.missingInLookup && (
                         <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-blue-100 dark:bg-blue-900/60 text-blue-800 dark:text-blue-300">
-                          {lang === 'de' ? `Zuordnung ${lookupRangeLabel} fehlt` : `Missing ${lookupRangeLabel}`}
+                          {lang === 'de' ? 'Zuordnung fehlt' : 'Missing lookup'}
                         </span>
                       )}
                       {lab.missingInEcosystem && (
@@ -1064,7 +1086,7 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = React.memo(
                             onChange={(e) => updateDraft(lab.key, { writeLookup: e.target.checked })}
                             className="rounded border-slate-300 text-blue-600 cursor-pointer"
                           />
-                          <span>{lang === 'de' ? `In ${lookupRangeLabel}` : `To ${lookupRangeLabel}`}</span>
+                          <span>{lang === 'de' ? 'Zuordnung' : 'Lookup'}</span>
                         </label>
                       )}
                       {lab.missingInEcosystem && (

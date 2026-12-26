@@ -10,20 +10,21 @@ import {
   isPaidApiConsoleChatLink,
 } from '../src/utils/priceFormat.ts';
 import {
+  createInteractionWithThinkingFallback,
   extractJsonObject,
   getOptionalGeminiClient,
+  isGeminiModelCoolingDown,
+  RESEARCH_GEMINI_MODELS,
+  RESEARCH_THINKING_LEVELS,
+  RESEARCH_THINKING_TIMEOUTS_MS,
   sanitizeHttpUrl,
 } from './utils/geminiPolicy.ts';
 
 /**
- * Free-tier Gemini models for Stage 2 ambiguous-row research via `ai.interactions.create`.
- * Strictly NO Google Search Grounding (project policy).
+ * Free-tier Gemini research models for Stage 2 ambiguous-row research via `ai.interactions.create`.
+ * Strictly NO Google Search Grounding and NO flash-lite fallback (project policy).
  */
-const AUDIT_GEMINI_MODELS = [
-  'gemini-helium',
-  'gemini-4-hydrogen',
-  'gemini-3.5-flash-lite',
-] as const;
+const AUDIT_GEMINI_MODELS = RESEARCH_GEMINI_MODELS;
 
 interface RuleMatch {
   verdict: ChatLinkAuditVerdict;
@@ -40,8 +41,90 @@ interface OpenRouterCatalogEntry {
   promptPrice?: string;
 }
 
+interface ModelsDevContextEntry {
+  provider: string;
+  id: string;
+  name: string;
+  openWeights?: boolean;
+  inputCost?: number;
+  outputCost?: number;
+}
+
 let cachedOpenRouterCatalog: { fetchedAt: number; entries: OpenRouterCatalogEntry[] } | null = null;
+let cachedModelsDevCatalog: { fetchedAt: number; byNorm: Map<string, ModelsDevContextEntry> } | null = null;
 const OPENROUTER_CACHE_TTL_MS = 10 * 60_000;
+const MODELS_DEV_CACHE_TTL_MS = 60 * 60_000;
+
+async function fetchModelsDevCatalog(): Promise<Map<string, ModelsDevContextEntry>> {
+  if (
+    cachedModelsDevCatalog &&
+    Date.now() - cachedModelsDevCatalog.fetchedAt < MODELS_DEV_CACHE_TTL_MS
+  ) {
+    return cachedModelsDevCatalog.byNorm;
+  }
+  const byNorm = new Map<string, ModelsDevContextEntry>();
+  try {
+    const res = await fetch('https://models.dev/api.json', {
+      signal: AbortSignal.timeout(10_000),
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': 'Science-AI-Charts/1.0',
+      },
+    });
+    if (!res.ok) return byNorm;
+    const json = (await res.json()) as Record<
+      string,
+      {
+        models?: Record<
+          string,
+          {
+            id?: string;
+            name?: string;
+            open_weights?: boolean;
+            cost?: { input?: number; output?: number };
+          }
+        >;
+      }
+    >;
+    for (const [provider, provObj] of Object.entries(json || {})) {
+      if (!provObj?.models || typeof provObj.models !== 'object') continue;
+      for (const [modelKey, model] of Object.entries(provObj.models)) {
+        const name = String(model?.name || model?.id || modelKey).trim();
+        const norm = name.toLowerCase().replace(/[^a-z0-9]+/g, '');
+        if (norm.length < 3 || byNorm.has(norm)) continue;
+        byNorm.set(norm, {
+          provider,
+          id: String(model?.id || modelKey),
+          name,
+          openWeights: typeof model?.open_weights === 'boolean' ? model.open_weights : undefined,
+          inputCost: typeof model?.cost?.input === 'number' ? model.cost.input : undefined,
+          outputCost: typeof model?.cost?.output === 'number' ? model.cost.output : undefined,
+        });
+      }
+    }
+    cachedModelsDevCatalog = { fetchedAt: Date.now(), byNorm };
+  } catch {
+    // Non-fatal
+  }
+  return byNorm;
+}
+
+function findModelsDevContext(
+  row: ChatLinkAuditInputRow,
+  byNorm: Map<string, ModelsDevContextEntry>
+): string {
+  if (byNorm.size === 0) return '';
+  const normName = row.displayName.toLowerCase().replace(/[^a-z0-9]+/g, '');
+  if (normName.length < 3) return '';
+  const exact = byNorm.get(normName);
+  if (exact) {
+    const ow = exact.openWeights === true ? 'open_weights' : exact.openWeights === false ? 'closed_weights' : '';
+    const cost =
+      typeof exact.inputCost === 'number' ? `in=${exact.inputCost}/out=${exact.outputCost ?? '?'}` : '';
+    return `models.dev (${exact.provider}/${exact.id}${ow ? `, ${ow}` : ''}${cost ? `, ${cost}` : ''})`;
+  }
+  return '';
+}
 
 async function fetchOpenRouterCatalog(): Promise<OpenRouterCatalogEntry[]> {
   if (
@@ -436,7 +519,8 @@ interface RawGeminiDecision {
 
 async function runStage2GeminiResearch(
   ambiguousRows: ChatLinkAuditInputRow[],
-  openRouterCatalog: OpenRouterCatalogEntry[]
+  openRouterCatalog: OpenRouterCatalogEntry[],
+  modelsDevCatalog: Map<string, ModelsDevContextEntry>
 ): Promise<{
   decisions: Map<number, RuleMatch>;
   modelUsed?: string;
@@ -459,6 +543,7 @@ async function runStage2GeminiResearch(
 
   const rowBlocks = ambiguousRows.map((r) => {
     const orContext = findOpenRouterContext(r, openRouterCatalog);
+    const mdContext = findModelsDevContext(r, modelsDevCatalog);
     return {
       sheetRowNumber: r.sheetRowNumber,
       displayName: r.displayName,
@@ -467,6 +552,7 @@ async function runStage2GeminiResearch(
       currentChatLink: r.currentChatLink,
       storyline: (r.storyline || '').slice(0, 220),
       openRouterInfo: orContext || undefined,
+      modelsDevInfo: mdContext || undefined,
     };
   });
 
@@ -509,22 +595,24 @@ async function runStage2GeminiResearch(
 
   let lastErr: string | null = null;
 
-  for (const modelName of AUDIT_GEMINI_MODELS) {
+  const candidateModels = AUDIT_GEMINI_MODELS.filter((m) => !isGeminiModelCoolingDown(m));
+
+  for (const modelName of candidateModels) {
     try {
-      const interaction = await ai.interactions.create({
+      const { interaction } = await createInteractionWithThinkingFallback({
+        ai,
         model: modelName,
         input: prompt,
         system_instruction:
           'You are a meticulous AI product historian. Return strictly valid JSON matching the requested schema. Be conservative: never falsely claim a paid-only or API-only model had a free consumer chat.',
-        generation_config: {
-          thinking_level: 'low',
-        },
         response_format: {
           type: 'text',
           mime_type: 'application/json',
           schema: STAGE2_RESPONSE_SCHEMA as unknown as Record<string, unknown>,
         },
-        store: false,
+        thinkingLevels: [...RESEARCH_THINKING_LEVELS],
+        timeoutsMs: RESEARCH_THINKING_TIMEOUTS_MS,
+        label: `ChatLinkAudit (${modelName})`,
       });
 
       const rawText = interaction.output_text || '';
@@ -650,8 +738,11 @@ export async function auditHistoricalChatLinks(
   const stage2Decisions = new Map<number, RuleMatch>();
 
   if (ambiguousRows.length > 0) {
-    const catalog = await fetchOpenRouterCatalog();
-    const res = await runStage2GeminiResearch(ambiguousRows, catalog);
+    const [catalog, modelsDevCatalog] = await Promise.all([
+      fetchOpenRouterCatalog(),
+      fetchModelsDevCatalog(),
+    ]);
+    const res = await runStage2GeminiResearch(ambiguousRows, catalog, modelsDevCatalog);
     stage2ModelUsed = res.modelUsed;
     warnings = res.warnings;
     for (const [k, v] of res.decisions.entries()) {

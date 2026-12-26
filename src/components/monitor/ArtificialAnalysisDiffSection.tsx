@@ -329,9 +329,7 @@ export const ArtificialAnalysisDiffSection: React.FC<ArtificialAnalysisDiffSecti
                         {lang === 'de' ? 'Ziel / Aktion' : 'Target / Action'}
                       </th>
                       <th className="py-1 px-2">
-                        {lang === 'de'
-                          ? 'Indizes (Spalten D–I)'
-                          : 'Metrics (Cols D–I)'}
+                        {lang === 'de' ? 'Indizes' : 'Metrics'}
                       </th>
                     </tr>
                   </thead>
@@ -441,8 +439,8 @@ export const ArtificialAnalysisDiffSection: React.FC<ArtificialAnalysisDiffSecti
                                   </option>
                                   <option value={IGNORE_OPTION_VALUE}>
                                     {lang === 'de'
-                                      ? '🚫 Ignorieren (nicht mehr fragen)'
-                                      : "🚫 Ignore (don't ask again)"}
+                                      ? 'Ignorieren (nicht mehr fragen)'
+                                      : "Ignore (don't ask again)"}
                                   </option>
                                   {getPickerOptionsForRow(item).map((opt) => (
                                     <option key={opt.id} value={opt.sheetRowNumber}>
@@ -499,11 +497,11 @@ export const ArtificialAnalysisDiffSection: React.FC<ArtificialAnalysisDiffSecti
                                     className="px-1 py-0.2 rounded text-[10px] font-mono font-bold bg-sky-100 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300"
                                     title={
                                       lang === 'de'
-                                        ? 'Exakt über Spalte AH zugeordnet'
-                                        : 'Matched via Column AH exact AA name'
+                                        ? 'Exakt über AA-Namen zugeordnet'
+                                        : 'Matched via exact AA name'
                                     }
                                   >
-                                    AH
+                                    AA
                                   </span>
                                 )}
                                 {isManuallyMapped && (
@@ -541,8 +539,8 @@ export const ArtificialAnalysisDiffSection: React.FC<ArtificialAnalysisDiffSecti
                                           ? 'Lädt…'
                                           : 'Loading…'
                                         : lang === 'de'
-                                        ? '🔮→🚀 Migrieren'
-                                        : '🔮→🚀 Migrate'}
+                                        ? 'Migrieren'
+                                        : 'Migrate'}
                                     </span>
                                   </button>
                                 )}

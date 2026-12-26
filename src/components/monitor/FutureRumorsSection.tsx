@@ -14,7 +14,9 @@ import {
   GitCompareArrows,
   Trash2,
   EyeOff,
+  HelpCircle,
 } from 'lucide-react';
+import { CheckerRunButton } from './CheckerRowPrimitives';
 import { ModelRecord, SheetColumnLayout } from '../../types';
 import {
   FutureRumorConfidence,
@@ -337,14 +339,14 @@ const FutureDiffRowCard: React.FC<FutureDiffRowCardProps> = React.memo(
                 <input
                   type="url"
                   value={upd.proposedChatUrl ?? ''}
-                  placeholder="Chat URL (AF)"
+                  placeholder="Chat URL"
                   onChange={(e) => onFieldChange(upd.id, 'proposedChatUrl', e.target.value)}
                   className="px-1.5 py-0.5 text-[11px] font-mono bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100"
                 />
                 <input
                   type="url"
                   value={upd.proposedApiUrl ?? ''}
-                  placeholder="API URL (AG)"
+                  placeholder="API URL"
                   onChange={(e) => onFieldChange(upd.id, 'proposedApiUrl', e.target.value)}
                   className="px-1.5 py-0.5 text-[11px] font-mono bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100"
                 />
@@ -435,8 +437,8 @@ const FutureNewModelCard: React.FC<FutureNewModelCardProps> = React.memo(
                 placeholder={isDe ? 'DE € (frei)' : 'DE € (free)'}
                 title={
                   isDe
-                    ? 'Geschätzter DE-Monatspreis (Spalte AJ, leer = kostenlos)'
-                    : 'Estimated DE monthly price (Col AJ, blank = free)'
+                    ? 'Geschätzter DE-Monatspreis (leer = kostenlos)'
+                    : 'Estimated DE monthly price (blank = free)'
                 }
                 className="px-1.5 py-0.5 text-[11px] font-mono bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/70 rounded text-emerald-800 dark:text-emerald-200 w-24"
                 aria-label={isDe ? 'Geschätzter DE-Preis' : 'Estimated DE price'}
@@ -448,8 +450,8 @@ const FutureNewModelCard: React.FC<FutureNewModelCardProps> = React.memo(
                 placeholder={isDe ? 'US $ (frei)' : 'US $ (free)'}
                 title={
                   isDe
-                    ? 'Geschätzter US-Monatspreis (Spalte AK, leer = kostenlos)'
-                    : 'Estimated US monthly price (Col AK, blank = free)'
+                    ? 'Geschätzter US-Monatspreis (leer = kostenlos)'
+                    : 'Estimated US monthly price (blank = free)'
                 }
                 className="px-1.5 py-0.5 text-[11px] font-mono bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/70 rounded text-emerald-800 dark:text-emerald-200 w-24"
                 aria-label={isDe ? 'Geschätzter US-Preis' : 'Estimated US price'}
@@ -540,7 +542,7 @@ const FutureNewModelCard: React.FC<FutureNewModelCardProps> = React.memo(
                 <input
                   type="url"
                   value={item.chatUrl ?? ''}
-                  placeholder="Chat URL (AF)"
+                  placeholder="Chat URL"
                   onChange={(e) => onFieldChange(item.id, 'chatUrl', e.target.value)}
                   className="px-1.5 py-0.5 text-[11px] font-mono bg-cyan-50/50 dark:bg-cyan-950/25 border border-cyan-200/80 dark:border-cyan-800/60 rounded text-slate-800 dark:text-slate-100"
                   aria-label="Live Stealth Chat URL"
@@ -548,7 +550,7 @@ const FutureNewModelCard: React.FC<FutureNewModelCardProps> = React.memo(
                 <input
                   type="url"
                   value={item.apiUrl ?? ''}
-                  placeholder="API URL (AG)"
+                  placeholder="API URL"
                   onChange={(e) => onFieldChange(item.id, 'apiUrl', e.target.value)}
                   className="px-1.5 py-0.5 text-[11px] font-mono bg-cyan-50/50 dark:bg-cyan-950/25 border border-cyan-200/80 dark:border-cyan-800/60 rounded text-slate-800 dark:text-slate-100"
                   aria-label="Live Stealth API URL"
@@ -568,7 +570,7 @@ const FutureNewModelCard: React.FC<FutureNewModelCardProps> = React.memo(
               <div className="flex flex-wrap gap-1.5 text-[10px] text-slate-500 dark:text-slate-400">
                 {item.forecastBasis && (
                   <span className="px-1.5 py-0.5 rounded bg-violet-100/70 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300 font-medium">
-                    📈 {item.forecastBasis}
+                    {item.forecastBasis}
                   </span>
                 )}
                 {item.signals.map((sig, sIdx) => (
@@ -1017,58 +1019,49 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
 
 
     return (
-      <div className="rounded-lg border border-violet-200/80 dark:border-violet-900/60 bg-violet-50/40 dark:bg-violet-950/15 overflow-hidden">
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 overflow-hidden w-full min-w-0 max-w-full">
         {/* Section Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+        <div className="px-2.5 py-2 bg-slate-50/90 dark:bg-slate-900/90 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-1.5 sm:gap-2 min-w-0 max-w-full">
           <button
             type="button"
             onClick={() => setIsExpanded((prev) => !prev)}
-            className="flex items-center gap-2 text-left min-w-0 flex-1 cursor-pointer group"
+            className="flex items-center gap-1.5 text-left min-w-0 flex-1 cursor-pointer"
           >
             {isExpanded ? (
-              <ChevronDown className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0" />
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
             ) : (
-              <ChevronRight className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0" />
+              <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
             )}
-            <Sparkles className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0" />
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-violet-700 dark:group-hover:text-violet-300">
-                  {isDe ? 'Zukunfts-Modelle & Prognosen' : 'Future Models & Forecasts'}
-                </span>
-                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-violet-100 dark:bg-violet-900/50 text-violet-700 dark:text-violet-300">
-                  {existingFutureModels.length}
-                </span>
-              </div>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => void handleRunResearch()}
-            disabled={isResearching || isWriting}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold cursor-pointer disabled:opacity-55 shrink-0"
-          >
-            <RefreshCw className={`w-3.5 h-3.5`} />
-            <span>
-              {isResearching
-                ? isDe
-                  ? 'Recherchiere…'
-                  : 'Researching…'
-                : report
-                ? isDe
-                  ? 'Neu prüfen'
-                  : 'Re-check'
-                : isDe
-                ? 'Prüfen'
-                : 'Check'}
+            <Sparkles className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+            <span className="text-xs font-bold text-slate-900 dark:text-white leading-snug truncate">
+              {isDe ? 'Zukunfts-Modelle & Prognosen' : 'Future Models & Forecasts'}
             </span>
           </button>
+
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:ml-auto font-mono tabular-nums text-[10px] min-w-0 max-w-full shrink-0">
+            <span className="px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold whitespace-nowrap">
+              {existingFutureModels.length} {isDe ? 'überwacht' : 'tracked'}
+            </span>
+            <CheckerRunButton
+              lang={lang}
+              isRunning={isResearching}
+              disabled={!accessToken || isWriting}
+              title={
+                !accessToken
+                  ? isDe
+                    ? 'Bitte zuerst mit Google anmelden'
+                    : 'Sign in with Google first'
+                  : undefined
+              }
+              onClick={() => void handleRunResearch()}
+            />
+          </div>
         </div>
 
         {/* Expanded Body */}
         {isExpanded && (
-          <div className="px-3 pb-3 pt-1.5 border-t border-violet-200/70 dark:border-violet-900/50 space-y-2.5">
+          <div className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 min-w-0 max-w-full overflow-hidden">
+            <div className="p-2.5 space-y-2.5 min-w-0 max-w-full overflow-hidden">
             {/* Existing future models summary in Sheet (with Stealth highlight + safe row deletion) */}
             {existingFutureModels.length > 0 && (
               <div className="space-y-1.5">
@@ -1096,10 +1089,20 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
                             Stealth
                           </span>
                         )}
-                        <span>
-                          {m.flag} {m.displayName}
-                          {m.releaseDate ? ` ${m.releaseDate}` : ''}
-                          {m.sheetRowNumber ? ` #${m.sheetRowNumber}` : ''}
+                        <span className="inline-flex items-center gap-1">
+                          {m.flag && m.flag !== '🌐' ? (
+                            <span>{m.flag}</span>
+                          ) : !isStealth ? (
+                            <HelpCircle
+                              className="w-2.5 h-2.5 shrink-0 text-slate-400 dark:text-slate-500"
+                              aria-label={isDe ? 'Herkunft unbekannt' : 'Unknown origin'}
+                            />
+                          ) : null}
+                          <span>
+                            {m.displayName}
+                            {m.releaseDate ? ` ${m.releaseDate}` : ''}
+                            {m.sheetRowNumber ? ` #${m.sheetRowNumber}` : ''}
+                          </span>
                         </span>
                         {typeof m.sheetRowNumber === 'number' && (
                           <button
@@ -1464,6 +1467,7 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
                 )}
               </div>
             )}
+            </div>
           </div>
         )}
       </div>

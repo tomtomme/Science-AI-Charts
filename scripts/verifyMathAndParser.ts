@@ -1089,62 +1089,69 @@ runTest('Architecture column placement next to Reasoning Level, HF config & dete
   assert.equal(targetAfter.alreadyHasHeader, true);
   assert.equal(targetAfter.needsInsert, false);
 
-  // HF config.json classifier
-  assert.equal(
-    classifyHfConfigArchitecture(
-      { model_type: 'mixtral', num_local_experts: 8, num_experts_per_tok: 2 },
-      'mistralai/Mixtral-8x7B-v0.1'
-    )?.architecture,
-    'MoE'
+  // HF config.json classifier (4 orthogonal axes)
+  const mixtralRes = classifyHfConfigArchitecture(
+    { model_type: 'mixtral', num_local_experts: 8, num_experts_per_tok: 2 },
+    'mistralai/Mixtral-8x7B-v0.1'
   );
-  assert.equal(
-    classifyHfConfigArchitecture(
-      { model_type: 'deepseek_v3', n_routed_experts: 64, num_loops: 3 },
-      'thinkingmachines/Inkling-2-Mini'
-    )?.architecture,
-    'MoE-Looped'
+  assert.equal(mixtralRes?.routing, 'MoE');
+  assert.equal(mixtralRes?.depth, 'Standard');
+  assert.equal(mixtralRes?.decoding, 'AR');
+
+  const inklingHfRes = classifyHfConfigArchitecture(
+    { model_type: 'deepseek_v3', n_routed_experts: 64, num_loops: 3 },
+    'thinkingmachines/Inkling-2-Mini'
   );
-  assert.equal(
-    classifyHfConfigArchitecture(
-      {
-        model_type: 'gemma3',
-        text_config: { model_type: 'gemma3_text', num_hidden_layers: 48, hidden_size: 4096 },
-      },
-      'google/gemma-3-27b-it'
-    )?.architecture,
-    'Dense'
+  assert.equal(inklingHfRes?.routing, 'MoE');
+  assert.equal(inklingHfRes?.depth, 'Looped');
+  assert.equal(inklingHfRes?.decoding, 'AR');
+  assert.equal(inklingHfRes?.attention, 'MLA');
+
+  const gemma3HfRes = classifyHfConfigArchitecture(
+    {
+      model_type: 'gemma3',
+      text_config: { model_type: 'gemma3_text', num_hidden_layers: 48, hidden_size: 4096 },
+    },
+    'google/gemma-3-27b-it'
   );
-  assert.equal(
-    classifyHfConfigArchitecture(
-      { model_type: 'llama', num_hidden_layers: 24, hidden_size: 2048, recurrent_depth: 4 },
-      'example/Ouro-2.6B'
-    )?.architecture,
-    'Dense-Looped'
+  assert.equal(gemma3HfRes?.routing, 'Dense');
+  assert.equal(gemma3HfRes?.depth, 'Standard');
+  assert.equal(gemma3HfRes?.decoding, 'AR');
+  assert.equal(gemma3HfRes?.attention, 'Sparse');
+
+  const ouroHfRes = classifyHfConfigArchitecture(
+    { model_type: 'llama', num_hidden_layers: 24, hidden_size: 2048, recurrent_depth: 4 },
+    'example/Ouro-2.6B'
   );
+  assert.equal(ouroHfRes?.routing, 'Dense');
+  assert.equal(ouroHfRes?.depth, 'Looped');
+  assert.equal(ouroHfRes?.decoding, 'AR');
 
   // Deterministic rules: verified families resolve cleanly; undisclosed closed models return null
-  assert.equal(
-    resolveDeterministicArchitecture({
-      sheetRowNumber: 10,
-      displayName: 'Inkling 2 Mini',
-      companyName: 'Thinking Machines',
-    })?.architecture,
-    'MoE-Looped'
-  );
-  assert.equal(
-    resolveDeterministicArchitecture({
-      sheetRowNumber: 11,
-      displayName: 'DeepSeek-V3.2',
-      companyName: 'DeepSeek',
-    })?.architecture,
-    'MoE'
-  );
+  const inklingDet = resolveDeterministicArchitecture({
+    sheetRowNumber: 10,
+    displayName: 'Inkling 2 Mini',
+    companyName: 'Thinking Machines',
+  });
+  assert.equal(inklingDet?.routing, 'MoE');
+  assert.equal(inklingDet?.depth, 'Looped');
+  assert.equal(inklingDet?.decoding, 'AR');
+
+  const deepseekV3Det = resolveDeterministicArchitecture({
+    sheetRowNumber: 11,
+    displayName: 'DeepSeek-V3.2',
+    companyName: 'DeepSeek',
+  });
+  assert.equal(deepseekV3Det?.routing, 'MoE');
+  assert.equal(deepseekV3Det?.depth, 'Standard');
+  assert.equal(deepseekV3Det?.attention, 'MLA');
+
   assert.equal(
     resolveDeterministicArchitecture({
       sheetRowNumber: 12,
       displayName: 'DeepSeek-R1-Distill-Qwen-32B',
       companyName: 'DeepSeek',
-    })?.architecture,
+    })?.routing,
     'Dense'
   );
   assert.equal(
@@ -1152,7 +1159,7 @@ runTest('Architecture column placement next to Reasoning Level, HF config & dete
       sheetRowNumber: 13,
       displayName: 'Qwen3-235B-A22B',
       companyName: 'Alibaba',
-    })?.architecture,
+    })?.routing,
     'MoE'
   );
   assert.equal(
@@ -1160,23 +1167,23 @@ runTest('Architecture column placement next to Reasoning Level, HF config & dete
       sheetRowNumber: 14,
       displayName: 'Qwen3-32B',
       companyName: 'Alibaba',
-    })?.architecture,
+    })?.routing,
     'Dense'
   );
-  assert.equal(
-    resolveDeterministicArchitecture({
-      sheetRowNumber: 15,
-      displayName: 'Llama 4 Maverick',
-      companyName: 'Meta',
-    })?.architecture,
-    'MoE'
-  );
+  const llama4Det = resolveDeterministicArchitecture({
+    sheetRowNumber: 15,
+    displayName: 'Llama 4 Maverick',
+    companyName: 'Meta',
+  });
+  assert.equal(llama4Det?.routing, 'MoE');
+  assert.equal(llama4Det?.attention, 'Sparse');
+
   assert.equal(
     resolveDeterministicArchitecture({
       sheetRowNumber: 16,
       displayName: 'Llama 3.3 70B',
       companyName: 'Meta',
-    })?.architecture,
+    })?.routing,
     'Dense'
   );
   assert.equal(

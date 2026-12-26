@@ -7,7 +7,13 @@ import {
 } from '../data/companies';
 import { AuthorHeadlineSegment, AuthorSocialLink, BenchmarkArchiveColumn, BenchmarkArchiveGroupKey, BenchmarkWeights, ComponentBreakdown, ModelRecord, RawBenchmarkScores, ScoreMode, CsvNotesMetadata, Row33Metadata, SheetAuthorMeta, SheetColumnLayout } from '../types';
 import type { ReasoningLevel } from '../types/aaMonitor';
-import type { ModelArchitecture } from '../types/architectureAudit';
+import type {
+  ArchitectureAttention,
+  ArchitectureDecoding,
+  ArchitectureDepth,
+  ArchitectureRouting,
+  ModelArchitecture,
+} from '../types/architectureAudit';
 import { computeWeightedBreakdown, isCustomWeighted } from './weighting';
 import {
   hasPaidChatPrice,
@@ -946,6 +952,9 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
   let colAaModelName: number | null = null;
   let colReasoning: number | null = null;
   let colArchitecture: number | null = null;
+  let colArchitectureDepth: number | null = null;
+  let colArchitectureDecoding: number | null = null;
+  let colArchitectureAttention: number | null = null;
   let colOpenWeights: number | null = null;
   let colApiModelName: number | null = null;
   let colApiModelSource: number | null = null;
@@ -1030,10 +1039,43 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
     if (colArchitecture !== null) break;
   }
 
-  // Detect dedicated Open/Closed Weights column ("Weights" / "Open Weights" / "Open/Closed Weights" / "Model Weights")
+  // Detect dedicated Depth / Decoding / Attention architecture columns
   for (const hRow of [row1, row2, row0, histHeaderRow]) {
     for (let c = 10; c < hRow.length; c++) {
       if (c === colAaModelName || c === colReasoning || c === colArchitecture) continue;
+      const cell = norm(hRow[c]).toLowerCase();
+      if (
+        colArchitectureDepth === null &&
+        (cell === 'depth' || cell === 'tiefe' || cell === 'looped' || cell === 'recurrent depth' || cell === 'arch depth')
+      ) {
+        colArchitectureDepth = c;
+      } else if (
+        colArchitectureDecoding === null &&
+        (cell === 'decoding' || cell === 'dekodierung' || cell === 'paradigm' || cell === 'decoding paradigm')
+      ) {
+        colArchitectureDecoding = c;
+      } else if (
+        colArchitectureAttention === null &&
+        (cell === 'attention' || cell === 'seq mixer' || cell === 'sequence mixer' || cell === 'attention type')
+      ) {
+        colArchitectureAttention = c;
+      }
+    }
+  }
+
+  // Detect dedicated Open/Closed Weights column ("Weights" / "Open Weights" / "Open/Closed Weights" / "Model Weights")
+  for (const hRow of [row1, row2, row0, histHeaderRow]) {
+    for (let c = 10; c < hRow.length; c++) {
+      if (
+        c === colAaModelName ||
+        c === colReasoning ||
+        c === colArchitecture ||
+        c === colArchitectureDepth ||
+        c === colArchitectureDecoding ||
+        c === colArchitectureAttention
+      ) {
+        continue;
+      }
       const cell = norm(hRow[c]).toLowerCase();
       if (
         cell === 'weights' ||
@@ -1203,6 +1245,9 @@ export function detectSheetColumns(rows: string[][]): SheetColumnLayout {
     colAaModelName: colAaModelName ?? (34 + modelColShift),
     ...(colReasoning !== null ? { colReasoning } : {}),
     ...(colArchitecture !== null ? { colArchitecture } : {}),
+    ...(colArchitectureDepth !== null ? { colArchitectureDepth } : {}),
+    ...(colArchitectureDecoding !== null ? { colArchitectureDecoding } : {}),
+    ...(colArchitectureAttention !== null ? { colArchitectureAttention } : {}),
     ...(colOpenWeights !== null ? { colOpenWeights } : {}),
     colApiModelName: resolvedApiModelName,
     colApiModelSource: colApiModelSource ?? resolvedApiModelName + 1,
@@ -1263,25 +1308,127 @@ export function resolveTargetOpenWeightsColumn(
 }
 
 /**
- * Normalizes a raw cell string from the Architecture column into one of the four canonical
- * values ('Dense' | 'Dense-Looped' | 'MoE' | 'MoE-Looped') or empty string if unset/unknown.
+ * Normalizes a raw cell string from the Architecture (Routing) column.
+ * Supports '?' estimate markers and legacy combined '-Looped' tags.
  */
 export function normalizeModelArchitecture(raw: string | undefined | null): '' | ModelArchitecture {
   const s = (raw || '').trim().toLowerCase().replace(/[_\s]+/g, '-');
   if (!s) return '';
   if (s === 'dense') return 'Dense';
+  if (s === 'dense?' || s === 'dense-?') return 'Dense?';
   if (s === 'dense-looped' || s === 'looped-dense') return 'Dense-Looped';
   if (s === 'moe' || s === 'mixture-of-experts' || s === 'sparse-moe') return 'MoE';
+  if (s === 'moe?' || s === 'moe-?' || s === 'sparse-moe?') return 'MoE?';
   if (s === 'moe-looped' || s === 'looped-moe' || s === 'sparse-moe-looped') return 'MoE-Looped';
   return '';
 }
 
+export function splitLegacyArchitectureCell(raw: string | undefined | null): {
+  routing: '' | ArchitectureRouting;
+  impliedDepth: '' | ArchitectureDepth;
+} {
+  const norm = normalizeModelArchitecture(raw);
+  if (norm === 'Dense-Looped') return { routing: 'Dense', impliedDepth: 'Looped' };
+  if (norm === 'MoE-Looped') return { routing: 'MoE', impliedDepth: 'Looped' };
+  if (norm === 'Dense' || norm === 'Dense?' || norm === 'MoE' || norm === 'MoE?') {
+    return { routing: norm, impliedDepth: '' };
+  }
+  return { routing: '', impliedDepth: '' };
+}
+
+export function normalizeArchitectureDepth(raw: string | undefined | null): '' | ArchitectureDepth {
+  const s = (raw || '').trim().toLowerCase().replace(/[_\s]+/g, '-');
+  if (!s) return '';
+  if (s === 'looped' || s === 'recurrent' || s === 'recurrent-depth') return 'Looped';
+  if (s === 'looped?') return 'Looped?';
+  if (s === 'standard' || s === 'non-looped' || s === 'nonlooped' || s === 'not-looped' || s === 'flat') {
+    return 'Standard';
+  }
+  if (s === 'standard?' || s === 'non-looped?' || s === 'nonlooped?') return 'Standard?';
+  return '';
+}
+
+export function normalizeArchitectureDecoding(raw: string | undefined | null): '' | ArchitectureDecoding {
+  const s = (raw || '').trim().toLowerCase().replace(/[_\s]+/g, '-');
+  if (!s) return '';
+  if (s === 'ar' || s === 'autoregressive' || s === 'auto-regressive') return 'AR';
+  if (s === 'ar?' || s === 'autoregressive?') return 'AR?';
+  if (s === 'diffusion' || s === 'dllm' || s === 'masked-diffusion' || s === 'discrete-diffusion') {
+    return 'Diffusion';
+  }
+  if (s === 'diffusion?' || s === 'dllm?') return 'Diffusion?';
+  if (
+    s === 'hybrid' ||
+    s === 'block-diff' ||
+    s === 'block-diffusion' ||
+    s === 'blockdiffusion' ||
+    s === 'semi-ar' ||
+    s === 'semi-autoregressive' ||
+    s === 'bd3-lm' ||
+    s === 'bd3lm' ||
+    s === 'ar-diffusion'
+  ) {
+    return 'Hybrid';
+  }
+  if (
+    s === 'hybrid?' ||
+    s === 'block-diff?' ||
+    s === 'block-diffusion?' ||
+    s === 'semi-ar?'
+  ) {
+    return 'Hybrid?';
+  }
+  return '';
+}
+
+export function normalizeArchitectureAttention(raw: string | undefined | null): '' | ArchitectureAttention {
+  const s = (raw || '').trim().toLowerCase().replace(/[_\s]+/g, '');
+  if (!s) return '';
+  if (s === 'full' || s === 'standard' || s === 'softmax' || s === 'gqa' || s === 'mha' || s === 'mqa') return 'Full';
+  if (s === 'full?' || s === 'standard?') return 'Full?';
+  if (s === 'mla' || s === 'latent' || s === 'multiheadlatent') return 'MLA';
+  if (s === 'mla?') return 'MLA?';
+  if (s === 'sparse' || s === 'sliding' || s === 'slidingwindow' || s === 'swa' || s === 'nsa' || s === 'irope') {
+    return 'Sparse';
+  }
+  if (s === 'sparse?' || s === 'sliding?' || s === 'swa?') return 'Sparse?';
+  if (
+    s === 'linear/hybrid' ||
+    s === 'linear' ||
+    s === 'hybrid' ||
+    s === 'ssm' ||
+    s === 'mamba' ||
+    s === 'deltanet' ||
+    s === 'lightning'
+  ) {
+    return 'Linear/Hybrid';
+  }
+  if (s === 'linear/hybrid?' || s === 'linear?' || s === 'hybrid?' || s === 'ssm?') {
+    return 'Linear/Hybrid?';
+  }
+  return '';
+}
+
+export interface TargetArchitectureColumnSpec {
+  colIndex: number;
+  alreadyHasHeader: boolean;
+  needsInsert: boolean;
+  header: string;
+}
+
+export interface TargetArchitectureColumnsMap {
+  routing: TargetArchitectureColumnSpec;
+  depth: TargetArchitectureColumnSpec;
+  decoding: TargetArchitectureColumnSpec;
+  attention: TargetArchitectureColumnSpec;
+  insertAtColIndex: number | null;
+  insertCount: number;
+}
+
 /**
- * Resolves the target column for the Model Architecture column ("Architecture"):
+ * Resolves the target column for the primary Architecture (Routing) column ("Architecture"):
  * - Reuses `layout.colArchitecture` if already present.
  * - Otherwise places it directly to the right of `layout.colReasoning` (`colReasoning + 1`).
- *   Sets `needsInsert: true` if that slot currently holds another column (e.g. API access infos),
- *   so Google Sheets `insertDimension` atomically inserts a fresh column next to Reasoning Level.
  */
 export function resolveTargetArchitectureColumn(
   rows: string[][],
@@ -1312,6 +1459,79 @@ export function resolveTargetArchitectureColumn(
   }
 
   return { colIndex: preferredCol, alreadyHasHeader: false, needsInsert: true };
+}
+
+/**
+ * Resolves all 4 orthogonal architecture columns (Routing, Depth, Decoding, Attention)
+ * in a single contiguous block immediately after `colReasoning` / `colArchitecture`.
+ * Any missing columns are planned for insertion in one atomic `insertDimension` batch.
+ */
+export function resolveTargetArchitectureColumns(
+  rows: string[][],
+  layout?: SheetColumnLayout
+): TargetArchitectureColumnsMap {
+  const routingBase = resolveTargetArchitectureColumn(rows, layout);
+  const routing: TargetArchitectureColumnSpec = {
+    ...routingBase,
+    header: 'Architecture',
+  };
+
+  const existingDepth =
+    typeof layout?.colArchitectureDepth === 'number' && layout.colArchitectureDepth >= 0
+      ? layout.colArchitectureDepth
+      : null;
+  const existingDecoding =
+    typeof layout?.colArchitectureDecoding === 'number' && layout.colArchitectureDecoding >= 0
+      ? layout.colArchitectureDecoding
+      : null;
+  const existingAttention =
+    typeof layout?.colArchitectureAttention === 'number' && layout.colArchitectureAttention >= 0
+      ? layout.colArchitectureAttention
+      : null;
+
+  // Place any missing architecture columns contiguously after the rightmost existing architecture column
+  const existingCols = [
+    ...(routingBase.alreadyHasHeader ? [routingBase.colIndex] : []),
+    ...(existingDepth !== null ? [existingDepth] : []),
+    ...(existingDecoding !== null ? [existingDecoding] : []),
+    ...(existingAttention !== null ? [existingAttention] : []),
+  ];
+  const insertAnchor =
+    existingCols.length > 0 ? Math.max(...existingCols) + 1 : routingBase.colIndex;
+
+  let nextNewCol = insertAnchor;
+  let insertCount = 0;
+  if (!routingBase.alreadyHasHeader) {
+    routing.colIndex = nextNewCol++;
+    if (routingBase.needsInsert) insertCount++;
+  }
+
+  const depth: TargetArchitectureColumnSpec =
+    existingDepth !== null
+      ? { colIndex: existingDepth, alreadyHasHeader: true, needsInsert: false, header: 'Depth' }
+      : { colIndex: nextNewCol++, alreadyHasHeader: false, needsInsert: true, header: 'Depth' };
+  if (existingDepth === null) insertCount++;
+
+  const decoding: TargetArchitectureColumnSpec =
+    existingDecoding !== null
+      ? { colIndex: existingDecoding, alreadyHasHeader: true, needsInsert: false, header: 'Decoding' }
+      : { colIndex: nextNewCol++, alreadyHasHeader: false, needsInsert: true, header: 'Decoding' };
+  if (existingDecoding === null) insertCount++;
+
+  const attention: TargetArchitectureColumnSpec =
+    existingAttention !== null
+      ? { colIndex: existingAttention, alreadyHasHeader: true, needsInsert: false, header: 'Attention' }
+      : { colIndex: nextNewCol++, alreadyHasHeader: false, needsInsert: true, header: 'Attention' };
+  if (existingAttention === null) insertCount++;
+
+  return {
+    routing,
+    depth,
+    decoding,
+    attention,
+    insertAtColIndex: insertCount > 0 ? insertAnchor : null,
+    insertCount,
+  };
 }
 
 /**
@@ -2367,9 +2587,24 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
         ? 'Reasoning'
         : undefined;
 
-    const parsedArchitecture: ModelArchitecture | undefined =
+    const legacyArch =
       typeof layout.colArchitecture === 'number' && layout.colArchitecture >= 0
-        ? normalizeModelArchitecture(row[layout.colArchitecture]) || undefined
+        ? splitLegacyArchitectureCell(row[layout.colArchitecture])
+        : { routing: '' as const, impliedDepth: '' as const };
+    const parsedArchitecture: ModelArchitecture | undefined = legacyArch.routing || undefined;
+    const parsedArchDepth: ArchitectureDepth | undefined =
+      (typeof layout.colArchitectureDepth === 'number' && layout.colArchitectureDepth >= 0
+        ? normalizeArchitectureDepth(row[layout.colArchitectureDepth])
+        : '') ||
+      legacyArch.impliedDepth ||
+      undefined;
+    const parsedArchDecoding: ArchitectureDecoding | undefined =
+      typeof layout.colArchitectureDecoding === 'number' && layout.colArchitectureDecoding >= 0
+        ? normalizeArchitectureDecoding(row[layout.colArchitectureDecoding]) || undefined
+        : undefined;
+    const parsedArchAttention: ArchitectureAttention | undefined =
+      typeof layout.colArchitectureAttention === 'number' && layout.colArchitectureAttention >= 0
+        ? normalizeArchitectureAttention(row[layout.colArchitectureAttention]) || undefined
         : undefined;
 
     allModels.push({
@@ -2388,6 +2623,9 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
       ...(typeof parsedOpenWeights === 'boolean' ? { openWeights: parsedOpenWeights } : {}),
       ...(parsedReasoningLevel ? { reasoningLevel: parsedReasoningLevel } : {}),
       ...(parsedArchitecture ? { architecture: parsedArchitecture } : {}),
+      ...(parsedArchDepth ? { architectureDepth: parsedArchDepth } : {}),
+      ...(parsedArchDecoding ? { architectureDecoding: parsedArchDecoding } : {}),
+      ...(parsedArchAttention ? { architectureAttention: parsedArchAttention } : {}),
       creator: rawCreatorCell,
       creatorClean: cleanedCreator,
       companyName: company.name,

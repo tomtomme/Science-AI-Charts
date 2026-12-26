@@ -5,6 +5,7 @@ export type OpenWeightsSource =
   | 'gdpx'
   | 'models_dev'
   | 'openrouter_hf'
+  | 'hf_hub'
   | 'sheet_signal'
   | 'lab_policy'
   | 'gemini_llm';

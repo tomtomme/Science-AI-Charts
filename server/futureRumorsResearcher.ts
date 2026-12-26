@@ -1716,15 +1716,13 @@ Return ONLY valid JSON (no markdown commentary outside the JSON):
 
   // Policy: NEVER use Google Search Grounding (no paid Search Grounding subscription).
   const synthesisAttempts: Array<{
-    model: 'gemini-helium' | 'gemini-4-hydrogen' | 'gemini-3.5-flash-lite' | 'gemini-3.1-flash-lite';
+    model: 'gemini-helium' | 'gemini-4-hydrogen';
     thinkingLevel?: ThinkingLevel;
     timeoutMs: number;
     delayMs: number;
   }> = [
-    { model: 'gemini-helium', thinkingLevel: ThinkingLevel.LOW, timeoutMs: 28_000, delayMs: 0 },
-    { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW, timeoutMs: 28_000, delayMs: 1_500 },
-    { model: 'gemini-3.5-flash-lite', timeoutMs: 22_000, delayMs: 2_500 },
-    { model: 'gemini-3.1-flash-lite', timeoutMs: 22_000, delayMs: 3_500 },
+    { model: 'gemini-helium', thinkingLevel: ThinkingLevel.HIGH, timeoutMs: 42_000, delayMs: 0 },
+    { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.HIGH, timeoutMs: 42_000, delayMs: 1_500 },
   ];
 
   const finalPrompt = `${prompt}\n\nFINAL CHECK: Output ONLY concrete, evidence-backed upcoming multimodal LLMs & active stealth models expected within the next ~4 months (${todayIso} to ~${fourMonthHorizonIso}). Cite real URLs from the live signals above. ZERO already-launched GA models, ZERO video/image/audio/agent-wrapper products, ZERO invented far-future version jumps.`;

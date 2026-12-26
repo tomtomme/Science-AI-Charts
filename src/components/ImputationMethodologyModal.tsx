@@ -26,6 +26,7 @@ import {
   LiveImputationFits,
   parseSheetIsReasoning,
 } from '../services/imputationSetupService';
+import { readGlobalTrackedBenchmarkFallback } from '../services/benchmarkMigrationService';
 
 interface ImputationMethodologyModalProps {
   isOpen: boolean;
@@ -151,7 +152,12 @@ function buildLiveStatsSnapshot(loadedData?: LoadedDatasets | null): {
   rawCounts: Partial<Record<ImputationVariableKey, number>>;
   integrityCounts: { total: number; pre: number; post: number; byCreator: Record<string, number> };
 } {
-  const defaultVersions = { iq: 'v5.1', nh: 'v1.1', sci: 'v1.1', vals: 'v2.3' };
+  const defaultVersions = {
+    iq: readGlobalTrackedBenchmarkFallback('aa_iq', 'v5.1.1'),
+    nh: readGlobalTrackedBenchmarkFallback('aa_nonHallu', 'v1.1'),
+    sci: readGlobalTrackedBenchmarkFallback('aa_science', 'v1.1'),
+    vals: readGlobalTrackedBenchmarkFallback('vals', 'v2.3'),
+  };
   const rows = loadedData?.rawRows;
   const layout = loadedData?.columnLayout;
   if (!rows || rows.length === 0 || !layout) {

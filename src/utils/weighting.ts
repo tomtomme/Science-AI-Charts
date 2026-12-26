@@ -56,19 +56,19 @@ export const WEIGHT_PRESETS: WeightPreset[] = [
     badgeDe: 'Software & Tool-Use',
     badgeEn: 'Software & Tool-Use',
     descriptionDe:
-      'Fokus auf Softwareentwicklung, autonome Agenten und mehrstufige Tool-Workflows: IQ (100 %), Vals.ai (100 %) und Datenanalyse/Excel (100 %) auf Maximum. Alle übrigen sechs Benchmarks (Faktentreue, Faktenwissen, Integrität, Diagnostik, GDPx & Diagrammanalyse) werden mit je 30 % gewichtet.',
+      'Fokus auf Softwareentwicklung, autonome Agenten und mehrstufige Tool-Workflows: Datenanalyse/Excel (100 %), IQ (100 %) und Diagrammanalyse/MMMU-Pro (100 %) auf Maximum, ergänzt durch Vals.ai (50 %). Alle übrigen fünf Benchmarks (Faktentreue, Faktenwissen, Integrität, Diagnostik & GDPx) werden mit je 20 % gewichtet.',
     descriptionEn:
-      'Focused on software engineering, autonomous agents, and multi-step tool workflows: IQ (100%), Vals.ai (100%), and Data Analysis/Excel (100%) maxed out. All remaining six benchmarks (Non-Hallucination, Science Knowledge, Integrity, Diagnostics, GDPx & Plot Reading) are weighted at 30% each.',
+      'Focused on software engineering, autonomous agents, and multi-step tool workflows: Data Analysis/Excel (100%), IQ (100%), and Plot Reading/MMMU-Pro (100%) maxed out, complemented by Vals.ai (50%). All remaining five benchmarks (Non-Hallucination, Science Knowledge, Integrity, Diagnostics & GDPx) are weighted at 20% each.',
     weights: {
       actCodeReason: 100,
-      nonHallucination: 30,
-      scienceKnowledge: 30,
-      integrity: 30,
-      medReasoning: 30,
+      nonHallucination: 20,
+      scienceKnowledge: 20,
+      integrity: 20,
+      medReasoning: 20,
       excelAgent: 100,
-      trickQuestions: 30,
-      econLegal: 100,
-      visionPlotOld: 30,
+      trickQuestions: 20,
+      econLegal: 50,
+      visionPlotOld: 100,
     },
   },
   {

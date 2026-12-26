@@ -5,12 +5,11 @@ import {
   ChevronDown,
   ChevronRight,
   ExternalLink,
-  Link2,
   Loader2,
+  MessageSquare,
   Save,
-  ShieldCheck,
-  Sparkles,
 } from 'lucide-react';
+import { CheckerRunButton, CheckerSourcesBar } from './CheckerRowPrimitives';
 import { ModelRecord, SheetColumnLayout } from '../../types';
 import type {
   ChatLinkAuditInputRow,
@@ -120,6 +119,11 @@ export const HistoricalChatLinkAuditSection: React.FC<HistoricalChatLinkAuditSec
 
         return list.sort((a, b) => a.sheetRowNumber - b.sheetRowNumber);
       }, [models, rawRows, colChatLink]);
+
+      const totalMonitoredCount = useMemo(
+        () => models.filter((m) => !m.isFuture && typeof m.sheetRowNumber === 'number' && m.sheetRowNumber >= 2).length,
+        [models]
+      );
 
       const [isExpanded, setIsExpanded] = useState(false);
       const [showKeepGroup, setShowKeepGroup] = useState(false);
@@ -253,8 +257,8 @@ export const HistoricalChatLinkAuditSection: React.FC<HistoricalChatLinkAuditSec
 
           onWriteSuccess(
             isDe
-              ? `${selectedUpdates.length} historische Chat-Link(s) in Spalte ${colChatLetter} auf Gratis-Chat umgestellt.`
-              : `Updated ${selectedUpdates.length} historical chat link(s) in column ${colChatLetter} to free chat URLs.`
+              ? `${selectedUpdates.length} Chat-Link(s) auf Gratis-Chat umgestellt.`
+              : `Updated ${selectedUpdates.length} chat link(s) to free chat URLs.`
           );
           await onRefreshFromSheets(activeSpreadsheetId);
         } catch (err) {
@@ -311,111 +315,88 @@ export const HistoricalChatLinkAuditSection: React.FC<HistoricalChatLinkAuditSec
       };
 
       return (
-        <div className="space-y-1.5">
-          <div
-            className={`px-2.5 py-1.5 rounded-lg border flex flex-wrap items-center justify-between gap-2 ${
-              candidateRows.length > 0
-                ? 'border-sky-300 dark:border-sky-800 bg-sky-50/70 dark:bg-sky-950/25'
-                : 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/25'
-            }`}
-          >
+        <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 overflow-hidden w-full min-w-0 max-w-full">
+          <div className="px-2.5 py-2 bg-slate-50/90 dark:bg-slate-900/90 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-1.5 sm:gap-2 min-w-0 max-w-full">
             <button
               type="button"
               onClick={() => setIsExpanded((prev) => !prev)}
               className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer"
             >
-              {candidateRows.length > 0 ? (
-                isExpanded ? (
-                  <ChevronDown className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                ) : (
-                  <ChevronRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                )
+              {isExpanded ? (
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               ) : (
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               )}
-              <Link2 className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
-              <span className="text-xs font-bold text-slate-900 dark:text-white leading-snug sm:whitespace-nowrap">
-                {isDe
-                  ? `Historische Chat-Links (Spalte ${colChatLetter} · Konsolen-Audit)`
-                  : `Historical Chat Links (Col ${colChatLetter} · Console Audit)`}
+              <MessageSquare
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  candidateRows.length === 0
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : 'text-indigo-600 dark:text-indigo-400'
+                }`}
+              />
+              <span className="text-xs font-bold text-slate-900 dark:text-white leading-snug truncate">
+                {isDe ? 'Historische Chat-Links' : 'Historical Chat Links'}
               </span>
             </button>
 
-            <div className="flex items-center gap-1.5 font-mono tabular-nums text-[11px] shrink-0 flex-wrap">
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:ml-auto font-mono tabular-nums text-[10px] min-w-0 max-w-full shrink-0">
               {candidateRows.length === 0 ? (
-                <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 font-bold">
-                  OK
+                <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 font-bold whitespace-nowrap">
+                  {totalMonitoredCount}/{totalMonitoredCount} OK
                 </span>
               ) : (
                 <>
-                  <span className="px-1.5 py-0.5 rounded bg-sky-100 dark:bg-sky-900/60 text-sky-800 dark:text-sky-300 font-bold">
-                    {candidateRows.length}{' '}
-                    {isDe ? 'Konsolen-Links ohne Preis' : 'unpriced console links'}
+                  <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300 font-bold whitespace-nowrap">
+                    {candidateRows.length} {isDe ? 'offen' : 'open'}
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 font-bold whitespace-nowrap">
+                    {Math.max(0, totalMonitoredCount - candidateRows.length)}/{totalMonitoredCount} OK
                   </span>
                   {auditReport && (
-                    <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 font-bold">
+                    <span className="px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/50 text-indigo-800 dark:text-indigo-300 font-bold whitespace-nowrap">
                       {switchItems.length} {isDe ? 'Gratis-Chat' : 'free chat'}
                     </span>
                   )}
-                  {apiAvailable && (
-                    <button
-                      type="button"
-                      disabled={isAuditing || !accessToken}
-                      onClick={() => void handleRunAudit()}
-                      title={
-                        !accessToken
-                          ? isDe
-                            ? 'Bitte zuerst mit Google anmelden'
-                            : 'Sign in with Google first'
-                          : isDe
-                          ? 'Prüft alle unbepreisten Konsolen-Links und schlägt für ehemals kostenlose Modelle den offiziellen Free-Chat-Link vor'
-                          : 'Audits all unpriced console links and proposes official free chat URLs for formerly free-tier models'
-                      }
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-600 hover:bg-sky-700 disabled:bg-slate-400 dark:disabled:bg-slate-700 text-white font-sans text-[11px] font-semibold cursor-pointer disabled:cursor-not-allowed"
-                    >
-                      {isAuditing ? (
-                        <Loader2 className="w-3 h-3 animate-spin" />
-                      ) : (
-                        <Sparkles className="w-3 h-3" />
-                      )}
-                      <span>
-                        {isAuditing
-                          ? isDe
-                            ? 'Prüfe…'
-                            : 'Auditing…'
-                          : auditReport
-                          ? isDe
-                            ? 'Erneut prüfen'
-                            : 'Re-audit'
-                          : isDe
-                          ? 'Recherchieren & prüfen'
-                          : 'Audit & Research'}
-                      </span>
-                    </button>
-                  )}
                 </>
               )}
+              <CheckerRunButton
+                lang={lang}
+                isRunning={isAuditing}
+                disabled={!apiAvailable || !accessToken || candidateRows.length === 0}
+                title={
+                  !accessToken
+                    ? isDe
+                      ? 'Bitte zuerst mit Google anmelden'
+                      : 'Sign in with Google first'
+                    : isDe
+                    ? 'Prüft alle unbepreisten Konsolen-Links und schlägt offizielle Free-Chat-Links vor'
+                    : 'Audits all unpriced console links and proposes official free chat URLs'
+                }
+                onClick={() => void handleRunAudit()}
+              />
             </div>
           </div>
 
           {auditError && (
-            <div className="flex items-start gap-2 px-2.5 py-1.5 rounded-lg border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200 text-xs">
+            <div className="flex items-start gap-2 px-2.5 py-1.5 border-t border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200 text-xs">
               <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
               <span>{auditError}</span>
             </div>
           )}
 
-          {isExpanded && candidateRows.length > 0 && (
-            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
-              {!auditReport && !isAuditing && (
-                <div className="p-3 text-xs text-slate-600 dark:text-slate-300 flex flex-wrap items-center justify-between gap-2">
-                  <span>
-                    {isDe
-                      ? `${candidateRows.length} historische Modelle ohne Monatspreis haben aktuell einen Konsolen- oder bezahlten OpenRouter-Link in Spalte ${colChatLetter} und gelten daher als Bezahlmodelle. Klicke auf „Recherchieren & prüfen“, um ehemals kostenlose Chat-Modelle automatisch zu identifizieren.`
-                      : `${candidateRows.length} historical models without a monthly price currently have a developer console or paid OpenRouter link in column ${colChatLetter} and are therefore classified as paid-only. Click "Audit & Research" to identify formerly free-tier chat models.`}
-                  </span>
-                </div>
-              )}
+          {isExpanded && (
+            <div className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 overflow-hidden">
+              <CheckerSourcesBar
+                lang={lang}
+                sources={[
+                  { label: 'OpenRouter API', url: 'https://openrouter.ai/models' },
+                  { label: 'models.dev', url: 'https://models.dev/' },
+                  { label: isDe ? 'Verifizierte Labor-Regeln' : 'Verified lab rules' },
+                  { label: 'Gemini' },
+                ]}
+              />
+              {candidateRows.length === 0 ? null : (
+                <>
 
               {isAuditing && (
                 <div className="p-3 flex items-center gap-2 text-xs text-sky-700 dark:text-sky-300">
@@ -648,8 +629,8 @@ export const HistoricalChatLinkAuditSection: React.FC<HistoricalChatLinkAuditSec
                           ? 'Zum Schreiben bitte oben mit Google anmelden.'
                           : 'Sign in with Google above to write updates.'
                         : isDe
-                        ? `${selectedUpdates.length} Zelle(n) in Spalte ${colChatLetter} ausgewählt`
-                        : `${selectedUpdates.length} cell(s) selected in column ${colChatLetter}`}
+                        ? `${selectedUpdates.length} ausgewählt`
+                        : `${selectedUpdates.length} selected`}
                     </span>
 
                     <button
@@ -681,6 +662,8 @@ export const HistoricalChatLinkAuditSection: React.FC<HistoricalChatLinkAuditSec
                     </button>
                   </div>
                 </div>
+              )}
+                </>
               )}
             </div>
           )}

@@ -18,6 +18,7 @@ import {
 import { Language } from '../../utils/i18n';
 import { roundCurrencyString } from '../../utils/priceFormat';
 import { Tooltip } from '../Tooltip';
+import { CheckerRunButton } from './CheckerRowPrimitives';
 
 export { LAB_ACCENT, LAB_BADGE };
 
@@ -48,6 +49,10 @@ interface PlansOverviewGridProps {
   displayedLabs: LabPlanInfo[];
   displayedSources: GroundingSource[];
   defaultExpanded?: boolean;
+  showRunButton?: boolean;
+  isChecking?: boolean;
+  canRunCheck?: boolean;
+  onRunCheck?: () => void;
 }
 
 export const PlansOverviewGrid: React.FC<PlansOverviewGridProps> = React.memo(({
@@ -55,6 +60,10 @@ export const PlansOverviewGrid: React.FC<PlansOverviewGridProps> = React.memo(({
   displayedLabs,
   displayedSources,
   defaultExpanded = false,
+  showRunButton = false,
+  isChecking = false,
+  canRunCheck = false,
+  onRunCheck,
 }) => {
   const [isExpanded, setIsExpanded] = useState(Boolean(defaultExpanded));
 
@@ -66,29 +75,47 @@ export const PlansOverviewGrid: React.FC<PlansOverviewGridProps> = React.memo(({
 
   return (
     <div className="space-y-2">
-      <button
-        type="button"
-        onClick={() => setIsExpanded((prev) => !prev)}
-        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/70 hover:bg-slate-100/80 dark:hover:bg-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-left text-xs cursor-pointer"
-      >
-        <span className="inline-flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-100 min-w-0">
+      <div className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/70 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 text-xs">
+        <button
+          type="button"
+          onClick={() => setIsExpanded((prev) => !prev)}
+          className="flex-1 min-w-0 flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-100 text-left cursor-pointer"
+        >
           {isExpanded ? (
             <ChevronDown className="w-3.5 h-3.5 text-slate-500 shrink-0" />
           ) : (
             <ChevronRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
           )}
-          <CreditCard className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
-          <span className="leading-snug">
+          <CreditCard className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+          <span className="leading-snug truncate">
             {lang === 'de'
-              ? 'Chat-Tarif-Übersicht (DE · Täglich / 24 Std.)'
-              : 'Chat Plan Overview (US · Daily / 24h)'}
+              ? 'Chat-Tarif-Übersicht (DE)'
+              : 'Chat Plan Overview (US)'}
           </span>
-        </span>
-        <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
-          {MONITORED_LAB_ORDER.length} {lang === 'de' ? 'Labore' : 'Labs'} · {displayedLabs.length}{' '}
-          {lang === 'de' ? 'Tarife' : 'Plans'}
-        </span>
-      </button>
+        </button>
+
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:ml-auto font-mono tabular-nums text-[10px] shrink-0">
+          <span className="px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold whitespace-nowrap">
+            {MONITORED_LAB_ORDER.length} {lang === 'de' ? 'Labore' : 'Labs'} · {displayedLabs.length}{' '}
+            {lang === 'de' ? 'Tarife' : 'Plans'}
+          </span>
+          {showRunButton && onRunCheck && (
+            <CheckerRunButton
+              lang={lang}
+              isRunning={isChecking}
+              disabled={!canRunCheck}
+              title={
+                !canRunCheck
+                  ? lang === 'de'
+                    ? 'Bitte zuerst mit Google anmelden'
+                    : 'Sign in with Google first'
+                  : undefined
+              }
+              onClick={onRunCheck}
+            />
+          )}
+        </div>
+      </div>
 
       {isExpanded && (
         <div className="space-y-2">

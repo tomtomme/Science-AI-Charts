@@ -7,6 +7,7 @@ import {
   Loader2,
   Save,
 } from 'lucide-react';
+import { CheckerRunButton, CheckerSourcesBar } from './CheckerRowPrimitives';
 import { Language } from '../../utils/i18n';
 import {
   batchUpdateSheetCells,
@@ -65,6 +66,18 @@ export const SheetNotesDiffSection: React.FC<SheetNotesDiffSectionProps> = React
     what_ai_can_do: true,
   });
   const [isWriting, setIsWriting] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const handleRecheck = async () => {
+    setIsOpen(true);
+    if (!onRefreshFromSheets || !isSheetsConnected) return;
+    setIsRefreshing(true);
+    try {
+      await onRefreshFromSheets();
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
 
   const actionableItems = useMemo(
     () => report.items.filter((i) => i.hasChanges),
@@ -124,44 +137,74 @@ export const SheetNotesDiffSection: React.FC<SheetNotesDiffSectionProps> = React
   if (report.items.length === 0) return null;
 
   return (
-    <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
-      <button
-        type="button"
-        onClick={() => setIsOpen((v) => !v)}
-        className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer"
-      >
-        <div className="flex items-center gap-2 min-w-0">
-          {isOpen ? (
-            <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
-          ) : (
-            <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-          )}
-          <FileText className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
-          <div className="min-w-0">
-            <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
-              {isDe ? 'Sheet-Texte & Hinweise' : 'Sheet Notes'}
-            </div>
-          </div>
-        </div>
-        <span
-          className={`text-[11px] font-mono font-bold shrink-0 tabular-nums ${
-            report.changedCount > 0
-              ? 'text-amber-700 dark:text-amber-300'
-              : 'text-emerald-700 dark:text-emerald-400'
-          }`}
+    <section className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 overflow-hidden w-full min-w-0 max-w-full">
+      <div className="px-2.5 py-2 bg-slate-50/90 dark:bg-slate-900/90 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-1.5 sm:gap-2 min-w-0 max-w-full">
+        <button
+          type="button"
+          onClick={() => setIsOpen((v) => !v)}
+          className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer"
         >
-          {report.changedCount > 0
-            ? isDe
-              ? `${report.changedCount} Diff(s)`
-              : `${report.changedCount} diff(s)`
-            : isDe
-            ? 'Aktuell'
-            : 'Current'}
-        </span>
-      </button>
+          {isOpen ? (
+            <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+          ) : (
+            <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+          )}
+          <FileText
+            className={`w-3.5 h-3.5 shrink-0 ${
+              report.changedCount > 0
+                ? 'text-indigo-600 dark:text-indigo-400'
+                : 'text-emerald-600 dark:text-emerald-400'
+            }`}
+          />
+          <span className="text-xs font-bold text-slate-900 dark:text-white leading-snug truncate">
+            {isDe ? 'Sheet-Texte & Hinweise' : 'Sheet Notes'}
+          </span>
+        </button>
+
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:ml-auto font-mono tabular-nums text-[10px] min-w-0 max-w-full shrink-0">
+          {report.changedCount > 0 && (
+            <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300 font-bold whitespace-nowrap">
+              {isDe ? `${report.changedCount} offen` : `${report.changedCount} open`}
+            </span>
+          )}
+          <span
+            className={`px-1.5 py-0.5 rounded font-bold whitespace-nowrap ${
+              report.changedCount === 0
+                ? 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300'
+                : 'bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+            }`}
+          >
+            {report.items.length - report.changedCount}/{report.items.length} OK
+          </span>
+          <CheckerRunButton
+            lang={lang}
+            isRunning={isRefreshing}
+            disabled={!accessToken || !isSheetsConnected}
+            title={
+              !accessToken || !isSheetsConnected
+                ? isDe
+                  ? 'Bitte zuerst mit Google anmelden'
+                  : 'Sign in with Google first'
+                : undefined
+            }
+            onClick={() => void handleRecheck()}
+          />
+        </div>
+      </div>
 
       {isOpen && (
-        <div className="px-3.5 pb-3.5 pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2.5 bg-slate-50/40 dark:bg-slate-950/30">
+        <div className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 min-w-0 max-w-full overflow-hidden">
+          <CheckerSourcesBar
+            lang={lang}
+            sources={[
+              {
+                label: isDe
+                  ? 'Lokale Methodik-Vorlagen & Google Sheets (interner Diff)'
+                  : 'Local methodology templates & Google Sheets (internal diff)',
+              },
+            ]}
+          />
+          <div className="p-2.5 space-y-2.5 min-w-0 max-w-full overflow-hidden">
           <div className="space-y-2.5">
             {report.items.map((item) => {
               const checked = Boolean(selectedIds[item.id]);
@@ -185,9 +228,6 @@ export const SheetNotesDiffSection: React.FC<SheetNotesDiffSectionProps> = React
                       <div className="min-w-0">
                         <div className="text-xs font-semibold text-slate-900 dark:text-white flex items-center gap-2 flex-wrap">
                           <span>{isDe ? item.titleDe : item.titleEn}</span>
-                          <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                            {item.cellA1}
-                          </span>
                         </div>
                         {item.hasChanges ? (
                           <ul className="mt-1 space-y-0.5 text-[11px] text-slate-600 dark:text-slate-400">
@@ -228,47 +268,36 @@ export const SheetNotesDiffSection: React.FC<SheetNotesDiffSectionProps> = React
             })}
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <span className="text-[11px] text-slate-500 dark:text-slate-400">
-              {!isSheetsConnected
-                ? isDe
-                  ? 'Zum Übernehmen bitte oben mit Google Sheets anmelden.'
-                  : 'Sign in with Google Sheets above to write updates.'
-                : selectedActionable.length === 0
-                ? isDe
-                  ? 'Keine offenen Änderungen ausgewählt.'
-                  : 'No pending changes selected.'
-                : isDe
-                ? `${selectedActionable.length} Zelle(n) bereit zum Schreiben (${selectedActionable.map((i) => i.cellA1).join(', ')})`
-                : `${selectedActionable.length} cell(s) ready to update (${selectedActionable.map((i) => i.cellA1).join(', ')})`}
-            </span>
-            <button
-              type="button"
-              disabled={
-                isWriting ||
-                !isSheetsConnected ||
-                !accessToken ||
-                !activeSpreadsheetId ||
-                selectedActionable.length === 0
-              }
-              onClick={handleWriteSelected}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-500 dark:disabled:text-slate-400 disabled:cursor-not-allowed"
-            >
-              {isWriting ? (
-                <Loader2 className="w-3.5 h-3.5" />
-              ) : (
-                <Save className="w-3.5 h-3.5" />
-              )}
-              <span>
-                {isDe
-                  ? selectedActionable.length > 0
-                    ? `${selectedActionable.length} Textblock/-blöcke ins Sheet schreiben`
-                    : 'Alle Texte aktuell'
-                  : selectedActionable.length > 0
-                  ? `Write ${selectedActionable.length} note block(s) to Sheet`
-                  : 'All notes up to date'}
+          {actionableItems.length > 0 && isSheetsConnected && accessToken && activeSpreadsheetId && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                {selectedActionable.length === 0
+                  ? isDe
+                    ? 'Keine offenen Änderungen ausgewählt.'
+                    : 'No pending changes selected.'
+                  : isDe
+                  ? `${selectedActionable.length} Textblock/-blöcke bereit zum Schreiben`
+                  : `${selectedActionable.length} note block(s) ready to update`}
               </span>
-            </button>
+              <button
+                type="button"
+                disabled={isWriting || selectedActionable.length === 0}
+                onClick={handleWriteSelected}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-500 dark:disabled:text-slate-400 disabled:cursor-not-allowed"
+              >
+                {isWriting ? (
+                  <Loader2 className="w-3.5 h-3.5" />
+                ) : (
+                  <Save className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {isDe
+                    ? `${selectedActionable.length} Textblock/-blöcke ins Sheet schreiben`
+                    : `Write ${selectedActionable.length} note block(s) to Sheet`}
+                </span>
+              </button>
+            </div>
+          )}
           </div>
         </div>
       )}

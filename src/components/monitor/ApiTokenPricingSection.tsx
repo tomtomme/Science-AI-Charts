@@ -4,10 +4,10 @@ import {
   ArrowUpDown,
   ChevronDown,
   ChevronRight,
+  Coins,
   ExternalLink,
-  KeyRound,
-  RefreshCw,
 } from 'lucide-react';
+import { CheckerRunButton } from './CheckerRowPrimitives';
 import { AaLeaderboardModel } from '../../types/aaMonitor';
 import { ApiTokenPriceItem, ApiTokenTier } from '../../types/pricingMonitor';
 import {
@@ -210,8 +210,8 @@ export const ApiTokenPricingSection: React.FC<ApiTokenPricingSectionProps> = Rea
       }
     };
 
-    const handleRefreshLive = async (e: React.MouseEvent) => {
-      e.stopPropagation();
+    const handleRefreshLive = async (e?: React.MouseEvent) => {
+      e?.stopPropagation();
       setIsExpanded(true);
       setIsRefreshing(true);
       setRefreshError(null);
@@ -246,42 +246,32 @@ export const ApiTokenPricingSection: React.FC<ApiTokenPricingSectionProps> = Rea
               ) : (
                 <ChevronRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
               )}
-              <KeyRound className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+              <Coins className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
               <span className="truncate">
                 {isDe
-                  ? `API-Kosten pro Aufgabe (Top ${labCount} Labore · Täglich / 24 Std. + Live-Abruf)`
-                  : `API Cost per Task (Top ${labCount} Labs · Daily / 24h + Live Refresh)`}
+                  ? `API-Kosten pro Aufgabe (Top ${labCount} Labore)`
+                  : `API Cost per Task (Top ${labCount} Labs)`}
               </span>
-            </span>
-            <span className="font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400 shrink-0 hidden sm:inline">
-              {labCount} {isDe ? 'Labore' : 'Labs'} · {activeItems.length}{' '}
-              {isDe ? 'Modelle' : 'Models'} · {isDe ? 'Stand' : 'Updated'}{' '}
-              {formatShortDate(activeCheckedAt, lang)}
             </span>
           </button>
 
-          <button
-            type="button"
-            onClick={(e) => void handleRefreshLive(e)}
-            disabled={isRefreshing}
-            title={
-              isDe
-                ? 'Aktuelle API-Tarife direkt von OpenRouter abrufen'
-                : 'Fetch current API rates live from OpenRouter'
-            }
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 cursor-pointer disabled:opacity-55 shrink-0"
-          >
-            <RefreshCw className={`w-3 h-3`} />
-            <span>
-              {isRefreshing
-                ? isDe
-                  ? 'Lade…'
-                  : 'Loading…'
-                : isDe
-                ? 'Jetzt aktualisieren'
-                : 'Refresh live'}
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:ml-auto font-mono tabular-nums text-[10px] shrink-0">
+            <span className="px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold whitespace-nowrap">
+              {labCount} {isDe ? 'Labore' : 'Labs'} · {activeItems.length}{' '}
+              {isDe ? 'Modelle' : 'Models'} · {formatShortDate(activeCheckedAt, lang)}
             </span>
-          </button>
+            <CheckerRunButton
+              lang={lang}
+              isRunning={isRefreshing}
+              disabled={isRefreshing}
+              title={
+                isDe
+                  ? 'Aktuelle API-Tarife direkt von OpenRouter abrufen (kein Login nötig)'
+                  : 'Fetch current API rates live from OpenRouter (no sign-in required)'
+              }
+              onClick={() => void handleRefreshLive()}
+            />
+          </div>
         </div>
 
         {isExpanded && (
@@ -549,66 +539,25 @@ export const ApiTokenPricingSection: React.FC<ApiTokenPricingSectionProps> = Rea
               </div>
             </div>
 
-            {/* Quiet Explanatory Footnote */}
-            <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400 px-0.5">
-              {isDe ? (
-                <>
-                  <strong>Warum Kosten/Aufgabe + Pareto-Front statt nur Tokenpreis?</strong>{' '}
-                  Tokenpreise täuschen massiv: z.&nbsp;B. kosten Claude Fable 5.2 und GPT-6.2 Astra
-                  pro Million Token exakt gleich viel ($8/$40), doch pro anspruchsvoller Aufgabe
-                  verbraucht Fable im Max-Modus über 6× mehr Geld wegen längerer interner
-                  Denkketten. Die Hauptspalte zeigt daher reale, empirisch gemessene Kosten pro
-                  Aufgabe aus dem{' '}
-                  <a
-                    href="https://artificialanalysis.ai/leaderboards/models"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="underline hover:text-blue-600 dark:hover:text-blue-400"
-                  >
-                    Artificial Analysis Intelligence Index v5
-                  </a>{' '}
-                  (bei Modellen mit mehreren Denk-Stufen steht die Spanne Low–Max klein darunter).{' '}
-                  <strong>★ Pareto</strong> markiert Modelle, die von keinem anderen Modell
-                  gleichzeitig bei IQ und Aufgabenkosten geschlagen werden. Token-Tarife via{' '}
-                  <a
-                    href="https://openrouter.ai/models"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="underline hover:text-blue-600 dark:hover:text-blue-400"
-                  >
-                    OpenRouter
-                  </a>
-                  .
-                </>
-              ) : (
-                <>
-                  <strong>Why Cost/Task + Pareto Frontier instead of token rates alone?</strong>{' '}
-                  Token rates mislead heavily: e.g., Claude Fable 5.2 and GPT-6.2 Astra share the
-                  exact same $8/$40 per-1M-token rate, yet Fable Max costs over 6× more per complex
-                  task due to longer hidden thinking chains. The primary column therefore reports
-                  real empirical Cost per Task from the{' '}
-                  <a
-                    href="https://artificialanalysis.ai/leaderboards/models"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="underline hover:text-blue-600 dark:hover:text-blue-400"
-                  >
-                    Artificial Analysis Intelligence Index v5
-                  </a>{' '}
-                  (effort range Low–Max shown below when available). <strong>★ Pareto</strong> marks
-                  models not simultaneously beaten in both IQ and task cost by any other model. Raw
-                  token rates via{' '}
-                  <a
-                    href="https://openrouter.ai/models"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="underline hover:text-blue-600 dark:hover:text-blue-400"
-                  >
-                    OpenRouter
-                  </a>
-                  .
-                </>
-              )}
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 px-0.5">
+              {isDe ? 'Quellen: ' : 'Sources: '}
+              <a
+                href="https://artificialanalysis.ai/leaderboards/models"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline hover:text-blue-600 dark:hover:text-blue-400"
+              >
+                Artificial Analysis
+              </a>
+              {' · '}
+              <a
+                href="https://openrouter.ai/models"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline hover:text-blue-600 dark:hover:text-blue-400"
+              >
+                OpenRouter
+              </a>
             </p>
           </div>
         )}

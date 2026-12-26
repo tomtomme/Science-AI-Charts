@@ -7,22 +7,35 @@ import {
   Loader2,
   RefreshCw,
   Save,
-  ShieldCheck,
-  Sparkles,
 } from 'lucide-react';
+import {
+  CHECKER_SECONDARY_BTN_CLASS,
+  CheckerRunButton,
+  CheckerSourcesBar,
+} from './CheckerRowPrimitives';
 import { ModelRecord, SheetColumnLayout } from '../../types';
 import {
+  ARCHITECTURE_ATTENTION_OPTIONS,
+  ARCHITECTURE_DECODING_OPTIONS,
+  ARCHITECTURE_DEPTH_OPTIONS,
+  ARCHITECTURE_ROUTING_OPTIONS,
+  ArchitectureAttention,
   ArchitectureAuditInputRow,
   ArchitectureAuditResponse,
   ArchitectureAuditSource,
-  MODEL_ARCHITECTURE_OPTIONS,
-  ModelArchitecture,
+  ArchitectureDecoding,
+  ArchitectureDepth,
+  ArchitectureRouting,
 } from '../../types/architectureAudit';
 import { Language } from '../../utils/i18n';
 import {
-  normalizeModelArchitecture,
-  resolveTargetArchitectureColumn,
+  normalizeArchitectureAttention,
+  normalizeArchitectureDecoding,
+  normalizeArchitectureDepth,
+  resolveTargetArchitectureColumns,
+  splitLegacyArchitectureCell,
 } from '../../utils/csvParser';
+import { detectArchitectureAnomalies } from '../../utils/architectureAuditUtils';
 import { requestArchitectureAudit } from '../../services/architectureAuditService';
 import {
   batchUpdateSheetCells,
@@ -53,12 +66,22 @@ interface ArchitectureAuditSectionProps {
 
 type FilterTab =
   | 'pending'
+  | 'flagged'
   | 'all'
-  | 'Dense'
-  | 'Dense-Looped'
-  | 'MoE'
-  | 'MoE-Looped'
+  | 'moe'
+  | 'dense'
+  | 'estimated'
+  | 'looped'
+  | 'diffusion'
+  | 'hybrid_mla'
   | 'unknown';
+
+interface RowEditState {
+  routing: '' | ArchitectureRouting;
+  depth: '' | ArchitectureDepth;
+  decoding: '' | ArchitectureDecoding;
+  attention: '' | ArchitectureAttention;
+}
 
 function formatCellRange(sheetTitle: string | undefined, cellA1: string): string {
   const trimmed = (sheetTitle || '').trim();
@@ -66,19 +89,39 @@ function formatCellRange(sheetTitle: string | undefined, cellA1: string): string
   return `${quoteSheetTitle(trimmed)}!${cellA1}`;
 }
 
-function getArchitectureBadgeClass(val: '' | ModelArchitecture): string {
-  switch (val) {
-    case 'MoE-Looped':
-      return 'bg-fuchsia-100 dark:bg-fuchsia-900/45 text-fuchsia-800 dark:text-fuchsia-200 border-fuchsia-200 dark:border-fuchsia-800';
-    case 'Dense-Looped':
-      return 'bg-violet-100 dark:bg-violet-900/45 text-violet-800 dark:text-violet-200 border-violet-200 dark:border-violet-800';
-    case 'MoE':
-      return 'bg-indigo-100 dark:bg-indigo-900/45 text-indigo-800 dark:text-indigo-200 border-indigo-200 dark:border-indigo-800';
-    case 'Dense':
-      return 'bg-sky-100 dark:bg-sky-900/45 text-sky-800 dark:text-sky-200 border-sky-200 dark:border-sky-800';
-    default:
-      return 'bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-700';
+function getValueBadgeClass(val: string, kind: 'routing' | 'depth' | 'decoding' | 'attention'): string {
+  if (!val) {
+    return 'bg-slate-100 dark:bg-slate-800/80 text-slate-400 border-slate-200 dark:border-slate-700';
   }
+  const isEst = val.endsWith('?');
+  if (isEst) {
+    return 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 border-dashed border-amber-400/80 dark:border-amber-700';
+  }
+  if (kind === 'routing') {
+    return val === 'MoE'
+      ? 'bg-indigo-100 dark:bg-indigo-900/45 text-indigo-800 dark:text-indigo-200 border-indigo-200 dark:border-indigo-800'
+      : 'bg-sky-100 dark:bg-sky-900/45 text-sky-800 dark:text-sky-200 border-sky-200 dark:border-sky-800';
+  }
+  if (kind === 'depth') {
+    return val === 'Looped'
+      ? 'bg-fuchsia-100 dark:bg-fuchsia-900/45 text-fuchsia-800 dark:text-fuchsia-200 border-fuchsia-200 dark:border-fuchsia-800'
+      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700';
+  }
+  if (kind === 'decoding') {
+    return val === 'Diffusion'
+      ? 'bg-rose-100 dark:bg-rose-900/45 text-rose-800 dark:text-rose-200 border-rose-200 dark:border-rose-800'
+      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700';
+  }
+  if (val === 'MLA') {
+    return 'bg-emerald-100 dark:bg-emerald-900/45 text-emerald-800 dark:text-emerald-200 border-emerald-200 dark:border-emerald-800';
+  }
+  if (val === 'Linear/Hybrid') {
+    return 'bg-teal-100 dark:bg-teal-900/45 text-teal-800 dark:text-teal-200 border-teal-200 dark:border-teal-800';
+  }
+  if (val === 'Sparse') {
+    return 'bg-cyan-100 dark:bg-cyan-900/45 text-cyan-800 dark:text-cyan-200 border-cyan-200 dark:border-cyan-800';
+  }
+  return 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700';
 }
 
 function getSourceBadgeMeta(
@@ -89,17 +132,17 @@ function getSourceBadgeMeta(
     case 'hf_config':
       return {
         label: 'HF config',
-        className: 'bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300',
+        className: 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300',
       };
     case 'name_signal':
       return {
-        label: isDe ? 'Name' : 'Name',
+        label: 'Name',
         className: 'bg-cyan-100 dark:bg-cyan-900/50 text-cyan-800 dark:text-cyan-300',
       };
     case 'known_family':
       return {
         label: isDe ? 'Familie' : 'Family',
-        className: 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300',
+        className: 'bg-sky-100 dark:bg-sky-900/50 text-sky-800 dark:text-sky-300',
       };
     case 'existing_looped':
       return {
@@ -111,10 +154,15 @@ function getSourceBadgeMeta(
         label: isDe ? 'KI-Check' : 'AI check',
         className: 'bg-violet-100 dark:bg-violet-900/50 text-violet-800 dark:text-violet-300',
       };
+    case 'estimated':
+      return {
+        label: isDe ? 'Vermutung ?' : 'Est. ?',
+        className: 'bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300',
+      };
     case 'unknown':
     default:
       return {
-        label: isDe ? 'Offen' : 'Manual',
+        label: isDe ? 'Offen' : 'Open',
         className: 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400',
       };
   }
@@ -139,19 +187,14 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
   }) => {
     const isDe = lang === 'de';
 
-    const targetColumn = useMemo(
-      () => resolveTargetArchitectureColumn(rawRows || [], columnLayout),
+    const targetCols = useMemo(
+      () => resolveTargetArchitectureColumns(rawRows || [], columnLayout),
       [rawRows, columnLayout]
     );
-    const targetColLetter = columnIndexToA1(targetColumn.colIndex);
-    const reasoningColLetter =
-      typeof columnLayout?.colReasoning === 'number' && columnLayout.colReasoning >= 0
-        ? columnIndexToA1(columnLayout.colReasoning)
-        : null;
 
-    const { allRows, missingRows } = useMemo(() => {
+    const { allRows, missingRows, anomaliesByRow, needsReviewRows, flaggedCount } = useMemo(() => {
       const list: ArchitectureAuditInputRow[] = [];
-      const missing: ArchitectureAuditInputRow[] = [];
+      const missingSet = new Set<number>();
       const seen = new Set<number>();
 
       for (const m of models) {
@@ -162,10 +205,23 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
         if (!displayName) continue;
         seen.add(rowNum);
 
-        const rawCell = targetColumn.alreadyHasHeader
-          ? (rawRows?.[rowNum - 1]?.[targetColumn.colIndex] || '').trim()
+        const rawRoutingCell = targetCols.routing.alreadyHasHeader
+          ? (rawRows?.[rowNum - 1]?.[targetCols.routing.colIndex] || '').trim()
           : '';
-        const currentValue = normalizeModelArchitecture(rawCell) || m.architecture || '';
+        const rawDepthCell = targetCols.depth.alreadyHasHeader
+          ? (rawRows?.[rowNum - 1]?.[targetCols.depth.colIndex] || '').trim()
+          : '';
+        const rawDecodingCell = targetCols.decoding.alreadyHasHeader
+          ? (rawRows?.[rowNum - 1]?.[targetCols.decoding.colIndex] || '').trim()
+          : '';
+        const rawAttentionCell = targetCols.attention.alreadyHasHeader
+          ? (rawRows?.[rowNum - 1]?.[targetCols.attention.colIndex] || '').trim()
+          : '';
+
+        const legacy = splitLegacyArchitectureCell(rawRoutingCell);
+        const currentDepth = normalizeArchitectureDepth(rawDepthCell) || m.architectureDepth || legacy.impliedDepth || '';
+        const currentDecoding = normalizeArchitectureDecoding(rawDecodingCell) || m.architectureDecoding || '';
+        const currentAttention = normalizeArchitectureAttention(rawAttentionCell) || m.architectureAttention || '';
 
         const aaModelName =
           typeof columnLayout?.colAaModelName === 'number' && columnLayout.colAaModelName >= 0
@@ -183,18 +239,37 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
           apiLink: m.apiLink || '',
           storyline: m.storyline || '',
           openWeights: m.openWeights,
-          currentValue,
+          currentValue: rawRoutingCell || m.architecture || '',
+          currentDepth,
+          currentDecoding,
+          currentAttention,
         };
         list.push(row);
-        if (!currentValue) {
-          missing.push(row);
+        if (
+          !legacy.routing ||
+          !currentDepth ||
+          !currentDecoding ||
+          !currentAttention ||
+          legacy.impliedDepth === 'Looped'
+        ) {
+          missingSet.add(rowNum);
         }
       }
 
       list.sort((a, b) => a.sheetRowNumber - b.sheetRowNumber);
-      missing.sort((a, b) => a.sheetRowNumber - b.sheetRowNumber);
-      return { allRows: list, missingRows: missing };
-    }, [models, rawRows, targetColumn, columnLayout]);
+      const anomalies = detectArchitectureAnomalies(list);
+      const missing = list.filter((r) => missingSet.has(r.sheetRowNumber));
+      const needsReview = list.filter(
+        (r) => missingSet.has(r.sheetRowNumber) || anomalies.has(r.sheetRowNumber)
+      );
+      return {
+        allRows: list,
+        missingRows: missing,
+        anomaliesByRow: anomalies,
+        needsReviewRows: needsReview,
+        flaggedCount: anomalies.size,
+      };
+    }, [models, rawRows, targetCols, columnLayout]);
 
     const filledCount = allRows.length - missingRows.length;
 
@@ -203,49 +278,106 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
     const [auditError, setAuditError] = useState<string | null>(null);
     const [auditReport, setAuditReport] = useState<ArchitectureAuditResponse | null>(null);
     const [selectedRows, setSelectedRows] = useState<Record<number, boolean>>({});
-    const [editedValues, setEditedValues] = useState<Record<number, '' | ModelArchitecture>>({});
+    const [editedRows, setEditedRows] = useState<Record<number, RowEditState>>({});
     const [filterTab, setFilterTab] = useState<FilterTab>('pending');
     const [isWriting, setIsWriting] = useState(false);
+    const [enabledCols, setEnabledCols] = useState<{
+      routing: boolean;
+      depth: boolean;
+      decoding: boolean;
+      attention: boolean;
+    }>({ routing: true, depth: true, decoding: true, attention: true });
 
-    const liveCurrentByRow = useMemo(() => {
-      const map = new Map<number, string>();
-      for (const r of allRows) {
-        map.set(r.sheetRowNumber, r.currentValue || '');
-      }
+    const liveByRow = useMemo(() => {
+      const map = new Map<number, ArchitectureAuditInputRow>();
+      for (const r of allRows) map.set(r.sheetRowNumber, r);
       return map;
     }, [allRows]);
 
     const itemsWithLiveState = useMemo(() => {
       if (!auditReport) return [];
       return auditReport.items
-        .filter((item) => liveCurrentByRow.has(item.sheetRowNumber))
+        .filter((item) => liveByRow.has(item.sheetRowNumber))
         .map((item) => {
-          const liveCurrent = liveCurrentByRow.get(item.sheetRowNumber) || '';
-          const effectiveValue: '' | ModelArchitecture =
-            item.sheetRowNumber in editedValues
-              ? editedValues[item.sheetRowNumber]
-              : item.proposedValue;
-          const isChanged = liveCurrent.toLowerCase() !== effectiveValue.toLowerCase();
+          const live = liveByRow.get(item.sheetRowNumber)!;
+          const edited = editedRows[item.sheetRowNumber];
+          const routing: '' | ArchitectureRouting = edited ? edited.routing : item.proposedValue;
+          const depth: '' | ArchitectureDepth = edited ? edited.depth : item.proposedDepth;
+          const decoding: '' | ArchitectureDecoding = edited ? edited.decoding : item.proposedDecoding;
+          const attention: '' | ArchitectureAttention = edited ? edited.attention : item.proposedAttention;
+
+          const liveRouting = (live.currentValue || '').trim();
+          const liveDepth = (live.currentDepth || '').trim();
+          const liveDecoding = (live.currentDecoding || '').trim();
+          const liveAttention = (live.currentAttention || '').trim();
+
+          const changedRouting = liveRouting.toLowerCase() !== routing.toLowerCase();
+          const changedDepth = liveDepth.toLowerCase() !== depth.toLowerCase();
+          const changedDecoding = liveDecoding.toLowerCase() !== decoding.toLowerCase();
+          const changedAttention = liveAttention.toLowerCase() !== attention.toLowerCase();
+          const isChanged =
+            (enabledCols.routing && changedRouting) ||
+            (enabledCols.depth && changedDepth) ||
+            (enabledCols.decoding && changedDecoding) ||
+            (enabledCols.attention && changedAttention);
+
           return {
             item,
-            liveCurrent,
-            effectiveValue,
+            anomalies: anomaliesByRow.get(item.sheetRowNumber) || [],
+            liveRouting,
+            liveDepth,
+            liveDecoding,
+            liveAttention,
+            effective: { routing, depth, decoding, attention },
+            changedRouting,
+            changedDepth,
+            changedDecoding,
+            changedAttention,
             isChanged,
           };
         });
-    }, [auditReport, liveCurrentByRow, editedValues]);
+    }, [auditReport, liveByRow, editedRows, anomaliesByRow, enabledCols]);
 
     const filteredEntries = useMemo(() => {
       switch (filterTab) {
         case 'pending':
           return itemsWithLiveState.filter((e) => e.isChanged);
-        case 'Dense':
-        case 'Dense-Looped':
-        case 'MoE':
-        case 'MoE-Looped':
-          return itemsWithLiveState.filter((e) => e.effectiveValue === filterTab);
+        case 'flagged':
+          return itemsWithLiveState.filter((e) => e.anomalies.length > 0);
+        case 'moe':
+          return itemsWithLiveState.filter(
+            (e) => e.effective.routing === 'MoE' || e.effective.routing === 'MoE?'
+          );
+        case 'dense':
+          return itemsWithLiveState.filter(
+            (e) => e.effective.routing === 'Dense' || e.effective.routing === 'Dense?'
+          );
+        case 'estimated':
+          return itemsWithLiveState.filter(
+            (e) =>
+              e.effective.routing.endsWith('?') ||
+              e.effective.depth.endsWith('?') ||
+              e.effective.decoding.endsWith('?') ||
+              e.effective.attention.endsWith('?')
+          );
+        case 'looped':
+          return itemsWithLiveState.filter(
+            (e) => e.effective.depth === 'Looped' || e.effective.depth === 'Looped?'
+          );
+        case 'diffusion':
+          return itemsWithLiveState.filter(
+            (e) =>
+              e.effective.decoding === 'Diffusion' ||
+              e.effective.decoding === 'Diffusion?' ||
+              e.effective.decoding === 'Hybrid' ||
+              e.effective.decoding === 'Hybrid?'
+          );
+        case 'hybrid_mla':
+          return itemsWithLiveState.filter((e) =>
+            /^(MLA|Linear\/Hybrid|Sparse)\??$/.test(e.effective.attention)
+          );
         case 'unknown':
-          return itemsWithLiveState.filter((e) => !e.effectiveValue);
+          return itemsWithLiveState.filter((e) => !e.effective.routing);
         case 'all':
         default:
           return itemsWithLiveState;
@@ -254,30 +386,49 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
 
     const counts = useMemo(() => {
       let pending = 0;
-      let dense = 0;
-      let denseLooped = 0;
+      let flagged = 0;
       let moe = 0;
-      let moeLooped = 0;
+      let dense = 0;
+      let estimated = 0;
+      let looped = 0;
+      let diffusion = 0;
+      let hybridMla = 0;
       let unknown = 0;
       for (const e of itemsWithLiveState) {
         if (e.isChanged) pending++;
-        if (e.effectiveValue === 'Dense') dense++;
-        else if (e.effectiveValue === 'Dense-Looped') denseLooped++;
-        else if (e.effectiveValue === 'MoE') moe++;
-        else if (e.effectiveValue === 'MoE-Looped') moeLooped++;
+        if (e.anomalies.length > 0) flagged++;
+        if (e.effective.routing === 'MoE' || e.effective.routing === 'MoE?') moe++;
+        else if (e.effective.routing === 'Dense' || e.effective.routing === 'Dense?') dense++;
         else unknown++;
+        if (
+          e.effective.routing.endsWith('?') ||
+          e.effective.depth.endsWith('?') ||
+          e.effective.decoding.endsWith('?') ||
+          e.effective.attention.endsWith('?')
+        ) {
+          estimated++;
+        }
+        if (e.effective.depth === 'Looped' || e.effective.depth === 'Looped?') looped++;
+        if (
+          e.effective.decoding === 'Diffusion' ||
+          e.effective.decoding === 'Diffusion?' ||
+          e.effective.decoding === 'Hybrid' ||
+          e.effective.decoding === 'Hybrid?'
+        ) {
+          diffusion++;
+        }
+        if (/^(MLA|Linear\/Hybrid|Sparse)\??$/.test(e.effective.attention)) hybridMla++;
       }
-      return { pending, dense, denseLooped, moe, moeLooped, unknown };
+      return { pending, flagged, moe, dense, estimated, looped, diffusion, hybridMla, unknown };
     }, [itemsWithLiveState]);
 
-    const selectedUpdates = useMemo(() => {
-      return itemsWithLiveState.filter(
-        (e) => Boolean(selectedRows[e.item.sheetRowNumber]) && e.isChanged
-      );
-    }, [itemsWithLiveState, selectedRows]);
+    const selectedUpdates = useMemo(
+      () => itemsWithLiveState.filter((e) => Boolean(selectedRows[e.item.sheetRowNumber]) && e.isChanged),
+      [itemsWithLiveState, selectedRows]
+    );
 
-    const handleRunAudit = async (mode: 'missing' | 'all') => {
-      const targetRows = mode === 'missing' && missingRows.length > 0 ? missingRows : allRows;
+    const handleRunAudit = async (mode: 'review' | 'all') => {
+      const targetRows = mode === 'review' && needsReviewRows.length > 0 ? needsReviewRows : allRows;
       if (targetRows.length === 0 || isAuditing) return;
 
       setIsExpanded(true);
@@ -288,25 +439,33 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
         setAuditReport(result);
 
         const nextSelected: Record<number, boolean> = {};
-        const nextValues: Record<number, '' | ModelArchitecture> = {};
+        const nextEdits: Record<number, RowEditState> = {};
         for (const item of result.items) {
-          nextValues[item.sheetRowNumber] = item.proposedValue;
-          const liveCurr = liveCurrentByRow.get(item.sheetRowNumber) || '';
-          if (item.proposedValue && liveCurr.toLowerCase() !== item.proposedValue.toLowerCase()) {
-            nextSelected[item.sheetRowNumber] = true;
-          }
+          nextEdits[item.sheetRowNumber] = {
+            routing: item.proposedValue,
+            depth: item.proposedDepth,
+            decoding: item.proposedDecoding,
+            attention: item.proposedAttention,
+          };
+          const live = liveByRow.get(item.sheetRowNumber);
+          const changed =
+            (live?.currentValue || '').trim().toLowerCase() !== item.proposedValue.toLowerCase() ||
+            (live?.currentDepth || '').trim().toLowerCase() !== item.proposedDepth.toLowerCase() ||
+            (live?.currentDecoding || '').trim().toLowerCase() !== item.proposedDecoding.toLowerCase() ||
+            (live?.currentAttention || '').trim().toLowerCase() !== item.proposedAttention.toLowerCase();
+          if (changed) nextSelected[item.sheetRowNumber] = true;
         }
-        setEditedValues(nextValues);
+        setEditedRows(nextEdits);
         setSelectedRows(nextSelected);
         setFilterTab(result.changedOrMissingCount > 0 ? 'pending' : 'all');
       } catch (err) {
-        const msg =
+        setAuditError(
           err instanceof Error
             ? err.message
             : isDe
-            ? 'Architektur-Recherche fehlgeschlagen.'
-            : 'Architecture audit failed.';
-        setAuditError(msg);
+            ? 'Architektur-Prüfung fehlgeschlagen.'
+            : 'Architecture audit failed.'
+        );
       } finally {
         setIsAuditing(false);
       }
@@ -316,13 +475,32 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
       setSelectedRows((prev) => ({ ...prev, [rowNum]: !prev[rowNum] }));
     };
 
-    const handleChangeValue = (rowNum: number, nextVal: '' | ModelArchitecture) => {
-      setEditedValues((prev) => ({ ...prev, [rowNum]: nextVal }));
-      const liveCurr = liveCurrentByRow.get(rowNum) || '';
-      setSelectedRows((prev) => ({
-        ...prev,
-        [rowNum]: liveCurr.toLowerCase() !== nextVal.toLowerCase(),
-      }));
+    const handleFieldChange = (
+      rowNum: number,
+      field: keyof RowEditState,
+      value: string
+    ) => {
+      const currentItem = auditReport?.items.find((i) => i.sheetRowNumber === rowNum);
+      setEditedRows((prev) => {
+        const base: RowEditState = prev[rowNum] ?? {
+          routing: currentItem?.proposedValue || '',
+          depth: currentItem?.proposedDepth || '',
+          decoding: currentItem?.proposedDecoding || '',
+          attention: currentItem?.proposedAttention || '',
+        };
+        const updated: RowEditState = {
+          ...base,
+          [field]: value,
+        } as RowEditState;
+        const live = liveByRow.get(rowNum);
+        const isChanged =
+          (live?.currentValue || '').trim().toLowerCase() !== updated.routing.toLowerCase() ||
+          (live?.currentDepth || '').trim().toLowerCase() !== updated.depth.toLowerCase() ||
+          (live?.currentDecoding || '').trim().toLowerCase() !== updated.decoding.toLowerCase() ||
+          (live?.currentAttention || '').trim().toLowerCase() !== updated.attention.toLowerCase();
+        setSelectedRows((selPrev) => ({ ...selPrev, [rowNum]: isChanged }));
+        return { ...prev, [rowNum]: updated };
+      });
     };
 
     const handleSelectVisible = (checked: boolean) => {
@@ -338,13 +516,14 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
 
     const handleWriteSelected = async () => {
       if (!accessToken || !activeSpreadsheetId) return;
-      if (selectedUpdates.length === 0 && targetColumn.alreadyHasHeader) return;
+      const needsAnyCol = targetCols.insertCount > 0;
+      if (selectedUpdates.length === 0 && !needsAnyCol) return;
 
       setIsWriting(true);
       setAuditError(null);
       try {
-        // Insert a fresh column directly next to Reasoning Level when the column does not exist yet
-        if (!targetColumn.alreadyHasHeader && targetColumn.needsInsert) {
+        // Atomically insert all missing architecture columns in one batch
+        if (targetCols.insertCount > 0 && targetCols.insertAtColIndex !== null) {
           let resolvedSheetId = activeSheetId;
           if (typeof resolvedSheetId !== 'number') {
             const meta = await fetchSpreadsheetMetadata(activeSpreadsheetId, accessToken);
@@ -363,35 +542,82 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
           await insertColumnsBatch(
             activeSpreadsheetId,
             resolvedSheetId,
-            [{ insertAtCol0Based: targetColumn.colIndex, count: 1 }],
+            [{ insertAtCol0Based: targetCols.insertAtColIndex, count: targetCols.insertCount }],
             accessToken
           );
         }
 
         const updates: CellUpdateSpec[] = [];
+        const histHeaderRow1Based = Math.max(0, (columnLayout?.historyStartRow ?? 36) - 1);
 
-        if (!targetColumn.alreadyHasHeader) {
-          updates.push({
-            range: formatCellRange(activeSheetTitle, `${targetColLetter}2`),
-            value: 'Architecture',
-          });
-          const histHeaderRow1Based = Math.max(0, (columnLayout?.historyStartRow ?? 36) - 1);
-          if (histHeaderRow1Based > 2) {
+        const colSpecs = [
+          ...(enabledCols.routing ? [targetCols.routing] : []),
+          ...(enabledCols.depth ? [targetCols.depth] : []),
+          ...(enabledCols.decoding ? [targetCols.decoding] : []),
+          ...(enabledCols.attention ? [targetCols.attention] : []),
+        ];
+        for (const spec of colSpecs) {
+          if (!spec.alreadyHasHeader) {
+            const colA1 = columnIndexToA1(spec.colIndex);
             updates.push({
-              range: formatCellRange(activeSheetTitle, `${targetColLetter}${histHeaderRow1Based}`),
-              value: 'Architecture',
+              range: formatCellRange(activeSheetTitle, `${colA1}2`),
+              value: spec.header,
             });
+            if (histHeaderRow1Based > 2) {
+              updates.push({
+                range: formatCellRange(activeSheetTitle, `${colA1}${histHeaderRow1Based}`),
+                value: spec.header,
+              });
+            }
           }
         }
 
+        const routingA1 = columnIndexToA1(targetCols.routing.colIndex);
+        const depthA1 = columnIndexToA1(targetCols.depth.colIndex);
+        const decodingA1 = columnIndexToA1(targetCols.decoding.colIndex);
+        const attentionA1 = columnIndexToA1(targetCols.attention.colIndex);
+
         for (const entry of selectedUpdates) {
-          updates.push({
-            range: formatCellRange(
-              activeSheetTitle,
-              `${targetColLetter}${entry.item.sheetRowNumber}`
-            ),
-            value: entry.effectiveValue,
-          });
+          const r = entry.item.sheetRowNumber;
+          if (enabledCols.routing && entry.changedRouting) {
+            updates.push({
+              range: formatCellRange(activeSheetTitle, `${routingA1}${r}`),
+              value: entry.effective.routing,
+            });
+          }
+          if (
+            enabledCols.depth &&
+            (entry.changedDepth || !targetCols.depth.alreadyHasHeader)
+          ) {
+            if (entry.effective.depth || entry.changedDepth) {
+              updates.push({
+                range: formatCellRange(activeSheetTitle, `${depthA1}${r}`),
+                value: entry.effective.depth,
+              });
+            }
+          }
+          if (
+            enabledCols.decoding &&
+            (entry.changedDecoding || !targetCols.decoding.alreadyHasHeader)
+          ) {
+            if (entry.effective.decoding || entry.changedDecoding) {
+              updates.push({
+                range: formatCellRange(activeSheetTitle, `${decodingA1}${r}`),
+                value: entry.effective.decoding,
+              });
+            }
+          }
+          if (
+            enabledCols.attention &&
+            (entry.changedAttention || !targetCols.attention.alreadyHasHeader)
+          ) {
+            if (entry.effective.attention || entry.changedAttention) {
+              updates.push({
+                range: formatCellRange(activeSheetTitle, `${attentionA1}${r}`),
+                value: entry.effective.attention,
+              });
+            }
+          }
         }
 
         if (updates.length === 0) return;
@@ -401,216 +627,235 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
         const writtenRows = new Set(selectedUpdates.map((e) => e.item.sheetRowNumber));
         setSelectedRows((prev) => {
           const next = { ...prev };
-          for (const rowNum of writtenRows) {
-            next[rowNum] = false;
-          }
+          for (const rowNum of writtenRows) next[rowNum] = false;
           return next;
         });
 
-        const headerNoteDe = !targetColumn.alreadyHasHeader
-          ? targetColumn.needsInsert
-            ? ` (neue Spalte „Architecture“ in ${targetColLetter} neben Reasoning Level eingefügt)`
-            : ` (inkl. Spaltenkopf „Architecture“ in ${targetColLetter}2)`
-          : '';
-        const headerNoteEn = !targetColumn.alreadyHasHeader
-          ? targetColumn.needsInsert
-            ? ` (inserted new "Architecture" column at ${targetColLetter} next to Reasoning Level)`
-            : ` (incl. "Architecture" header in ${targetColLetter}2)`
-          : '';
+        const addedHeaders = colSpecs.filter((s) => !s.alreadyHasHeader).map((s) => s.header);
+        const headerSuffix =
+          addedHeaders.length > 0
+            ? isDe
+              ? ` (+ neue Spalte${addedHeaders.length > 1 ? 'n' : ''}: ${addedHeaders.join(', ')})`
+              : ` (+ new column${addedHeaders.length > 1 ? 's' : ''}: ${addedHeaders.join(', ')})`
+            : '';
 
         onWriteSuccess(
           isDe
-            ? `${selectedUpdates.length} Architektur-Einträge in Spalte ${targetColLetter} geschrieben${headerNoteDe}.`
-            : `Wrote ${selectedUpdates.length} Architecture entries to column ${targetColLetter}${headerNoteEn}.`
+            ? `${selectedUpdates.length} Architektur-Zeile(n) aktualisiert${headerSuffix}.`
+            : `Updated ${selectedUpdates.length} architecture row(s)${headerSuffix}.`
         );
         await onRefreshFromSheets(activeSpreadsheetId);
       } catch (err) {
         if (err instanceof GoogleSheetsApiError && err.isAuthError) {
           onSheetsAuthExpired?.();
         }
-        const msg =
+        onWriteError(
           err instanceof Error
             ? err.message
             : isDe
-            ? 'Fehler beim Schreiben der Architecture-Spalte ins Google Sheet.'
-            : 'Failed to write Architecture column to Google Sheet.';
-        onWriteError(msg);
+            ? 'Fehler beim Schreiben der Architektur-Spalten.'
+            : 'Failed to write architecture columns.'
+        );
       } finally {
         setIsWriting(false);
       }
     };
 
-    const hasColumn = targetColumn.alreadyHasHeader;
-    const allFilled = hasColumn && missingRows.length === 0;
+    const missingColHeaders = [
+      targetCols.routing,
+      targetCols.depth,
+      targetCols.decoding,
+      targetCols.attention,
+    ]
+      .filter((s) => !s.alreadyHasHeader)
+      .map((s) => s.header);
+    const hasAllColumns = missingColHeaders.length === 0;
+    const allFilled = hasAllColumns && missingRows.length === 0;
 
     return (
-      <div className="space-y-1.5">
-        <div
-          className={`px-2.5 py-1.5 rounded-lg border flex flex-wrap items-center justify-between gap-2 ${
-            allFilled
-              ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/25'
-              : 'border-indigo-300 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/25'
-          }`}
-        >
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 overflow-hidden w-full min-w-0 max-w-full">
+        <div className="px-2.5 py-2 bg-slate-50/90 dark:bg-slate-900/90 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-1.5 sm:gap-2 min-w-0 max-w-full">
           <button
             type="button"
             onClick={() => setIsExpanded((prev) => !prev)}
             className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer"
           >
             {isExpanded ? (
-              <ChevronDown className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
             ) : (
-              <ChevronRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+              <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
             )}
-            {allFilled ? (
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            ) : (
-              <Cpu className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
-            )}
-            <span className="text-xs font-bold text-slate-900 dark:text-white leading-snug sm:whitespace-nowrap">
-              {isDe
-                ? `Architektur: Dense / MoE / Looped (Spalte ${targetColLetter}${
-                    hasColumn
-                      ? ''
-                      : reasoningColLetter
-                      ? ` · neu neben ${reasoningColLetter}`
-                      : ' · neu'
-                  })`
-                : `Architecture: Dense / MoE / Looped (Col ${targetColLetter}${
-                    hasColumn
-                      ? ''
-                      : reasoningColLetter
-                      ? ` · new next to ${reasoningColLetter}`
-                      : ' · new'
-                  })`}
+            <Cpu
+              className={`w-3.5 h-3.5 shrink-0 ${
+                allFilled && flaggedCount === 0
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : flaggedCount > 0
+                  ? 'text-amber-600 dark:text-amber-400'
+                  : 'text-indigo-600 dark:text-indigo-400'
+              }`}
+            />
+            <span className="text-xs font-bold text-slate-900 dark:text-white leading-snug truncate">
+              {isDe ? 'Architektur (4 Achsen)' : 'Architecture (4 axes)'}
             </span>
           </button>
 
-          <div className="flex items-center gap-1.5 font-mono tabular-nums text-[11px] shrink-0 flex-wrap">
-            {hasColumn ? (
-              <span
-                className={`px-1.5 py-0.5 rounded font-bold ${
-                  allFilled
-                    ? 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300'
-                    : 'bg-indigo-100 dark:bg-indigo-900/60 text-indigo-800 dark:text-indigo-300'
-                }`}
-              >
-                {filledCount}/{allRows.length} {isDe ? 'gesetzt' : 'set'}
-              </span>
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:ml-auto font-mono tabular-nums text-[10px] min-w-0 max-w-full shrink-0">
+            {hasAllColumns ? (
+              <>
+                {missingRows.length > 0 && (
+                  <span className="px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold whitespace-nowrap">
+                    {isDe ? `${missingRows.length} offen` : `${missingRows.length} open`}
+                  </span>
+                )}
+                <span
+                  className={`px-1.5 py-0.5 rounded font-bold whitespace-nowrap ${
+                    allFilled && flaggedCount === 0
+                      ? 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300'
+                      : 'bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                  }`}
+                >
+                  {filledCount}/{allRows.length} OK
+                </span>
+              </>
             ) : (
-              <span className="px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/60 text-indigo-800 dark:text-indigo-300 font-bold">
-                {isDe ? 'Spalte anlegen' : 'New column'} · {allRows.length}
+              <span className="px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold max-w-full truncate">
+                +{missingColHeaders.length} {missingColHeaders.join(', ')}
               </span>
             )}
 
-            {apiAvailable && (
-              <>
-                {missingRows.length > 0 && filledCount > 0 && (
-                  <button
-                    type="button"
-                    disabled={isAuditing || isWriting}
-                    onClick={() => void handleRunAudit('missing')}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white font-sans font-semibold text-[11px] cursor-pointer disabled:opacity-50"
-                  >
-                    {isAuditing ? (
-                      <Loader2 className="w-3 h-3 animate-spin" />
-                    ) : (
-                      <Sparkles className="w-3 h-3" />
-                    )}
-                    <span>
-                      {isDe
-                        ? `${missingRows.length} fehlende prüfen`
-                        : `Check ${missingRows.length} missing`}
-                    </span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  disabled={isAuditing || isWriting || allRows.length === 0}
-                  onClick={() => void handleRunAudit('all')}
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-sans font-semibold text-[11px] cursor-pointer disabled:opacity-50 ${
-                    filledCount === 0
-                      ? 'bg-indigo-600 hover:bg-indigo-700 text-white'
-                      : 'border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
-                  }`}
-                >
-                  {isAuditing ? (
-                    <Loader2 className="w-3 h-3 animate-spin" />
-                  ) : (
-                    <RefreshCw className="w-3 h-3" />
-                  )}
-                  <span>
-                    {filledCount === 0
-                      ? isDe
-                        ? `Alle ${allRows.length} vorausfüllen`
-                        : `Pre-fill all ${allRows.length}`
-                      : isDe
-                      ? `Alle ${allRows.length} prüfen`
-                      : `Audit all ${allRows.length}`}
-                  </span>
-                </button>
-              </>
+            {flaggedCount > 0 && (
+              <span
+                className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300 font-bold whitespace-nowrap"
+                title={
+                  isDe
+                    ? 'Widersprüche, unbestätigte Closed-Einträge, Nicht-LLMs oder Ära-Cutoffs'
+                    : 'Contradictions, unverified closed entries, non-LLMs, or era cutoffs'
+                }
+              >
+                {flaggedCount} {isDe ? 'auffällig' : 'flagged'}
+              </span>
             )}
+
+            {apiAvailable && needsReviewRows.length > 0 && filledCount > 0 && (
+              <button
+                type="button"
+                disabled={isAuditing || !accessToken || isWriting || allRows.length === 0}
+                onClick={() => void handleRunAudit('all')}
+                title={
+                  !accessToken
+                    ? isDe
+                      ? 'Bitte zuerst mit Google anmelden'
+                      : 'Sign in with Google first'
+                    : isDe
+                    ? `Alle ${allRows.length} Modelle neu prüfen`
+                    : `Audit all ${allRows.length} models`
+                }
+                className={CHECKER_SECONDARY_BTN_CLASS}
+              >
+                <RefreshCw className={`w-3 h-3 shrink-0 ${isAuditing ? 'animate-spin' : ''}`} />
+                <span>{isDe ? 'Alle' : 'All'}</span>
+              </button>
+            )}
+
+            <CheckerRunButton
+              lang={lang}
+              isRunning={isAuditing}
+              disabled={!apiAvailable || !accessToken || isWriting || allRows.length === 0}
+              title={
+                !accessToken
+                  ? isDe
+                    ? 'Bitte zuerst mit Google anmelden'
+                    : 'Sign in with Google first'
+                  : needsReviewRows.length > 0 && filledCount > 0
+                  ? isDe
+                    ? `Prüft ${needsReviewRows.length} offene/auffällige Modelle`
+                    : `Checks ${needsReviewRows.length} open/flagged models`
+                  : isDe
+                  ? `Prüft alle ${allRows.length} Modelle`
+                  : `Checks all ${allRows.length} models`
+              }
+              onClick={() =>
+                void handleRunAudit(needsReviewRows.length > 0 && filledCount > 0 ? 'review' : 'all')
+              }
+            />
           </div>
         </div>
 
         {isExpanded && (
-          <div className="p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 space-y-2.5 text-xs">
-            <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
-              {isDe
-                ? `Prüft automatisch MoE vs. Dense über HuggingFace config.json, Modellnamen und bestätigte Modellfamilien (Werte: Dense · Dense-Looped · MoE · MoE-Looped). Nicht veröffentlichte Closed-Weights-Modelle bleiben bewusst leer; Looped-Varianten kannst du pro Zeile direkt im Dropdown setzen. Bestehende Looped-Einträge werden nie überschrieben.`
-                : `Automatically resolves MoE vs. Dense via HuggingFace config.json, model naming patterns, and verified model families (values: Dense · Dense-Looped · MoE · MoE-Looped). Undisclosed closed-weights models stay empty; you can set Looped variants manually per row via the dropdown. Existing Looped entries are always preserved.`}
-              {!hasColumn && targetColumn.needsInsert && (
-                <span className="block mt-1 text-indigo-700 dark:text-indigo-300 font-medium">
-                  {isDe
-                    ? `Beim Schreiben wird automatisch eine neue Spalte „Architecture“ an Position ${targetColLetter} (direkt rechts neben Reasoning Level${
-                        reasoningColLetter ? ` ${reasoningColLetter}` : ''
-                      }) eingefügt — Google Sheets verschiebt bestehende Formeln dabei automatisch mit.`
-                    : `Writing will automatically insert a new "Architecture" column at ${targetColLetter} (directly right of Reasoning Level${
-                        reasoningColLetter ? ` ${reasoningColLetter}` : ''
-                      }) — Google Sheets shifts existing formulas automatically.`}
-                </span>
-              )}
-            </p>
+          <div className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 text-xs w-full min-w-0 max-w-full overflow-hidden">
+            <CheckerSourcesBar
+              lang={lang}
+              sources={[
+                { label: isDe ? 'OpenRouter API & Beschreibungen' : 'OpenRouter API & descriptions', url: 'https://openrouter.ai/models' },
+                { label: 'models.dev', url: 'https://models.dev/' },
+                { label: isDe ? 'HF Hub, config.json & Model Card' : 'HF Hub, config.json & Model Card', url: 'https://huggingface.co/models' },
+                { label: isDe ? 'Familien-Regeln & Ära-Cutoffs' : 'Family rules & era cutoffs' },
+                { label: 'Gemini (Helium / Hydrogen · High)' },
+              ]}
+            />
+            <div className="p-2.5 space-y-2.5 w-full min-w-0 max-w-full overflow-hidden">
+            {!hasAllColumns && (
+              <p className="text-[11px] text-indigo-700 dark:text-indigo-300 font-medium break-words">
+                {isDe
+                  ? `Neue Spalte(n) beim Schreiben: ${missingColHeaders.join(', ')}.`
+                  : `New column(s) on write: ${missingColHeaders.join(', ')}.`}
+              </p>
+            )}
 
             {auditError && (
-              <div className="p-2 rounded-lg border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/30 text-rose-800 dark:text-rose-200 text-[11px] flex items-center gap-1.5">
+              <div className="p-2 rounded-lg border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/30 text-rose-800 dark:text-rose-200 text-[11px] flex items-center gap-1.5 min-w-0">
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                <span>{auditError}</span>
+                <span className="break-words min-w-0">{auditError}</span>
+              </div>
+            )}
+
+            {!isAuditing && (auditReport?.failedGeminiCount ?? 0) > 0 && (
+              <div className="p-2 rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-200 text-[11px] flex items-center gap-1.5 min-w-0">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                <span className="break-words min-w-0">
+                  {isDe
+                    ? `${auditReport!.failedGeminiCount} Zeile(n) konnten per Helium/Hydrogen nicht abgeschlossen werden (Timeout / Rate-Limit) und wurden bewusst nicht geschätzt.`
+                    : `${auditReport!.failedGeminiCount} row(s) could not complete via Helium/Hydrogen (timeout / rate limit) and were intentionally left blank instead of guessed.`}
+                </span>
               </div>
             )}
 
             {isAuditing && (
               <div className="py-5 flex flex-col items-center justify-center gap-2 text-slate-500 dark:text-slate-400">
                 <Loader2 className="w-5 h-5 animate-spin text-indigo-600 dark:text-indigo-400" />
-                <span className="text-[11px]">
+                <span className="text-[11px] text-center">
                   {isDe
-                    ? 'Prüfe HuggingFace-Configs und Modellfamilien (MoE / Dense / Looped)…'
-                    : 'Checking HuggingFace configs and model families (MoE / Dense / Looped)…'}
+                    ? 'Prüfe Varianten-Familien, HF config/README & KI (max. 7/Hersteller, High)…'
+                    : 'Checking family variants, HF config/README & AI (max 7/creator, High)…'}
                 </span>
               </div>
             )}
 
             {!isAuditing && auditReport && (
               <>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1 text-[11px]">
+                <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2 min-w-0 max-w-full">
+                  <div className="flex flex-wrap items-center gap-1 text-[11px] min-w-0 max-w-full">
                     {(
                       [
                         { id: 'pending', label: isDe ? `Änderungen (${counts.pending})` : `Changes (${counts.pending})` },
+                        ...(counts.flagged > 0
+                          ? [{ id: 'flagged' as const, label: isDe ? `Prüffälle (${counts.flagged})` : `Flagged (${counts.flagged})` }]
+                          : []),
                         { id: 'all', label: isDe ? `Alle (${itemsWithLiveState.length})` : `All (${itemsWithLiveState.length})` },
-                        { id: 'MoE', label: `MoE (${counts.moe})` },
-                        { id: 'Dense', label: `Dense (${counts.dense})` },
-                        { id: 'MoE-Looped', label: `MoE-Looped (${counts.moeLooped})` },
-                        { id: 'Dense-Looped', label: `Dense-Looped (${counts.denseLooped})` },
-                        { id: 'unknown', label: isDe ? `Offen (${counts.unknown})` : `Unknown (${counts.unknown})` },
+                        { id: 'moe', label: `MoE (${counts.moe})` },
+                        { id: 'dense', label: `Dense (${counts.dense})` },
+                        { id: 'estimated', label: isDe ? `Vermutung ? (${counts.estimated})` : `Est. ? (${counts.estimated})` },
+                        { id: 'looped', label: `Looped (${counts.looped})` },
+                        { id: 'diffusion', label: `Diff./Hybrid (${counts.diffusion})` },
+                        { id: 'hybrid_mla', label: `MLA/Hybrid/Sparse (${counts.hybridMla})` },
+                        { id: 'unknown', label: isDe ? `Offen (${counts.unknown})` : `Open (${counts.unknown})` },
                       ] as Array<{ id: FilterTab; label: string }>
                     ).map((tab) => (
                       <button
                         key={tab.id}
                         type="button"
                         onClick={() => setFilterTab(tab.id)}
-                        className={`px-2 py-0.5 rounded-md border font-medium cursor-pointer transition-colors ${
+                        className={`px-2 py-0.5 rounded-md border font-medium cursor-pointer transition-colors whitespace-nowrap ${
                           filterTab === tab.id
                             ? 'bg-indigo-600 text-white border-indigo-600'
                             : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
@@ -621,30 +866,52 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
                     ))}
                   </div>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
+                    <div className="flex flex-wrap items-center gap-1.5 mr-1 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/60 text-[10px] font-mono text-slate-700 dark:text-slate-300">
+                      <span className="font-sans font-semibold text-slate-500 dark:text-slate-400">
+                        {isDe ? 'Spalten:' : 'Cols:'}
+                      </span>
+                      {(
+                        [
+                          { key: 'routing', label: 'Routing' },
+                          { key: 'depth', label: isDe ? 'Tiefe' : 'Depth' },
+                          { key: 'decoding', label: 'Decoding' },
+                          { key: 'attention', label: 'Attention' },
+                        ] as const
+                      ).map(({ key, label }) => (
+                        <label key={key} className="inline-flex items-center gap-0.5 cursor-pointer select-none whitespace-nowrap">
+                          <input
+                            type="checkbox"
+                            checked={enabledCols[key]}
+                            onChange={(e) =>
+                              setEnabledCols((prev) => ({ ...prev, [key]: e.target.checked }))
+                            }
+                            className="rounded border-slate-300 dark:border-slate-600 text-indigo-600 cursor-pointer"
+                          />
+                          <span>{label}</span>
+                        </label>
+                      ))}
+                    </div>
                     <button
                       type="button"
                       onClick={() => handleSelectVisible(true)}
-                      className="px-2 py-0.5 rounded border border-slate-300 dark:border-slate-700 text-[11px] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                      className="px-2 py-0.5 rounded border border-slate-300 dark:border-slate-700 text-[11px] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer whitespace-nowrap"
                     >
-                      {isDe ? 'Sichtbare an' : 'Select visible'}
+                      {isDe ? 'Alle an' : 'Select visible'}
                     </button>
                     <button
                       type="button"
                       onClick={() => handleSelectVisible(false)}
-                      className="px-2 py-0.5 rounded border border-slate-300 dark:border-slate-700 text-[11px] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                      className="px-2 py-0.5 rounded border border-slate-300 dark:border-slate-700 text-[11px] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer whitespace-nowrap"
                     >
                       {isDe ? 'Abwählen' : 'Clear'}
                     </button>
                     {isSheetsConnected && accessToken && (
                       <button
                         type="button"
-                        disabled={
-                          isWriting ||
-                          (selectedUpdates.length === 0 && hasColumn)
-                        }
+                        disabled={isWriting || (selectedUpdates.length === 0 && hasAllColumns)}
                         onClick={() => void handleWriteSelected()}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50 whitespace-nowrap"
                       >
                         {isWriting ? (
                           <Loader2 className="w-3 h-3 animate-spin" />
@@ -652,35 +919,207 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
                           <Save className="w-3 h-3" />
                         )}
                         <span>
-                          {!hasColumn
+                          {!hasAllColumns
                             ? isDe
-                              ? `Spalte ${targetColLetter} anlegen & ${selectedUpdates.length} schreiben`
-                              : `Create Col ${targetColLetter} & write ${selectedUpdates.length}`
+                              ? `+${missingColHeaders.length} Sp. & ${selectedUpdates.length} speichern`
+                              : `+${missingColHeaders.length} cols & save ${selectedUpdates.length}`
                             : isDe
-                            ? `${selectedUpdates.length} in Spalte ${targetColLetter} schreiben`
-                            : `Write ${selectedUpdates.length} to Col ${targetColLetter}`}
+                            ? `${selectedUpdates.length} schreiben`
+                            : `Write ${selectedUpdates.length}`}
                         </span>
                       </button>
                     )}
                   </div>
                 </div>
 
-                <div className="max-h-80 overflow-y-auto border border-slate-200 dark:border-slate-800 rounded-lg">
+                {/* Mobile portrait stacked cards */}
+                <div className="md:hidden w-full max-w-full max-h-96 overflow-y-auto overflow-x-hidden border border-slate-200 dark:border-slate-800 rounded-lg divide-y divide-slate-200/80 dark:divide-slate-800">
+                  {filteredEntries.length === 0 ? (
+                    <div className="py-4 px-3 text-center text-[11px] text-slate-500 dark:text-slate-400">
+                      {isDe ? 'Keine Einträge in diesem Filter.' : 'No entries in this filter.'}
+                    </div>
+                  ) : (
+                    filteredEntries.map((entry) => {
+                      const { item, effective, isChanged } = entry;
+                      const badge = getSourceBadgeMeta(item.source, isDe);
+                      const isChecked = Boolean(selectedRows[item.sheetRowNumber]) && isChanged;
+                      const diffs: string[] = [];
+                      if (entry.changedRouting && entry.liveRouting) {
+                        diffs.push(`${entry.liveRouting}→${effective.routing || '∅'}`);
+                      }
+                      if (entry.changedDepth && entry.liveDepth) {
+                        diffs.push(`${entry.liveDepth}→${effective.depth || '∅'}`);
+                      }
+                      if (entry.changedDecoding && entry.liveDecoding) {
+                        diffs.push(`${entry.liveDecoding}→${effective.decoding || '∅'}`);
+                      }
+                      if (entry.changedAttention && entry.liveAttention) {
+                        diffs.push(`${entry.liveAttention}→${effective.attention || '∅'}`);
+                      }
+                      return (
+                        <div
+                          key={item.sheetRowNumber}
+                          className={`p-2 space-y-1.5 min-w-0 max-w-full ${
+                            isChanged
+                              ? 'bg-indigo-50/35 dark:bg-indigo-950/15'
+                              : 'bg-white dark:bg-slate-900/40'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1.5 min-w-0">
+                            <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                              <input
+                                type="checkbox"
+                                disabled={!isChanged}
+                                checked={isChecked}
+                                onChange={() => handleToggleRow(item.sheetRowNumber)}
+                                className="rounded border-slate-300 text-indigo-600 cursor-pointer disabled:opacity-30 shrink-0"
+                              />
+                              <span className="font-mono text-[10px] text-slate-400 shrink-0">
+                                #{item.sheetRowNumber}
+                              </span>
+                              <span className="font-semibold text-[11px] text-slate-900 dark:text-slate-100 truncate">
+                                {item.displayName}
+                              </span>
+                              {entry.anomalies.length > 0 && (
+                                <span
+                                  className="inline-flex shrink-0 text-amber-600 dark:text-amber-400"
+                                  title={entry.anomalies
+                                    .map((a) => (isDe ? a.labelDe : a.labelEn))
+                                    .join(' · ')}
+                                >
+                                  <AlertTriangle className="w-3 h-3" />
+                                </span>
+                              )}
+                            </div>
+                            <span
+                              className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-semibold shrink-0 whitespace-nowrap ${badge.className}`}
+                              title={isDe ? item.reasonDe : item.reasonEn}
+                            >
+                              {badge.label}
+                            </span>
+                          </div>
+
+                          {diffs.length > 0 && (
+                            <div className="text-[10px] font-mono text-slate-400 break-words pl-5">
+                              {diffs.join(' · ')}
+                            </div>
+                          )}
+
+                          <div className="grid grid-cols-2 gap-1.5 pl-5">
+                            <label className="flex flex-col gap-0.5 min-w-0">
+                              <span className="text-[9px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                Routing
+                              </span>
+                              <select
+                                value={effective.routing}
+                                onChange={(e) =>
+                                  handleFieldChange(item.sheetRowNumber, 'routing', e.target.value)
+                                }
+                                className={`w-full min-w-0 px-1 py-0.5 rounded border text-[10px] font-mono font-semibold cursor-pointer outline-none ${getValueBadgeClass(
+                                  effective.routing,
+                                  'routing'
+                                )}`}
+                              >
+                                <option value="">—</option>
+                                {ARCHITECTURE_ROUTING_OPTIONS.map((opt) => (
+                                  <option key={opt} value={opt}>
+                                    {opt}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            <label className="flex flex-col gap-0.5 min-w-0">
+                              <span className="text-[9px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                {isDe ? 'Tiefe' : 'Depth'}
+                              </span>
+                              <select
+                                value={effective.depth}
+                                onChange={(e) =>
+                                  handleFieldChange(item.sheetRowNumber, 'depth', e.target.value)
+                                }
+                                className={`w-full min-w-0 px-1 py-0.5 rounded border text-[10px] font-mono font-semibold cursor-pointer outline-none ${getValueBadgeClass(
+                                  effective.depth,
+                                  'depth'
+                                )}`}
+                              >
+                                <option value="">—</option>
+                                {ARCHITECTURE_DEPTH_OPTIONS.map((opt) => (
+                                  <option key={opt} value={opt}>
+                                    {opt}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            <label className="flex flex-col gap-0.5 min-w-0">
+                              <span className="text-[9px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                Decoding
+                              </span>
+                              <select
+                                value={effective.decoding}
+                                onChange={(e) =>
+                                  handleFieldChange(item.sheetRowNumber, 'decoding', e.target.value)
+                                }
+                                className={`w-full min-w-0 px-1 py-0.5 rounded border text-[10px] font-mono font-semibold cursor-pointer outline-none ${getValueBadgeClass(
+                                  effective.decoding,
+                                  'decoding'
+                                )}`}
+                              >
+                                <option value="">—</option>
+                                {ARCHITECTURE_DECODING_OPTIONS.map((opt) => (
+                                  <option key={opt} value={opt}>
+                                    {opt}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            <label className="flex flex-col gap-0.5 min-w-0">
+                              <span className="text-[9px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                Attention
+                              </span>
+                              <select
+                                value={effective.attention}
+                                onChange={(e) =>
+                                  handleFieldChange(item.sheetRowNumber, 'attention', e.target.value)
+                                }
+                                className={`w-full min-w-0 px-1 py-0.5 rounded border text-[10px] font-mono font-semibold cursor-pointer outline-none ${getValueBadgeClass(
+                                  effective.attention,
+                                  'attention'
+                                )}`}
+                              >
+                                <option value="">—</option>
+                                {ARCHITECTURE_ATTENTION_OPTIONS.map((opt) => (
+                                  <option key={opt} value={opt}>
+                                    {opt}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                {/* Desktop table */}
+                <div className="hidden md:block w-full max-w-full max-h-96 overflow-auto border border-slate-200 dark:border-slate-800 rounded-lg">
                   <table className="w-full text-left border-collapse text-[11px]">
                     <thead className="sticky top-0 bg-slate-100 dark:bg-slate-800/95 text-slate-600 dark:text-slate-300 z-10">
                       <tr>
                         <th className="py-1.5 px-2 w-7"></th>
-                        <th className="py-1.5 px-2">{isDe ? 'Zeile / Modell' : 'Row / Model'}</th>
-                        <th className="py-1.5 px-2">{isDe ? 'Aktuell' : 'Current'}</th>
-                        <th className="py-1.5 px-2">{isDe ? 'Architektur' : 'Architecture'}</th>
-                        <th className="py-1.5 px-2">{isDe ? 'Quelle & Hinweis' : 'Source & Note'}</th>
+                        <th className="py-1.5 px-2">{isDe ? 'Modell' : 'Model'}</th>
+                        <th className="py-1.5 px-1.5">Routing</th>
+                        <th className="py-1.5 px-1.5">{isDe ? 'Tiefe' : 'Depth'}</th>
+                        <th className="py-1.5 px-1.5">Decoding</th>
+                        <th className="py-1.5 px-1.5">Attention</th>
+                        <th className="py-1.5 px-2">{isDe ? 'Quelle' : 'Source'}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800">
                       {filteredEntries.length === 0 ? (
                         <tr>
                           <td
-                            colSpan={5}
+                            colSpan={7}
                             className="py-4 px-3 text-center text-slate-500 dark:text-slate-400"
                           >
                             {isDe
@@ -689,7 +1128,8 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
                           </td>
                         </tr>
                       ) : (
-                        filteredEntries.map(({ item, liveCurrent, effectiveValue, isChanged }) => {
+                        filteredEntries.map((entry) => {
+                          const { item, effective, isChanged } = entry;
                           const badge = getSourceBadgeMeta(item.source, isDe);
                           const isChecked = Boolean(selectedRows[item.sheetRowNumber]) && isChanged;
                           return (
@@ -701,7 +1141,7 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
                                   : 'bg-white dark:bg-slate-900/40'
                               }
                             >
-                              <td className="py-1.5 px-2 align-middle">
+                              <td className="py-1 px-2 align-middle">
                                 <input
                                   type="checkbox"
                                   disabled={!isChanged}
@@ -710,66 +1150,129 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
                                   className="rounded border-slate-300 text-indigo-600 cursor-pointer disabled:opacity-30"
                                 />
                               </td>
-                              <td className="py-1.5 px-2 align-middle">
-                                <div className="flex items-center gap-1.5">
+                              <td className="py-1 px-2 align-middle">
+                                <div className="flex items-center gap-1 min-w-[140px]">
                                   <span className="font-mono text-[10px] text-slate-400">
                                     #{item.sheetRowNumber}
                                   </span>
-                                  <span className="font-semibold text-slate-900 dark:text-slate-100">
+                                  <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
                                     {item.displayName}
                                   </span>
-                                  {item.companyName && (
-                                    <span className="text-[10px] text-slate-500 dark:text-slate-400">
-                                      · {item.companyName}
+                                  {entry.anomalies.length > 0 && (
+                                    <span
+                                      className="inline-flex shrink-0 text-amber-600 dark:text-amber-400"
+                                      title={entry.anomalies
+                                        .map((a) => (isDe ? a.labelDe : a.labelEn))
+                                        .join(' · ')}
+                                    >
+                                      <AlertTriangle className="w-3 h-3" />
                                     </span>
                                   )}
                                 </div>
-                              </td>
-                              <td className="py-1.5 px-2 align-middle font-mono">
-                                {liveCurrent ? (
-                                  <span
-                                    className={`inline-block px-1.5 py-0.5 rounded border text-[10px] font-semibold ${getArchitectureBadgeClass(
-                                      normalizeModelArchitecture(liveCurrent)
-                                    )}`}
-                                  >
-                                    {liveCurrent}
-                                  </span>
-                                ) : (
-                                  <span className="text-slate-400">—</span>
-                                )}
-                              </td>
-                              <td className="py-1.5 px-2 align-middle">
-                                <select
-                                  value={effectiveValue}
-                                  onChange={(e) =>
-                                    handleChangeValue(
-                                      item.sheetRowNumber,
-                                      e.target.value as '' | ModelArchitecture
-                                    )
+                                {(() => {
+                                  const diffs: string[] = [];
+                                  if (entry.changedRouting && entry.liveRouting) {
+                                    diffs.push(`${entry.liveRouting}→${effective.routing || '∅'}`);
                                   }
-                                  className={`px-1.5 py-0.5 rounded border text-[11px] font-mono font-semibold cursor-pointer outline-none ${getArchitectureBadgeClass(
-                                    effectiveValue
+                                  if (entry.changedDepth && entry.liveDepth) {
+                                    diffs.push(`${entry.liveDepth}→${effective.depth || '∅'}`);
+                                  }
+                                  if (entry.changedDecoding && entry.liveDecoding) {
+                                    diffs.push(`${entry.liveDecoding}→${effective.decoding || '∅'}`);
+                                  }
+                                  if (entry.changedAttention && entry.liveAttention) {
+                                    diffs.push(`${entry.liveAttention}→${effective.attention || '∅'}`);
+                                  }
+                                  return diffs.length > 0 ? (
+                                    <div className="text-[10px] font-mono text-slate-400 truncate">
+                                      {diffs.join(' · ')}
+                                    </div>
+                                  ) : null;
+                                })()}
+                              </td>
+                              <td className="py-1 px-1.5 align-middle">
+                                <select
+                                  value={effective.routing}
+                                  onChange={(e) =>
+                                    handleFieldChange(item.sheetRowNumber, 'routing', e.target.value)
+                                  }
+                                  className={`px-1 py-0.5 rounded border text-[10px] font-mono font-semibold cursor-pointer outline-none ${getValueBadgeClass(
+                                    effective.routing,
+                                    'routing'
                                   )}`}
                                 >
-                                  <option value="">
-                                    {isDe ? '— (leer)' : '— (empty)'}
-                                  </option>
-                                  {MODEL_ARCHITECTURE_OPTIONS.map((opt) => (
+                                  <option value="">—</option>
+                                  {ARCHITECTURE_ROUTING_OPTIONS.map((opt) => (
                                     <option key={opt} value={opt}>
                                       {opt}
                                     </option>
                                   ))}
                                 </select>
                               </td>
-                              <td className="py-1.5 px-2 align-middle">
-                                <div className="flex items-center gap-1.5 flex-wrap">
+                              <td className="py-1 px-1.5 align-middle">
+                                <select
+                                  value={effective.depth}
+                                  onChange={(e) =>
+                                    handleFieldChange(item.sheetRowNumber, 'depth', e.target.value)
+                                  }
+                                  className={`px-1 py-0.5 rounded border text-[10px] font-mono font-semibold cursor-pointer outline-none ${getValueBadgeClass(
+                                    effective.depth,
+                                    'depth'
+                                  )}`}
+                                >
+                                  <option value="">—</option>
+                                  {ARCHITECTURE_DEPTH_OPTIONS.map((opt) => (
+                                    <option key={opt} value={opt}>
+                                      {opt}
+                                    </option>
+                                  ))}
+                                </select>
+                              </td>
+                              <td className="py-1 px-1.5 align-middle">
+                                <select
+                                  value={effective.decoding}
+                                  onChange={(e) =>
+                                    handleFieldChange(item.sheetRowNumber, 'decoding', e.target.value)
+                                  }
+                                  className={`px-1 py-0.5 rounded border text-[10px] font-mono font-semibold cursor-pointer outline-none ${getValueBadgeClass(
+                                    effective.decoding,
+                                    'decoding'
+                                  )}`}
+                                >
+                                  <option value="">—</option>
+                                  {ARCHITECTURE_DECODING_OPTIONS.map((opt) => (
+                                    <option key={opt} value={opt}>
+                                      {opt}
+                                    </option>
+                                  ))}
+                                </select>
+                              </td>
+                              <td className="py-1 px-1.5 align-middle">
+                                <select
+                                  value={effective.attention}
+                                  onChange={(e) =>
+                                    handleFieldChange(item.sheetRowNumber, 'attention', e.target.value)
+                                  }
+                                  className={`px-1 py-0.5 rounded border text-[10px] font-mono font-semibold cursor-pointer outline-none ${getValueBadgeClass(
+                                    effective.attention,
+                                    'attention'
+                                  )}`}
+                                >
+                                  <option value="">—</option>
+                                  {ARCHITECTURE_ATTENTION_OPTIONS.map((opt) => (
+                                    <option key={opt} value={opt}>
+                                      {opt}
+                                    </option>
+                                  ))}
+                                </select>
+                              </td>
+                              <td className="py-1 px-2 align-middle">
+                                <div className="flex items-center gap-1 flex-wrap">
                                   <span
                                     className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-semibold ${badge.className}`}
+                                    title={isDe ? item.reasonDe : item.reasonEn}
                                   >
                                     {badge.label}
-                                  </span>
-                                  <span className="text-slate-600 dark:text-slate-400">
-                                    {isDe ? item.reasonDe : item.reasonEn}
                                   </span>
                                 </div>
                               </td>
@@ -782,6 +1285,7 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
                 </div>
               </>
             )}
+            </div>
           </div>
         )}
       </div>

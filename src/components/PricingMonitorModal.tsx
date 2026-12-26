@@ -7,9 +7,6 @@ import {
   AlertTriangle,
   Save,
   LogOut,
-  ChevronDown,
-  ChevronRight,
-  Wrench,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { isGoogleAuthReady, preloadGoogleAuth } from '../services/googleAuthService';
@@ -101,7 +98,10 @@ import {
   ResolvedAaTarget,
 } from './monitor/ArtificialAnalysisDiffSection';
 import { UnifiedScoreDiffSection } from './monitor/UnifiedScoreDiffSection';
-import { BenchmarkVersionAndRemovedSection } from './monitor/BenchmarkVersionAndRemovedSection';
+import {
+  BenchmarkLiveVersionsBar,
+  BenchmarkVersionAndRemovedSection,
+} from './monitor/BenchmarkVersionAndRemovedSection';
 import { NewModelRowDraftDialog } from './monitor/NewModelRowDraftDialog';
 import { SheetWriteConfirmDialog } from './monitor/SheetWriteConfirmDialog';
 import { MissingLabsSection } from './monitor/MissingLabsSection';
@@ -112,6 +112,7 @@ import { HistoricalChatLinkAuditSection } from './monitor/HistoricalChatLinkAudi
 import { OpenWeightsAuditSection } from './monitor/OpenWeightsAuditSection';
 import { ReasoningLevelAuditSection } from './monitor/ReasoningLevelAuditSection';
 import { ArchitectureAuditSection } from './monitor/ArchitectureAuditSection';
+import { ColumnMetadataAuditSection } from './monitor/ColumnMetadataAuditSection';
 import { FreeApiCheckReport, FreeApiDiffItem } from '../types/freeApiMonitor';
 import { resolveFreeApiSheetColumns } from '../services/freeApiMonitorService';
 import {
@@ -198,9 +199,7 @@ interface PricingMonitorModalProps {
     simpleBench?: Record<string, ManualRowMapping>;
     freeApi?: Record<string, ManualRowMapping>;
   }) => Promise<void>;
-  // Shared auto-24h & Google Sheets state
-  dailyAutoEnabled: boolean;
-  onToggleDailyAuto: (enabled: boolean) => void;
+  // Shared Google Sheets state
   loadedData: LoadedDatasets;
   labs?: LabEntry[];
   accessToken: string | null;
@@ -428,8 +427,6 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
   onPersistFreeApiMapping,
   onRemoveFreeApiMapping,
   onSaveManualMappings,
-  dailyAutoEnabled,
-  onToggleDailyAuto,
   loadedData,
   labs = [],
   accessToken,
@@ -461,7 +458,6 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
   const [isWriting, setIsWriting] = useState(false);
   const [writeError, setWriteError] = useState<string | null>(null);
   const [writeSuccess, setWriteSuccess] = useState<string | null>(null);
-  const [showOneOffAudits, setShowOneOffAudits] = useState(false);
 
   const layout = loadedData.columnLayout;
   const minHistoryRow = loadedData.historyStartRow ?? layout?.historyStartRow ?? 36;
@@ -1699,15 +1695,6 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
     integrityRows.length > 0 ||
     freeApiRows.length > 0;
 
-  const isAnyChecking =
-    isChecking ||
-    isCheckingAa ||
-    isCheckingGdpx ||
-    isCheckingVals ||
-    isCheckingSimpleBench ||
-    isCheckingIntegrity ||
-    isCheckingFreeApi;
-
   const displayedLabs = useMemo(
     () => mergePricingPlansWithDefaults(report?.labs),
     [report]
@@ -1724,19 +1711,6 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
   });
 
   if (!isOpen) return null;
-
-  const handleRunAllChecks = async () => {
-    if (!accessToken) return;
-    await Promise.allSettled([
-      isSheetsConnected ? onRunCheck() : Promise.resolve(),
-      onRunAaCheck(),
-      onRunGdpxCheck(),
-      onRunValsCheck(),
-      onRunSimpleBenchCheck(),
-      onRunIntegrityCheck(),
-      onRunFreeApiCheck(),
-    ]);
-  };
 
   // --- Picker option sorters (closest model name ALWAYS at the top) ---
   const sortRowsByNameSimilarity = (
@@ -2033,18 +2007,18 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
             : `±${formattedAbs}`;
         forecastDeltaSuffix =
           lang === 'de'
-            ? ` [🔮→Veröffentlicht · Δ ${signedDelta} · wird chronologisch einsortiert]`
-            : ` [🔮→Released · Δ ${signedDelta} · moved chronologically]`;
+            ? ` [Zukunft→Veröffentlicht · Δ ${signedDelta} · wird chronologisch einsortiert]`
+            : ` [Future→Released · Δ ${signedDelta} · moved chronologically]`;
       } else if (isFutureForecastRow && imputedCmp) {
         forecastDeltaSuffix =
           lang === 'de'
-            ? ` [🔮→Veröffentlicht · Δ ${imputedCmp.pointFormatted} vs. Imp · wird chronologisch einsortiert]`
-            : ` [🔮→Released · Δ ${imputedCmp.pointFormatted} vs. Imp · moved chronologically]`;
+            ? ` [Zukunft→Veröffentlicht · Δ ${imputedCmp.pointFormatted} vs. Imp · wird chronologisch einsortiert]`
+            : ` [Future→Released · Δ ${imputedCmp.pointFormatted} vs. Imp · moved chronologically]`;
       } else if (isFutureForecastRow) {
         forecastDeltaSuffix =
           lang === 'de'
-            ? ' [🔮→Veröffentlicht · wird chronologisch einsortiert]'
-            : ' [🔮→Released · moved chronologically]';
+            ? ' [Zukunft→Veröffentlicht · wird chronologisch einsortiert]'
+            : ' [Future→Released · moved chronologically]';
       }
       const beforeFormatted =
         params.target.currentScore !== null
@@ -3821,12 +3795,12 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
         lang === 'de'
           ? `Komplette Zeile für „${draft.canonicalName}“ chronologisch in Zeile ${finalInsertedRowNum} (${draft.releaseDate || 'ohne Datum'}) angelegt (${res.totalUpdatedCells} Zellen + Formeln geklont)${
               removedFutureRowNum !== null
-                ? ` · alte Zukunftszeile #${removedFutureRowNum} (🔮) automatisch entfernt.`
+                ? ` · alte Zukunftszeile #${removedFutureRowNum} automatisch entfernt.`
                 : '.'
             }`
           : `Created complete row for "${draft.canonicalName}" chronologically at row ${finalInsertedRowNum} (${draft.releaseDate || 'undated'}) (${res.totalUpdatedCells} cells + cloned formulas)${
               removedFutureRowNum !== null
-                ? ` · automatically removed old future row #${removedFutureRowNum} (🔮).`
+                ? ` · automatically removed old future row #${removedFutureRowNum}.`
                 : '.'
             }`
       );
@@ -4290,8 +4264,8 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
     () => ({
       key: 'integrity' as const,
       shortLabel: 'Integrity',
-      colHintDe: `Spalte ${integrityColLetter}`,
-      colHintEn: `Col ${integrityColLetter}`,
+      colHintDe: 'integrity-bench.com',
+      colHintEn: 'integrity-bench.com',
       sourceUrl: 'https://integrity-bench.com/',
       sourceDomain: 'integrity-bench.com',
       badgeClass: '',
@@ -4355,8 +4329,8 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
     () => ({
       key: 'gdpx' as const,
       shortLabel: 'GDPx',
-      colHintDe: `Spalte ${gdpxColLetter}`,
-      colHintEn: `Col ${gdpxColLetter}`,
+      colHintDe: 'gdpx.semianalysis.com',
+      colHintEn: 'gdpx.semianalysis.com',
       sourceUrl: 'https://gdpx.semianalysis.com/',
       sourceDomain: 'gdpx.semianalysis.com',
       badgeClass: '',
@@ -4419,8 +4393,8 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
     () => ({
       key: 'vals' as const,
       shortLabel: valsReport?.versionLabel ? `Vals ${valsReport.versionLabel}` : 'Vals',
-      colHintDe: `Spalte ${valsColLetter}`,
-      colHintEn: `Col ${valsColLetter}`,
+      colHintDe: 'vals.ai',
+      colHintEn: 'vals.ai',
       sourceUrl: 'https://www.vals.ai/benchmarks/vals_index',
       sourceDomain: 'vals.ai/benchmarks/vals_index',
       badgeClass: '',
@@ -4491,8 +4465,8 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
     () => ({
       key: 'simpleBench' as const,
       shortLabel: 'SimpleBench',
-      colHintDe: `Spalte ${simpleBenchColLetter}`,
-      colHintEn: `Col ${simpleBenchColLetter}`,
+      colHintDe: 'simple-bench.com',
+      colHintEn: 'simple-bench.com',
       sourceUrl: 'https://simple-bench.com/',
       sourceDomain: 'simple-bench.com',
       badgeClass: '',
@@ -4606,60 +4580,13 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
           </div>
 
           <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-            {showBackendControls && (
-              <>
-                <label className="inline-flex items-center gap-1 sm:gap-1.5 px-1.5 sm:px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] sm:text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={dailyAutoEnabled}
-                    onChange={(e) => onToggleDailyAuto(e.target.checked)}
-                    className="rounded border-slate-300 text-blue-600 cursor-pointer"
-                  />
-                  <span className="sm:hidden">Auto</span>
-                  <span className="hidden sm:inline">{lang === 'de' ? 'Auto (24 Std.)' : 'Auto (24h)'}</span>
-                </label>
-
-                <button
-                  type="button"
-                  onClick={() => void handleRunAllChecks()}
-                  disabled={isAnyChecking || !accessToken}
-                  title={
-                    !accessToken
-                      ? lang === 'de'
-                        ? 'Bitte zuerst mit Google anmelden'
-                        : 'Sign in with Google first'
-                      : undefined
-                  }
-                  className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:bg-slate-400 dark:disabled:bg-slate-700 text-white text-[11px] sm:text-xs font-bold cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isAnyChecking ? 'animate-spin' : ''}`} />
-                  <span className="sm:hidden">
-                    {isAnyChecking
-                      ? lang === 'de'
-                        ? '…'
-                        : '…'
-                      : lang === 'de'
-                      ? 'Prüfen'
-                      : 'Check'}
-                  </span>
-                  <span className="hidden sm:inline">
-                    {isAnyChecking
-                      ? lang === 'de'
-                        ? 'Prüfe…'
-                        : 'Checking…'
-                      : lang === 'de'
-                      ? 'Jetzt prüfen'
-                      : 'Check Live'}
-                  </span>
-                </button>
-
-                {!accessToken && (
-                  <button
-                    type="button"
-                    onClick={() => void onSignIn()}
-                    disabled={isSigningIn || !authWarmReady}
-                    className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-800 dark:text-white text-[11px] sm:text-xs font-semibold cursor-pointer disabled:opacity-55 shrink-0"
-                  >
+            {showBackendControls && !accessToken && (
+              <button
+                type="button"
+                onClick={() => void onSignIn()}
+                disabled={isSigningIn || !authWarmReady}
+                className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-800 dark:text-white text-[11px] sm:text-xs font-semibold cursor-pointer disabled:opacity-55 shrink-0"
+              >
                     <svg className="w-3.5 h-3.5 block shrink-0" viewBox="0 0 48 48" aria-hidden="true">
                       <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
                       <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
@@ -4687,8 +4614,6 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                         : 'Sign in with Google'}
                     </span>
                   </button>
-                )}
-              </>
             )}
 
             {showBackendControls && (accessToken || authUser) && onSignOut && (
@@ -4733,13 +4658,173 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
             </div>
           )}
 
-          <BillingAndHiddenCostsSection lang={lang} />
+          {/* Ordered left-to-right to match Google Sheet column order (B → BK) */}
+
+          {/* B–AA: Benchmarks, Live Versions & Imputation */}
+          {showBackendControls && (
+            <>
+              <BenchmarkVersionAndRemovedSection
+                lang={lang}
+                models={loadedData.allModels}
+                rawRows={loadedData.rawRows}
+                layout={loadedData.columnLayout}
+                aaReport={effectiveAaDiffReport ?? aaReport}
+                valsReport={effectiveValsDiffReport ?? valsReport}
+                integrityReport={effectiveIntegrityDiffReport ?? integrityReport}
+                gdpxReport={effectiveGdpxDiffReport ?? gdpxReport}
+                simpleBenchReport={effectiveSimpleBenchDiffReport ?? simpleBenchReport}
+                minHistoryRow={minHistoryRow}
+                activeSpreadsheetId={activeSpreadsheetId}
+                activeSheetId={loadedData.activeSheetId}
+                activeSheetTitle={loadedData.activeSheetTitle}
+                accessToken={accessToken}
+                isSheetsConnected={isSheetsConnected}
+                onRefreshFromSheets={onRefreshFromSheets}
+                onSheetsAuthExpired={onSheetsAuthExpired}
+                onWriteSuccess={handleChildWriteSuccess}
+                onWriteError={handleChildWriteError}
+                hideLiveVersionsBar
+              />
+
+              <UnifiedScoreDiffSection
+                lang={lang}
+                isSheetsConnected={isSheetsConnected}
+                minHistoryRow={minHistoryRow}
+                researchingRowId={researchingRowId}
+                liveVersionsSlot={
+                  <BenchmarkLiveVersionsBar
+                    lang={lang}
+                    rawRows={loadedData.rawRows}
+                    layout={loadedData.columnLayout}
+                    aaReport={effectiveAaDiffReport ?? aaReport}
+                    valsReport={effectiveValsDiffReport ?? valsReport}
+                  />
+                }
+                canRunCheck={Boolean(accessToken)}
+                onRunCheck={() => {
+                  if (!accessToken) return;
+                  void Promise.allSettled([
+                    onRunAaCheck(),
+                    onRunIntegrityCheck(),
+                    onRunGdpxCheck(),
+                    onRunValsCheck(),
+                    onRunSimpleBenchCheck(),
+                  ]);
+                }}
+                isCheckingAa={isCheckingAa}
+                aaRawReport={aaReport}
+                aaEffectiveReport={effectiveAaDiffReport}
+                aaActionableRows={aaRows}
+                aaIgnoredRows={aaIgnored}
+                aaMappedRows={aaMapped}
+                selectedAaCells={selectedAaCells}
+                aaManualOverrides={aaManualOverrides}
+                onToggleAaMetricCell={handleToggleAaMetricCell}
+                onToggleAaRowAllMetrics={handleToggleAaRowAllMetrics}
+                onToggleAaSectionAll={handleToggleAaSectionAll}
+                onAssignAaManualRow={handleAssignAaManualRow}
+                onRestoreAaModel={onRestoreAaModel}
+                onRemoveAaManualMapping={
+                  onRemoveAaMapping ? handleRemoveAaMappingWithClear : undefined
+                }
+                onResearchAaNewModel={stableResearchAaNewModel}
+                resolveAaTarget={stableResolveAaTarget}
+                getAaPickerOptionsForRow={stableGetAaPickerOptions}
+                integritySource={integritySource}
+                gdpxSource={gdpxSource}
+                valsSource={valsSource}
+                simpleBenchSource={simpleBenchSource}
+              />
+
+              <ImputationSetupSection
+                lang={lang}
+                rawRows={loadedData.rawRows}
+                boldMask={loadedData.boldMask}
+                columnLayout={loadedData.columnLayout}
+                aaReport={aaReport}
+                integrityReport={integrityReport}
+                gdpxReport={gdpxReport}
+                valsReport={valsReport}
+                activeSpreadsheetId={activeSpreadsheetId}
+                activeSheetId={loadedData.activeSheetId}
+                activeSheetTitle={loadedData.activeSheetTitle}
+                accessToken={accessToken}
+                isSheetsConnected={isSheetsConnected}
+                onRefreshFromSheets={onRefreshFromSheets}
+                onSheetsAuthExpired={onSheetsAuthExpired}
+                onWriteSuccess={handleChildWriteSuccess}
+                onWriteError={handleChildWriteError}
+                onOpenMethodology={onOpenImputationMethodology}
+              />
+
+              {/* AF: Link to Chat or App */}
+              <HistoricalChatLinkAuditSection
+                lang={lang}
+                models={loadedData.allModels}
+                rawRows={loadedData.rawRows}
+                columnLayout={loadedData.columnLayout}
+                activeSpreadsheetId={activeSpreadsheetId}
+                activeSheetTitle={loadedData.activeSheetTitle}
+                accessToken={accessToken}
+                isSheetsConnected={isSheetsConnected}
+                apiAvailable={showBackendControls}
+                onRefreshFromSheets={onRefreshFromSheets}
+                onSheetsAuthExpired={onSheetsAuthExpired}
+                onWriteSuccess={handleChildWriteSuccess}
+                onWriteError={handleChildWriteError}
+              />
+
+              {/* AG: Link to API key or similar */}
+              <ColumnMetadataAuditSection
+                kind="api_link"
+                lang={lang}
+                models={loadedData.allModels}
+                rawRows={loadedData.rawRows}
+                columnLayout={loadedData.columnLayout}
+                activeSpreadsheetId={activeSpreadsheetId}
+                activeSheetTitle={loadedData.activeSheetTitle}
+                accessToken={accessToken}
+                isSheetsConnected={isSheetsConnected}
+                apiAvailable={showBackendControls}
+                onRefreshFromSheets={onRefreshFromSheets}
+                onSheetsAuthExpired={onSheetsAuthExpired}
+                onWriteSuccess={handleChildWriteSuccess}
+                onWriteError={handleChildWriteError}
+              />
+
+              {/* AH: Weights (Open / Closed) */}
+              <OpenWeightsAuditSection
+                lang={lang}
+                models={loadedData.allModels}
+                rawRows={loadedData.rawRows}
+                columnLayout={loadedData.columnLayout}
+                activeSpreadsheetId={activeSpreadsheetId}
+                activeSheetTitle={loadedData.activeSheetTitle}
+                accessToken={accessToken}
+                isSheetsConnected={isSheetsConnected}
+                apiAvailable={showBackendControls}
+                onRefreshFromSheets={onRefreshFromSheets}
+                onSheetsAuthExpired={onSheetsAuthExpired}
+                onWriteSuccess={handleChildWriteSuccess}
+                onWriteError={handleChildWriteError}
+              />
+            </>
+          )}
+
+          {/* AJ–AK: DE / US Pricing, Plans & API Token Pricing */}
+          <BillingAndHiddenCostsSection lang={lang} defaultExpanded={isStaticPublicView} />
 
           <PlansOverviewGrid
             lang={lang}
             displayedLabs={displayedLabs}
             displayedSources={displayedSources}
             defaultExpanded={isStaticPublicView}
+            showRunButton={showBackendControls}
+            isChecking={isChecking}
+            canRunCheck={Boolean(accessToken && isSheetsConnected)}
+            onRunCheck={() => {
+              if (accessToken && isSheetsConnected) void onRunCheck();
+            }}
           />
 
           <ApiTokenPricingSection
@@ -4773,8 +4858,97 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
           )}
 
           {showBackendControls && (
-            <>
-              {/* Free API Endpoints Section — thematically right below Pricing & Plans */}
+            <div className="space-y-2 min-w-0 max-w-full">
+              {/* AL: Release Date */}
+              <ColumnMetadataAuditSection
+                kind="release_date"
+                lang={lang}
+                models={loadedData.allModels}
+                rawRows={loadedData.rawRows}
+                columnLayout={loadedData.columnLayout}
+                activeSpreadsheetId={activeSpreadsheetId}
+                activeSheetTitle={loadedData.activeSheetTitle}
+                accessToken={accessToken}
+                isSheetsConnected={isSheetsConnected}
+                apiAvailable={showBackendControls}
+                onRefreshFromSheets={onRefreshFromSheets}
+                onSheetsAuthExpired={onSheetsAuthExpired}
+                onWriteSuccess={handleChildWriteSuccess}
+                onWriteError={handleChildWriteError}
+              />
+
+              {/* AM: Model Creator */}
+              <ColumnMetadataAuditSection
+                kind="model_creator"
+                lang={lang}
+                models={loadedData.allModels}
+                rawRows={loadedData.rawRows}
+                columnLayout={loadedData.columnLayout}
+                activeSpreadsheetId={activeSpreadsheetId}
+                activeSheetTitle={loadedData.activeSheetTitle}
+                accessToken={accessToken}
+                isSheetsConnected={isSheetsConnected}
+                apiAvailable={showBackendControls}
+                onRefreshFromSheets={onRefreshFromSheets}
+                onSheetsAuthExpired={onSheetsAuthExpired}
+                onWriteSuccess={handleChildWriteSuccess}
+                onWriteError={handleChildWriteError}
+              />
+
+              {/* AN: Model Name & Reasoning Level (AA Name) */}
+              <ColumnMetadataAuditSection
+                kind="aa_model_name"
+                lang={lang}
+                models={loadedData.allModels}
+                rawRows={loadedData.rawRows}
+                columnLayout={loadedData.columnLayout}
+                activeSpreadsheetId={activeSpreadsheetId}
+                activeSheetTitle={loadedData.activeSheetTitle}
+                accessToken={accessToken}
+                isSheetsConnected={isSheetsConnected}
+                apiAvailable={showBackendControls}
+                onRefreshFromSheets={onRefreshFromSheets}
+                onSheetsAuthExpired={onSheetsAuthExpired}
+                onWriteSuccess={handleChildWriteSuccess}
+                onWriteError={handleChildWriteError}
+              />
+
+              {/* AO: Reasoning Level */}
+              <ReasoningLevelAuditSection
+                lang={lang}
+                models={loadedData.allModels}
+                rawRows={loadedData.rawRows}
+                columnLayout={loadedData.columnLayout}
+                activeSpreadsheetId={activeSpreadsheetId}
+                activeSheetTitle={loadedData.activeSheetTitle}
+                accessToken={accessToken}
+                isSheetsConnected={isSheetsConnected}
+                apiAvailable={showBackendControls}
+                onRefreshFromSheets={onRefreshFromSheets}
+                onSheetsAuthExpired={onSheetsAuthExpired}
+                onWriteSuccess={handleChildWriteSuccess}
+                onWriteError={handleChildWriteError}
+              />
+
+              {/* AP: Architecture (+ Depth / Decoding / Attention) */}
+              <ArchitectureAuditSection
+                lang={lang}
+                models={loadedData.allModels}
+                rawRows={loadedData.rawRows}
+                columnLayout={loadedData.columnLayout}
+                activeSpreadsheetId={activeSpreadsheetId}
+                activeSheetId={loadedData.activeSheetId}
+                activeSheetTitle={loadedData.activeSheetTitle}
+                accessToken={accessToken}
+                isSheetsConnected={isSheetsConnected}
+                apiAvailable={showBackendControls}
+                onRefreshFromSheets={onRefreshFromSheets}
+                onSheetsAuthExpired={onSheetsAuthExpired}
+                onWriteSuccess={handleChildWriteSuccess}
+                onWriteError={handleChildWriteError}
+              />
+
+              {/* AQ–AS: Free API Endpoints */}
               <FreeApiDiffSection
                 lang={lang}
                 isChecking={isCheckingFreeApi}
@@ -4789,6 +4963,11 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                 showIgnored={freeApiShowIgnored}
                 minHistoryRow={minHistoryRow}
                 researchingRowId={researchingRowId}
+                canRunCheck={Boolean(accessToken)}
+                onRunCheck={() => {
+                  if (!accessToken) return;
+                  void onRunFreeApiCheck();
+                }}
                 onToggleShowIgnored={handleToggleFreeApiShowIgnored}
                 onToggleItem={handleToggleFreeApiItem}
                 onToggleAll={handleToggleFreeApiAll}
@@ -4800,91 +4979,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                 getPickerOptionsForRow={stableGetFreeApiPickerOptions}
               />
 
-              {/* Live Benchmark Versions, Version-Jump Migration Banner & Removed-Value Audit */}
-              <BenchmarkVersionAndRemovedSection
-                lang={lang}
-                models={loadedData.allModels}
-                rawRows={loadedData.rawRows}
-                layout={loadedData.columnLayout}
-                aaReport={effectiveAaDiffReport ?? aaReport}
-                valsReport={effectiveValsDiffReport ?? valsReport}
-                integrityReport={effectiveIntegrityDiffReport ?? integrityReport}
-                gdpxReport={effectiveGdpxDiffReport ?? gdpxReport}
-                simpleBenchReport={effectiveSimpleBenchDiffReport ?? simpleBenchReport}
-                minHistoryRow={minHistoryRow}
-                activeSpreadsheetId={activeSpreadsheetId}
-                activeSheetId={loadedData.activeSheetId}
-                activeSheetTitle={loadedData.activeSheetTitle}
-                accessToken={accessToken}
-                isSheetsConnected={isSheetsConnected}
-                onRefreshFromSheets={onRefreshFromSheets}
-                onSheetsAuthExpired={onSheetsAuthExpired}
-                onWriteSuccess={handleChildWriteSuccess}
-                onWriteError={handleChildWriteError}
-              />
-
-              {/* Unified Score Checker — combines all 5 score sources (AA 6-col, Integrity, GDPx, Vals, SimpleBench)
-                  into a single table with source filter pills while keeping per-source ignore & mapping lists separate */}
-              <UnifiedScoreDiffSection
-                lang={lang}
-                isSheetsConnected={isSheetsConnected}
-                minHistoryRow={minHistoryRow}
-                researchingRowId={researchingRowId}
-                isCheckingAa={isCheckingAa}
-                aaRawReport={aaReport}
-                aaEffectiveReport={effectiveAaDiffReport}
-                aaActionableRows={aaRows}
-                aaIgnoredRows={aaIgnored}
-                aaMappedRows={aaMapped}
-                selectedAaCells={selectedAaCells}
-                aaManualOverrides={aaManualOverrides}
-                onToggleAaMetricCell={handleToggleAaMetricCell}
-                onToggleAaRowAllMetrics={handleToggleAaRowAllMetrics}
-                onToggleAaSectionAll={handleToggleAaSectionAll}
-                onAssignAaManualRow={handleAssignAaManualRow}
-                onRestoreAaModel={onRestoreAaModel}
-                onRemoveAaManualMapping={
-                  onRemoveAaMapping ? handleRemoveAaMappingWithClear : undefined
-                }
-                onResearchAaNewModel={stableResearchAaNewModel}
-                resolveAaTarget={stableResolveAaTarget}
-                getAaPickerOptionsForRow={stableGetAaPickerOptions}
-                integritySource={integritySource}
-                gdpxSource={gdpxSource}
-                valsSource={valsSource}
-                simpleBenchSource={simpleBenchSource}
-              />
-            </>
-          )}
-
-          {/* Monthly Maintenance & Audits Group (only visible when backend/admin controls are active) */}
-          {showBackendControls && (
-            <div className="pt-2 mt-1 border-t border-slate-200 dark:border-slate-800 space-y-2">
-              <div className="px-1 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                {lang === 'de' ? 'Pflege & Audits' : 'Maintenance & Audits'}
-              </div>
-
-              <ImputationSetupSection
-                lang={lang}
-                rawRows={loadedData.rawRows}
-                boldMask={loadedData.boldMask}
-                columnLayout={loadedData.columnLayout}
-                aaReport={aaReport}
-                integrityReport={integrityReport}
-                gdpxReport={gdpxReport}
-                valsReport={valsReport}
-                activeSpreadsheetId={activeSpreadsheetId}
-                activeSheetId={loadedData.activeSheetId}
-                activeSheetTitle={loadedData.activeSheetTitle}
-                accessToken={accessToken}
-                isSheetsConnected={isSheetsConnected}
-                onRefreshFromSheets={onRefreshFromSheets}
-                onSheetsAuthExpired={onSheetsAuthExpired}
-                onWriteSuccess={handleChildWriteSuccess}
-                onWriteError={handleChildWriteError}
-                onOpenMethodology={onOpenImputationMethodology}
-              />
-
+              {/* BI–BK: Company / Domain / Flag Lookup Table */}
               <MissingLabsSection
                 lang={lang}
                 models={loadedData.allModels}
@@ -4900,6 +4995,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                 onWriteError={handleChildWriteError}
               />
 
+              {/* Row / Sheet-level meta checks (not tied to a single data column) */}
               <FutureRumorsSection
                 lang={lang}
                 models={loadedData.allModels}
@@ -4916,105 +5012,6 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                 onWriteSuccess={handleChildWriteSuccess}
                 onWriteError={handleChildWriteError}
               />
-
-              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => setShowOneOffAudits((v) => !v)}
-                  className="w-full flex items-center justify-between gap-2 px-3 py-2 text-left hover:bg-slate-100/80 dark:hover:bg-slate-800/60 transition-colors cursor-pointer"
-                >
-                  <span className="flex items-center gap-2 min-w-0">
-                    {showOneOffAudits ? (
-                      <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
-                    ) : (
-                      <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-                    )}
-                    <Wrench className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
-                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 truncate">
-                      {lang === 'de'
-                        ? 'Wartungs- & Einmal-Audits'
-                        : 'Maintenance & one-off audits'}
-                    </span>
-                    <span className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-400 shrink-0">
-                      4
-                    </span>
-                  </span>
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:inline truncate">
-                    {lang === 'de'
-                      ? 'Chat-Links · Open/Closed Weights · Reasoning Level · Architektur'
-                      : 'Chat links · Open/Closed Weights · Reasoning Level · Architecture'}
-                  </span>
-                </button>
-
-                {showOneOffAudits && (
-                  <div className="p-2.5 pt-1 space-y-2.5 border-t border-slate-200 dark:border-slate-800">
-                    <HistoricalChatLinkAuditSection
-                      lang={lang}
-                      models={loadedData.allModels}
-                      rawRows={loadedData.rawRows}
-                      columnLayout={loadedData.columnLayout}
-                      activeSpreadsheetId={activeSpreadsheetId}
-                      activeSheetTitle={loadedData.activeSheetTitle}
-                      accessToken={accessToken}
-                      isSheetsConnected={isSheetsConnected}
-                      apiAvailable={showBackendControls}
-                      onRefreshFromSheets={onRefreshFromSheets}
-                      onSheetsAuthExpired={onSheetsAuthExpired}
-                      onWriteSuccess={handleChildWriteSuccess}
-                      onWriteError={handleChildWriteError}
-                    />
-
-                    <OpenWeightsAuditSection
-                      lang={lang}
-                      models={loadedData.allModels}
-                      rawRows={loadedData.rawRows}
-                      columnLayout={loadedData.columnLayout}
-                      activeSpreadsheetId={activeSpreadsheetId}
-                      activeSheetTitle={loadedData.activeSheetTitle}
-                      accessToken={accessToken}
-                      isSheetsConnected={isSheetsConnected}
-                      apiAvailable={showBackendControls}
-                      onRefreshFromSheets={onRefreshFromSheets}
-                      onSheetsAuthExpired={onSheetsAuthExpired}
-                      onWriteSuccess={handleChildWriteSuccess}
-                      onWriteError={handleChildWriteError}
-                    />
-
-                    <ReasoningLevelAuditSection
-                      lang={lang}
-                      models={loadedData.allModels}
-                      rawRows={loadedData.rawRows}
-                      columnLayout={loadedData.columnLayout}
-                      activeSpreadsheetId={activeSpreadsheetId}
-                      activeSheetTitle={loadedData.activeSheetTitle}
-                      accessToken={accessToken}
-                      isSheetsConnected={isSheetsConnected}
-                      apiAvailable={showBackendControls}
-                      onRefreshFromSheets={onRefreshFromSheets}
-                      onSheetsAuthExpired={onSheetsAuthExpired}
-                      onWriteSuccess={handleChildWriteSuccess}
-                      onWriteError={handleChildWriteError}
-                    />
-
-                    <ArchitectureAuditSection
-                      lang={lang}
-                      models={loadedData.allModels}
-                      rawRows={loadedData.rawRows}
-                      columnLayout={loadedData.columnLayout}
-                      activeSpreadsheetId={activeSpreadsheetId}
-                      activeSheetId={loadedData.activeSheetId}
-                      activeSheetTitle={loadedData.activeSheetTitle}
-                      accessToken={accessToken}
-                      isSheetsConnected={isSheetsConnected}
-                      apiAvailable={showBackendControls}
-                      onRefreshFromSheets={onRefreshFromSheets}
-                      onSheetsAuthExpired={onSheetsAuthExpired}
-                      onWriteSuccess={handleChildWriteSuccess}
-                      onWriteError={handleChildWriteError}
-                    />
-                  </div>
-                )}
-              </div>
 
               <SheetNotesDiffSection
                 lang={lang}

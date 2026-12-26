@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
-import { ChevronDown, ExternalLink } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ChevronDown, ChevronRight, ExternalLink, Scale } from 'lucide-react';
 
 interface BillingAndHiddenCostsSectionProps {
   lang?: 'de' | 'en';
   t?: (de: string, en: string) => string;
+  defaultExpanded?: boolean;
 }
 
 interface SourceGroup {
@@ -124,25 +125,39 @@ const TOTAL_SOURCE_COUNT = HIDDEN_COST_SOURCES.reduce((acc, g) => acc + g.links.
 export const BillingAndHiddenCostsSection: React.FC<BillingAndHiddenCostsSectionProps> = React.memo(({
   lang = 'de',
   t: propT,
+  defaultExpanded = false,
 }) => {
   const t = propT ?? ((de: string, en: string) => (lang === 'de' ? de : en));
+  const [isExpanded, setIsExpanded] = useState(defaultExpanded);
   const [showSources, setShowSources] = useState(false);
 
+  useEffect(() => {
+    setIsExpanded(defaultExpanded);
+  }, [defaultExpanded]);
+
   return (
-    <details
-      open
-      className="mt-3 bg-slate-900/60 border border-slate-700/80 rounded-xl overflow-hidden group"
-    >
-      <summary className="px-3.5 py-2.5 cursor-pointer flex items-center justify-between text-xs font-semibold text-slate-100 hover:bg-slate-800/60 select-none">
-        <span>
+    <div className="mt-3 bg-slate-900/60 border border-slate-700/80 rounded-xl overflow-hidden">
+      <button
+        type="button"
+        onClick={() => setIsExpanded((prev) => !prev)}
+        aria-expanded={isExpanded}
+        className="w-full px-3 py-2 cursor-pointer flex items-center gap-1.5 text-left text-xs font-semibold text-slate-100 hover:bg-slate-800/60 select-none"
+      >
+        {isExpanded ? (
+          <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+        ) : (
+          <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+        )}
+        <Scale className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+        <span className="min-w-0 leading-snug">
           {t(
             'Monatsabo ≠ API-Schlüssel — Grundregel & versteckte Kosten (2026)',
             'Monthly Subscription ≠ API Key — Core Rule & Hidden Costs (2026)'
           )}
         </span>
-        <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-open:rotate-180 shrink-0" />
-      </summary>
+      </button>
 
+      {isExpanded && (
       <div className="px-3.5 pb-3.5 pt-2.5 border-t border-slate-800/80 text-[11px] text-slate-300 space-y-2.5 leading-relaxed">
         {/* Compact Core Rule + Cost-per-Task Explanation */}
         <div className="bg-slate-800/50 border border-slate-700/70 rounded-lg px-3 py-2 space-y-1">
@@ -274,6 +289,7 @@ export const BillingAndHiddenCostsSection: React.FC<BillingAndHiddenCostsSection
           )}
         </div>
       </div>
-    </details>
+      )}
+    </div>
   );
 });

@@ -857,6 +857,45 @@ async function createAppServer() {
     }
   });
 
+  app.post('/api/metadata-audit/research', requireAuthenticatedUser, aiEndpointLimiter, async (req, res) => {
+    try {
+      const { auditColumnMetadata } = await import('./server/metadataAudit.ts');
+      const kind = req.body?.kind;
+      const allowedKinds = new Set(['release_date', 'aa_model_name', 'api_link', 'model_creator']);
+      if (typeof kind !== 'string' || !allowedKinds.has(kind)) {
+        return res.status(400).json({ error: 'Valid metadata audit kind is required.' });
+      }
+      const rawRows = Array.isArray(req.body?.rows) ? req.body.rows : [];
+      if (rawRows.length === 0) {
+        return res.status(400).json({ error: 'rows array is required.' });
+      }
+      if (rawRows.length > 600) {
+        return res.status(400).json({ error: 'Too many rows requested (max 600).' });
+      }
+      const lookupCompanies = Array.isArray(req.body?.lookupCompanies)
+        ? req.body.lookupCompanies
+            .map((c: unknown) => String(c || '').trim())
+            .filter((c: string) => c.length > 0)
+            .slice(0, 200)
+        : [];
+      const result = await auditColumnMetadata(
+        kind as 'release_date' | 'aa_model_name' | 'api_link' | 'model_creator',
+        rawRows,
+        lookupCompanies
+      );
+      res.json(result);
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Column metadata audit failed.';
+      const statusCode = message.includes('GEMINI_API_KEY')
+        ? 400
+        : message.includes('429') || message.includes('RESOURCE_EXHAUSTED')
+        ? 429
+        : 500;
+      res.status(statusCode).json({ error: message });
+    }
+  });
+
   app.all('/api/*', (_req, res) => {
     res.status(404).json({ error: 'API endpoint not found.' });
   });

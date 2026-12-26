@@ -2,13 +2,13 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  ChevronDown,
+  ChevronRight,
   ExternalLink,
   History,
   Loader2,
   Pencil,
   Plug,
-  RefreshCw,
-  ShieldCheck,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -26,6 +26,7 @@ import {
   BenchmarkMappedRowSummary,
   BenchmarkPickerOption,
 } from './BenchmarkDiffSection';
+import { CheckerRunButton, CheckerSourcesBar } from './CheckerRowPrimitives';
 import { formatMonitorTimestamp } from './monitorTypes';
 import { LazyRowAssignSelect } from './LazyRowAssignSelect';
 
@@ -54,6 +55,8 @@ interface FreeApiDiffSectionProps {
   showIgnored: boolean;
   minHistoryRow: number;
   researchingRowId?: string | null;
+  canRunCheck?: boolean;
+  onRunCheck?: () => void;
   onToggleShowIgnored: () => void;
   onToggleItem: (entryId: string) => void;
   onToggleAll: (checked: boolean) => void;
@@ -89,6 +92,8 @@ export const FreeApiDiffSection: React.FC<FreeApiDiffSectionProps> = React.memo(
     showIgnored,
     minHistoryRow,
     researchingRowId,
+    canRunCheck = false,
+    onRunCheck,
     onToggleShowIgnored,
     onToggleItem,
     onToggleAll,
@@ -99,6 +104,7 @@ export const FreeApiDiffSection: React.FC<FreeApiDiffSectionProps> = React.memo(
     resolveTarget,
     getPickerOptionsForRow,
   }) => {
+    const [isExpanded, setIsExpanded] = useState(false);
     const [showMapped, setShowMapped] = useState(false);
     const [showRemoved, setShowRemoved] = useState(false);
     const [editingRowId, setEditingRowId] = useState<string | null>(null);
@@ -153,137 +159,101 @@ export const FreeApiDiffSection: React.FC<FreeApiDiffSectionProps> = React.memo(
       );
 
     return (
-      <div className="space-y-1.5">
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 overflow-hidden w-full min-w-0 max-w-full">
         <div
-          className={`px-2.5 py-1.5 rounded-lg border flex flex-wrap items-center justify-between gap-2 ${
+          className={`px-2.5 py-2 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 min-w-0 max-w-full ${
             effectiveReport
               ? effectiveReport.deprecatedInSheetCount > 0
-                ? 'border-rose-300 dark:border-rose-800 bg-rose-50/80 dark:bg-rose-950/30'
+                ? 'bg-rose-50/80 dark:bg-rose-950/30'
                 : effectiveReport.actionableCount > 0
-                ? 'border-amber-300 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/30'
-                : 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/25'
-              : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60'
+                ? 'bg-amber-50/80 dark:bg-amber-950/30'
+                : 'bg-emerald-50/70 dark:bg-emerald-950/25'
+              : 'bg-slate-50/90 dark:bg-slate-900/90'
           }`}
-          title={
-            effectiveReport
-              ? `Free API: ${lang === 'de' ? effectiveReport.summaryDe : effectiveReport.summaryEn}`
-              : undefined
-          }
         >
-          <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-            {isChecking && !effectiveReport ? (
-              <RefreshCw className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            ) : effectiveReport ? (
-              effectiveReport.deprecatedInSheetCount > 0 ? (
-                <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
-              ) : effectiveReport.actionableCount > 0 ? (
-                <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-              ) : (
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-              )
+          <button
+            type="button"
+            onClick={() => setIsExpanded((prev) => !prev)}
+            aria-expanded={isExpanded}
+            className="flex items-center gap-1.5 text-left min-w-0 flex-1 cursor-pointer"
+          >
+            {isExpanded ? (
+              <ChevronDown className="w-3.5 h-3.5 text-slate-500 shrink-0" />
             ) : (
-              <Plug className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <ChevronRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
             )}
-            <h3 className="text-xs font-bold text-slate-900 dark:text-white whitespace-nowrap">
+            <Plug
+              className={`w-3.5 h-3.5 shrink-0 ${
+                effectiveReport
+                  ? effectiveReport.deprecatedInSheetCount > 0
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : effectiveReport.actionableCount > 0
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-indigo-600 dark:text-indigo-400'
+              }`}
+            />
+            <span className="text-xs font-bold text-slate-900 dark:text-white leading-snug truncate">
               Free API Endpoints
-            </h3>
-            <a
-              href={NVIDIA_FREE_CATALOG_PAGE_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-0.5 text-[11px] font-mono text-lime-700 dark:text-lime-400 hover:underline whitespace-nowrap shrink-0"
-              title={
-                lang === 'de'
-                  ? 'Primär: NVIDIA NIM Free Preview Endpoints'
-                  : 'Primary: NVIDIA NIM Free Preview Endpoints'
-              }
-            >
-              <span>1. build.nvidia.com</span>
-              <ExternalLink className="w-2.5 h-2.5" />
-            </a>
-            <span className="text-slate-400 dark:text-slate-600 text-[11px]">·</span>
-            <a
-              href={OPENROUTER_FREE_CATALOG_PAGE_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-0.5 text-[11px] font-mono text-sky-700 dark:text-sky-400 hover:underline whitespace-nowrap shrink-0"
-              title={
-                lang === 'de'
-                  ? 'Sekundär: OpenRouter kostenlose Modelle (:free)'
-                  : 'Secondary: OpenRouter free models (:free)'
-              }
-            >
-              <span>2. openrouter.ai</span>
-              <ExternalLink className="w-2.5 h-2.5" />
-            </a>
-            {rawReport && (
-              <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap hidden sm:inline">
-                · NVIDIA: {rawReport.nvidiaChatCount} Chat · OR: {rawReport.openRouterFreeChatCount}
-              </span>
-            )}
-            {isChecking && !effectiveReport && (
-              <span className="text-[11px] text-slate-600 dark:text-slate-400 truncate">
-                ·{' '}
-                {lang === 'de'
-                  ? 'Prüfe NVIDIA NIM & OpenRouter Free…'
-                  : 'Checking NVIDIA NIM & OpenRouter Free…'}
-              </span>
-            )}
-            {!isSheetsConnected && rawReport && !effectiveReport && (
-              <span className="text-[11px] text-slate-600 dark:text-slate-400 truncate">
-                · {lang === 'de' ? rawReport.summaryDe : rawReport.summaryEn}
-              </span>
-            )}
-          </div>
+            </span>
+          </button>
 
-          <div className="flex items-center gap-1 font-mono tabular-nums text-[11px] shrink-0 flex-wrap">
-            {actionableRows.length > 1 && (
-              <span className="inline-flex items-center gap-1 mr-1">
-                <button
-                  type="button"
-                  onClick={() => onToggleAll(true)}
-                  className="text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:ml-auto font-mono tabular-nums text-[10px] min-w-0 max-w-full shrink-0">
+            {rawReport && (
+              <>
+                <span
+                  className="px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold whitespace-nowrap"
+                  title={
+                    rawReport.checkedAt
+                      ? `NVIDIA NIM Chat · ${formatMonitorTimestamp(rawReport.checkedAt, lang)}`
+                      : 'NVIDIA NIM Chat'
+                  }
                 >
-                  {lang === 'de' ? 'Alle' : 'All'}
-                </button>
-                <span className="text-slate-400 dark:text-slate-600">·</span>
-                <button
-                  type="button"
-                  onClick={() => onToggleAll(false)}
-                  className="text-slate-600 dark:text-slate-400 hover:underline cursor-pointer"
+                  NIM {rawReport.nvidiaChatCount}
+                </span>
+                <span
+                  className="px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold whitespace-nowrap"
+                  title={
+                    rawReport.checkedAt
+                      ? `OpenRouter :free Chat · ${formatMonitorTimestamp(rawReport.checkedAt, lang)}`
+                      : 'OpenRouter :free Chat'
+                  }
                 >
-                  {lang === 'de' ? 'Keine' : 'None'}
-                </button>
-              </span>
+                  OR {rawReport.openRouterFreeChatCount}
+                </span>
+              </>
             )}
-            {effectiveReport && (
+            {effectiveReport ? (
               <>
                 {effectiveReport.deprecatedInSheetCount > 0 && (
-                  <span className="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-900/60 text-rose-800 dark:text-rose-200 font-bold">
+                  <span className="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-900/60 text-rose-800 dark:text-rose-200 font-bold whitespace-nowrap">
                     {effectiveReport.deprecatedInSheetCount}{' '}
                     {lang === 'de' ? 'Entf.' : 'Depr.'}
                   </span>
                 )}
                 {effectiveReport.upgradeToPrimaryCount > 0 && (
-                  <span className="px-1.5 py-0.5 rounded bg-lime-100 dark:bg-lime-900/60 text-lime-800 dark:text-lime-200 font-bold">
+                  <span className="px-1.5 py-0.5 rounded bg-lime-100 dark:bg-lime-900/60 text-lime-800 dark:text-lime-200 font-bold whitespace-nowrap">
                     {effectiveReport.upgradeToPrimaryCount} NVIDIA
                   </span>
                 )}
                 {effectiveReport.newFreeForModelCount > 0 && (
-                  <span className="px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-900/60 text-blue-800 dark:text-blue-200 font-bold">
+                  <span className="px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-900/60 text-blue-800 dark:text-blue-200 font-bold whitespace-nowrap">
                     {effectiveReport.newFreeForModelCount} Free
                   </span>
                 )}
                 {effectiveReport.newUnmatchedCount > 0 && (
-                  <span className="px-1.5 py-0.5 rounded bg-purple-100 dark:bg-purple-900/60 text-purple-800 dark:text-purple-200 font-bold">
+                  <span className="px-1.5 py-0.5 rounded bg-purple-100 dark:bg-purple-900/60 text-purple-800 dark:text-purple-200 font-bold whitespace-nowrap">
                     {effectiveReport.newUnmatchedCount} {lang === 'de' ? 'Neu' : 'New'}
                   </span>
                 )}
                 {recentlyRemoved.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => setShowRemoved((prev) => !prev)}
-                    className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-rose-100/80 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 font-semibold hover:bg-rose-200/80 dark:hover:bg-rose-900/70 cursor-pointer"
+                    onClick={() => {
+                      setIsExpanded(true);
+                      setShowRemoved((prev) => !prev);
+                    }}
+                    className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-rose-100/80 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 font-semibold hover:bg-rose-200/80 dark:hover:bg-rose-900/70 cursor-pointer whitespace-nowrap"
                     title={
                       lang === 'de'
                         ? 'Kürzlich weggefallene Free-Endpoints anzeigen'
@@ -299,8 +269,11 @@ export const FreeApiDiffSection: React.FC<FreeApiDiffSectionProps> = React.memo(
                 {mappedRows.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => setShowMapped((prev) => !prev)}
-                    className="px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-semibold hover:bg-slate-300/80 dark:hover:bg-slate-700 cursor-pointer"
+                    onClick={() => {
+                      setIsExpanded(true);
+                      setShowMapped((prev) => !prev);
+                    }}
+                    className="px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-semibold hover:bg-slate-300/80 dark:hover:bg-slate-700 cursor-pointer whitespace-nowrap"
                   >
                     {mappedRows.length} {lang === 'de' ? 'zugeo.' : 'mapped'}
                   </button>
@@ -308,19 +281,106 @@ export const FreeApiDiffSection: React.FC<FreeApiDiffSectionProps> = React.memo(
                 {ignoredRows.length > 0 && (
                   <button
                     type="button"
-                    onClick={onToggleShowIgnored}
-                    className="px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-semibold hover:bg-slate-300/80 dark:hover:bg-slate-700 cursor-pointer"
+                    onClick={() => {
+                      setIsExpanded(true);
+                      onToggleShowIgnored();
+                    }}
+                    className="px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-semibold hover:bg-slate-300/80 dark:hover:bg-slate-700 cursor-pointer whitespace-nowrap"
                   >
                     {ignoredRows.length} ign.
                   </button>
                 )}
-                <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 font-bold">
+                <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 font-bold whitespace-nowrap">
                   {effectiveReport.unchangedCount} OK
                 </span>
               </>
+            ) : rawReport ? (
+              <span
+                className={`px-1.5 py-0.5 rounded font-bold whitespace-nowrap ${
+                  rawReport.actionableCount > 0
+                    ? 'bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300'
+                    : 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300'
+                }`}
+                title={lang === 'de' ? rawReport.summaryDe : rawReport.summaryEn}
+              >
+                {rawReport.actionableCount > 0
+                  ? `${rawReport.actionableCount} ${lang === 'de' ? 'offen' : 'open'}`
+                  : 'OK'}
+              </span>
+            ) : null}
+            {onRunCheck && (
+              <CheckerRunButton
+                lang={lang}
+                isRunning={isChecking}
+                disabled={!canRunCheck}
+                title={
+                  !canRunCheck
+                    ? lang === 'de'
+                      ? 'Bitte zuerst mit Google anmelden'
+                      : 'Sign in with Google first'
+                    : lang === 'de'
+                    ? 'NVIDIA NIM & OpenRouter Free-Kataloge live prüfen'
+                    : 'Check NVIDIA NIM & OpenRouter free catalogs live'
+                }
+                onClick={() => {
+                  setIsExpanded(true);
+                  onRunCheck();
+                }}
+              />
             )}
           </div>
         </div>
+
+        {isExpanded && (
+          <div className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 w-full min-w-0 max-w-full overflow-hidden">
+            <CheckerSourcesBar
+              lang={lang}
+              sources={[
+                {
+                  label: '1. build.nvidia.com (NVIDIA NIM)',
+                  url: NVIDIA_FREE_CATALOG_PAGE_URL,
+                },
+                {
+                  label: '2. openrouter.ai (:free)',
+                  url: OPENROUTER_FREE_CATALOG_PAGE_URL,
+                },
+              ]}
+            />
+
+            <div className="p-2.5 space-y-2 text-xs">
+              {(isChecking || actionableRows.length > 1) && (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-400">
+                  {isChecking ? (
+                    <span>
+                      {lang === 'de'
+                        ? 'Prüfe NVIDIA NIM & OpenRouter Free…'
+                        : 'Checking NVIDIA NIM & OpenRouter Free…'}
+                    </span>
+                  ) : (
+                    <span />
+                  )}
+
+                  {actionableRows.length > 1 && (
+                    <span className="inline-flex items-center gap-1 font-mono text-[11px] shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => onToggleAll(true)}
+                        className="text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
+                      >
+                        {lang === 'de' ? 'Alle' : 'All'}
+                      </button>
+                      <span className="text-slate-400 dark:text-slate-600">·</span>
+                      <button
+                        type="button"
+                        onClick={() => onToggleAll(false)}
+                        className="text-slate-600 dark:text-slate-400 hover:underline cursor-pointer"
+                      >
+                        {lang === 'de' ? 'Keine' : 'None'}
+                      </button>
+                    </span>
+                  )}
+                </div>
+              )}
 
         {showRemoved && recentlyRemoved.length > 0 && (
           <div className="px-2.5 py-2 rounded-lg border border-rose-200 dark:border-rose-900 bg-rose-50/50 dark:bg-rose-950/25 text-xs space-y-1">
@@ -414,9 +474,7 @@ export const FreeApiDiffSection: React.FC<FreeApiDiffSectionProps> = React.memo(
                           {lang === 'de' ? 'Zielmodell (Sheet)' : 'Target Sheet Model'}
                         </th>
                         <th className="py-1 px-2">
-                          {lang === 'de'
-                            ? 'Aktuell → Vorschlag (O / Q / AO–AQ)'
-                            : 'Current → Proposed (O / Q / AO–AQ)'}
+                          {lang === 'de' ? 'Aktuell → Vorschlag' : 'Current → Proposed'}
                         </th>
                       </tr>
                     </thead>
@@ -612,18 +670,18 @@ export const FreeApiDiffSection: React.FC<FreeApiDiffSectionProps> = React.memo(
                                   target.proposedStoryline !== target.currentStoryline && (
                                     <div
                                       className="text-[10px] flex items-center gap-1"
-                                      title={`Col O: "${target.currentStoryline || '(empty)'}" →"${
+                                      title={`Storyline: "${target.currentStoryline || '(empty)'}" → "${
                                         target.proposedStoryline || '(empty)'
                                       }"`}
                                     >
                                       {target.proposedStoryline.length >
                                       target.currentStoryline.length ? (
                                         <span className="text-emerald-700 dark:text-emerald-400">
-                                          Col O: +free JASP API use
+                                          Storyline: +free JASP API use
                                         </span>
                                       ) : (
                                         <span className="text-rose-700 dark:text-rose-400">
-                                          Col O: −free JASP API use
+                                          Storyline: −free JASP API use
                                         </span>
                                       )}
                                     </div>
@@ -639,6 +697,9 @@ export const FreeApiDiffSection: React.FC<FreeApiDiffSectionProps> = React.memo(
               </div>
             )}
           </>
+        )}
+            </div>
+          </div>
         )}
       </div>
     );

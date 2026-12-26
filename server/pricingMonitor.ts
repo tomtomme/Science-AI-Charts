@@ -1,8 +1,10 @@
 import os from 'node:os';
 import path from 'node:path';
 import {
+  createInteractionWithThinkingFallback,
   extractJsonObject as extractJsonObjectShared,
   getOptionalGeminiClient,
+  isGeminiModelCoolingDown,
 } from './utils/geminiPolicy.ts';
 import {
   isTimestampDue,
@@ -1301,7 +1303,7 @@ Return ONLY valid JSON (no markdown fences or commentary):
 /**
  * Non-blocking free-tier Gemini HTML parser for redesigned official pricing pages.
  * Policy: NEVER uses Google Search Grounding (no paid Search Grounding subscription).
- * Uses `gemini-helium` -> `gemini-4-hydrogen` -> `gemini-3.5-flash-lite` with JSON output strictly over
+ * Uses `gemini-helium` -> `gemini-4-hydrogen` with JSON output strictly over
  * live fetched HTML text. Never throws or blocks on 503/429/missing key.
  */
 async function fetchUnresolvedLabsViaGeminiFallback(
@@ -1350,55 +1352,37 @@ async function fetchUnresolvedLabsViaGeminiFallback(
 
     const freeTierAttempts: Array<{
       model: string;
-      thinkingLevel?: 'low' | 'minimal';
-      timeoutMs: number;
       delayBeforeMs?: number;
     }> = [
-      { model: 'gemini-helium', thinkingLevel: 'low', timeoutMs: 18000 },
-      {
-        model: 'gemini-4-hydrogen',
-        thinkingLevel: 'low',
-        timeoutMs: 18000,
-        delayBeforeMs: 800,
-      },
-      { model: 'gemini-3.5-flash-lite', timeoutMs: 15000, delayBeforeMs: 800 },
+      { model: 'gemini-helium' },
+      { model: 'gemini-4-hydrogen', delayBeforeMs: 400 },
     ];
 
     let htmlSucceeded = false;
     let lastHtmlErr = '';
     const attemptSummaries: string[] = [];
 
-    for (let idx = 0; idx < freeTierAttempts.length; idx++) {
-      const attempt = freeTierAttempts[idx];
+    const activeAttempts = freeTierAttempts.filter((a) => !isGeminiModelCoolingDown(a.model));
+    const attemptsToRun =
+      activeAttempts.length > 0
+        ? activeAttempts
+        : [freeTierAttempts[freeTierAttempts.length - 1]];
+
+    for (let idx = 0; idx < attemptsToRun.length; idx++) {
+      const attempt = attemptsToRun[idx];
       if (idx > 0 && attempt.delayBeforeMs) {
         await new Promise((resolve) => setTimeout(resolve, attempt.delayBeforeMs));
       }
 
-      let attemptTimer: ReturnType<typeof setTimeout> | undefined;
-      const timeoutPromise = new Promise<never>((_, reject) => {
-        attemptTimer = setTimeout(
-          () =>
-            reject(
-              new Error(
-                `${attempt.model} HTML fallback timed out (${Math.round(attempt.timeoutMs / 1000)}s).`
-              )
-            ),
-          attempt.timeoutMs
-        );
-      });
       try {
-        const interaction = await Promise.race([
-          ai.interactions.create({
-            model: attempt.model,
-            input: htmlPrompt,
-            store: false,
-            response_format: { type: 'text', mime_type: 'application/json' },
-            ...(attempt.thinkingLevel
-              ? { generation_config: { thinking_level: attempt.thinkingLevel } }
-              : {}),
-          }),
-          timeoutPromise,
-        ]);
+        const { interaction } = await createInteractionWithThinkingFallback({
+          ai,
+          model: attempt.model,
+          input: htmlPrompt,
+          response_format: { type: 'text', mime_type: 'application/json' },
+          timeoutsMs: { medium: 22_000, low: 16_000, minimal: 12_000 },
+          label: `${attempt.model} HTML fallback`,
+        });
 
         const rawText = interaction.output_text || '';
         if (!rawText.trim()) continue;
@@ -1417,8 +1401,6 @@ async function fetchUnresolvedLabsViaGeminiFallback(
       } catch (err) {
         lastHtmlErr = err instanceof Error ? err.message : String(err || '');
         attemptSummaries.push(`${attempt.model}: ${summarizeGeminiFailure(lastHtmlErr)}`);
-      } finally {
-        if (attemptTimer) clearTimeout(attemptTimer);
       }
     }
 
@@ -2390,7 +2372,7 @@ export async function runPricingCheck(options?: {
         changedCount > 0 && missingCount > 0
           ? `${changedCount} Änderung(en), ${missingCount} fehlend${uncertainSuffixDe} (${sourceNoteDe}).`
           : missingCount > 0
-          ? `${missingCount} fehlende(r) Tarif(e) (z. B. 0-5€) für Spalte T/U gefunden${uncertainSuffixDe} (${sourceNoteDe}).`
+          ? `${missingCount} fehlende(r) Tarif(e) (z. B. 0-5€) gefunden${uncertainSuffixDe} (${sourceNoteDe}).`
           : changedCount > 0
           ? `${changedCount} Preisänderung(en) erkannt${uncertainSuffixDe} (${sourceNoteDe}).`
           : uncertainCount > 0
@@ -2401,7 +2383,7 @@ export async function runPricingCheck(options?: {
         changedCount > 0 && missingCount > 0
           ? `${changedCount} change(s), ${missingCount} missing${uncertainSuffixEn} (${sourceNoteEn}).`
           : missingCount > 0
-          ? `Found ${missingCount} missing plan(s) (e.g. $0-5) for Columns T/U${uncertainSuffixEn} (${sourceNoteEn}).`
+          ? `Found ${missingCount} missing plan(s) (e.g. $0-5)${uncertainSuffixEn} (${sourceNoteEn}).`
           : changedCount > 0
           ? `Detected ${changedCount} pricing change(s)${uncertainSuffixEn} (${sourceNoteEn}).`
           : uncertainCount > 0

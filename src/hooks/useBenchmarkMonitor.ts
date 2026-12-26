@@ -406,28 +406,7 @@ export function useBenchmarkMonitor<
       lastStatusFetchRef.current = { authUid: authUid ?? null, at: Date.now() };
       const status = await checkStatusRef.current();
       if (cancelled || !status) return;
-
-      // Only run live checks automatically when authenticated, connected to live Sheets,
-      // and the user has daily auto-check enabled (at most once per session to prevent re-trigger loops).
-      if (
-        authUid &&
-        isSheetsConnected &&
-        hasLoadedModels &&
-        dailyAutoCheckEnabled &&
-        !hasAutoCheckedSessionRef.current &&
-        !status.isRunning &&
-        !isCheckingRef.current &&
-        !checkErrorRef.current
-      ) {
-        const cachedMatchesLive =
-          Boolean(status.report) && doesReportMatchLiveSheetRef.current(status.report as TReport);
-        const needsRun = !status.report || !cachedMatchesLive || status.isDue;
-
-        if (needsRun) {
-          hasAutoCheckedSessionRef.current = true;
-          await handleRunCheckRef.current('daily_auto');
-        }
-      }
+      // Automatic/scheduled live checks are disabled — all checkers run manually via their Prüfen button.
     })();
 
     return () => {
