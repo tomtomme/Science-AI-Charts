@@ -21,9 +21,8 @@ import {
 import { getGdpxMonitorStatus } from './gdpxMonitor.ts';
 import { applyKnownModelAliases } from './utils/modelAliases.ts';
 import { fetchTextWithTimeout } from './utils/monitorBase.ts';
+import { getRawModelsDevJson, getRawOpenRouterJson } from './utils/modelEvidence.ts';
 
-const MODELS_DEV_URL = 'https://models.dev/api.json';
-const OPENROUTER_MODELS_URL = 'https://openrouter.ai/api/v1/models';
 const LITELLM_MODELS_URL =
   'https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json';
 
@@ -197,12 +196,8 @@ async function loadExternalCatalogs(): Promise<CatalogCacheState> {
   catalogFetchPromise = (async () => {
     const ua = 'Science-AI-Charts-ReasoningResolver/1.0';
     const [mdRaw, orRaw, llRaw] = await Promise.all([
-      fetchTextWithTimeout(MODELS_DEV_URL, ua, 'application/json,*/*', 18_000)
-        .then((t) => JSON.parse(t))
-        .catch(() => null),
-      fetchTextWithTimeout(OPENROUTER_MODELS_URL, ua, 'application/json,*/*', 15_000)
-        .then((t) => JSON.parse(t))
-        .catch(() => null),
+      getRawModelsDevJson(CATALOG_CACHE_TTL_MS, 18_000),
+      getRawOpenRouterJson(CATALOG_CACHE_TTL_MS, 15_000),
       fetchTextWithTimeout(LITELLM_MODELS_URL, ua, 'application/json,*/*', 18_000)
         .then((t) => JSON.parse(t))
         .catch(() => null),

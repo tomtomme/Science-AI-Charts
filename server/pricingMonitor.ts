@@ -40,10 +40,7 @@ import {
   roundCurrencyString,
   roundCurrencyTokensInText,
 } from '../src/utils/priceFormat.ts';
-import {
-  computeStarterPlanRange,
-  isStarterSubscriptionFreeModel,
-} from '../src/utils/starterPlanPricing.ts';
+import { computeStarterPlanRange } from '../src/utils/starterPlanPricing.ts';
 import { enrichApiPricesWithEmpiricalTaskCost } from '../src/utils/apiTaskCostEnrichment.ts';
 import { getAaMonitorStatus } from './aaMonitor.ts';
 import {
@@ -1311,7 +1308,8 @@ async function fetchUnresolvedLabsViaGeminiFallback(
   fetchedPages: OfficialPageFetchResult[],
   currentPlans: LabPlanInfo[],
   _prevSearchCooldownUntil: string | null,
-  prevHtmlLlmCooldownUntil: string | null
+  prevHtmlLlmCooldownUntil: string | null,
+  deadlineMs: number = Date.now() + 42_000
 ): Promise<GeminiFallbackResult> {
   const result: GeminiFallbackResult = {
     plansByLab: new Map(),
@@ -1369,8 +1367,12 @@ async function fetchUnresolvedLabsViaGeminiFallback(
         : [freeTierAttempts[freeTierAttempts.length - 1]];
 
     for (let idx = 0; idx < attemptsToRun.length; idx++) {
+      if (deadlineMs - Date.now() < 5_000) {
+        attemptSummaries.push('deadline reached');
+        break;
+      }
       const attempt = attemptsToRun[idx];
-      if (idx > 0 && attempt.delayBeforeMs) {
+      if (idx > 0 && attempt.delayBeforeMs && deadlineMs - Date.now() > 6_000) {
         await new Promise((resolve) => setTimeout(resolve, attempt.delayBeforeMs));
       }
 
@@ -1380,6 +1382,7 @@ async function fetchUnresolvedLabsViaGeminiFallback(
           model: attempt.model,
           input: htmlPrompt,
           response_format: { type: 'text', mime_type: 'application/json' },
+          deadlineMs,
           timeoutsMs: { medium: 22_000, low: 16_000, minimal: 12_000 },
           label: `${attempt.model} HTML fallback`,
         });
@@ -1903,7 +1906,9 @@ export async function fetchLivePricingSnapshot(options?: {
   aaModels?: AaLeaderboardModel[];
   prevSearchCooldownUntil?: string | null;
   prevHtmlLlmCooldownUntil?: string | null;
+  deadlineMs?: number;
 }): Promise<LivePricingSnapshot> {
+  const deadlineMs = options?.deadlineMs ?? Date.now() + 48_000;
   // Stage 1: Direct HTTP scrape & deterministic extraction + live API token pricing (instant, free, zero LLM)
   const [directFetchedPages, liveTokenPricing] = await Promise.all([
     fetchOfficialPricingPages(),
@@ -1922,13 +1927,14 @@ export async function fetchLivePricingSnapshot(options?: {
   let nextSearchCooldownUntil = options?.prevSearchCooldownUntil ?? null;
   let nextHtmlLlmCooldownUntil = options?.prevHtmlLlmCooldownUntil ?? null;
 
-  if (unresolvedLabs.length > 0) {
+  if (unresolvedLabs.length > 0 && deadlineMs - Date.now() >= 5_000) {
     const fb = await fetchUnresolvedLabsViaGeminiFallback(
       unresolvedLabs,
       directFetchedPages,
       directLabs,
       nextSearchCooldownUntil,
-      nextHtmlLlmCooldownUntil
+      nextHtmlLlmCooldownUntil,
+      deadlineMs
     );
     fallbackSources = fb.sources;
     nextSearchCooldownUntil = fb.nextSearchCooldownUntil;
@@ -2015,6 +2021,7 @@ export async function runPricingCheck(options?: {
   const trigger = options?.trigger ?? 'manual';
 
   const task = (async (): Promise<PricingCheckReport> => {
+    const deadlineMs = Date.now() + 48_000;
     try {
       const rawModels = Array.isArray(options?.models) ? options.models : [];
       if (rawModels.length === 0) {
@@ -2156,6 +2163,7 @@ export async function runPricingCheck(options?: {
         aaModels: cachedAaModels,
         prevSearchCooldownUntil: cacheBefore.searchGroundingCooldownUntil ?? null,
         prevHtmlLlmCooldownUntil: cacheBefore.htmlLlmCooldownUntil ?? null,
+        deadlineMs,
       });
 
       const finalLabs = liveSnapshot.labs;
@@ -2186,6 +2194,7 @@ export async function runPricingCheck(options?: {
         apiTokenPrices,
         existingCache: cacheBefore.researchedModelTiers ?? {},
         isHtmlLlmOnCooldown: isCooldownActive(nextHtmlLlmCooldownUntil),
+        deadlineMs,
       });
 
       const seenSourceUris = new Set(combinedSources.map((s) => s.uri));

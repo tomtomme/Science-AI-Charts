@@ -14,25 +14,27 @@ import {
 } from 'lucide-react';
 import {
   CHECKER_SECONDARY_BTN_CLASS,
+  CheckerProgressBar,
   CheckerRunButton,
   CheckerSourceEntry,
   CheckerSourcesBar,
+  getCheckerSourceBadgeMeta,
 } from './CheckerRowPrimitives';
 import { ModelRecord, SheetColumnLayout } from '../../types';
 import type {
   MetadataAuditInputRow,
   MetadataAuditKind,
   MetadataAuditResponse,
-  MetadataAuditSource,
 } from '../../types/metadataAudit';
 import { Language } from '../../utils/i18n';
 import { requestMetadataAudit } from '../../services/metadataAuditService';
+import type { AuditBatchProgress } from '../../services/monitorApiClient';
 import {
   batchUpdateSheetCells,
   CellUpdateSpec,
   columnIndexToA1,
+  formatCellRange,
   GoogleSheetsApiError,
-  quoteSheetTitle,
 } from '../../services/googleSheetsService';
 
 interface ColumnMetadataAuditSectionProps {
@@ -53,12 +55,6 @@ interface ColumnMetadataAuditSectionProps {
 }
 
 type FilterTab = 'pending' | 'all' | 'unverified';
-
-function formatCellRange(sheetTitle: string | undefined, cellA1: string): string {
-  const trimmed = (sheetTitle || '').trim();
-  if (!trimmed) return cellA1;
-  return `${quoteSheetTitle(trimmed)}!${cellA1}`;
-}
 
 function getTargetColumnIndex(
   kind: MetadataAuditKind,
@@ -158,49 +154,6 @@ function getKindMeta(kind: MetadataAuditKind, isDe: boolean): {
   }
 }
 
-function getSourceBadgeMeta(
-  source: MetadataAuditSource,
-  isDe: boolean
-): { label: string; className: string } {
-  switch (source) {
-    case 'aa_leaderboard':
-      return {
-        label: 'AA',
-        className: 'bg-indigo-100 dark:bg-indigo-900/50 text-indigo-800 dark:text-indigo-300',
-      };
-    case 'models_dev':
-      return {
-        label: 'models.dev',
-        className: 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300',
-      };
-    case 'openrouter':
-      return {
-        label: 'OpenRouter',
-        className: 'bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300',
-      };
-    case 'huggingface':
-      return {
-        label: 'HF',
-        className: 'bg-orange-100 dark:bg-orange-900/50 text-orange-800 dark:text-orange-300',
-      };
-    case 'sheet_lookup':
-      return {
-        label: 'Lookup',
-        className: 'bg-sky-100 dark:bg-sky-900/50 text-sky-800 dark:text-sky-300',
-      };
-    case 'provider_rule':
-      return {
-        label: isDe ? 'Regel' : 'Rule',
-        className: 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300',
-      };
-    case 'gemini_llm':
-      return {
-        label: isDe ? 'KI-Check' : 'AI check',
-        className: 'bg-violet-100 dark:bg-violet-900/50 text-violet-800 dark:text-violet-300',
-      };
-  }
-}
-
 function isValueMissingForKind(kind: MetadataAuditKind, value: string): boolean {
   const s = (value || '').trim();
   if (!s) return true;
@@ -295,6 +248,8 @@ export const ColumnMetadataAuditSection: React.FC<ColumnMetadataAuditSectionProp
 
     const [isExpanded, setIsExpanded] = useState(false);
     const [isAuditing, setIsAuditing] = useState(false);
+    const [auditButton, setAuditButton] = useState<'primary' | 'all' | null>(null);
+    const [auditProgress, setAuditProgress] = useState<AuditBatchProgress | null>(null);
     const [auditError, setAuditError] = useState<string | null>(null);
     const [auditReport, setAuditReport] = useState<MetadataAuditResponse | null>(null);
     const [selectedRows, setSelectedRows] = useState<Record<number, boolean>>({});
@@ -331,14 +286,10 @@ export const ColumnMetadataAuditSection: React.FC<ColumnMetadataAuditSectionProp
             liveCurrent,
             effectiveValue,
             isChangedOrMissing: isEditableDiff || (item.status === 'changed' && item.proposedValue !== liveCurrent),
-            isPending:
-              isEditableDiff ||
-              (item.status === 'changed' &&
-                item.proposedValue === liveCurrent &&
-                kind === 'aa_model_name'),
+            isPending: isEditableDiff,
           };
         });
-    }, [auditReport, liveCurrentByRow, editedValues, kind]);
+    }, [auditReport, liveCurrentByRow, editedValues]);
 
     const filteredEntries = useMemo(() => {
       switch (filterTab) {
@@ -372,17 +323,12 @@ export const ColumnMetadataAuditSection: React.FC<ColumnMetadataAuditSectionProp
       [itemsWithLiveState, selectedRows]
     );
 
-    const handleRunAudit = async (mode: 'missing' | 'all') => {
+    const handleRunAudit = async (mode: 'missing' | 'all', trigger: 'primary' | 'all') => {
       const targetRows = mode === 'missing' && missingRows.length > 0 ? missingRows : allRows;
       if (targetRows.length === 0 || isAuditing || targetColIndex === null) return;
 
-      setIsExpanded(true);
-      setIsAuditing(true);
-      setAuditError(null);
-      try {
-        const result = await requestMetadataAudit(kind, targetRows, lookupCompanies);
+      const applyReport = (result: MetadataAuditResponse) => {
         setAuditReport(result);
-
         const nextSelected: Record<number, boolean> = {};
         const nextValues: Record<number, string> = {};
         for (const item of result.items) {
@@ -399,7 +345,32 @@ export const ColumnMetadataAuditSection: React.FC<ColumnMetadataAuditSectionProp
         }
         setEditedValues(nextValues);
         setSelectedRows(nextSelected);
-        const hasPending = result.missingCount + result.changedCount > 0;
+      };
+
+      setIsExpanded(true);
+      setIsAuditing(true);
+      setAuditButton(trigger);
+      setAuditProgress({
+        completedRows: 0,
+        totalRows: targetRows.length,
+        completedBatches: 0,
+        totalBatches: Math.ceil(targetRows.length / (kind === 'aa_model_name' ? 50 : 7)),
+      });
+      setAuditError(null);
+      try {
+        const result = await requestMetadataAudit(kind, targetRows, lookupCompanies, {
+          onBatch: (progress, merged) => {
+            setAuditProgress(progress);
+            applyReport(merged);
+          },
+        });
+        applyReport(result);
+        const hasPending = result.items.some((item) => {
+          if (!liveCurrentByRow.has(item.sheetRowNumber)) return false;
+          const liveCurr = liveCurrentByRow.get(item.sheetRowNumber) || '';
+          const proposed = (item.proposedValue || '').trim();
+          return Boolean(proposed && proposed !== liveCurr);
+        });
         setFilterTab(hasPending ? 'pending' : result.unverifiedCount > 0 ? 'unverified' : 'all');
       } catch (err) {
         setAuditError(
@@ -411,6 +382,8 @@ export const ColumnMetadataAuditSection: React.FC<ColumnMetadataAuditSectionProp
         );
       } finally {
         setIsAuditing(false);
+        setAuditButton(null);
+        setAuditProgress(null);
       }
     };
 
@@ -428,7 +401,7 @@ export const ColumnMetadataAuditSection: React.FC<ColumnMetadataAuditSectionProp
           ),
           value: entry.effectiveValue,
         }));
-        await batchUpdateSheetCells(activeSpreadsheetId, updates, accessToken, 'USER_ENTERED');
+        await batchUpdateSheetCells(activeSpreadsheetId, updates, accessToken, 'RAW');
         const writtenRows = new Set(selectedUpdates.map((e) => e.item.sheetRowNumber));
         setSelectedRows((prev) => {
           const next = { ...prev };
@@ -516,7 +489,7 @@ export const ColumnMetadataAuditSection: React.FC<ColumnMetadataAuditSectionProp
               <button
                 type="button"
                 disabled={isAuditing || !accessToken || allRows.length === 0}
-                onClick={() => handleRunAudit('all')}
+                onClick={() => handleRunAudit('all', 'all')}
                 title={
                   !accessToken
                     ? isDe
@@ -528,15 +501,19 @@ export const ColumnMetadataAuditSection: React.FC<ColumnMetadataAuditSectionProp
                 }
                 className={CHECKER_SECONDARY_BTN_CLASS}
               >
-                <RefreshCw className={`w-3 h-3 shrink-0 ${isAuditing ? 'animate-spin' : ''}`} />
+                <RefreshCw
+                  className={`w-3 h-3 shrink-0 ${
+                    isAuditing && auditButton === 'all' ? 'animate-spin' : ''
+                  }`}
+                />
                 <span>{isDe ? 'Alle' : 'All'}</span>
               </button>
             )}
             {apiAvailable && (
               <CheckerRunButton
                 lang={lang}
-                isRunning={isAuditing}
-                disabled={!accessToken || allRows.length === 0}
+                isRunning={isAuditing && auditButton === 'primary'}
+                disabled={isAuditing || !accessToken || allRows.length === 0}
                 title={
                   !accessToken
                     ? isDe
@@ -551,7 +528,7 @@ export const ColumnMetadataAuditSection: React.FC<ColumnMetadataAuditSectionProp
                     : `Checks all ${allRows.length} rows`
                 }
                 onClick={() =>
-                  handleRunAudit(missingRows.length > 0 ? 'missing' : 'all')
+                  handleRunAudit(missingRows.length > 0 ? 'missing' : 'all', 'primary')
                 }
               />
             )}
@@ -562,7 +539,7 @@ export const ColumnMetadataAuditSection: React.FC<ColumnMetadataAuditSectionProp
           <div className="border-t border-slate-200 dark:border-slate-800 min-w-0 max-w-full">
             <CheckerSourcesBar lang={lang} sources={meta.sources} />
 
-            {auditReport && (
+            {!isAuditing && auditReport && (
               <div className="px-2.5 py-2 border-b border-slate-200/80 dark:border-slate-800/80 flex flex-wrap items-center gap-1 bg-white dark:bg-slate-900/40 font-mono text-[10px]">
                 {(
                   [
@@ -597,18 +574,20 @@ export const ColumnMetadataAuditSection: React.FC<ColumnMetadataAuditSectionProp
               </div>
             )}
 
-            {isAuditing && !auditReport && (
-              <div className="px-3 py-4 flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
-                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                <span>
-                  {isDe
+            {isAuditing && (
+              <CheckerProgressBar
+                lang={lang}
+                tone="indigo"
+                progress={auditProgress}
+                label={
+                  isDe
                     ? `Prüfe ${meta.title} anhand der Live-Quellen…`
-                    : `Checking ${meta.title} against live sources…`}
-                </span>
-              </div>
+                    : `Checking ${meta.title} against live sources…`
+                }
+              />
             )}
 
-            {auditReport && (
+            {!isAuditing && auditReport && (
               <>
                 {filteredEntries.length === 0 ? (
                   <div className="px-3 py-3 text-[11px] text-slate-500 dark:text-slate-400">
@@ -617,7 +596,7 @@ export const ColumnMetadataAuditSection: React.FC<ColumnMetadataAuditSectionProp
                 ) : (
                   <div className="divide-y divide-slate-200/80 dark:divide-slate-800/80 max-h-80 overflow-y-auto overflow-x-hidden">
                     {filteredEntries.map(({ item, liveCurrent, effectiveValue }) => {
-                      const badge = getSourceBadgeMeta(item.source, isDe);
+                      const badge = getCheckerSourceBadgeMeta(item.source, isDe);
                       const checked = Boolean(selectedRows[item.sheetRowNumber]);
                       const canSelect = effectiveValue.length > 0 && effectiveValue !== liveCurrent;
                       return (

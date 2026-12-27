@@ -64,6 +64,97 @@ const OFFICIAL_PROVIDERS = new Set([
 let sharedCatalogCache: SharedExternalCatalog | null = null;
 let sharedCatalogPromise: Promise<SharedExternalCatalog> | null = null;
 
+interface RawJsonCacheEntry<T> {
+  fetchedAt: number;
+  data: T;
+}
+
+let rawModelsDevCache: RawJsonCacheEntry<Record<string, unknown>> | null = null;
+let rawModelsDevPromise: Promise<Record<string, unknown> | null> | null = null;
+let rawOpenRouterCache: RawJsonCacheEntry<{ data?: Array<Record<string, unknown>> }> | null = null;
+let rawOpenRouterPromise: Promise<{ data?: Array<Record<string, unknown>> } | null> | null = null;
+
+const MIN_MODELS_DEV_TTL_MS = 60 * 60_000;
+const MIN_OPENROUTER_TTL_MS = 10 * 60_000;
+
+/**
+ * Shared single-flight cached loader for https://models.dev/api.json.
+ * Falls back to the last good cached payload if a refresh fails.
+ */
+export async function getRawModelsDevJson<T = Record<string, unknown>>(
+  maxAgeMs = CATALOG_CACHE_TTL_MS,
+  timeoutMs = 14_000
+): Promise<T | null> {
+  const effectiveMaxAge = Math.max(maxAgeMs, MIN_MODELS_DEV_TTL_MS);
+  if (rawModelsDevCache && Date.now() - rawModelsDevCache.fetchedAt < effectiveMaxAge) {
+    return rawModelsDevCache.data as T;
+  }
+  if (rawModelsDevPromise) {
+    return (await rawModelsDevPromise) as T | null;
+  }
+  rawModelsDevPromise = (async () => {
+    try {
+      const raw = await fetchTextWithTimeout(
+        MODELS_DEV_URL,
+        'ScienceAICharts/1.0',
+        'application/json',
+        timeoutMs
+      );
+      if (!raw) return rawModelsDevCache?.data ?? null;
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      if (parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0) {
+        rawModelsDevCache = { fetchedAt: Date.now(), data: parsed };
+        return parsed;
+      }
+      return rawModelsDevCache?.data ?? null;
+    } catch {
+      return rawModelsDevCache?.data ?? null;
+    } finally {
+      rawModelsDevPromise = null;
+    }
+  })();
+  return (await rawModelsDevPromise) as T | null;
+}
+
+/**
+ * Shared single-flight cached loader for https://openrouter.ai/api/v1/models.
+ * Falls back to the last good cached payload if a refresh fails.
+ */
+export async function getRawOpenRouterJson<T = { data?: Array<Record<string, unknown>> }>(
+  maxAgeMs = CATALOG_CACHE_TTL_MS,
+  timeoutMs = 14_000
+): Promise<T | null> {
+  const effectiveMaxAge = Math.max(maxAgeMs, MIN_OPENROUTER_TTL_MS);
+  if (rawOpenRouterCache && Date.now() - rawOpenRouterCache.fetchedAt < effectiveMaxAge) {
+    return rawOpenRouterCache.data as T;
+  }
+  if (rawOpenRouterPromise) {
+    return (await rawOpenRouterPromise) as T | null;
+  }
+  rawOpenRouterPromise = (async () => {
+    try {
+      const raw = await fetchTextWithTimeout(
+        OPENROUTER_MODELS_URL,
+        'ScienceAICharts/1.0',
+        'application/json',
+        timeoutMs
+      );
+      if (!raw) return rawOpenRouterCache?.data ?? null;
+      const parsed = JSON.parse(raw) as { data?: Array<Record<string, unknown>> };
+      if (parsed && Array.isArray(parsed.data) && parsed.data.length > 0) {
+        rawOpenRouterCache = { fetchedAt: Date.now(), data: parsed };
+        return parsed;
+      }
+      return rawOpenRouterCache?.data ?? null;
+    } catch {
+      return rawOpenRouterCache?.data ?? null;
+    } finally {
+      rawOpenRouterPromise = null;
+    }
+  })();
+  return (await rawOpenRouterPromise) as T | null;
+}
+
 const hfSearchCache = new Map<
   string,
   { fetchedAt: number; hit: { repoId: string; downloads: number } | null }
@@ -250,14 +341,9 @@ export async function getSharedExternalCatalogs(): Promise<SharedExternalCatalog
     const hfIdByKey = new Map<string, string>();
     const orDescriptionByKey = new Map<string, string>();
 
-    const [mdRes, orRes] = await Promise.allSettled([
-      fetchTextWithTimeout(MODELS_DEV_URL, 'ScienceAICharts/1.0', 'application/json', 14_000),
-      fetchTextWithTimeout(OPENROUTER_MODELS_URL, 'ScienceAICharts/1.0', 'application/json', 14_000),
-    ]);
-
-    if (mdRes.status === 'fulfilled' && mdRes.value) {
-      try {
-        const parsed = JSON.parse(mdRes.value) as Record<
+    const [mdData, orData] = await Promise.all([
+      getRawModelsDevJson<
+        Record<
           string,
           {
             models?: Record<
@@ -265,8 +351,22 @@ export async function getSharedExternalCatalogs(): Promise<SharedExternalCatalog
               { id?: string; name?: string; release_date?: string; open_weights?: boolean }
             >;
           }
-        >;
-        for (const [provider, provObj] of Object.entries(parsed || {})) {
+        >
+      >(CATALOG_CACHE_TTL_MS, 14_000),
+      getRawOpenRouterJson<{
+        data?: Array<{
+          id?: string;
+          name?: string;
+          description?: string | null;
+          created?: number;
+          hugging_face_id?: string | null;
+        }>;
+      }>(CATALOG_CACHE_TTL_MS, 14_000),
+    ]);
+
+    if (mdData && typeof mdData === 'object') {
+      try {
+        for (const [provider, provObj] of Object.entries(mdData)) {
           if (!provObj?.models || typeof provObj.models !== 'object') continue;
           const isOfficial = OFFICIAL_PROVIDERS.has(provider.toLowerCase());
           for (const [modelKey, model] of Object.entries(provObj.models)) {
@@ -300,18 +400,9 @@ export async function getSharedExternalCatalogs(): Promise<SharedExternalCatalog
       }
     }
 
-    if (orRes.status === 'fulfilled' && orRes.value) {
+    if (orData && Array.isArray(orData.data)) {
       try {
-        const parsed = JSON.parse(orRes.value) as {
-          data?: Array<{
-            id?: string;
-            name?: string;
-            description?: string | null;
-            created?: number;
-            hugging_face_id?: string | null;
-          }>;
-        };
-        for (const item of parsed?.data || []) {
+        for (const item of orData.data) {
           const id = String(item?.id || '').trim();
           if (!id) continue;
           const name = String(item?.name || id).trim();

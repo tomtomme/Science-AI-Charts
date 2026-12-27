@@ -636,7 +636,7 @@ export async function requestFutureRumorsResearch(
       headers,
       body: JSON.stringify(payload),
     },
-    110_000
+    65_000
   );
 
   const data = await parseMonitorJsonResponse<{ report?: FutureRumorsReport; error?: string }>(res);

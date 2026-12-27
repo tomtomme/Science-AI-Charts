@@ -84,6 +84,15 @@ export function quoteSheetTitle(title: string): string {
 }
 
 /**
+ * Formats an A1 cell reference qualified with the quoted sheet tab title when provided.
+ */
+export function formatCellRange(sheetTitle: string | undefined, cellA1: string): string {
+  const trimmed = (sheetTitle || '').trim();
+  if (!trimmed) return cellA1;
+  return `${quoteSheetTitle(trimmed)}!${cellA1}`;
+}
+
+/**
  * Converts a 0-based column index into A1 column letters (0 -> A, 25 -> Z, 26 -> AA).
  */
 export function columnIndexToA1(colIdx: number): string {

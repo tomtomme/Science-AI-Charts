@@ -14,11 +14,13 @@ import {
   selectHighestReasoningVariantPerRelease,
 } from './aaMonitor.ts';
 import { applyKnownModelAliases } from './utils/modelAliases.ts';
-import { fetchTextWithTimeout } from './utils/monitorBase.ts';
-import { DEFAULT_RESEARCH_BATCH_SIZE } from './utils/modelEvidence.ts';
+import {
+  DEFAULT_RESEARCH_BATCH_SIZE,
+  getRawModelsDevJson,
+  getRawOpenRouterJson,
+} from './utils/modelEvidence.ts';
 import type { AaLeaderboardModel } from '../src/types/aaMonitor.ts';
 import type {
-  MetadataAuditConfidence,
   MetadataAuditInputRow,
   MetadataAuditItem,
   MetadataAuditKind,
@@ -26,11 +28,11 @@ import type {
   MetadataAuditSource,
 } from '../src/types/metadataAudit.ts';
 
-const MODELS_DEV_URL = 'https://models.dev/api.json';
-const OPENROUTER_MODELS_URL = 'https://openrouter.ai/api/v1/models';
 const CATALOG_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const GEMINI_BATCH_SIZE = DEFAULT_RESEARCH_BATCH_SIZE;
 const AUDIT_GEMINI_MODELS = RESEARCH_GEMINI_MODELS;
+const METADATA_AUDIT_DEADLINE_MS = 48_000;
+const MIN_REMAINING_FOR_BATCH_MS = 6_000;
 
 interface ModelsDevEntry {
   provider: string;
@@ -170,14 +172,9 @@ async function getExternalCatalogs(): Promise<ExternalCatalogCache> {
     const openRouterByKey = new Map<string, OpenRouterEntry>();
     const openRouterById = new Map<string, OpenRouterEntry>();
 
-    const [mdRes, orRes] = await Promise.allSettled([
-      fetchTextWithTimeout(MODELS_DEV_URL, 'ScienceAICharts/1.0', 'application/json', 14_000),
-      fetchTextWithTimeout(OPENROUTER_MODELS_URL, 'ScienceAICharts/1.0', 'application/json', 14_000),
-    ]);
-
-    if (mdRes.status === 'fulfilled' && mdRes.value) {
-      try {
-        const parsed = JSON.parse(mdRes.value) as Record<
+    const [mdParsed, orParsed] = await Promise.all([
+      getRawModelsDevJson<
+        Record<
           string,
           {
             models?: Record<
@@ -185,90 +182,87 @@ async function getExternalCatalogs(): Promise<ExternalCatalogCache> {
               { id?: string; name?: string; release_date?: string; open_weights?: boolean }
             >;
           }
-        >;
-        for (const [provider, provObj] of Object.entries(parsed || {})) {
-          if (!provObj?.models || typeof provObj.models !== 'object') continue;
-          for (const [modelKey, model] of Object.entries(provObj.models)) {
-            const id = String(model?.id || modelKey || '').trim();
-            const name = String(model?.name || id).trim();
-            const releaseDate = parseIsoDateFlexible(String(model?.release_date || ''));
-            const entry: ModelsDevEntry = {
-              provider: provider.trim(),
-              id,
-              name,
-              releaseDate,
-              openWeights: typeof model?.open_weights === 'boolean' ? model.open_weights : undefined,
-            };
-            const isOfficial = [
-              'openai',
-              'anthropic',
-              'google',
-              'deepseek',
-              'xai',
-              'mistral',
-              'qwen',
-              'alibaba',
-              'minimax',
-              'zhipuai',
-              'zai',
-              'moonshotai',
-              'inception',
-              'stepfun',
-              'cohere',
-              'meta',
-              'upstage',
-              'nvidia',
-              'amazon-bedrock',
-            ].includes(provider.toLowerCase());
-            for (const key of buildLookupKeys([name, id, cleanCatalogIdTail(id)])) {
-              const prev = modelsDevByKey.get(key);
-              if (
-                !prev ||
-                (isOfficial && !prev.releaseDate && entry.releaseDate) ||
-                (!prev.releaseDate && entry.releaseDate)
-              ) {
-                modelsDevByKey.set(key, entry);
-              }
+        >
+      >(CATALOG_CACHE_TTL_MS, 14_000),
+      getRawOpenRouterJson<{
+        data?: Array<{
+          id?: string;
+          name?: string;
+          created?: number;
+          hugging_face_id?: string;
+        }>;
+      }>(CATALOG_CACHE_TTL_MS, 14_000),
+    ]);
+
+    if (mdParsed && typeof mdParsed === 'object') {
+      for (const [provider, provObj] of Object.entries(mdParsed)) {
+        if (!provObj?.models || typeof provObj.models !== 'object') continue;
+        for (const [modelKey, model] of Object.entries(provObj.models)) {
+          const id = String(model?.id || modelKey || '').trim();
+          const name = String(model?.name || id).trim();
+          const releaseDate = parseIsoDateFlexible(String(model?.release_date || ''));
+          const entry: ModelsDevEntry = {
+            provider: provider.trim(),
+            id,
+            name,
+            releaseDate,
+            openWeights: typeof model?.open_weights === 'boolean' ? model.open_weights : undefined,
+          };
+          const isOfficial = [
+            'openai',
+            'anthropic',
+            'google',
+            'deepseek',
+            'xai',
+            'mistral',
+            'qwen',
+            'alibaba',
+            'minimax',
+            'zhipuai',
+            'zai',
+            'moonshotai',
+            'inception',
+            'stepfun',
+            'cohere',
+            'meta',
+            'upstage',
+            'nvidia',
+            'amazon-bedrock',
+          ].includes(provider.toLowerCase());
+          for (const key of buildLookupKeys([name, id, cleanCatalogIdTail(id)])) {
+            const prev = modelsDevByKey.get(key);
+            if (
+              !prev ||
+              (isOfficial && !prev.releaseDate && entry.releaseDate) ||
+              (!prev.releaseDate && entry.releaseDate)
+            ) {
+              modelsDevByKey.set(key, entry);
             }
           }
         }
-      } catch {
-        // Non-fatal
       }
     }
 
-    if (orRes.status === 'fulfilled' && orRes.value) {
-      try {
-        const parsed = JSON.parse(orRes.value) as {
-          data?: Array<{
-            id?: string;
-            name?: string;
-            created?: number;
-            hugging_face_id?: string;
-          }>;
+    if (orParsed && Array.isArray(orParsed.data)) {
+      for (const item of orParsed.data) {
+        const id = String(item?.id || '').trim();
+        if (!id) continue;
+        const name = String(item?.name || id).trim();
+        const providerPrefix = id.includes('/') ? id.split('/')[0].toLowerCase() : '';
+        const entry: OpenRouterEntry = {
+          id,
+          name,
+          createdDate: unixToIsoDate(item?.created),
+          huggingFaceId: String(item?.hugging_face_id || '').trim(),
+          providerPrefix,
         };
-        for (const item of parsed?.data || []) {
-          const id = String(item?.id || '').trim();
-          if (!id) continue;
-          const name = String(item?.name || id).trim();
-          const providerPrefix = id.includes('/') ? id.split('/')[0].toLowerCase() : '';
-          const entry: OpenRouterEntry = {
-            id,
-            name,
-            createdDate: unixToIsoDate(item?.created),
-            huggingFaceId: String(item?.hugging_face_id || '').trim(),
-            providerPrefix,
-          };
-          openRouterById.set(id.toLowerCase(), entry);
-          const cleanName = name.includes(':') ? name.split(':').slice(1).join(':').trim() : name;
-          for (const key of buildLookupKeys([cleanName, name, id, cleanCatalogIdTail(id)])) {
-            if (!openRouterByKey.has(key)) {
-              openRouterByKey.set(key, entry);
-            }
+        openRouterById.set(id.toLowerCase(), entry);
+        const cleanName = name.includes(':') ? name.split(':').slice(1).join(':').trim() : name;
+        for (const key of buildLookupKeys([cleanName, name, id, cleanCatalogIdTail(id)])) {
+          if (!openRouterByKey.has(key)) {
+            openRouterByKey.set(key, entry);
           }
         }
-      } catch {
-        // Non-fatal
       }
     }
 
@@ -380,14 +374,16 @@ function lookupOpenRouter(
 
 async function runGeminiBatch<T extends Record<string, unknown>>(
   prompt: string,
-  rowCount: number
+  rowCount: number,
+  deadlineMs: number
 ): Promise<Map<number, T>> {
   const results = new Map<number, T>();
-  if (rowCount === 0) return results;
+  if (rowCount === 0 || deadlineMs - Date.now() < MIN_REMAINING_FOR_BATCH_MS) return results;
   const ai = getOptionalGeminiClient();
   if (!ai) return results;
 
   for (const modelName of AUDIT_GEMINI_MODELS) {
+    if (deadlineMs - Date.now() < MIN_REMAINING_FOR_BATCH_MS) break;
     if (isGeminiModelCoolingDown(modelName)) continue;
     try {
       const { interaction } = await createInteractionWithThinkingFallback({
@@ -400,6 +396,7 @@ async function runGeminiBatch<T extends Record<string, unknown>>(
           type: 'text',
           mime_type: 'application/json',
         },
+        deadlineMs,
         timeoutsMs: RESEARCH_THINKING_TIMEOUTS_MS,
         thinkingLevels: [...RESEARCH_THINKING_LEVELS],
         label: `MetadataAudit (${modelName})`,
@@ -423,7 +420,8 @@ async function runGeminiBatch<T extends Record<string, unknown>>(
 
 // ---------- 1. Release Date Audit ----------
 async function auditReleaseDates(
-  rows: MetadataAuditInputRow[]
+  rows: MetadataAuditInputRow[],
+  deadlineMs: number
 ): Promise<MetadataAuditResponse> {
   const [catalog, aaModels] = await Promise.all([getExternalCatalogs(), getAaModelsSafe()]);
   const aaNamesByKey = new Map<string, string>();
@@ -550,13 +548,29 @@ async function auditReleaseDates(
           }))
         ),
       ].join('\n');
+      if (deadlineMs - Date.now() < MIN_REMAINING_FOR_BATCH_MS) {
+        for (const row of unresolved.slice(i)) {
+          items.push({
+            sheetRowNumber: row.sheetRowNumber,
+            displayName: row.displayName,
+            currentValue: (row.currentValue || '').trim(),
+            proposedValue: '',
+            status: 'unverified',
+            confidence: 'low',
+            source: 'gemini_llm',
+            reasonDe: 'Zeitlimit für KI-Prüfung erreicht – bitte erneut versuchen.',
+            reasonEn: 'Time budget reached for AI lookup — please retry.',
+          });
+        }
+        break;
+      }
       const gem = await runGeminiBatch<{
         sheetRowNumber: number;
         releaseDate?: string;
         confidence?: string;
         reasonDe?: string;
         reasonEn?: string;
-      }>(prompt, batch.length);
+      }>(prompt, batch.length, deadlineMs);
       if (gem.size > 0) usedGemini = true;
       for (const row of batch) {
         const hit = gem.get(row.sheetRowNumber);
@@ -833,7 +847,8 @@ function matchOfficialApiUrl(company: string, displayName: string): { url: strin
 }
 
 async function auditApiLinks(
-  rows: MetadataAuditInputRow[]
+  rows: MetadataAuditInputRow[],
+  deadlineMs: number
 ): Promise<MetadataAuditResponse> {
   const catalog = await getExternalCatalogs();
   const items: MetadataAuditItem[] = [];
@@ -967,13 +982,29 @@ async function auditApiLinks(
           }))
         ),
       ].join('\n');
+      if (deadlineMs - Date.now() < MIN_REMAINING_FOR_BATCH_MS) {
+        for (const row of unresolved.slice(i)) {
+          items.push({
+            sheetRowNumber: row.sheetRowNumber,
+            displayName: row.displayName,
+            currentValue: (row.currentValue || '').trim(),
+            proposedValue: '',
+            status: 'unverified',
+            confidence: 'low',
+            source: 'gemini_llm',
+            reasonDe: 'Zeitlimit für KI-Prüfung erreicht – bitte erneut versuchen.',
+            reasonEn: 'Time budget reached for AI lookup — please retry.',
+          });
+        }
+        break;
+      }
       const gem = await runGeminiBatch<{
         sheetRowNumber: number;
         apiLink?: string;
         confidence?: string;
         reasonDe?: string;
         reasonEn?: string;
-      }>(prompt, batch.length);
+      }>(prompt, batch.length, deadlineMs);
       if (gem.size > 0) usedGemini = true;
       for (const row of batch) {
         const cur = (row.currentValue || '').trim();
@@ -1090,7 +1121,8 @@ function canonicalizeViaLookup(raw: string, lookupByLower: Map<string, string>):
 
 async function auditModelCreators(
   rows: MetadataAuditInputRow[],
-  lookupCompanies: string[]
+  lookupCompanies: string[],
+  deadlineMs: number
 ): Promise<MetadataAuditResponse> {
   const catalog = await getExternalCatalogs();
   const lookupByLower = new Map<string, string>();
@@ -1233,13 +1265,29 @@ async function auditModelCreators(
           }))
         ),
       ].join('\n');
+      if (deadlineMs - Date.now() < MIN_REMAINING_FOR_BATCH_MS) {
+        for (const row of unresolved.slice(i)) {
+          items.push({
+            sheetRowNumber: row.sheetRowNumber,
+            displayName: row.displayName,
+            currentValue: '',
+            proposedValue: '',
+            status: 'unverified',
+            confidence: 'low',
+            source: 'gemini_llm',
+            reasonDe: 'Zeitlimit für KI-Prüfung erreicht – bitte erneut versuchen.',
+            reasonEn: 'Time budget reached for AI lookup — please retry.',
+          });
+        }
+        break;
+      }
       const gem = await runGeminiBatch<{
         sheetRowNumber: number;
         creator?: string;
         confidence?: string;
         reasonDe?: string;
         reasonEn?: string;
-      }>(prompt, batch.length);
+      }>(prompt, batch.length, deadlineMs);
       if (gem.size > 0) usedGemini = true;
       for (const row of batch) {
         const hit = gem.get(row.sheetRowNumber);
@@ -1298,14 +1346,15 @@ export async function auditColumnMetadata(
   rows: MetadataAuditInputRow[],
   lookupCompanies: string[] = []
 ): Promise<MetadataAuditResponse> {
+  const deadlineMs = Date.now() + METADATA_AUDIT_DEADLINE_MS;
   switch (kind) {
     case 'release_date':
-      return auditReleaseDates(rows);
+      return auditReleaseDates(rows, deadlineMs);
     case 'aa_model_name':
       return auditAaModelNames(rows);
     case 'api_link':
-      return auditApiLinks(rows);
+      return auditApiLinks(rows, deadlineMs);
     case 'model_creator':
-      return auditModelCreators(rows, lookupCompanies);
+      return auditModelCreators(rows, lookupCompanies, deadlineMs);
   }
 }

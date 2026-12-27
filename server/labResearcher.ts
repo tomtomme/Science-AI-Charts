@@ -1,5 +1,12 @@
-import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
-import { getGeminiApiKey } from './utils/geminiPolicy.ts';
+import {
+  createInteractionWithThinkingFallback,
+  getGeminiApiKey,
+  getOptionalGeminiClient,
+  isGeminiModelCoolingDown,
+  RESEARCH_GEMINI_MODELS,
+  RESEARCH_THINKING_LEVELS,
+  RESEARCH_THINKING_TIMEOUTS_MS,
+} from './utils/geminiPolicy.ts';
 
 export type EcosystemInsertGroup = 'contender' | 'small' | 'tweakers';
 export type EcosystemSizeTier =
@@ -206,29 +213,29 @@ function formatFriendlyGeminiError(errMsg: string): string {
   return msg.length > 260 ? `${msg.slice(0, 260)}…` : msg;
 }
 
-const RESPONSE_SCHEMA = {
-  type: Type.OBJECT,
+const RESPONSE_SCHEMA: Record<string, unknown> = {
+  type: 'object',
   properties: {
     drafts: {
-      type: Type.ARRAY,
+      type: 'array',
       items: {
-        type: Type.OBJECT,
+        type: 'object',
         properties: {
-          companyName: { type: Type.STRING },
-          domain: { type: Type.STRING },
-          flag: { type: Type.STRING },
-          country: { type: Type.STRING },
+          companyName: { type: 'string' },
+          domain: { type: 'string' },
+          flag: { type: 'string' },
+          country: { type: 'string' },
           group: {
-            type: Type.STRING,
+            type: 'string',
             enum: ['contender', 'small', 'tweakers'],
           },
-          engineName: { type: Type.STRING },
+          engineName: { type: 'string' },
           weightsType: {
-            type: Type.STRING,
+            type: 'string',
             enum: ['open', 'closed', 'hybrid'],
           },
           sizeTier: {
-            type: Type.STRING,
+            type: 'string',
             enum: [
               'micro',
               'mini',
@@ -241,9 +248,9 @@ const RESPONSE_SCHEMA = {
               'planetary',
             ],
           },
-          modelLabel: { type: Type.STRING },
-          notes: { type: Type.STRING },
-          basedOn: { type: Type.STRING },
+          modelLabel: { type: 'string' },
+          notes: { type: 'string' },
+          basedOn: { type: 'string' },
         },
         required: [
           'companyName',
@@ -270,16 +277,13 @@ export async function researchMissingLabs(
   if (!Array.isArray(missingLabs) || missingLabs.length === 0) {
     return [];
   }
+  const deadlineMs = Date.now() + 48_000;
 
-  const apiKey = getGeminiApiKey();
-  const ai = new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
+  getGeminiApiKey();
+  const ai = getOptionalGeminiClient();
+  if (!ai) {
+    throw new Error('GEMINI_API_KEY is not configured on the server.');
+  }
 
   const labsListText = missingLabs
     .map((lab, idx) => {
@@ -343,72 +347,53 @@ Input labs:
 ${labsListText}`;
 
   // Policy: NEVER use Google Search Grounding (no paid subscription; free-tier JSON only).
-  const attempts: Array<{
-    model: string;
-    thinkingLevel?: ThinkingLevel;
-    timeoutMs: number;
-    delayMs: number;
-  }> = [
-    {
-      model: 'gemini-helium',
-      thinkingLevel: ThinkingLevel.HIGH,
-      timeoutMs: 38000,
-      delayMs: 0,
-    },
-    {
-      model: 'gemini-4-hydrogen',
-      thinkingLevel: ThinkingLevel.HIGH,
-      timeoutMs: 38000,
-      delayMs: 1200,
-    },
-  ];
+  const candidateModels = RESEARCH_GEMINI_MODELS.filter((m) => !isGeminiModelCoolingDown(m));
 
   let parsed: { drafts?: Array<Partial<ResearchedLabDraft>> } | null = null;
-  let lastErrorMsg = '';
+  let lastErrorMsg =
+    candidateModels.length === 0
+      ? 'Gemini API quota temporarily exhausted (429).'
+      : '';
 
-  for (const attempt of attempts) {
-    if (attempt.delayMs > 0) {
-      await new Promise((resolve) => setTimeout(resolve, attempt.delayMs));
+  for (let idx = 0; idx < candidateModels.length; idx++) {
+    const modelName = candidateModels[idx];
+    const remainingBeforeDelay = deadlineMs - Date.now() - 1_500;
+    if (remainingBeforeDelay < 5_000) {
+      lastErrorMsg = lastErrorMsg || `${modelName}: skipped (48s request budget reached)`;
+      break;
+    }
+    if (idx > 0 && remainingBeforeDelay > 7_000) {
+      await new Promise((resolve) => setTimeout(resolve, 600));
     }
 
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeoutPromise = new Promise<never>((_, reject) => {
-      timer = setTimeout(
-        () => reject(new Error(`${attempt.model} timed out after ${attempt.timeoutMs / 1000}s`)),
-        attempt.timeoutMs
-      );
-    });
-
     try {
-      const response = await Promise.race([
-        ai.models.generateContent({
-          model: attempt.model,
-          contents: prompt,
-          config: {
-            responseMimeType: 'application/json',
-            responseSchema: RESPONSE_SCHEMA,
-            ...(attempt.thinkingLevel
-              ? { thinkingConfig: { thinkingLevel: attempt.thinkingLevel } }
-              : {}),
-          },
-        }),
-        timeoutPromise,
-      ]);
+      const { interaction } = await createInteractionWithThinkingFallback({
+        ai,
+        model: modelName,
+        input: prompt,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: RESPONSE_SCHEMA,
+        },
+        thinkingLevels: [...RESEARCH_THINKING_LEVELS],
+        timeoutsMs: RESEARCH_THINKING_TIMEOUTS_MS,
+        deadlineMs: deadlineMs - 1_000,
+        label: modelName,
+      });
 
-      const rawText = (response.text || '').trim();
+      const rawText = (interaction.output_text || '').trim();
       const extracted = extractJsonPayload(rawText);
       if (extracted && Array.isArray(extracted.drafts) && extracted.drafts.length > 0) {
         parsed = extracted;
         break;
       }
-      lastErrorMsg = `${attempt.model} returned empty or unparseable JSON.`;
+      lastErrorMsg = `${modelName} returned empty or unparseable JSON.`;
     } catch (err) {
       lastErrorMsg = err instanceof Error ? err.message : String(err || '');
       if (/GEMINI_API_KEY|API_KEY_INVALID|PERMISSION_DENIED|401|403/i.test(lastErrorMsg)) {
         break;
       }
-    } finally {
-      if (timer) clearTimeout(timer);
     }
   }
 

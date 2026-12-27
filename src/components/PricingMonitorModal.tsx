@@ -447,7 +447,6 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
   const [selectedPriceIds, setSelectedPriceIds] = useState<Record<string, boolean>>({});
   const [selectedAaCells, setSelectedAaCells] = useState<Record<string, boolean>>({});
   const [aaManualOverrides, setAaManualOverrides] = useState<Record<string, number>>({});
-  const [aaShowIgnored, setAaShowIgnored] = useState<boolean>(false);
   const [selectedFreeApiIds, setSelectedFreeApiIds] = useState<Record<string, boolean>>({});
   const [freeApiManualOverrides, setFreeApiManualOverrides] = useState<Record<string, number>>({});
   const [freeApiShowIgnored, setFreeApiShowIgnored] = useState<boolean>(false);
@@ -1702,7 +1701,6 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
   const displayedSources =
     report?.sources && report.sources.length > 0 ? report.sources : DEFAULT_PRICING_SOURCES;
   const displayedTimestamp = report?.checkedAt || DEFAULT_PRICING_SNAPSHOT_DATE;
-  const isUsingLiveReport = Boolean(report?.labs && report.labs.length > 0);
 
   useModalDialog(isOpen, onClose, {
     disableEscape:
@@ -4688,7 +4686,6 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
 
               <UnifiedScoreDiffSection
                 lang={lang}
-                isSheetsConnected={isSheetsConnected}
                 minHistoryRow={minHistoryRow}
                 researchingRowId={researchingRowId}
                 liveVersionsSlot={
@@ -4952,7 +4949,6 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
               <FreeApiDiffSection
                 lang={lang}
                 isChecking={isCheckingFreeApi}
-                isSheetsConnected={isSheetsConnected}
                 rawReport={freeApiReport}
                 effectiveReport={effectiveFreeApiDiffReport}
                 actionableRows={freeApiRows}

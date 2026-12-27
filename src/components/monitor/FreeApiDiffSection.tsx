@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  AlertTriangle,
   ArrowRight,
   ChevronDown,
   ChevronRight,
@@ -44,7 +43,6 @@ export interface ResolvedFreeApiTarget {
 interface FreeApiDiffSectionProps {
   lang: Language;
   isChecking: boolean;
-  isSheetsConnected: boolean;
   rawReport: FreeApiCheckReport | null;
   effectiveReport: FreeApiCheckReport | null;
   actionableRows: FreeApiDiffItem[];
@@ -81,7 +79,6 @@ export const FreeApiDiffSection: React.FC<FreeApiDiffSectionProps> = React.memo(
   ({
     lang,
     isChecking,
-    isSheetsConnected,
     rawReport,
     effectiveReport,
     actionableRows,

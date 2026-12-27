@@ -8,14 +8,17 @@ import {
   Save,
   ShieldCheck,
 } from 'lucide-react';
-import { CheckerRunButton, CheckerSourcesBar } from './CheckerRowPrimitives';
+import {
+  CheckerRunButton,
+  CheckerSourcesBar,
+  getCheckerSourceBadgeMeta,
+} from './CheckerRowPrimitives';
 import { ModelRecord, SheetColumnLayout } from '../../types';
 import {
   REASONING_LEVEL_OPTIONS,
   ReasoningLevel,
   ReasoningResolveResponse,
   ReasoningResolveRowInput,
-  ReasoningResolveSource,
 } from '../../types/aaMonitor';
 import { Language } from '../../utils/i18n';
 import { resolveReasoningFlagsApi } from '../../services/aaMonitorService';
@@ -23,8 +26,8 @@ import {
   batchUpdateSheetCells,
   CellUpdateSpec,
   columnIndexToA1,
+  formatCellRange,
   GoogleSheetsApiError,
-  quoteSheetTitle,
 } from '../../services/googleSheetsService';
 
 interface ReasoningLevelAuditSectionProps {
@@ -44,12 +47,6 @@ interface ReasoningLevelAuditSectionProps {
 }
 
 type FilterTab = 'pending' | 'all' | 'reasoning' | 'none' | 'aa_name';
-
-function formatCellRange(sheetTitle: string | undefined, cellA1: string): string {
-  const trimmed = (sheetTitle || '').trim();
-  if (!trimmed) return cellA1;
-  return `${quoteSheetTitle(trimmed)}!${cellA1}`;
-}
 
 function normalizeCanonicalLevel(raw: string): '' | ReasoningLevel {
   const s = (raw || '').trim().toLowerCase();
@@ -83,60 +80,6 @@ function getLevelBadgeClass(level: ReasoningLevel): string {
     case 'None':
     default:
       return 'bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700';
-  }
-}
-
-function getSourceBadgeMeta(
-  source: ReasoningResolveSource,
-  isDe: boolean
-): { label: string; className: string } {
-  switch (source) {
-    case 'aa_leaderboard':
-      return {
-        label: 'AA',
-        className: 'bg-indigo-100 dark:bg-indigo-900/50 text-indigo-800 dark:text-indigo-300',
-      };
-    case 'sheet_aa_tag':
-      return {
-        label: isDe ? 'AA-Tag' : 'AA Tag',
-        className: 'bg-sky-100 dark:bg-sky-900/50 text-sky-800 dark:text-sky-300',
-      };
-    case 'gdpx':
-      return {
-        label: 'GDPx',
-        className: 'bg-cyan-100 dark:bg-cyan-900/50 text-cyan-800 dark:text-cyan-300',
-      };
-    case 'aa_page':
-      return {
-        label: isDe ? 'AA-Seite' : 'AA Page',
-        className: 'bg-violet-100 dark:bg-violet-900/50 text-violet-800 dark:text-violet-300',
-      };
-    case 'models_dev':
-      return {
-        label: 'models.dev',
-        className: 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300',
-      };
-    case 'openrouter':
-      return {
-        label: 'OpenRouter',
-        className: 'bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300',
-      };
-    case 'litellm':
-      return {
-        label: 'LiteLLM',
-        className: 'bg-teal-100 dark:bg-teal-900/50 text-teal-800 dark:text-teal-300',
-      };
-    case 'pre_o1_era':
-      return {
-        label: '< 09/2024',
-        className: 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300',
-      };
-    case 'sheet_fallback':
-    default:
-      return {
-        label: isDe ? 'Bestand' : 'Sheet',
-        className: 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300',
-      };
   }
 }
 
@@ -565,7 +508,7 @@ export const ReasoningLevelAuditSection: React.FC<ReasoningLevelAuditSectionProp
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                   <div className="flex flex-wrap items-center gap-1.5">
                     {Object.entries(auditReport.sourceCounts).map(([src, count]) => {
-                      const meta = getSourceBadgeMeta(src as ReasoningResolveSource, isDe);
+                      const meta = getCheckerSourceBadgeMeta(src, isDe);
                       return (
                         <span
                           key={src}
@@ -700,7 +643,7 @@ export const ReasoningLevelAuditSection: React.FC<ReasoningLevelAuditSectionProp
                   <div className="max-h-80 overflow-y-auto overscroll-contain divide-y divide-slate-100 dark:divide-slate-800 rounded-lg border border-slate-200 dark:border-slate-800">
                     {filteredEntries.map((entry) => {
                       const rowNum = entry.hit.sheetRowNumber;
-                      const srcMeta = getSourceBadgeMeta(entry.hit.source, isDe);
+                      const srcMeta = getCheckerSourceBadgeMeta(entry.hit.source, isDe);
                       const isChecked = Boolean(selectedRows[rowNum]);
                       const isAaChecked = Boolean(selectedAaNameRows[rowNum]);
                       return (

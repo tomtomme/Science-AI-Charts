@@ -792,7 +792,7 @@ function normalizeModelNameForAa(raw: string): {
   s = s.replace(/\b(\d+)\.0\b/g, '$1');
 
   const effortParenTexts: string[] = [];
-  const baseWithoutEffortParens = s.replace(/\(([^)]+)\)/g, (fullMatch, inner: string) => {
+  const baseWithoutEffortParens = s.replace(/\(([^)]+)\)/g, (_fullMatch, inner: string) => {
     const trimmed = inner.trim().toLowerCase();
     if (isPureEffortParen(trimmed)) {
       effortParenTexts.push(trimmed);

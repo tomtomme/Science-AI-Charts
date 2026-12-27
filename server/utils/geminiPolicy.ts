@@ -28,12 +28,12 @@ export const FREE_TIER_GEMINI_MODELS = [
 
 export const RESEARCH_GEMINI_MODELS = FREE_TIER_GEMINI_MODELS;
 
-export const RESEARCH_THINKING_LEVELS = ['high', 'medium', 'low'] as const;
+export const RESEARCH_THINKING_LEVELS = ['medium', 'low'] as const;
 
 export const RESEARCH_THINKING_TIMEOUTS_MS = {
-  high: 48_000,
-  medium: 26_000,
-  low: 18_000,
+  high: 45_000,
+  medium: 24_000,
+  low: 16_000,
 } as const;
 
 export type FreeTierGeminiModel = (typeof FREE_TIER_GEMINI_MODELS)[number];

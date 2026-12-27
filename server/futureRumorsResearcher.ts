@@ -1,10 +1,17 @@
-import { GoogleGenAI, ThinkingLevel } from '@google/genai';
-import { getGeminiApiKey, sanitizeHttpUrl } from './utils/geminiPolicy.ts';
+import {
+  createInteractionWithThinkingFallback,
+  getGeminiApiKey,
+  getOptionalGeminiClient,
+  isGeminiModelCoolingDown,
+  RESEARCH_GEMINI_MODELS,
+  sanitizeHttpUrl,
+} from './utils/geminiPolicy.ts';
 import { fetchWithTimeout as baseFetchWithTimeout } from '../src/utils/fetchWithTimeout.ts';
 import { TOP_LLM_RUMOR_SOURCES } from '../src/data/futureRumorSources.ts';
 import { matchMonitoredLabKey } from '../src/data/pricingPlansFallback.ts';
 import { getActiveLabPlans } from './pricingMonitor.ts';
 import { upgradeToDirectApiKeyUrl } from './modelRowResearcher.ts';
+import { getRawModelsDevJson, getRawOpenRouterJson } from './utils/modelEvidence.ts';
 import type {
   ExistingFutureRumorSnapshot,
   FutureEstimatedScores,
@@ -217,23 +224,24 @@ async function fetchOpenCodeAndModelsDev(): Promise<OpenCodeModelsDevResult> {
 
   const apiPromise = (async () => {
     try {
-      const res = await fetchWithTimeout('https://models.dev/api.json', {}, 5500);
-      if (!res.ok) return;
-      const catalog = (await res.json()) as Record<
-        string,
-        {
-          name?: string;
-          models?: Record<
-            string,
-            {
-              name?: string;
-              release_date?: string;
-              last_updated?: string;
-              status?: string;
-            }
-          >;
-        }
-      >;
+      const catalog = await getRawModelsDevJson<
+        Record<
+          string,
+          {
+            name?: string;
+            models?: Record<
+              string,
+              {
+                name?: string;
+                release_date?: string;
+                last_updated?: string;
+                status?: string;
+              }
+            >;
+          }
+        >
+      >(10 * 60_000, 8_000);
+      if (!catalog || typeof catalog !== 'object') return;
 
       const priorityProviders = ['opencode', 'opencode-go', 'vercel', 'openrouter'];
       const entries: Array<{
@@ -363,12 +371,11 @@ async function fetchOpenRouterAndHuggingFace(): Promise<OpenRouterHfResult> {
 
   const openRouterPromise = (async () => {
     try {
-      const res = await fetchWithTimeout('https://openrouter.ai/api/v1/models', {}, 5500);
-      if (!res.ok) return;
-      const data = (await res.json()) as {
+      const data = await getRawOpenRouterJson<{
         data?: Array<{ id?: string; name?: string; created?: number; description?: string }>;
-      };
-      const sorted = (Array.isArray(data.data) ? data.data : [])
+      }>(10 * 60_000, 8_000);
+      if (!data || !Array.isArray(data.data)) return;
+      const sorted = data.data
         .filter((m) => m.id && typeof m.created === 'number')
         .sort((a, b) => (b.created || 0) - (a.created || 0))
         .slice(0, 35);
@@ -1265,6 +1272,7 @@ function inferEstimatedFutureDate(
 export async function researchFutureRumoredModels(
   input: FutureRumorsResearchRequest
 ): Promise<FutureRumorsReport> {
+  const deadlineMs = Date.now() + 58_000;
   const targetCount = Math.max(5, Math.min(18, Number(input.targetCount) || 14));
   const warnings: string[] = [];
 
@@ -1526,14 +1534,11 @@ export async function researchFutureRumoredModels(
       .join('\n');
   })();
 
-  const ai = new GoogleGenAI({
-    apiKey: getGeminiApiKey(),
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
+  getGeminiApiKey();
+  const ai = getOptionalGeminiClient();
+  if (!ai) {
+    throw new Error('GEMINI_API_KEY is not configured on the server.');
+  }
 
   // Compute empirical recent frontier pace from labTrajectories so Gemini doesn't under-predict distant releases
   const frontierPaceSummary = (() => {
@@ -1715,60 +1720,49 @@ Return ONLY valid JSON (no markdown commentary outside the JSON):
   const attemptErrors: string[] = [];
 
   // Policy: NEVER use Google Search Grounding (no paid Search Grounding subscription).
-  const synthesisAttempts: Array<{
-    model: 'gemini-helium' | 'gemini-4-hydrogen';
-    thinkingLevel?: ThinkingLevel;
-    timeoutMs: number;
-    delayMs: number;
-  }> = [
-    { model: 'gemini-helium', thinkingLevel: ThinkingLevel.HIGH, timeoutMs: 42_000, delayMs: 0 },
-    { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.HIGH, timeoutMs: 42_000, delayMs: 1_500 },
-  ];
+  // Use shared Interactions API helper with rate-limit cooldown skipping and medium -> low thinking fallback.
+  const candidateModels = RESEARCH_GEMINI_MODELS.filter((m) => !isGeminiModelCoolingDown(m));
+  if (candidateModels.length === 0) {
+    attemptErrors.push('All Gemini research models are currently in rate-limit cooldown (HTTP 429).');
+  }
 
   const finalPrompt = `${prompt}\n\nFINAL CHECK: Output ONLY concrete, evidence-backed upcoming multimodal LLMs & active stealth models expected within the next ~4 months (${todayIso} to ~${fourMonthHorizonIso}). Cite real URLs from the live signals above. ZERO already-launched GA models, ZERO video/image/audio/agent-wrapper products, ZERO invented far-future version jumps.`;
 
-  for (const attempt of synthesisAttempts) {
-    if (attempt.delayMs > 0) {
-      await new Promise((resolve) => setTimeout(resolve, attempt.delayMs));
+  for (let idx = 0; idx < candidateModels.length; idx++) {
+    const modelName = candidateModels[idx];
+    const remainingBeforeDelay = deadlineMs - Date.now() - 1_500;
+    if (remainingBeforeDelay < 5_000) {
+      attemptErrors.push(`${modelName}: skipped (58s request budget reached)`);
+      break;
+    }
+    if (idx > 0 && remainingBeforeDelay > 8_000) {
+      await new Promise((resolve) => setTimeout(resolve, 600));
     }
 
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeoutPromise = new Promise<never>((_, reject) => {
-      timer = setTimeout(
-        () => reject(new Error(`${attempt.model} timed out after ${attempt.timeoutMs / 1000}s`)),
-        attempt.timeoutMs
-      );
-    });
-
     try {
-      const fbResponse = await Promise.race([
-        ai.models.generateContent({
-          model: attempt.model,
-          contents: finalPrompt,
-          config: {
-            responseMimeType: 'application/json',
-            ...(attempt.thinkingLevel
-              ? { thinkingConfig: { thinkingLevel: attempt.thinkingLevel } }
-              : {}),
-          },
-        }),
-        timeoutPromise,
-      ]);
-      const fbText = (fbResponse.text || '').trim();
+      const { interaction, thinkingLevel } = await createInteractionWithThinkingFallback({
+        ai,
+        model: modelName,
+        input: finalPrompt,
+        response_format: { type: 'text', mime_type: 'application/json' },
+        thinkingLevels: ['medium', 'low'],
+        timeoutsMs: { medium: 24_000, low: 18_000 },
+        deadlineMs: deadlineMs - 1_000,
+        label: modelName,
+      });
+      const fbText = (interaction.output_text || '').trim();
       if (fbText && extractJsonPayloadFromText(fbText).isValid) {
         rawText = fbText;
-        modelNameUsed = `${attempt.model} (10 live feeds)`;
+        modelNameUsed = `${modelName} (${thinkingLevel}, 10 live feeds)`;
         break;
       }
-      attemptErrors.push(`${attempt.model}: returned empty or unparseable JSON`);
+      attemptErrors.push(`${modelName}: returned empty or unparseable JSON`);
     } catch (fbErr) {
       const fbMsg = fbErr instanceof Error ? fbErr.message : String(fbErr || '');
-      attemptErrors.push(`${attempt.model}: ${fbMsg}`);
+      attemptErrors.push(`${modelName}: ${fbMsg}`);
       if (/GEMINI_API_KEY|API_KEY_INVALID|PERMISSION_DENIED|401|403/i.test(fbMsg)) {
         break;
       }
-    } finally {
-      if (timer) clearTimeout(timer);
     }
   }
 
@@ -1776,8 +1770,11 @@ Return ONLY valid JSON (no markdown commentary outside the JSON):
     const combined = attemptErrors.join(' | ');
     console.warn('[futureRumorsResearcher] All Gemini attempts failed:', combined);
     if (/429|RESOURCE_EXHAUSTED|quota/i.test(combined)) {
+      const isDaily = /per\s+day|retry\s+in\s+\d+h/i.test(combined);
       throw new Error(
-        'Gemini API Quota vorübergehend ausgeschöpft (HTTP 429). Bitte in ein paar Minuten erneut versuchen.'
+        isDaily
+          ? 'Gemini API Tageslimit für Free-Tier-Kontingent erreicht (HTTP 429) und das Ausweichmodell konnte nicht rechtzeitig antworten. Bitte später erneut versuchen.'
+          : 'Gemini API Quota vorübergehend ausgeschöpft (HTTP 429). Bitte in ein paar Minuten erneut versuchen.'
       );
     }
     if (/503|UNAVAILABLE|overloaded|high demand|timed out/i.test(combined)) {

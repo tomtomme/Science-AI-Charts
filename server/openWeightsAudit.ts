@@ -14,12 +14,14 @@ import {
 } from './aaMonitor.ts';
 import { getGdpxMonitorStatus } from './gdpxMonitor.ts';
 import { applyKnownModelAliases } from './utils/modelAliases.ts';
-import { fetchTextWithTimeout } from './utils/monitorBase.ts';
 import {
   buildBaseFamilyKey,
   buildSameCreatorBatches,
   DEFAULT_RESEARCH_BATCH_SIZE,
+  getRawModelsDevJson,
+  getRawOpenRouterJson,
   getSharedExternalCatalogs,
+  searchHfRepoIdCached,
 } from './utils/modelEvidence.ts';
 import type {
   OpenWeightsAuditInputRow,
@@ -29,15 +31,11 @@ import type {
   OpenWeightsValue,
 } from '../src/types/openWeightsAudit.ts';
 
-const MODELS_DEV_URL = 'https://models.dev/api.json';
-const OPENROUTER_MODELS_URL = 'https://openrouter.ai/api/v1/models';
-const HF_SEARCH_API_URL = 'https://huggingface.co/api/models';
 const CATALOG_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
-const HF_SEARCH_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const GEMINI_BATCH_SIZE = DEFAULT_RESEARCH_BATCH_SIZE;
 const AUDIT_GEMINI_MODELS = RESEARCH_GEMINI_MODELS;
-
-const hfHubSearchCache = new Map<string, { fetchedAt: number; hit: { repoId: string; downloads: number } | null }>();
+const OPEN_WEIGHTS_AUDIT_DEADLINE_MS = 48_000;
+const MIN_REMAINING_FOR_BATCH_MS = 6_000;
 
 const OFFICIAL_PROVIDER_HINTS = new Set([
   'openai',
@@ -156,57 +154,49 @@ async function getExternalCatalogs(): Promise<CatalogCacheState> {
     const modelsDevByKey = new Map<string, ModelsDevVote>();
     const openRouterHfByKey = new Map<string, { hfId: string; modelId: string }>();
 
-    const [mdRes, orRes] = await Promise.allSettled([
-      fetchTextWithTimeout(MODELS_DEV_URL, 'ScienceAICharts/1.0', 'application/json', 14_000),
-      fetchTextWithTimeout(OPENROUTER_MODELS_URL, 'ScienceAICharts/1.0', 'application/json', 14_000),
-    ]);
-
-    if (mdRes.status === 'fulfilled' && mdRes.value) {
-      try {
-        const parsed = JSON.parse(mdRes.value) as Record<
+    const [mdParsed, orParsed] = await Promise.all([
+      getRawModelsDevJson<
+        Record<
           string,
           { models?: Record<string, { id?: string; name?: string; open_weights?: boolean }> }
-        >;
-        for (const [provKey, prov] of Object.entries(parsed)) {
-          const models = prov?.models;
-          if (!models || typeof models !== 'object') continue;
-          for (const [modelKey, model] of Object.entries(models)) {
-            if (typeof model?.open_weights !== 'boolean') continue;
-            const sampleId = `${provKey}/${model.id || modelKey}`;
-            const keys = buildLookupKeys([
-              model.name,
-              cleanCatalogIdTail(model.id || modelKey),
-              cleanCatalogIdTail(modelKey),
-            ]);
-            for (const k of keys) {
-              addModelsDevVote(modelsDevByKey, k, provKey, sampleId, model.open_weights);
-            }
+        >
+      >(CATALOG_CACHE_TTL_MS, 14_000),
+      getRawOpenRouterJson<{
+        data?: Array<{ id?: string; name?: string; hugging_face_id?: string | null }>;
+      }>(CATALOG_CACHE_TTL_MS, 14_000),
+    ]);
+
+    if (mdParsed && typeof mdParsed === 'object') {
+      for (const [provKey, prov] of Object.entries(mdParsed)) {
+        const models = prov?.models;
+        if (!models || typeof models !== 'object') continue;
+        for (const [modelKey, model] of Object.entries(models)) {
+          if (typeof model?.open_weights !== 'boolean') continue;
+          const sampleId = `${provKey}/${model.id || modelKey}`;
+          const keys = buildLookupKeys([
+            model.name,
+            cleanCatalogIdTail(model.id || modelKey),
+            cleanCatalogIdTail(modelKey),
+          ]);
+          for (const k of keys) {
+            addModelsDevVote(modelsDevByKey, k, provKey, sampleId, model.open_weights);
           }
         }
-      } catch {
-        // Non-fatal
       }
     }
 
-    if (orRes.status === 'fulfilled' && orRes.value) {
-      try {
-        const parsed = JSON.parse(orRes.value) as {
-          data?: Array<{ id?: string; name?: string; hugging_face_id?: string | null }>;
-        };
-        for (const item of parsed?.data || []) {
-          const hfId = typeof item.hugging_face_id === 'string' ? item.hugging_face_id.trim() : '';
-          if (!hfId) continue;
-          const modelId = String(item.id || '').trim();
-          const cleanName = String(item.name || '').replace(/^[^:]+:\s*/, '').trim();
-          const keys = buildLookupKeys([cleanName, cleanCatalogIdTail(modelId), cleanCatalogIdTail(hfId)]);
-          for (const k of keys) {
-            if (!openRouterHfByKey.has(k)) {
-              openRouterHfByKey.set(k, { hfId, modelId });
-            }
+    if (orParsed && Array.isArray(orParsed.data)) {
+      for (const item of orParsed.data) {
+        const hfId = typeof item.hugging_face_id === 'string' ? item.hugging_face_id.trim() : '';
+        if (!hfId) continue;
+        const modelId = String(item.id || '').trim();
+        const cleanName = String(item.name || '').replace(/^[^:]+:\s*/, '').trim();
+        const keys = buildLookupKeys([cleanName, cleanCatalogIdTail(modelId), cleanCatalogIdTail(hfId)]);
+        for (const k of keys) {
+          if (!openRouterHfByKey.has(k)) {
+            openRouterHfByKey.set(k, { hfId, modelId });
           }
         }
-      } catch {
-        // Non-fatal
       }
     }
 
@@ -492,7 +482,8 @@ const STAGE4_RESPONSE_SCHEMA = {
 };
 
 async function classifyRemainingWithGemini(
-  unresolvedRows: OpenWeightsAuditInputRow[]
+  unresolvedRows: OpenWeightsAuditInputRow[],
+  deadlineMs: number
 ): Promise<Map<number, { status: OpenWeightsValue; confidence: 'high' | 'medium' | 'low'; reasonDe: string; reasonEn: string }>> {
   const results = new Map<
     number,
@@ -507,6 +498,7 @@ async function classifyRemainingWithGemini(
   const batches = buildSameCreatorBatches(unresolvedRows, GEMINI_BATCH_SIZE);
 
   for (const batch of batches) {
+    if (deadlineMs - Date.now() < MIN_REMAINING_FOR_BATCH_MS) break;
     const creatorLabel = batch[0]?.companyName || 'Unknown';
     const compactPayload = batch.map((r) => {
       const keys = buildLookupKeys([r.displayName, r.aaModelName, r.apiModelName]);
@@ -560,6 +552,7 @@ Return strictly JSON matching the schema.`;
     const candidateModels = AUDIT_GEMINI_MODELS.filter((m) => !isGeminiModelCoolingDown(m));
 
     for (const modelName of candidateModels) {
+      if (deadlineMs - Date.now() < MIN_REMAINING_FOR_BATCH_MS) break;
       try {
         const { interaction } = await createInteractionWithThinkingFallback({
           ai,
@@ -572,6 +565,7 @@ Return strictly JSON matching the schema.`;
             mime_type: 'application/json',
             schema: STAGE4_RESPONSE_SCHEMA as unknown as Record<string, unknown>,
           },
+          deadlineMs,
           thinkingLevels: [...RESEARCH_THINKING_LEVELS],
           timeoutsMs: RESEARCH_THINKING_TIMEOUTS_MS,
           label: `OpenWeightsAudit (${creatorLabel} / ${modelName})`,
@@ -619,8 +613,9 @@ Return strictly JSON matching the schema.`;
 export async function auditOpenWeights(
   inputRows: OpenWeightsAuditInputRow[]
 ): Promise<OpenWeightsAuditResponse> {
+  const deadlineMs = Date.now() + OPEN_WEIGHTS_AUDIT_DEADLINE_MS;
   const sanitizedRows = inputRows
-    .filter((r) => typeof r?.sheetRowNumber === 'number' && r.sheetRowNumber >= 2)
+    .filter((r) => typeof r?.sheetRowNumber === 'number' && r.sheetRowNumber >= 3)
     .map((r) => ({
       sheetRowNumber: Math.trunc(r.sheetRowNumber),
       displayName: String(r.displayName || '').trim().slice(0, 140),
@@ -818,50 +813,18 @@ export async function auditOpenWeights(
   if (unresolved.length > 0) {
     const hfTargets = unresolved.slice(0, 30);
     const hfSkipped = unresolved.slice(30);
+    const hfSearchDeadlineMs = Math.min(Date.now() + 12_000, deadlineMs - 24_000);
     let cursor = 0;
     const hfResults = new Map<number, { repoId: string; downloads: number }>();
     const workers = Array.from({ length: Math.min(6, hfTargets.length) }, async () => {
       while (cursor < hfTargets.length) {
+        if (Date.now() >= hfSearchDeadlineMs) break;
         const row = hfTargets[cursor++];
         const cleanQuery = stripEmojiAndFlags(row.displayName).trim();
-        const key = normalizeForKey(cleanQuery);
-        if (key.length < 4) continue;
-        const cached = hfHubSearchCache.get(key);
-        if (cached && Date.now() - cached.fetchedAt < HF_SEARCH_CACHE_TTL_MS) {
-          if (cached.hit) hfResults.set(row.sheetRowNumber, cached.hit);
-          continue;
-        }
-        try {
-          const url = `${HF_SEARCH_API_URL}?search=${encodeURIComponent(cleanQuery)}&limit=5&sort=downloads&direction=-1`;
-          const raw = await fetchTextWithTimeout(url, 'ScienceAICharts/1.0', 'application/json', 4_500);
-          if (!raw) {
-            hfHubSearchCache.set(key, { fetchedAt: Date.now(), hit: null });
-            continue;
-          }
-          const list = JSON.parse(raw) as Array<{
-            id?: string;
-            downloads?: number;
-            private?: boolean;
-            library_name?: string;
-          }>;
-          const match = (list || []).find((entry) => {
-            if (!entry?.id || entry.private) return false;
-            const tail = entry.id.split('/').pop() || entry.id;
-            const normTail = normalizeForKey(tail);
-            return (
-              (normTail === key || (normTail.startsWith(key) && normTail.length <= key.length + 10)) &&
-              (entry.downloads ?? 0) >= 500
-            );
-          });
-          if (match?.id) {
-            const hit = { repoId: match.id, downloads: match.downloads ?? 0 };
-            hfHubSearchCache.set(key, { fetchedAt: Date.now(), hit });
-            hfResults.set(row.sheetRowNumber, hit);
-          } else {
-            hfHubSearchCache.set(key, { fetchedAt: Date.now(), hit: null });
-          }
-        } catch {
-          // Non-fatal
+        if (normalizeForKey(cleanQuery).length < 4) continue;
+        const hit = await searchHfRepoIdCached(cleanQuery, 500);
+        if (hit) {
+          hfResults.set(row.sheetRowNumber, hit);
         }
       }
     });
@@ -889,7 +852,7 @@ export async function auditOpenWeights(
   // Stage 4: Free-Tier Gemini classification strictly for remaining ambiguous models
   let usedGeminiCount = 0;
   if (stillUnresolved.length > 0) {
-    const geminiDecisions = await classifyRemainingWithGemini(stillUnresolved);
+    const geminiDecisions = await classifyRemainingWithGemini(stillUnresolved, deadlineMs);
     for (const row of stillUnresolved) {
       const hit = geminiDecisions.get(row.sheetRowNumber);
       if (hit) {

@@ -19,7 +19,6 @@ import {
   normalizeForKey,
   searchHfRepoIdCached,
   simpleTextHash,
-  stripEmojiAndFlags,
 } from './utils/modelEvidence.ts';
 import type {
   ArchitectureAttention,
@@ -40,8 +39,8 @@ import {
 const HF_CONFIG_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const HF_FETCH_CONCURRENCY = 12;
 const HF_FETCH_TIMEOUT_MS = 5_000;
-const HF_STAGE_BUDGET_MS = 55_000;
-const TOTAL_AUDIT_BUDGET_MS = 195_000;
+const HF_STAGE_BUDGET_MS = 14_000;
+const TOTAL_AUDIT_BUDGET_MS = 48_000;
 const GEMINI_BATCH_SIZE = DEFAULT_RESEARCH_BATCH_SIZE;
 const GEMINI_CONCURRENCY = 2;
 const AUDIT_GEMINI_MODELS = RESEARCH_GEMINI_MODELS;
@@ -1458,8 +1457,8 @@ export async function auditModelArchitectures(
     const keys = buildLookupKeys([r.displayName, r.aaModelName, r.apiModelName]);
     return keys.some((k) => orCatalog.modelsDevOpenByKey.get(k) === true);
   });
-  if (openUnresolvedForHfSearch.length > 0 && Date.now() < totalDeadlineMs - 60_000) {
-    const searchDeadlineMs = Math.min(Date.now() + 20_000, totalDeadlineMs - 55_000);
+  if (openUnresolvedForHfSearch.length > 0 && Date.now() < totalDeadlineMs - 28_000) {
+    const searchDeadlineMs = Math.min(Date.now() + 8_000, totalDeadlineMs - 26_000);
     const matchedSearchRows = new Set<number>();
     let sc = 0;
     const sWorkers = Array.from(
@@ -1487,7 +1486,7 @@ export async function auditModelArchitectures(
 
   // Stage 2: HF config.json
   if (hfCandidates.length > 0) {
-    const hfDeadlineMs = Math.min(Date.now() + HF_STAGE_BUDGET_MS, totalDeadlineMs - 45_000);
+    const hfDeadlineMs = Math.min(Date.now() + HF_STAGE_BUDGET_MS, totalDeadlineMs - 18_000);
     let cursor = 0;
     const workers = Array.from(
       { length: Math.min(HF_FETCH_CONCURRENCY, hfCandidates.length) },
@@ -1650,8 +1649,8 @@ export async function auditModelArchitectures(
     }
   }
 
-  if (readmeNeeded.length > 0 && Date.now() < totalDeadlineMs - 40_000) {
-    const readmeDeadlineMs = Math.min(Date.now() + 14_000, totalDeadlineMs - 38_000);
+  if (readmeNeeded.length > 0 && Date.now() < totalDeadlineMs - 20_000) {
+    const readmeDeadlineMs = Math.min(Date.now() + 6_000, totalDeadlineMs - 18_000);
     let rc = 0;
     const rWorkers = Array.from({ length: Math.min(8, readmeNeeded.length) }, async () => {
       while (rc < readmeNeeded.length) {
@@ -1926,7 +1925,9 @@ export async function auditModelArchitectures(
   };
 
   let denseCount = 0;
+  let denseLoopedCount = 0;
   let moeCount = 0;
+  let moeLoopedCount = 0;
   let estimatedCount = 0;
   let loopedCount = 0;
   let diffusionCount = 0;
@@ -1935,11 +1936,18 @@ export async function auditModelArchitectures(
 
   for (const item of items) {
     sourceBreakdown[item.source]++;
-    if (item.proposedValue === 'Dense' || item.proposedValue === 'Dense?') denseCount++;
-    else if (item.proposedValue === 'MoE' || item.proposedValue === 'MoE?') moeCount++;
+    const isDense = item.proposedValue === 'Dense' || item.proposedValue === 'Dense?';
+    const isMoe = item.proposedValue === 'MoE' || item.proposedValue === 'MoE?';
+    const isLooped = item.proposedDepth === 'Looped' || item.proposedDepth === 'Looped?';
+    if (isDense) denseCount++;
+    else if (isMoe) moeCount++;
     else unknownCount++;
     if (item.proposedValue.endsWith('?')) estimatedCount++;
-    if (item.proposedDepth === 'Looped' || item.proposedDepth === 'Looped?') loopedCount++;
+    if (isLooped) {
+      loopedCount++;
+      if (isDense) denseLoopedCount++;
+      else if (isMoe) moeLoopedCount++;
+    }
     if (
       item.proposedDecoding === 'Diffusion' ||
       item.proposedDecoding === 'Diffusion?' ||
@@ -1961,9 +1969,9 @@ export async function auditModelArchitectures(
     checkedAt: new Date().toISOString(),
     totalAudited: items.length,
     denseCount,
-    denseLoopedCount: 0,
+    denseLoopedCount,
     moeCount,
-    moeLoopedCount: 0,
+    moeLoopedCount,
     estimatedCount,
     loopedCount,
     diffusionCount,

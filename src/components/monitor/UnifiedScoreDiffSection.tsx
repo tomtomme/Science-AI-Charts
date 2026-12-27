@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  AlertTriangle,
   ArrowRight,
   ChevronDown,
   ChevronRight,
@@ -82,7 +81,6 @@ interface SingleColSourceBundle<TRaw> {
 
 export interface UnifiedScoreDiffSectionProps {
   lang: Language;
-  isSheetsConnected: boolean;
   minHistoryRow: number;
   researchingRowId: string | null;
   liveVersionsSlot?: React.ReactNode;
@@ -166,7 +164,6 @@ const SOURCE_BADGE_STYLES: Record<
 export const UnifiedScoreDiffSection: React.FC<UnifiedScoreDiffSectionProps> = React.memo(
   ({
     lang,
-    isSheetsConnected,
     minHistoryRow,
     researchingRowId,
     liveVersionsSlot,

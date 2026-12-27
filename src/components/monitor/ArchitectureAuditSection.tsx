@@ -10,8 +10,10 @@ import {
 } from 'lucide-react';
 import {
   CHECKER_SECONDARY_BTN_CLASS,
+  CheckerProgressBar,
   CheckerRunButton,
   CheckerSourcesBar,
+  getCheckerSourceBadgeMeta,
 } from './CheckerRowPrimitives';
 import { ModelRecord, SheetColumnLayout } from '../../types';
 import {
@@ -22,7 +24,6 @@ import {
   ArchitectureAttention,
   ArchitectureAuditInputRow,
   ArchitectureAuditResponse,
-  ArchitectureAuditSource,
   ArchitectureDecoding,
   ArchitectureDepth,
   ArchitectureRouting,
@@ -37,14 +38,15 @@ import {
 } from '../../utils/csvParser';
 import { detectArchitectureAnomalies } from '../../utils/architectureAuditUtils';
 import { requestArchitectureAudit } from '../../services/architectureAuditService';
+import type { AuditBatchProgress } from '../../services/monitorApiClient';
 import {
   batchUpdateSheetCells,
   CellUpdateSpec,
   columnIndexToA1,
   fetchSpreadsheetMetadata,
+  formatCellRange,
   GoogleSheetsApiError,
   insertColumnsBatch,
-  quoteSheetTitle,
 } from '../../services/googleSheetsService';
 
 interface ArchitectureAuditSectionProps {
@@ -83,12 +85,6 @@ interface RowEditState {
   attention: '' | ArchitectureAttention;
 }
 
-function formatCellRange(sheetTitle: string | undefined, cellA1: string): string {
-  const trimmed = (sheetTitle || '').trim();
-  if (!trimmed) return cellA1;
-  return `${quoteSheetTitle(trimmed)}!${cellA1}`;
-}
-
 function getValueBadgeClass(val: string, kind: 'routing' | 'depth' | 'decoding' | 'attention'): string {
   if (!val) {
     return 'bg-slate-100 dark:bg-slate-800/80 text-slate-400 border-slate-200 dark:border-slate-700';
@@ -122,50 +118,6 @@ function getValueBadgeClass(val: string, kind: 'routing' | 'depth' | 'decoding' 
     return 'bg-cyan-100 dark:bg-cyan-900/45 text-cyan-800 dark:text-cyan-200 border-cyan-200 dark:border-cyan-800';
   }
   return 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700';
-}
-
-function getSourceBadgeMeta(
-  source: ArchitectureAuditSource,
-  isDe: boolean
-): { label: string; className: string } {
-  switch (source) {
-    case 'hf_config':
-      return {
-        label: 'HF config',
-        className: 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300',
-      };
-    case 'name_signal':
-      return {
-        label: 'Name',
-        className: 'bg-cyan-100 dark:bg-cyan-900/50 text-cyan-800 dark:text-cyan-300',
-      };
-    case 'known_family':
-      return {
-        label: isDe ? 'Familie' : 'Family',
-        className: 'bg-sky-100 dark:bg-sky-900/50 text-sky-800 dark:text-sky-300',
-      };
-    case 'existing_looped':
-      return {
-        label: 'Looped',
-        className: 'bg-fuchsia-100 dark:bg-fuchsia-900/50 text-fuchsia-800 dark:text-fuchsia-300',
-      };
-    case 'gemini_llm':
-      return {
-        label: isDe ? 'KI-Check' : 'AI check',
-        className: 'bg-violet-100 dark:bg-violet-900/50 text-violet-800 dark:text-violet-300',
-      };
-    case 'estimated':
-      return {
-        label: isDe ? 'Vermutung ?' : 'Est. ?',
-        className: 'bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300',
-      };
-    case 'unknown':
-    default:
-      return {
-        label: isDe ? 'Offen' : 'Open',
-        className: 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400',
-      };
-  }
 }
 
 export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> = React.memo(
@@ -275,6 +227,8 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
 
     const [isExpanded, setIsExpanded] = useState(false);
     const [isAuditing, setIsAuditing] = useState(false);
+    const [auditButton, setAuditButton] = useState<'primary' | 'all' | null>(null);
+    const [auditProgress, setAuditProgress] = useState<AuditBatchProgress | null>(null);
     const [auditError, setAuditError] = useState<string | null>(null);
     const [auditReport, setAuditReport] = useState<ArchitectureAuditResponse | null>(null);
     const [selectedRows, setSelectedRows] = useState<Record<number, boolean>>({});
@@ -427,17 +381,12 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
       [itemsWithLiveState, selectedRows]
     );
 
-    const handleRunAudit = async (mode: 'review' | 'all') => {
+    const handleRunAudit = async (mode: 'review' | 'all', trigger: 'primary' | 'all') => {
       const targetRows = mode === 'review' && needsReviewRows.length > 0 ? needsReviewRows : allRows;
       if (targetRows.length === 0 || isAuditing) return;
 
-      setIsExpanded(true);
-      setIsAuditing(true);
-      setAuditError(null);
-      try {
-        const result = await requestArchitectureAudit(targetRows);
+      const applyReport = (result: ArchitectureAuditResponse) => {
         setAuditReport(result);
-
         const nextSelected: Record<number, boolean> = {};
         const nextEdits: Record<number, RowEditState> = {};
         for (const item of result.items) {
@@ -457,6 +406,26 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
         }
         setEditedRows(nextEdits);
         setSelectedRows(nextSelected);
+      };
+
+      setIsExpanded(true);
+      setIsAuditing(true);
+      setAuditButton(trigger);
+      setAuditProgress({
+        completedRows: 0,
+        totalRows: targetRows.length,
+        completedBatches: 0,
+        totalBatches: Math.ceil(targetRows.length / 7),
+      });
+      setAuditError(null);
+      try {
+        const result = await requestArchitectureAudit(targetRows, {
+          onBatch: (progress, merged) => {
+            setAuditProgress(progress);
+            applyReport(merged);
+          },
+        });
+        applyReport(result);
         setFilterTab(result.changedOrMissingCount > 0 ? 'pending' : 'all');
       } catch (err) {
         setAuditError(
@@ -468,6 +437,8 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
         );
       } finally {
         setIsAuditing(false);
+        setAuditButton(null);
+        setAuditProgress(null);
       }
     };
 
@@ -516,14 +487,39 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
 
     const handleWriteSelected = async () => {
       if (!accessToken || !activeSpreadsheetId) return;
-      const needsAnyCol = targetCols.insertCount > 0;
+
+      const allColEntries = [
+        { key: 'routing' as const, spec: targetCols.routing },
+        { key: 'depth' as const, spec: targetCols.depth },
+        { key: 'decoding' as const, spec: targetCols.decoding },
+        { key: 'attention' as const, spec: targetCols.attention },
+      ];
+      const enabledColEntries = allColEntries.filter(({ key }) => enabledCols[key]);
+      const missingEnabledEntries = enabledColEntries.filter(({ spec }) => !spec.alreadyHasHeader);
+      const insertEnabledCount = missingEnabledEntries.filter(({ spec }) => spec.needsInsert).length;
+      const effectiveColIndex: Record<'routing' | 'depth' | 'decoding' | 'attention', number> = {
+        routing: targetCols.routing.colIndex,
+        depth: targetCols.depth.colIndex,
+        decoding: targetCols.decoding.colIndex,
+        attention: targetCols.attention.colIndex,
+      };
+      if (missingEnabledEntries.length > 0) {
+        const baseAnchor =
+          targetCols.insertAtColIndex ??
+          Math.min(...missingEnabledEntries.map(({ spec }) => spec.colIndex));
+        missingEnabledEntries.forEach(({ key }, idx) => {
+          effectiveColIndex[key] = baseAnchor + idx;
+        });
+      }
+
+      const needsAnyCol = missingEnabledEntries.length > 0;
       if (selectedUpdates.length === 0 && !needsAnyCol) return;
 
       setIsWriting(true);
       setAuditError(null);
       try {
-        // Atomically insert all missing architecture columns in one batch
-        if (targetCols.insertCount > 0 && targetCols.insertAtColIndex !== null) {
+        // Atomically insert only enabled missing architecture columns in one batch
+        if (insertEnabledCount > 0 && targetCols.insertAtColIndex !== null) {
           let resolvedSheetId = activeSheetId;
           if (typeof resolvedSheetId !== 'number') {
             const meta = await fetchSpreadsheetMetadata(activeSpreadsheetId, accessToken);
@@ -542,7 +538,7 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
           await insertColumnsBatch(
             activeSpreadsheetId,
             resolvedSheetId,
-            [{ insertAtCol0Based: targetCols.insertAtColIndex, count: targetCols.insertCount }],
+            [{ insertAtCol0Based: targetCols.insertAtColIndex, count: insertEnabledCount }],
             accessToken
           );
         }
@@ -550,32 +546,24 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
         const updates: CellUpdateSpec[] = [];
         const histHeaderRow1Based = Math.max(0, (columnLayout?.historyStartRow ?? 36) - 1);
 
-        const colSpecs = [
-          ...(enabledCols.routing ? [targetCols.routing] : []),
-          ...(enabledCols.depth ? [targetCols.depth] : []),
-          ...(enabledCols.decoding ? [targetCols.decoding] : []),
-          ...(enabledCols.attention ? [targetCols.attention] : []),
-        ];
-        for (const spec of colSpecs) {
-          if (!spec.alreadyHasHeader) {
-            const colA1 = columnIndexToA1(spec.colIndex);
+        for (const { key, spec } of missingEnabledEntries) {
+          const colA1 = columnIndexToA1(effectiveColIndex[key]);
+          updates.push({
+            range: formatCellRange(activeSheetTitle, `${colA1}2`),
+            value: spec.header,
+          });
+          if (histHeaderRow1Based > 2) {
             updates.push({
-              range: formatCellRange(activeSheetTitle, `${colA1}2`),
+              range: formatCellRange(activeSheetTitle, `${colA1}${histHeaderRow1Based}`),
               value: spec.header,
             });
-            if (histHeaderRow1Based > 2) {
-              updates.push({
-                range: formatCellRange(activeSheetTitle, `${colA1}${histHeaderRow1Based}`),
-                value: spec.header,
-              });
-            }
           }
         }
 
-        const routingA1 = columnIndexToA1(targetCols.routing.colIndex);
-        const depthA1 = columnIndexToA1(targetCols.depth.colIndex);
-        const decodingA1 = columnIndexToA1(targetCols.decoding.colIndex);
-        const attentionA1 = columnIndexToA1(targetCols.attention.colIndex);
+        const routingA1 = columnIndexToA1(effectiveColIndex.routing);
+        const depthA1 = columnIndexToA1(effectiveColIndex.depth);
+        const decodingA1 = columnIndexToA1(effectiveColIndex.decoding);
+        const attentionA1 = columnIndexToA1(effectiveColIndex.attention);
 
         for (const entry of selectedUpdates) {
           const r = entry.item.sheetRowNumber;
@@ -631,7 +619,7 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
           return next;
         });
 
-        const addedHeaders = colSpecs.filter((s) => !s.alreadyHasHeader).map((s) => s.header);
+        const addedHeaders = missingEnabledEntries.map(({ spec }) => spec.header);
         const headerSuffix =
           addedHeaders.length > 0
             ? isDe
@@ -669,7 +657,16 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
     ]
       .filter((s) => !s.alreadyHasHeader)
       .map((s) => s.header);
+    const missingEnabledColHeaders = [
+      ...(enabledCols.routing ? [targetCols.routing] : []),
+      ...(enabledCols.depth ? [targetCols.depth] : []),
+      ...(enabledCols.decoding ? [targetCols.decoding] : []),
+      ...(enabledCols.attention ? [targetCols.attention] : []),
+    ]
+      .filter((s) => !s.alreadyHasHeader)
+      .map((s) => s.header);
     const hasAllColumns = missingColHeaders.length === 0;
+    const hasAllEnabledColumns = missingEnabledColHeaders.length === 0;
     const allFilled = hasAllColumns && missingRows.length === 0;
 
     return (
@@ -740,7 +737,7 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
               <button
                 type="button"
                 disabled={isAuditing || !accessToken || isWriting || allRows.length === 0}
-                onClick={() => void handleRunAudit('all')}
+                onClick={() => void handleRunAudit('all', 'all')}
                 title={
                   !accessToken
                     ? isDe
@@ -752,15 +749,19 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
                 }
                 className={CHECKER_SECONDARY_BTN_CLASS}
               >
-                <RefreshCw className={`w-3 h-3 shrink-0 ${isAuditing ? 'animate-spin' : ''}`} />
+                <RefreshCw
+                  className={`w-3 h-3 shrink-0 ${
+                    isAuditing && auditButton === 'all' ? 'animate-spin' : ''
+                  }`}
+                />
                 <span>{isDe ? 'Alle' : 'All'}</span>
               </button>
             )}
 
             <CheckerRunButton
               lang={lang}
-              isRunning={isAuditing}
-              disabled={!apiAvailable || !accessToken || isWriting || allRows.length === 0}
+              isRunning={isAuditing && auditButton === 'primary'}
+              disabled={isAuditing || !apiAvailable || !accessToken || isWriting || allRows.length === 0}
               title={
                 !accessToken
                   ? isDe
@@ -775,7 +776,10 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
                   : `Checks all ${allRows.length} models`
               }
               onClick={() =>
-                void handleRunAudit(needsReviewRows.length > 0 && filledCount > 0 ? 'review' : 'all')
+                void handleRunAudit(
+                  needsReviewRows.length > 0 && filledCount > 0 ? 'review' : 'all',
+                  'primary'
+                )
               }
             />
           </div>
@@ -790,7 +794,7 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
                 { label: 'models.dev', url: 'https://models.dev/' },
                 { label: isDe ? 'HF Hub, config.json & Model Card' : 'HF Hub, config.json & Model Card', url: 'https://huggingface.co/models' },
                 { label: isDe ? 'Familien-Regeln & Ära-Cutoffs' : 'Family rules & era cutoffs' },
-                { label: 'Gemini (Helium / Hydrogen · High)' },
+                { label: 'Gemini (Helium / Hydrogen · Medium)' },
               ]}
             />
             <div className="p-2.5 space-y-2.5 w-full min-w-0 max-w-full overflow-hidden">
@@ -821,14 +825,17 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
             )}
 
             {isAuditing && (
-              <div className="py-5 flex flex-col items-center justify-center gap-2 text-slate-500 dark:text-slate-400">
-                <Loader2 className="w-5 h-5 animate-spin text-indigo-600 dark:text-indigo-400" />
-                <span className="text-[11px] text-center">
-                  {isDe
-                    ? 'Prüfe Varianten-Familien, HF config/README & KI (max. 7/Hersteller, High)…'
-                    : 'Checking family variants, HF config/README & AI (max 7/creator, High)…'}
-                </span>
-              </div>
+              <CheckerProgressBar
+                lang={lang}
+                tone="indigo"
+                centered
+                progress={auditProgress}
+                label={
+                  isDe
+                    ? 'Prüfe Varianten-Familien, HF config/README & KI (max. 7/Paket)…'
+                    : 'Checking family variants, HF config/README & AI (max 7/batch)…'
+                }
+              />
             )}
 
             {!isAuditing && auditReport && (
@@ -909,7 +916,7 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
                     {isSheetsConnected && accessToken && (
                       <button
                         type="button"
-                        disabled={isWriting || (selectedUpdates.length === 0 && hasAllColumns)}
+                        disabled={isWriting || (selectedUpdates.length === 0 && hasAllEnabledColumns)}
                         onClick={() => void handleWriteSelected()}
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50 whitespace-nowrap"
                       >
@@ -919,10 +926,10 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
                           <Save className="w-3 h-3" />
                         )}
                         <span>
-                          {!hasAllColumns
+                          {!hasAllEnabledColumns
                             ? isDe
-                              ? `+${missingColHeaders.length} Sp. & ${selectedUpdates.length} speichern`
-                              : `+${missingColHeaders.length} cols & save ${selectedUpdates.length}`
+                              ? `+${missingEnabledColHeaders.length} Sp. & ${selectedUpdates.length} speichern`
+                              : `+${missingEnabledColHeaders.length} cols & save ${selectedUpdates.length}`
                             : isDe
                             ? `${selectedUpdates.length} schreiben`
                             : `Write ${selectedUpdates.length}`}
@@ -941,7 +948,7 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
                   ) : (
                     filteredEntries.map((entry) => {
                       const { item, effective, isChanged } = entry;
-                      const badge = getSourceBadgeMeta(item.source, isDe);
+                      const badge = getCheckerSourceBadgeMeta(item.source, isDe);
                       const isChecked = Boolean(selectedRows[item.sheetRowNumber]) && isChanged;
                       const diffs: string[] = [];
                       if (entry.changedRouting && entry.liveRouting) {
@@ -1130,7 +1137,7 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
                       ) : (
                         filteredEntries.map((entry) => {
                           const { item, effective, isChanged } = entry;
-                          const badge = getSourceBadgeMeta(item.source, isDe);
+                          const badge = getCheckerSourceBadgeMeta(item.source, isDe);
                           const isChecked = Boolean(selectedRows[item.sheetRowNumber]) && isChanged;
                           return (
                             <tr

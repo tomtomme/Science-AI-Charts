@@ -358,8 +358,12 @@ export function extractRelevantPageExcerpt(
 }
 
 async function fetchAllowlistedModelDocsForLabs(
-  labs: MonitoredLab[]
+  labs: MonitoredLab[],
+  deadlineMs: number = Date.now() + 30_000
 ): Promise<OfficialDocPage[]> {
+  const remainingForDocs = deadlineMs - Date.now() - 8_000;
+  if (remainingForDocs < 2_000) return [];
+  const docTimeoutMs = Math.min(8_000, remainingForDocs);
   const targets: Array<{ key: string; lab: MonitoredLab; title: string; url: string }> = [];
   for (const lab of labs) {
     const entries = LAB_MODEL_DOC_URLS[lab] || [];
@@ -372,7 +376,7 @@ async function fetchAllowlistedModelDocsForLabs(
   const results = await Promise.all(
     targets.map(async (target) => {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 8000);
+      const timer = setTimeout(() => controller.abort(), docTimeoutMs);
       try {
         const res = await fetch(target.url, {
           signal: controller.signal,
@@ -744,6 +748,7 @@ export async function researchUnknownModelTiers(params: {
   apiTokenPrices: ApiTokenPriceItem[];
   existingCache: Record<string, ResearchedModelTierEntry>;
   isHtmlLlmOnCooldown: boolean;
+  deadlineMs?: number;
 }): Promise<{
   entriesByKey: Record<string, ResearchedModelTierEntry>;
   updatedCache: Record<string, ResearchedModelTierEntry>;
@@ -757,6 +762,7 @@ export async function researchUnknownModelTiers(params: {
     existingCache,
     isHtmlLlmOnCooldown,
   } = params;
+  const deadlineMs = params.deadlineMs ?? Date.now() + 42_000;
 
   const updatedCache: Record<string, ResearchedModelTierEntry> = Object.assign(
     Object.create(null),
@@ -814,7 +820,7 @@ export async function researchUnknownModelTiers(params: {
   }
 
   const targetLabs = Array.from(uncachedByLab.keys());
-  const fetchedDocs = await fetchAllowlistedModelDocsForLabs(targetLabs);
+  const fetchedDocs = await fetchAllowlistedModelDocsForLabs(targetLabs, deadlineMs);
 
   for (const doc of fetchedDocs) {
     extraSources.push({ title: `${doc.lab}: ${doc.title}`, uri: doc.url });
@@ -829,6 +835,20 @@ export async function researchUnknownModelTiers(params: {
   ];
 
   for (const [lab, labCandidates] of uncachedByLab.entries()) {
+    if (deadlineMs - Date.now() < 5_000) {
+      for (const cand of labCandidates) {
+        const key = normalizeModelCacheKey(cand.lab, cand.model.displayName);
+        const apiPrice = findMatchingApiTokenPrice(cand.model.displayName, cand.lab, apiTokenPrices);
+        entriesByKey[key] = {
+          tier: 'unknown',
+          confidence: 'low',
+          reason: 'Tarif unklar – Zeitlimit erreicht, bitte erneut prüfen',
+          checkedAt: nowIso,
+          matchedApiBlendedPer1M: apiPrice?.blendedPer1M ?? null,
+        };
+      }
+      continue;
+    }
     const labPages: OfficialDocPage[] = [
       ...existingPricingPages.filter((p) => p.lab === lab && p.text.length >= 120),
       ...fetchedDocs.filter((p) => p.lab === lab && p.text.length >= 120),
@@ -883,8 +903,12 @@ export async function researchUnknownModelTiers(params: {
     const attemptErrors: string[] = [];
 
     for (let idx = 0; idx < attemptsToRun.length; idx++) {
+      if (deadlineMs - Date.now() < 5_000) {
+        attemptErrors.push('deadline reached');
+        break;
+      }
       const attempt = attemptsToRun[idx];
-      if (idx > 0 && attempt.delayBeforeMs) {
+      if (idx > 0 && attempt.delayBeforeMs && deadlineMs - Date.now() > 6_000) {
         await new Promise((resolve) => setTimeout(resolve, attempt.delayBeforeMs));
       }
 
@@ -894,6 +918,7 @@ export async function researchUnknownModelTiers(params: {
           model: attempt.model,
           input: prompt,
           response_format: { type: 'text', mime_type: 'application/json' },
+          deadlineMs,
           timeoutsMs: { medium: 22_000, low: 16_000, minimal: 12_000 },
           label: `${attempt.model} unknown-tier research`,
         });

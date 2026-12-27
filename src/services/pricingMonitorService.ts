@@ -7,6 +7,7 @@ import {
 } from '../types/pricingMonitor';
 import { isStarterSubscriptionFreeModel } from '../utils/starterPlanPricing';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
+import { parseMonitorJsonResponse } from './monitorApiClient';
 
 const MONITORED_LAB_KEYWORDS = [
   'openai',
@@ -95,21 +96,9 @@ export function isGitHubPagesHost(): boolean {
   return /(^|\.)github\.io$/i.test(window.location.hostname);
 }
 
-async function parseJsonResponse<T>(res: Response): Promise<T> {
-  const contentType = res.headers.get('content-type') || '';
-  if (!contentType.includes('application/json')) {
-    throw new StaticPreviewApiError();
-  }
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data?.error || `Request failed (HTTP ${res.status})`);
-  }
-  return data as T;
-}
-
 export async function fetchPricingMonitorStatus(): Promise<PricingMonitorStatusResponse> {
   const res = await fetchWithTimeout('/api/pricing-monitor/status', {}, 15_000);
-  return parseJsonResponse<PricingMonitorStatusResponse>(res);
+  return parseMonitorJsonResponse<PricingMonitorStatusResponse>(res);
 }
 
 export async function triggerPricingCheck(
@@ -127,8 +116,8 @@ export async function triggerPricingCheck(
       },
       body: JSON.stringify({ models, trigger }),
     },
-    120_000
+    65_000
   );
-  const data = await parseJsonResponse<{ report: PricingCheckReport }>(res);
+  const data = await parseMonitorJsonResponse<{ report: PricingCheckReport }>(res);
   return data.report;
 }

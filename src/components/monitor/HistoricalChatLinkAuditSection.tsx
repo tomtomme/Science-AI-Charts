@@ -9,7 +9,7 @@ import {
   MessageSquare,
   Save,
 } from 'lucide-react';
-import { CheckerRunButton, CheckerSourcesBar } from './CheckerRowPrimitives';
+import { CheckerProgressBar, CheckerRunButton, CheckerSourcesBar } from './CheckerRowPrimitives';
 import { ModelRecord, SheetColumnLayout } from '../../types';
 import type {
   ChatLinkAuditInputRow,
@@ -19,12 +19,13 @@ import type {
 import { Language } from '../../utils/i18n';
 import { isPaidApiConsoleChatLink } from '../../utils/priceFormat';
 import { requestHistoricalChatLinkAudit } from '../../services/chatLinkAuditService';
+import type { AuditBatchProgress } from '../../services/monitorApiClient';
 import {
   batchUpdateSheetCells,
   CellUpdateSpec,
   columnIndexToA1,
+  formatCellRange,
   GoogleSheetsApiError,
-  quoteSheetTitle,
 } from '../../services/googleSheetsService';
 
 interface HistoricalChatLinkAuditSectionProps {
@@ -41,12 +42,6 @@ interface HistoricalChatLinkAuditSectionProps {
   onSheetsAuthExpired?: () => void;
   onWriteSuccess: (message: string) => void;
   onWriteError: (message: string) => void;
-}
-
-function formatCellRange(sheetTitle: string | undefined, cellA1: string): string {
-  const trimmed = (sheetTitle || '').trim();
-  if (!trimmed) return cellA1;
-  return `${quoteSheetTitle(trimmed)}!${cellA1}`;
 }
 
 function shortenUrlLabel(url: string): string {
@@ -95,7 +90,7 @@ export const HistoricalChatLinkAuditSection: React.FC<HistoricalChatLinkAuditSec
           if (m.isFuture) continue;
           if (m.isPaid) continue;
           const rowNum = m.sheetRowNumber;
-          if (typeof rowNum !== 'number' || rowNum < 2 || seen.has(rowNum)) continue;
+          if (typeof rowNum !== 'number' || rowNum < 3 || seen.has(rowNum)) continue;
 
           const rawCell = (rawRows?.[rowNum - 1]?.[colChatLink] || '').trim();
           const effectiveChatLink = (m.chatLink || rawCell || '').trim();
@@ -121,13 +116,14 @@ export const HistoricalChatLinkAuditSection: React.FC<HistoricalChatLinkAuditSec
       }, [models, rawRows, colChatLink]);
 
       const totalMonitoredCount = useMemo(
-        () => models.filter((m) => !m.isFuture && typeof m.sheetRowNumber === 'number' && m.sheetRowNumber >= 2).length,
+        () => models.filter((m) => !m.isFuture && typeof m.sheetRowNumber === 'number' && m.sheetRowNumber >= 3).length,
         [models]
       );
 
       const [isExpanded, setIsExpanded] = useState(false);
       const [showKeepGroup, setShowKeepGroup] = useState(false);
       const [isAuditing, setIsAuditing] = useState(false);
+      const [auditProgress, setAuditProgress] = useState<AuditBatchProgress | null>(null);
       const [auditError, setAuditError] = useState<string | null>(null);
       const [auditReport, setAuditReport] = useState<ChatLinkAuditResponse | null>(null);
       const [selectedRows, setSelectedRows] = useState<Record<number, boolean>>({});
@@ -171,13 +167,8 @@ export const HistoricalChatLinkAuditSection: React.FC<HistoricalChatLinkAuditSec
 
       const handleRunAudit = async () => {
         if (candidateRows.length === 0 || isAuditing) return;
-        setIsExpanded(true);
-        setIsAuditing(true);
-        setAuditError(null);
-        try {
-          const result = await requestHistoricalChatLinkAudit(candidateRows);
+        const applyReport = (result: ChatLinkAuditResponse) => {
           setAuditReport(result);
-
           const nextSelected: Record<number, boolean> = {};
           const nextUrls: Record<number, string> = {};
           for (const item of result.items) {
@@ -192,6 +183,25 @@ export const HistoricalChatLinkAuditSection: React.FC<HistoricalChatLinkAuditSec
           }
           setSelectedRows(nextSelected);
           setEditedUrls(nextUrls);
+        };
+
+        setIsExpanded(true);
+        setIsAuditing(true);
+        setAuditProgress({
+          completedRows: 0,
+          totalRows: candidateRows.length,
+          completedBatches: 0,
+          totalBatches: Math.ceil(candidateRows.length / 7),
+        });
+        setAuditError(null);
+        try {
+          const result = await requestHistoricalChatLinkAudit(candidateRows, {
+            onBatch: (progress, merged) => {
+              setAuditProgress(progress);
+              applyReport(merged);
+            },
+          });
+          applyReport(result);
         } catch (err) {
           const msg =
             err instanceof Error
@@ -202,6 +212,7 @@ export const HistoricalChatLinkAuditSection: React.FC<HistoricalChatLinkAuditSec
           setAuditError(msg);
         } finally {
           setIsAuditing(false);
+          setAuditProgress(null);
         }
       };
 
@@ -399,14 +410,16 @@ export const HistoricalChatLinkAuditSection: React.FC<HistoricalChatLinkAuditSec
                 <>
 
               {isAuditing && (
-                <div className="p-3 flex items-center gap-2 text-xs text-sky-700 dark:text-sky-300">
-                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                  <span>
-                    {isDe
-                      ? `Recherchiere ${candidateRows.length} Konsolen-Links (verifizierte Labor-Regeln + KI-Prüfung für Grenzfälle)…`
-                      : `Auditing ${candidateRows.length} console links (verified lab rules + AI check for edge cases)…`}
-                  </span>
-                </div>
+                <CheckerProgressBar
+                  lang={lang}
+                  tone="sky"
+                  progress={auditProgress}
+                  label={
+                    isDe
+                      ? `Recherchiere ${candidateRows.length} Konsolen-Links (max. 7/Paket)…`
+                      : `Auditing ${candidateRows.length} console links (max 7/batch)…`
+                  }
+                />
               )}
 
               {auditReport && !isAuditing && (

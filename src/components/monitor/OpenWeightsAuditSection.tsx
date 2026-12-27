@@ -8,30 +8,30 @@ import {
   LockOpen,
   RefreshCw,
   Save,
-  ShieldCheck,
 } from 'lucide-react';
 import {
   CHECKER_SECONDARY_BTN_CLASS,
+  CheckerProgressBar,
   CheckerRunButton,
   CheckerSourcesBar,
+  getCheckerSourceBadgeMeta,
 } from './CheckerRowPrimitives';
 import { ModelRecord, SheetColumnLayout } from '../../types';
 import type {
   OpenWeightsAuditInputRow,
-  OpenWeightsAuditItem,
   OpenWeightsAuditResponse,
-  OpenWeightsSource,
   OpenWeightsValue,
 } from '../../types/openWeightsAudit';
 import { Language } from '../../utils/i18n';
 import { resolveTargetOpenWeightsColumn } from '../../utils/csvParser';
 import { requestOpenWeightsAudit } from '../../services/openWeightsAuditService';
+import type { AuditBatchProgress } from '../../services/monitorApiClient';
 import {
   batchUpdateSheetCells,
   CellUpdateSpec,
   columnIndexToA1,
+  formatCellRange,
   GoogleSheetsApiError,
-  quoteSheetTitle,
 } from '../../services/googleSheetsService';
 
 interface OpenWeightsAuditSectionProps {
@@ -52,12 +52,6 @@ interface OpenWeightsAuditSectionProps {
 
 type FilterTab = 'pending' | 'all' | 'open' | 'closed';
 
-function formatCellRange(sheetTitle: string | undefined, cellA1: string): string {
-  const trimmed = (sheetTitle || '').trim();
-  if (!trimmed) return cellA1;
-  return `${quoteSheetTitle(trimmed)}!${cellA1}`;
-}
-
 function normalizeCurrentWeightValue(raw: string): '' | OpenWeightsValue {
   const s = raw.trim().toLowerCase();
   if (!s) return '';
@@ -68,54 +62,6 @@ function normalizeCurrentWeightValue(raw: string): '' | OpenWeightsValue {
     return 'Closed';
   }
   return '';
-}
-
-function getSourceBadgeMeta(
-  source: OpenWeightsSource,
-  isDe: boolean
-): { label: string; className: string } {
-  switch (source) {
-    case 'aa_leaderboard':
-      return {
-        label: 'AA',
-        className: 'bg-indigo-100 dark:bg-indigo-900/50 text-indigo-800 dark:text-indigo-300',
-      };
-    case 'gdpx':
-      return {
-        label: 'GDPx',
-        className: 'bg-cyan-100 dark:bg-cyan-900/50 text-cyan-800 dark:text-cyan-300',
-      };
-    case 'openrouter_hf':
-      return {
-        label: 'OpenRouter/HF',
-        className: 'bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300',
-      };
-    case 'hf_hub':
-      return {
-        label: 'HF Hub',
-        className: 'bg-orange-100 dark:bg-orange-900/50 text-orange-800 dark:text-orange-300',
-      };
-    case 'models_dev':
-      return {
-        label: 'models.dev',
-        className: 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300',
-      };
-    case 'sheet_signal':
-      return {
-        label: isDe ? 'Tabelle' : 'Sheet',
-        className: 'bg-sky-100 dark:bg-sky-900/50 text-sky-800 dark:text-sky-300',
-      };
-    case 'lab_policy':
-      return {
-        label: isDe ? 'Labor-Regel' : 'Lab policy',
-        className: 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300',
-      };
-    case 'gemini_llm':
-      return {
-        label: isDe ? 'KI-Check' : 'AI check',
-        className: 'bg-violet-100 dark:bg-violet-900/50 text-violet-800 dark:text-violet-300',
-      };
-  }
 }
 
 export const OpenWeightsAuditSection: React.FC<OpenWeightsAuditSectionProps> = React.memo(
@@ -190,12 +136,14 @@ export const OpenWeightsAuditSection: React.FC<OpenWeightsAuditSectionProps> = R
       list.sort((a, b) => a.sheetRowNumber - b.sheetRowNumber);
       missing.sort((a, b) => a.sheetRowNumber - b.sheetRowNumber);
       return { allRows: list, missingRows: missing };
-    }, [models, rawRows, targetColumn]);
+    }, [models, rawRows, targetColumn, columnLayout]);
 
     const filledCount = allRows.length - missingRows.length;
 
     const [isExpanded, setIsExpanded] = useState(false);
     const [isAuditing, setIsAuditing] = useState(false);
+    const [auditButton, setAuditButton] = useState<'primary' | 'all' | null>(null);
+    const [auditProgress, setAuditProgress] = useState<AuditBatchProgress | null>(null);
     const [auditError, setAuditError] = useState<string | null>(null);
     const [auditReport, setAuditReport] = useState<OpenWeightsAuditResponse | null>(null);
     const [selectedRows, setSelectedRows] = useState<Record<number, boolean>>({});
@@ -262,28 +210,43 @@ export const OpenWeightsAuditSection: React.FC<OpenWeightsAuditSectionProps> = R
       );
     }, [itemsWithLiveState, selectedRows]);
 
-    const handleRunAudit = async (mode: 'missing' | 'all') => {
+    const handleRunAudit = async (mode: 'missing' | 'all', trigger: 'primary' | 'all') => {
       const targetRows = mode === 'missing' && missingRows.length > 0 ? missingRows : allRows;
       if (targetRows.length === 0 || isAuditing) return;
 
-      setIsExpanded(true);
-      setIsAuditing(true);
-      setAuditError(null);
-      try {
-        const result = await requestOpenWeightsAudit(targetRows);
+      const applyReport = (result: OpenWeightsAuditResponse) => {
         setAuditReport(result);
-
         const nextSelected: Record<number, boolean> = {};
         const nextValues: Record<number, OpenWeightsValue> = {};
         for (const item of result.items) {
           nextValues[item.sheetRowNumber] = item.proposedValue;
           const liveCurr = liveCurrentByRow.get(item.sheetRowNumber) || '';
-          if (liveCurr.toLowerCase() !== item.proposedValue.toLowerCase()) {
+          if (liveCurr.toLowerCase() !== item.proposedValue.toLowerCase() && item.confidence !== 'low') {
             nextSelected[item.sheetRowNumber] = true;
           }
         }
         setEditedValues(nextValues);
         setSelectedRows(nextSelected);
+      };
+
+      setIsExpanded(true);
+      setIsAuditing(true);
+      setAuditButton(trigger);
+      setAuditProgress({
+        completedRows: 0,
+        totalRows: targetRows.length,
+        completedBatches: 0,
+        totalBatches: Math.ceil(targetRows.length / 7),
+      });
+      setAuditError(null);
+      try {
+        const result = await requestOpenWeightsAudit(targetRows, {
+          onBatch: (progress, merged) => {
+            setAuditProgress(progress);
+            applyReport(merged);
+          },
+        });
+        applyReport(result);
         setFilterTab(result.changedOrMissingCount > 0 ? 'pending' : 'all');
       } catch (err) {
         const msg =
@@ -295,6 +258,8 @@ export const OpenWeightsAuditSection: React.FC<OpenWeightsAuditSectionProps> = R
         setAuditError(msg);
       } finally {
         setIsAuditing(false);
+        setAuditButton(null);
+        setAuditProgress(null);
       }
     };
 
@@ -443,7 +408,7 @@ export const OpenWeightsAuditSection: React.FC<OpenWeightsAuditSectionProps> = R
               <button
                 type="button"
                 disabled={isAuditing || !accessToken}
-                onClick={() => void handleRunAudit('all')}
+                onClick={() => void handleRunAudit('all', 'all')}
                 title={
                   isDe
                     ? `Alle ${allRows.length} Modelle komplett neu prüfen`
@@ -451,15 +416,19 @@ export const OpenWeightsAuditSection: React.FC<OpenWeightsAuditSectionProps> = R
                 }
                 className={CHECKER_SECONDARY_BTN_CLASS}
               >
-                <RefreshCw className={`w-3 h-3 shrink-0 ${isAuditing ? 'animate-spin' : ''}`} />
+                <RefreshCw
+                  className={`w-3 h-3 shrink-0 ${
+                    isAuditing && auditButton === 'all' ? 'animate-spin' : ''
+                  }`}
+                />
                 <span>{isDe ? 'Alle' : 'All'}</span>
               </button>
             )}
 
             <CheckerRunButton
               lang={lang}
-              isRunning={isAuditing}
-              disabled={!apiAvailable || !accessToken || allRows.length === 0}
+              isRunning={isAuditing && auditButton === 'primary'}
+              disabled={isAuditing || !apiAvailable || !accessToken || allRows.length === 0}
               title={
                 !accessToken
                   ? isDe
@@ -473,7 +442,9 @@ export const OpenWeightsAuditSection: React.FC<OpenWeightsAuditSectionProps> = R
                   ? `Prüft alle ${allRows.length} Modelle`
                   : `Checks all ${allRows.length} models`
               }
-              onClick={() => void handleRunAudit(missingRows.length > 0 ? 'missing' : 'all')}
+              onClick={() =>
+                void handleRunAudit(missingRows.length > 0 ? 'missing' : 'all', 'primary')
+              }
             />
           </div>
         </div>
@@ -506,14 +477,16 @@ export const OpenWeightsAuditSection: React.FC<OpenWeightsAuditSectionProps> = R
             )}
 
             {isAuditing && (
-              <div className="p-3 flex items-center gap-2 text-xs text-teal-700 dark:text-teal-300">
-                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                <span>
-                  {isDe
-                    ? 'Recherchiere Open/Closed Weights (Artificial Analysis, GDPx, OpenRouter/HuggingFace, models.dev, Labor-Regeln + KI-Prüfung für Restfälle)…'
-                    : 'Researching Open/Closed Weights (Artificial Analysis, GDPx, OpenRouter/HuggingFace, models.dev, lab rules + AI check for edge cases)…'}
-                </span>
-              </div>
+              <CheckerProgressBar
+                lang={lang}
+                tone="teal"
+                progress={auditProgress}
+                label={
+                  isDe
+                    ? 'Recherchiere Open/Closed Weights (max. 7/Paket)…'
+                    : 'Researching Open/Closed Weights (max 7/batch)…'
+                }
+              />
             )}
 
             {auditReport && !isAuditing && (
@@ -587,7 +560,7 @@ export const OpenWeightsAuditSection: React.FC<OpenWeightsAuditSectionProps> = R
                         ({ item, liveCurrent, effectiveValue, isChangedOrMissing }) => {
                           const rowNum = item.sheetRowNumber;
                           const checked = Boolean(selectedRows[rowNum]) && isChangedOrMissing;
-                          const srcBadge = getSourceBadgeMeta(item.source, isDe);
+                          const srcBadge = getCheckerSourceBadgeMeta(item.source, isDe);
                           const isOpen = effectiveValue === 'Open';
 
                           return (

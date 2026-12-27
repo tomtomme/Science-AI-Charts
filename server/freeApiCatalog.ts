@@ -1,4 +1,5 @@
 import type { FreeApiCatalogEntry } from '../src/types/freeApiMonitor.ts';
+import { getRawModelsDevJson, getRawOpenRouterJson } from './utils/modelEvidence.ts';
 
 export const NVIDIA_FREE_CATALOG_PAGE_URL =
   'https://build.nvidia.com/models?filters=nimType%3Anim_type_preview';
@@ -400,36 +401,19 @@ async function fetchOpenRouterFreeChatEndpoints(
   if (Array.isArray(existingRawCatalog) && existingRawCatalog.length > 0) {
     return extractOpenRouterFreeChatEntries(existingRawCatalog);
   }
-  try {
-    const res = await fetch('https://openrouter.ai/api/v1/models', {
-      headers: {
-        'User-Agent': 'Science-AI-Charts/1.0',
-        Accept: 'application/json',
-      },
-      signal: AbortSignal.timeout(9000),
-    });
-    if (!res.ok) return [];
-    const json = (await res.json()) as { data?: OpenRouterCatalogRawModel[] };
-    const raw = Array.isArray(json?.data) ? json.data : [];
-    return extractOpenRouterFreeChatEntries(raw);
-  } catch {
-    return [];
-  }
+  const json = await getRawOpenRouterJson<{ data?: OpenRouterCatalogRawModel[] }>(
+    CATALOG_CACHE_TTL_MS,
+    9000
+  );
+  const raw = Array.isArray(json?.data) ? json.data : [];
+  return extractOpenRouterFreeChatEntries(raw);
 }
 
 const STEALTH_MODELS_DEV_PROVIDERS = new Set(['opencode', 'opencode-go', 'zen']);
 
 async function fetchModelsDevAuditRecords(): Promise<ModelsDevEndpointAuditRecord[]> {
-  try {
-    const res = await fetch('https://models.dev/api.json', {
-      headers: {
-        'User-Agent': 'Science-AI-Charts/1.0 (+https://github.com)',
-        Accept: 'application/json',
-      },
-      signal: AbortSignal.timeout(9000),
-    });
-    if (!res.ok) return [];
-    const data = (await res.json()) as Record<
+  const data = await getRawModelsDevJson<
+    Record<
       string,
       {
         name?: string;
@@ -444,8 +428,9 @@ async function fetchModelsDevAuditRecords(): Promise<ModelsDevEndpointAuditRecor
           }
         >;
       }
-    >;
-    if (!data || typeof data !== 'object') return [];
+    >
+  >(CATALOG_CACHE_TTL_MS, 9000);
+  if (!data || typeof data !== 'object') return [];
 
     const records: ModelsDevEndpointAuditRecord[] = [];
     for (const [providerId, prov] of Object.entries(data)) {
@@ -481,9 +466,6 @@ async function fetchModelsDevAuditRecords(): Promise<ModelsDevEndpointAuditRecor
       }
     }
     return records;
-  } catch {
-    return [];
-  }
 }
 
 export async function fetchLiveFreeApiCatalog(options?: {

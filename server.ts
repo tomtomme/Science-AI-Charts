@@ -41,6 +41,11 @@ async function createAppServer() {
     maxRequests: 20,
     windowMs: 10 * 60_000,
   });
+  const auditBatchLimiter = createRateLimiter({
+    name: 'audit-batch',
+    maxRequests: 120,
+    windowMs: 10 * 60_000,
+  });
   const monitorCheckLimiter = createRateLimiter({
     name: 'monitor-check',
     maxRequests: 25,
@@ -418,23 +423,6 @@ async function createAppServer() {
     }
   });
 
-  app.post('/api/vals-monitor/archive-backfill', requireAuthenticatedUser, monitorCheckLimiter, async (req, res) => {
-    try {
-      const { fetchValsArchiveBackfill } = await import('./server/valsMonitor.ts');
-      const models = boundModels(req.body?.models) ?? [];
-      const manualMappings =
-        req.body?.manualMappings && typeof req.body.manualMappings === 'object'
-          ? req.body.manualMappings
-          : undefined;
-      const result = await fetchValsArchiveBackfill({ models, manualMappings });
-      res.json(result);
-    } catch (err) {
-      const message =
-        err instanceof Error ? err.message : 'Failed to fetch historical Vals Index archives.';
-      res.status(500).json({ error: message });
-    }
-  });
-
   app.get('/api/simplebench-monitor/status', async (_req, res) => {
     try {
       const { getSimpleBenchMonitorStatus } = await import('./server/simpleBenchMonitor.ts');
@@ -785,7 +773,7 @@ async function createAppServer() {
     }
   });
 
-  app.post('/api/chat-links-audit/research', requireAuthenticatedUser, aiEndpointLimiter, async (req, res) => {
+  app.post('/api/chat-links-audit/research', requireAuthenticatedUser, auditBatchLimiter, async (req, res) => {
     try {
       const { auditHistoricalChatLinks } = await import('./server/chatLinkAudit.ts');
       const rawRows = Array.isArray(req.body?.rows) ? req.body.rows : [];
@@ -809,7 +797,7 @@ async function createAppServer() {
     }
   });
 
-  app.post('/api/open-weights-audit/research', requireAuthenticatedUser, aiEndpointLimiter, async (req, res) => {
+  app.post('/api/open-weights-audit/research', requireAuthenticatedUser, auditBatchLimiter, async (req, res) => {
     try {
       const { auditOpenWeights } = await import('./server/openWeightsAudit.ts');
       const rawRows = Array.isArray(req.body?.rows) ? req.body.rows : [];
@@ -833,7 +821,7 @@ async function createAppServer() {
     }
   });
 
-  app.post('/api/architecture-audit/research', requireAuthenticatedUser, aiEndpointLimiter, async (req, res) => {
+  app.post('/api/architecture-audit/research', requireAuthenticatedUser, auditBatchLimiter, async (req, res) => {
     try {
       const { auditModelArchitectures } = await import('./server/architectureAudit.ts');
       const rawRows = Array.isArray(req.body?.rows) ? req.body.rows : [];
@@ -857,7 +845,7 @@ async function createAppServer() {
     }
   });
 
-  app.post('/api/metadata-audit/research', requireAuthenticatedUser, aiEndpointLimiter, async (req, res) => {
+  app.post('/api/metadata-audit/research', requireAuthenticatedUser, auditBatchLimiter, async (req, res) => {
     try {
       const { auditColumnMetadata } = await import('./server/metadataAudit.ts');
       const kind = req.body?.kind;

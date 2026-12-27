@@ -20,6 +20,7 @@ import {
   selectHighestReasoningVariantPerRelease,
 } from './aaMonitor.ts';
 import { applyKnownModelAliases } from './utils/modelAliases.ts';
+import { getRawModelsDevJson, getRawOpenRouterJson } from './utils/modelEvidence.ts';
 import { getGdpxMonitorStatus } from './gdpxMonitor.ts';
 import { getValsMonitorStatus } from './valsMonitor.ts';
 import { getSimpleBenchMonitorStatus } from './simpleBenchMonitor.ts';
@@ -557,24 +558,16 @@ async function fetchOpenRouterCatalog(): Promise<OpenRouterRawModel[]> {
   if (openRouterCache && Date.now() - openRouterCache.fetchedAt < OPENROUTER_CACHE_TTL_MS) {
     return openRouterCache.models;
   }
-  try {
-    const res = await fetch('https://openrouter.ai/api/v1/models', {
-      headers: {
-        'User-Agent': 'Science-AI-Charts/1.0',
-        Accept: 'application/json',
-      },
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!res.ok) return openRouterCache?.models ?? [];
-    const json = (await res.json()) as { data?: OpenRouterRawModel[] };
-    const models = Array.isArray(json.data) ? json.data : [];
-    if (models.length > 0) {
-      openRouterCache = { fetchedAt: Date.now(), models };
-    }
+  const json = await getRawOpenRouterJson<{ data?: OpenRouterRawModel[] }>(
+    OPENROUTER_CACHE_TTL_MS,
+    8000
+  );
+  const models = Array.isArray(json?.data) ? json.data : [];
+  if (models.length > 0) {
+    openRouterCache = { fetchedAt: Date.now(), models };
     return models;
-  } catch {
-    return openRouterCache?.models ?? [];
   }
+  return openRouterCache?.models ?? [];
 }
 
 const ZENMUX_CHAT_ENDPOINT_URL = 'https://zenmux.ai/api/v1/chat/completions';
@@ -896,25 +889,20 @@ async function fetchModelsDevCatalog(): Promise<Map<string, ModelsDevCompactEntr
     return modelsDevCache.byProvider;
   }
   try {
-    const res = await fetch('https://models.dev/api.json', {
-      headers: {
-        'User-Agent': 'Science-AI-Charts/1.0',
-        Accept: 'application/json',
-      },
-      signal: AbortSignal.timeout(9000),
-    });
-    if (!res.ok) return modelsDevCache?.byProvider ?? new Map();
-    const raw = (await res.json()) as Record<
-      string,
-      {
-        api?: string;
-        doc?: string;
-        models?: Record<
-          string,
-          { id?: string; name?: string; release_date?: string }
-        >;
-      }
-    >;
+    const raw = await getRawModelsDevJson<
+      Record<
+        string,
+        {
+          api?: string;
+          doc?: string;
+          models?: Record<
+            string,
+            { id?: string; name?: string; release_date?: string }
+          >;
+        }
+      >
+    >(MODELS_DEV_CACHE_TTL_MS, 9000);
+    if (!raw || typeof raw !== 'object') return modelsDevCache?.byProvider ?? new Map();
     const byProvider = new Map<string, ModelsDevCompactEntry[]>();
     for (const providerKey of MODELS_DEV_KEEP_PROVIDERS) {
       const providerObj = raw?.[providerKey];
@@ -1226,13 +1214,6 @@ function deriveOfficialApiIdFromOpenRouter(
     return slug;
   }
   return null;
-}
-
-function sanitizeApiModelId(raw: unknown): string {
-  const s = String(raw || '').trim().replace(/^["'`]+|["'`]+$/g, '');
-  if (!s || /\s/.test(s) || s.length > 120) return '';
-  if (!/^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$/.test(s)) return '';
-  return s;
 }
 
 const OFFICIAL_PROVIDER_ENDPOINTS: Record<string, string> = {

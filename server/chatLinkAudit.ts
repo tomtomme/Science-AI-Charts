@@ -19,12 +19,21 @@ import {
   RESEARCH_THINKING_TIMEOUTS_MS,
   sanitizeHttpUrl,
 } from './utils/geminiPolicy.ts';
+import {
+  buildSameCreatorBatches,
+  DEFAULT_RESEARCH_BATCH_SIZE,
+  getRawModelsDevJson,
+  getRawOpenRouterJson,
+} from './utils/modelEvidence.ts';
 
 /**
  * Free-tier Gemini research models for Stage 2 ambiguous-row research via `ai.interactions.create`.
  * Strictly NO Google Search Grounding and NO flash-lite fallback (project policy).
  */
 const AUDIT_GEMINI_MODELS = RESEARCH_GEMINI_MODELS;
+const GEMINI_BATCH_SIZE = DEFAULT_RESEARCH_BATCH_SIZE;
+const CHAT_LINK_AUDIT_DEADLINE_MS = 48_000;
+const MIN_REMAINING_FOR_BATCH_MS = 6_000;
 
 interface RuleMatch {
   verdict: ChatLinkAuditVerdict;
@@ -63,16 +72,8 @@ async function fetchModelsDevCatalog(): Promise<Map<string, ModelsDevContextEntr
     return cachedModelsDevCatalog.byNorm;
   }
   const byNorm = new Map<string, ModelsDevContextEntry>();
-  try {
-    const res = await fetch('https://models.dev/api.json', {
-      signal: AbortSignal.timeout(10_000),
-      headers: {
-        Accept: 'application/json',
-        'User-Agent': 'Science-AI-Charts/1.0',
-      },
-    });
-    if (!res.ok) return byNorm;
-    const json = (await res.json()) as Record<
+  const json = await getRawModelsDevJson<
+    Record<
       string,
       {
         models?: Record<
@@ -85,27 +86,26 @@ async function fetchModelsDevCatalog(): Promise<Map<string, ModelsDevContextEntr
           }
         >;
       }
-    >;
-    for (const [provider, provObj] of Object.entries(json || {})) {
-      if (!provObj?.models || typeof provObj.models !== 'object') continue;
-      for (const [modelKey, model] of Object.entries(provObj.models)) {
-        const name = String(model?.name || model?.id || modelKey).trim();
-        const norm = name.toLowerCase().replace(/[^a-z0-9]+/g, '');
-        if (norm.length < 3 || byNorm.has(norm)) continue;
-        byNorm.set(norm, {
-          provider,
-          id: String(model?.id || modelKey),
-          name,
-          openWeights: typeof model?.open_weights === 'boolean' ? model.open_weights : undefined,
-          inputCost: typeof model?.cost?.input === 'number' ? model.cost.input : undefined,
-          outputCost: typeof model?.cost?.output === 'number' ? model.cost.output : undefined,
-        });
-      }
+    >
+  >(MODELS_DEV_CACHE_TTL_MS, 10_000);
+  if (!json || typeof json !== 'object') return cachedModelsDevCatalog?.byNorm ?? byNorm;
+  for (const [provider, provObj] of Object.entries(json)) {
+    if (!provObj?.models || typeof provObj.models !== 'object') continue;
+    for (const [modelKey, model] of Object.entries(provObj.models)) {
+      const name = String(model?.name || model?.id || modelKey).trim();
+      const norm = name.toLowerCase().replace(/[^a-z0-9]+/g, '');
+      if (norm.length < 3 || byNorm.has(norm)) continue;
+      byNorm.set(norm, {
+        provider,
+        id: String(model?.id || modelKey),
+        name,
+        openWeights: typeof model?.open_weights === 'boolean' ? model.open_weights : undefined,
+        inputCost: typeof model?.cost?.input === 'number' ? model.cost.input : undefined,
+        outputCost: typeof model?.cost?.output === 'number' ? model.cost.output : undefined,
+      });
     }
-    cachedModelsDevCatalog = { fetchedAt: Date.now(), byNorm };
-  } catch {
-    // Non-fatal
   }
+  cachedModelsDevCatalog = { fetchedAt: Date.now(), byNorm };
   return byNorm;
 }
 
@@ -134,36 +134,28 @@ async function fetchOpenRouterCatalog(): Promise<OpenRouterCatalogEntry[]> {
     return cachedOpenRouterCatalog.entries;
   }
 
-  try {
-    const res = await fetch('https://openrouter.ai/api/v1/models', {
-      signal: AbortSignal.timeout(10_000),
-      headers: {
-        Accept: 'application/json',
-        'User-Agent': 'Science-AI-Charts/1.0',
-      },
-    });
-    if (!res.ok) return [];
-    const json = (await res.json()) as { data?: Array<Record<string, unknown>> };
-    const entries: OpenRouterCatalogEntry[] = (json.data || [])
-      .map((item) => ({
-        id: String(item.id || '').trim(),
-        name: String(item.name || '').trim(),
-        description: String(item.description || '')
-          .replace(/\s+/g, ' ')
-          .trim()
-          .slice(0, 320),
-        promptPrice:
-          item.pricing && typeof item.pricing === 'object'
-            ? String((item.pricing as Record<string, unknown>).prompt || '')
-            : undefined,
-      }))
-      .filter((e) => Boolean(e.id));
+  const json = await getRawOpenRouterJson<{ data?: Array<Record<string, unknown>> }>(
+    OPENROUTER_CACHE_TTL_MS,
+    10_000
+  );
+  if (!json || !Array.isArray(json.data)) return cachedOpenRouterCatalog?.entries ?? [];
+  const entries: OpenRouterCatalogEntry[] = json.data
+    .map((item) => ({
+      id: String(item.id || '').trim(),
+      name: String(item.name || '').trim(),
+      description: String(item.description || '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 320),
+      promptPrice:
+        item.pricing && typeof item.pricing === 'object'
+          ? String((item.pricing as Record<string, unknown>).prompt || '')
+          : undefined,
+    }))
+    .filter((e) => Boolean(e.id));
 
-    cachedOpenRouterCatalog = { fetchedAt: Date.now(), entries };
-    return entries;
-  } catch {
-    return [];
-  }
+  cachedOpenRouterCatalog = { fetchedAt: Date.now(), entries };
+  return entries;
 }
 
 function extractOpenRouterSlug(urlStr: string): string {
@@ -520,7 +512,8 @@ interface RawGeminiDecision {
 async function runStage2GeminiResearch(
   ambiguousRows: ChatLinkAuditInputRow[],
   openRouterCatalog: OpenRouterCatalogEntry[],
-  modelsDevCatalog: Map<string, ModelsDevContextEntry>
+  modelsDevCatalog: Map<string, ModelsDevContextEntry>,
+  deadlineMs: number
 ): Promise<{
   decisions: Map<number, RuleMatch>;
   modelUsed?: string;
@@ -541,159 +534,191 @@ async function runStage2GeminiResearch(
     return { decisions, warnings };
   }
 
-  const rowBlocks = ambiguousRows.map((r) => {
-    const orContext = findOpenRouterContext(r, openRouterCatalog);
-    const mdContext = findModelsDevContext(r, modelsDevCatalog);
-    return {
-      sheetRowNumber: r.sheetRowNumber,
-      displayName: r.displayName,
-      companyName: r.companyName,
-      releaseDate: r.releaseDate,
-      currentChatLink: r.currentChatLink,
-      storyline: (r.storyline || '').slice(0, 220),
-      openRouterInfo: orContext || undefined,
-      modelsDevInfo: mdContext || undefined,
-    };
-  });
-
-  const prompt = [
-    'You are auditing historical AI models in a benchmark spreadsheet whose Chat-Link column currently points to a developer API console or paid OpenRouter link.',
-    'Because a console link causes the app to classify a historical model as "Paid-Only", we want to switch ONLY those models that actually had an official FREE consumer web chat tier (even with daily/hourly rate limits) to their official free web chat URL.',
-    '',
-    'CRITICAL RULES:',
-    '1. Switch to `switch_to_free_chat` ONLY when you are reasonably confident the model was officially accessible in a FREE consumer web chat tier (with or without rate limits).',
-    '2. Keep `keep_paid_console` (with `proposedChatUrl: ""`) when:',
-    '   - the model was ONLY accessible via paid subscription (e.g. SuperGrok-only, Pro-only, Plus-only), OR',
-    '   - the model was API-only / enterprise-only / Bedrock-only / research weights only without an official consumer free web chat (e.g. Llama 65B from Feb 2023 before meta.ai existed, or coding-subscription-only models).',
-    '3. When in doubt between free and paid-only, prefer `keep_paid_console` with `confidence: "low"` and explain why, rather than guessing a free tier that never existed!',
-    '4. NEVER invent fake URLs and NEVER return an API console, OpenRouter paid URL, or docs URL as `proposedChatUrl`. Use ONLY real official consumer web chat URLs from this verified list (or another genuinely verified official free consumer chat URL):',
-    '   - OpenAI: https://chatgpt.com',
-    '   - Anthropic: https://claude.ai',
-    '   - Google: https://gemini.google.com',
-    '   - xAI: https://grok.com',
-    '   - Meta: https://www.meta.ai',
-    '   - Amazon Nova consumer chat: https://nova.amazon.com',
-    '   - DeepSeek: https://chat.deepseek.com',
-    '   - Alibaba Qwen: https://chat.qwen.ai',
-    '   - Z.ai / GLM: https://chat.z.ai',
-    '   - Moonshot Kimi: https://www.kimi.com',
-    '   - Baidu ERNIE: https://yiyan.baidu.com',
-    '   - Xiaomi MiMo: https://aistudio.xiaomimimo.com',
-    '   - InclusionAI Ling: https://chat.ant-ling.com/chat',
-    '   - Mistral: https://chat.mistral.ai',
-    '   - MiniMax: https://chat.minimax.io',
-    '5. Key factual guidance to consider carefully:',
-    '   - OpenAI GPT-5 / GPT-5.1 / GPT-5.2 / GPT-5.4 / GPT-5.5: Check whether the standard flagship model was rolled out to ChatGPT Free (often as Auto/Instant with message caps on chatgpt.com) vs. Plus/Pro-only.',
-    '   - Amazon Nova: https://nova.amazon.com launched as a free consumer web chat for Nova Micro, Nova Lite, Nova Pro, Nova 2.0 Lite, and Nova 2.0 Omni; Nova Premier / Nova 2.0 Pro Preview were AWS Bedrock / enterprise-oriented — check carefully per model.',
-    '   - Meta Muse series (Muse Spark / Ember / Glimmer): Check whether they had a free consumer web chat on meta.ai or were paid-only / open-weights-only.',
-    '   - Llama 65B (Feb 2023): Released as research weights only, months before meta.ai launched — NO free consumer web chat existed -> keep_paid_console.',
-    '   - Keep `reasonDe` (German, max 160 chars) and `reasonEn` (English, max 160 chars) crisp and factual.',
-    '',
-    'MODELS TO AUDIT (JSON):',
-    JSON.stringify(rowBlocks, null, 2),
-  ].join('\n');
-
+  const batches = buildSameCreatorBatches(ambiguousRows, GEMINI_BATCH_SIZE);
+  let lastModelUsed: string | undefined;
+  let failedRowCount = 0;
+  let timedOutRowCount = 0;
   let lastErr: string | null = null;
 
-  const candidateModels = AUDIT_GEMINI_MODELS.filter((m) => !isGeminiModelCoolingDown(m));
-
-  for (const modelName of candidateModels) {
-    try {
-      const { interaction } = await createInteractionWithThinkingFallback({
-        ai,
-        model: modelName,
-        input: prompt,
-        system_instruction:
-          'You are a meticulous AI product historian. Return strictly valid JSON matching the requested schema. Be conservative: never falsely claim a paid-only or API-only model had a free consumer chat.',
-        response_format: {
-          type: 'text',
-          mime_type: 'application/json',
-          schema: STAGE2_RESPONSE_SCHEMA as unknown as Record<string, unknown>,
-        },
-        thinkingLevels: [...RESEARCH_THINKING_LEVELS],
-        timeoutsMs: RESEARCH_THINKING_TIMEOUTS_MS,
-        label: `ChatLinkAudit (${modelName})`,
-      });
-
-      const rawText = interaction.output_text || '';
-      const parsed = extractJsonObject(rawText);
-      const list = Array.isArray(parsed?.decisions)
-        ? (parsed.decisions as RawGeminiDecision[])
-        : [];
-
-      if (list.length === 0) {
-        lastErr = `${modelName} returned empty decisions array`;
-        continue;
+  for (let bIdx = 0; bIdx < batches.length; bIdx++) {
+    const batch = batches[bIdx];
+    if (deadlineMs - Date.now() < MIN_REMAINING_FOR_BATCH_MS) {
+      for (let rest = bIdx; rest < batches.length; rest++) {
+        timedOutRowCount += batches[rest].length;
       }
+      break;
+    }
 
-      for (const item of list) {
-        const rowNum = Number(item.sheetRowNumber);
-        if (!Number.isInteger(rowNum) || rowNum < 2) continue;
+    const rowBlocks = batch.map((r) => {
+      const orContext = findOpenRouterContext(r, openRouterCatalog);
+      const mdContext = findModelsDevContext(r, modelsDevCatalog);
+      return {
+        sheetRowNumber: r.sheetRowNumber,
+        displayName: r.displayName,
+        companyName: r.companyName,
+        releaseDate: r.releaseDate,
+        currentChatLink: r.currentChatLink,
+        storyline: (r.storyline || '').slice(0, 220),
+        openRouterInfo: orContext || undefined,
+        modelsDevInfo: mdContext || undefined,
+      };
+    });
 
-        const rawVerdict =
-          item.verdict === 'switch_to_free_chat'
-            ? 'switch_to_free_chat'
-            : 'keep_paid_console';
-        const rawConfidence: ChatLinkAuditConfidence =
-          item.confidence === 'high' || item.confidence === 'medium' || item.confidence === 'low'
-            ? item.confidence
-            : 'low';
-        const reasonDe = String(item.reasonDe || '').trim().slice(0, 240);
-        const reasonEn = String(item.reasonEn || '').trim().slice(0, 240);
+    const prompt = [
+      'You are auditing historical AI models in a benchmark spreadsheet whose Chat-Link column currently points to a developer API console or paid OpenRouter link.',
+      'Because a console link causes the app to classify a historical model as "Paid-Only", we want to switch ONLY those models that actually had an official FREE consumer web chat tier (even with daily/hourly rate limits) to their official free web chat URL.',
+      '',
+      'CRITICAL RULES:',
+      '1. Switch to `switch_to_free_chat` ONLY when you are reasonably confident the model was officially accessible in a FREE consumer web chat tier (with or without rate limits).',
+      '2. Keep `keep_paid_console` (with `proposedChatUrl: ""`) when:',
+      '   - the model was ONLY accessible via paid subscription (e.g. SuperGrok-only, Pro-only, Plus-only), OR',
+      '   - the model was API-only / enterprise-only / Bedrock-only / research weights only without an official consumer free web chat (e.g. Llama 65B from Feb 2023 before meta.ai existed, or coding-subscription-only models).',
+      '3. When in doubt between free and paid-only, prefer `keep_paid_console` with `confidence: "low"` and explain why, rather than guessing a free tier that never existed!',
+      '4. NEVER invent fake URLs and NEVER return an API console, OpenRouter paid URL, or docs URL as `proposedChatUrl`. Use ONLY real official consumer web chat URLs from this verified list (or another genuinely verified official free consumer chat URL):',
+      '   - OpenAI: https://chatgpt.com',
+      '   - Anthropic: https://claude.ai',
+      '   - Google: https://gemini.google.com',
+      '   - xAI: https://grok.com',
+      '   - Meta: https://www.meta.ai',
+      '   - Amazon Nova consumer chat: https://nova.amazon.com',
+      '   - DeepSeek: https://chat.deepseek.com',
+      '   - Alibaba Qwen: https://chat.qwen.ai',
+      '   - Z.ai / GLM: https://chat.z.ai',
+      '   - Moonshot Kimi: https://www.kimi.com',
+      '   - Baidu ERNIE: https://yiyan.baidu.com',
+      '   - Xiaomi MiMo: https://aistudio.xiaomimimo.com',
+      '   - InclusionAI Ling: https://chat.ant-ling.com/chat',
+      '   - Mistral: https://chat.mistral.ai',
+      '   - MiniMax: https://chat.minimax.io',
+      '5. Key factual guidance to consider carefully:',
+      '   - OpenAI GPT-5 / GPT-5.1 / GPT-5.2 / GPT-5.4 / GPT-5.5: Check whether the standard flagship model was rolled out to ChatGPT Free (often as Auto/Instant with message caps on chatgpt.com) vs. Plus/Pro-only.',
+      '   - Amazon Nova: https://nova.amazon.com launched as a free consumer web chat for Nova Micro, Nova Lite, Nova Pro, Nova 2.0 Lite, and Nova 2.0 Omni; Nova Premier / Nova 2.0 Pro Preview were AWS Bedrock / enterprise-oriented — check carefully per model.',
+      '   - Meta Muse series (Muse Spark / Ember / Glimmer): Check whether they had a free consumer web chat on meta.ai or were paid-only / open-weights-only.',
+      '   - Llama 65B (Feb 2023): Released as research weights only, months before meta.ai launched — NO free consumer web chat existed -> keep_paid_console.',
+      '   - Keep `reasonDe` (German, max 160 chars) and `reasonEn` (English, max 160 chars) crisp and factual.',
+      '',
+      `MODELS TO AUDIT (batch ${bIdx + 1}/${batches.length}, max ${GEMINI_BATCH_SIZE}, JSON):`,
+      JSON.stringify(rowBlocks, null, 2),
+    ].join('\n');
 
-        if (rawVerdict === 'switch_to_free_chat') {
-          const cleanUrl = sanitizeHttpUrl(item.proposedChatUrl, '');
-          if (isValidFreeConsumerChatUrl(cleanUrl)) {
-            decisions.set(rowNum, {
-              verdict: 'switch_to_free_chat',
-              proposedChatUrl: cleanUrl,
-              confidence: rawConfidence,
-              reasonDe:
-                reasonDe ||
-                'Laut KI-Recherche war dieses Modell im kostenlosen Web-Chat nutzbar.',
-              reasonEn:
-                reasonEn ||
-                'According to AI research, this model was available in a free consumer web chat.',
-            });
+    const candidateModels = AUDIT_GEMINI_MODELS.filter((m) => !isGeminiModelCoolingDown(m));
+    let batchSucceeded = false;
+
+    for (const modelName of candidateModels) {
+      if (deadlineMs - Date.now() < MIN_REMAINING_FOR_BATCH_MS) {
+        timedOutRowCount += batch.length;
+        batchSucceeded = true;
+        break;
+      }
+      try {
+        const { interaction } = await createInteractionWithThinkingFallback({
+          ai,
+          model: modelName,
+          input: prompt,
+          system_instruction:
+            'You are a meticulous AI product historian. Return strictly valid JSON matching the requested schema. Be conservative: never falsely claim a paid-only or API-only model had a free consumer chat.',
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: STAGE2_RESPONSE_SCHEMA as unknown as Record<string, unknown>,
+          },
+          deadlineMs,
+          thinkingLevels: [...RESEARCH_THINKING_LEVELS],
+          timeoutsMs: RESEARCH_THINKING_TIMEOUTS_MS,
+          label: `ChatLinkAudit (${modelName} · batch ${bIdx + 1}/${batches.length})`,
+        });
+
+        const rawText = interaction.output_text || '';
+        const parsed = extractJsonObject(rawText);
+        const list = Array.isArray(parsed?.decisions)
+          ? (parsed.decisions as RawGeminiDecision[])
+          : [];
+
+        if (list.length === 0) {
+          lastErr = `${modelName} returned empty decisions array`;
+          continue;
+        }
+
+        for (const item of list) {
+          const rowNum = Number(item.sheetRowNumber);
+          if (!Number.isInteger(rowNum) || rowNum < 2) continue;
+
+          const rawVerdict =
+            item.verdict === 'switch_to_free_chat'
+              ? 'switch_to_free_chat'
+              : 'keep_paid_console';
+          const rawConfidence: ChatLinkAuditConfidence =
+            item.confidence === 'high' || item.confidence === 'medium' || item.confidence === 'low'
+              ? item.confidence
+              : 'low';
+          const reasonDe = String(item.reasonDe || '').trim().slice(0, 240);
+          const reasonEn = String(item.reasonEn || '').trim().slice(0, 240);
+
+          if (rawVerdict === 'switch_to_free_chat') {
+            const cleanUrl = sanitizeHttpUrl(item.proposedChatUrl, '');
+            if (isValidFreeConsumerChatUrl(cleanUrl)) {
+              decisions.set(rowNum, {
+                verdict: 'switch_to_free_chat',
+                proposedChatUrl: cleanUrl,
+                confidence: rawConfidence,
+                reasonDe:
+                  reasonDe ||
+                  'Laut KI-Recherche war dieses Modell im kostenlosen Web-Chat nutzbar.',
+                reasonEn:
+                  reasonEn ||
+                  'According to AI research, this model was available in a free consumer web chat.',
+              });
+            } else {
+              decisions.set(rowNum, {
+                verdict: 'keep_paid_console',
+                proposedChatUrl: '',
+                confidence: 'low',
+                reasonDe:
+                  'Kein gültiger kostenloser Consumer-Chat-Link verifizierbar — Konsolen-Link bleibt sicherheitshalber erhalten.',
+                reasonEn:
+                  'No valid free consumer chat URL could be verified — keeping console link conservatively.',
+              });
+            }
           } else {
             decisions.set(rowNum, {
               verdict: 'keep_paid_console',
               proposedChatUrl: '',
-              confidence: 'low',
+              confidence: rawConfidence,
               reasonDe:
-                'Kein gültiger kostenloser Consumer-Chat-Link verifizierbar — Konsolen-Link bleibt sicherheitshalber erhalten.',
+                reasonDe ||
+                'War nach Recherche nur kostenpflichtig oder per API/Konsole verfügbar.',
               reasonEn:
-                'No valid free consumer chat URL could be verified — keeping console link conservatively.',
+                reasonEn ||
+                'Researched as paid-only or API/console-only without a free consumer web chat.',
             });
           }
-        } else {
-          decisions.set(rowNum, {
-            verdict: 'keep_paid_console',
-            proposedChatUrl: '',
-            confidence: rawConfidence,
-            reasonDe:
-              reasonDe ||
-              'War nach Recherche nur kostenpflichtig oder per API/Konsole verfügbar.',
-            reasonEn:
-              reasonEn ||
-              'Researched as paid-only or API/console-only without a free consumer web chat.',
-          });
         }
-      }
 
-      return { decisions, modelUsed: modelName, warnings };
-    } catch (err) {
-      lastErr = err instanceof Error ? err.message : String(err);
+        lastModelUsed = modelName;
+        batchSucceeded = true;
+        break;
+      } catch (err) {
+        lastErr = err instanceof Error ? err.message : String(err);
+      }
+    }
+
+    if (!batchSucceeded) {
+      failedRowCount += batch.length;
     }
   }
 
-  if (lastErr) {
+  if (timedOutRowCount > 0) {
     warnings.push(
-      `KI-Prüfung für ${ambiguousRows.length} mehrdeutige Modelle fehlgeschlagen (${lastErr.slice(0, 140)}). Diese wurden konservativ auf „Konsole behalten“ belassen.`
+      `Zeitbudget (${Math.round(CHAT_LINK_AUDIT_DEADLINE_MS / 1000)} s) erreicht — ${timedOutRowCount} weitere mehrdeutige Modelle wurden übersprungen und konservativ belassen.`
+    );
+  }
+  if (failedRowCount > 0 && lastErr) {
+    warnings.push(
+      `KI-Prüfung für ${failedRowCount} mehrdeutige Modelle fehlgeschlagen (${lastErr.slice(0, 140)}). Diese wurden konservativ auf „Konsole behalten“ belassen.`
     );
   }
 
-  return { decisions, warnings };
+  return { decisions, modelUsed: lastModelUsed, warnings };
 }
 
 export async function auditHistoricalChatLinks(
@@ -704,7 +729,7 @@ export async function auditHistoricalChatLinks(
 
   for (const r of rawRows) {
     const rowNum = Number(r?.sheetRowNumber);
-    if (!Number.isInteger(rowNum) || rowNum < 2 || seenRowNums.has(rowNum)) continue;
+    if (!Number.isInteger(rowNum) || rowNum < 3 || seenRowNums.has(rowNum)) continue;
     const displayName = String(r?.displayName || '').trim().slice(0, 160);
     const currentChatLink = String(r?.currentChatLink || '').trim().slice(0, 400);
     if (!displayName || !currentChatLink) continue;
@@ -738,11 +763,17 @@ export async function auditHistoricalChatLinks(
   const stage2Decisions = new Map<number, RuleMatch>();
 
   if (ambiguousRows.length > 0) {
+    const deadlineMs = Date.now() + CHAT_LINK_AUDIT_DEADLINE_MS;
     const [catalog, modelsDevCatalog] = await Promise.all([
       fetchOpenRouterCatalog(),
       fetchModelsDevCatalog(),
     ]);
-    const res = await runStage2GeminiResearch(ambiguousRows, catalog, modelsDevCatalog);
+    const res = await runStage2GeminiResearch(
+      ambiguousRows,
+      catalog,
+      modelsDevCatalog,
+      deadlineMs
+    );
     stage2ModelUsed = res.modelUsed;
     warnings = res.warnings;
     for (const [k, v] of res.decisions.entries()) {

@@ -16,7 +16,7 @@ import { LabEntry, ModelRecord, SheetColumnLayout } from '../../types';
 import { Language } from '../../utils/i18n';
 import { expandCompanyLookupCandidates, getCompanyMeta } from '../../data/companies';
 import { normalizePricingLabKey } from '../../utils/labMatrixPricing';
-import { buildAuthJsonHeaders } from '../../services/monitorApiClient';
+import { buildAuthJsonHeaders, parseMonitorJsonResponse } from '../../services/monitorApiClient';
 import { fetchWithTimeout } from '../../utils/fetchWithTimeout';
 import {
   appendLabColumnsToEcosystemSheet,
@@ -761,12 +761,24 @@ export const MissingLabsSection: React.FC<MissingLabsSectionProps> = React.memo(
             }),
           }),
         },
-        90_000
+        65_000
       );
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data?.error || `HTTP ${res.status}`);
-      }
+      const data = await parseMonitorJsonResponse<{
+        drafts?: Array<{
+          companyName?: string;
+          country?: string;
+          flag?: string;
+          domain?: string;
+          group?: EcosystemInsertGroup;
+          engineName?: string;
+          weightsType?: string;
+          sizeTier?: EcosystemSizeTier;
+          modelLabel?: string;
+          notes?: string;
+          basedOn?: string;
+        }>;
+        error?: string;
+      }>(res);
       const researched = Array.isArray(data?.drafts) ? data.drafts : [];
       setDrafts((prev) => {
         const next = { ...prev };
