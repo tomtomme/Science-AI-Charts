@@ -2,8 +2,8 @@
 // Do not edit manually; update lab metadata in src/data/pricingPlansFallback.ts.
 import type { ApiTokenPriceItem, GroundingSource, LabPlanInfo } from '../types/pricingMonitor';
 
-export const DEFAULT_PRICING_SNAPSHOT_DATE = "2026-12-26T10:52:42.436Z";
-export const DEFAULT_API_TOKEN_SNAPSHOT_DATE = "2026-12-26T10:52:40.548Z";
+export const DEFAULT_PRICING_SNAPSHOT_DATE = "2026-12-27T11:00:51.251Z";
+export const DEFAULT_API_TOKEN_SNAPSHOT_DATE = "2026-12-27T11:00:48.312Z";
 
 export const DEFAULT_LAB_PLANS: LabPlanInfo[] = [
   {
@@ -849,9 +849,9 @@ export const DEFAULT_API_TOKEN_PRICES: ApiTokenPriceItem[] = [
     "group": "core6",
     "modelName": "Muse Glimmer 1.5",
     "tier": "flagship",
-    "inputPer1M": 0.3,
+    "inputPer1M": 0.29,
     "outputPer1M": 1.2,
-    "blendedPer1M": 0.525,
+    "blendedPer1M": 0.518,
     "contextLength": 1048576,
     "consoleUrl": "https://dev.meta.ai/",
     "releasedAt": "2026-12-18",
