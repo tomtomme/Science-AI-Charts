@@ -781,6 +781,30 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
   {
     "id": "contender-18",
     "group": "contender",
+    "country": "China",
+    "countryFlag": "🇨🇳",
+    "creator": "China Telecom AI",
+    "engineName": "Xing",
+    "famousFor": "",
+    "notesLabel": "Notes",
+    "weightsType": "open",
+    "openWeights": {
+      "massive": true
+    },
+    "parameterSizes": {
+      "tiny": "",
+      "small": "",
+      "medium": "",
+      "large": "",
+      "massive": "4.1-flash",
+      "colossal": "",
+      "planetary": ""
+    },
+    "specialties": ""
+  },
+  {
+    "id": "contender-19",
+    "group": "contender",
     "country": "France",
     "countryFlag": "🇫🇷",
     "creator": "Mistral AI",
@@ -808,7 +832,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": ""
   },
   {
-    "id": "contender-19",
+    "id": "contender-20",
     "group": "contender",
     "country": "Israel",
     "countryFlag": "🇮🇱",
@@ -833,7 +857,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": ""
   },
   {
-    "id": "contender-20",
+    "id": "contender-21",
     "group": "contender",
     "country": "Singapore",
     "countryFlag": "🇸🇬",
@@ -858,7 +882,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": ""
   },
   {
-    "id": "contender-21",
+    "id": "contender-22",
     "group": "contender",
     "country": "South Korea",
     "countryFlag": "🇰🇷",
@@ -883,7 +907,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": ""
   },
   {
-    "id": "contender-22",
+    "id": "contender-23",
     "group": "contender",
     "country": "South Korea",
     "countryFlag": "🇰🇷",
@@ -909,7 +933,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": ""
   },
   {
-    "id": "contender-23",
+    "id": "contender-24",
     "group": "contender",
     "country": "South Korea",
     "countryFlag": "🇰🇷",
@@ -933,7 +957,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": ""
   },
   {
-    "id": "contender-24",
+    "id": "contender-25",
     "group": "contender",
     "country": "South Korea",
     "countryFlag": "🇰🇷",
@@ -960,7 +984,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": ""
   },
   {
-    "id": "contender-25",
+    "id": "contender-26",
     "group": "contender",
     "country": "South Korea",
     "countryFlag": "🇰🇷",
@@ -985,7 +1009,7 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "specialties": ""
   },
   {
-    "id": "contender-26",
+    "id": "contender-27",
     "group": "contender",
     "country": "UAE",
     "countryFlag": "🇦🇪",
