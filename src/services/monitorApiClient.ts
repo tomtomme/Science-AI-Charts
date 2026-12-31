@@ -151,7 +151,22 @@ export interface AuditBatchProgress {
 
 export interface AuditBatchOptions<TResponse> {
   batchSize?: number;
+  signal?: AbortSignal;
   onBatch?: (progress: AuditBatchProgress, mergedReport: TResponse) => void;
+}
+
+export class PartialAuditError extends Error {
+  public readonly aborted: boolean;
+  public readonly completedBatches: number;
+  public readonly totalBatches: number;
+
+  constructor(message: string, aborted: boolean, completedBatches: number, totalBatches: number) {
+    super(message);
+    this.name = 'PartialAuditError';
+    this.aborted = aborted;
+    this.completedBatches = completedBatches;
+    this.totalBatches = totalBatches;
+  }
 }
 
 /**
@@ -176,7 +191,7 @@ export function chunkAuditRowsByCreator<T extends { companyName?: string }>(
   return batches;
 }
 
-export const DEFAULT_AUDIT_BATCH_TIMEOUT_MS = 65_000;
+export const DEFAULT_AUDIT_BATCH_TIMEOUT_MS = 75_000;
 
 export interface RunChunkedAuditParams<TRow extends { companyName?: string }, TResponse> {
   endpoint: string;
@@ -190,7 +205,7 @@ export interface RunChunkedAuditParams<TRow extends { companyName?: string }, TR
 
 /**
  * Executes a chunked sequential audit POST loop with auth headers, timeout,
- * JSON safety, live batch progress callbacks, and consistent partial-error messages.
+ * AbortSignal support, JSON safety, live batch progress callbacks, and consistent partial-error messages.
  */
 export async function runChunkedAudit<TRow extends { companyName?: string }, TResponse>({
   endpoint,
@@ -205,8 +220,19 @@ export async function runChunkedAudit<TRow extends { companyName?: string }, TRe
   const headers = await buildAuthJsonHeaders();
   const parts: TResponse[] = [];
   let completedRows = 0;
+  const signal = options?.signal;
 
   for (let i = 0; i < batches.length; i++) {
+    if (signal?.aborted) {
+      throw new PartialAuditError(
+        parts.length > 0
+          ? `Abgebrochen — ${parts.length}/${batches.length} Paket(e) übernommen.`
+          : 'Prüfung abgebrochen.',
+        true,
+        parts.length,
+        batches.length
+      );
+    }
     const batch = batches[i];
     try {
       const res = await fetchWithTimeout(
@@ -215,6 +241,7 @@ export async function runChunkedAudit<TRow extends { companyName?: string }, TRe
           method: 'POST',
           headers,
           body: JSON.stringify(buildPayload(batch)),
+          signal,
         },
         timeoutMs
       );
@@ -232,9 +259,28 @@ export async function runChunkedAudit<TRow extends { companyName?: string }, TRe
         merged
       );
     } catch (err) {
+      if (signal?.aborted) {
+        throw new PartialAuditError(
+          parts.length > 0
+            ? `Abgebrochen — ${parts.length}/${batches.length} Paket(e) übernommen.`
+            : 'Prüfung abgebrochen.',
+          true,
+          parts.length,
+          batches.length
+        );
+      }
       const detail = err instanceof Error ? err.message : String(err);
       if (batches.length > 1) {
-        throw new Error(`Paket ${i + 1}/${batches.length} fehlgeschlagen: ${detail}`);
+        const suffix =
+          parts.length > 0
+            ? ` (${parts.length}/${batches.length} vorherige Paket(e) behalten)`
+            : '';
+        throw new PartialAuditError(
+          `Paket ${i + 1}/${batches.length} fehlgeschlagen: ${detail}${suffix}`,
+          false,
+          parts.length,
+          batches.length
+        );
       }
       throw err;
     }

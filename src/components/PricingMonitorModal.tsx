@@ -9,7 +9,6 @@ import {
   LogOut,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
-import { isGoogleAuthReady, preloadGoogleAuth } from '../services/googleAuthService';
 import { useModalDialog } from '../hooks/useModalDialog';
 import { LabEntry } from '../types';
 import { LoadedDatasets } from '../services/dataService';
@@ -112,7 +111,7 @@ import { HistoricalChatLinkAuditSection } from './monitor/HistoricalChatLinkAudi
 import { OpenWeightsAuditSection } from './monitor/OpenWeightsAuditSection';
 import { ReasoningLevelAuditSection } from './monitor/ReasoningLevelAuditSection';
 import { ArchitectureAuditSection } from './monitor/ArchitectureAuditSection';
-import { ColumnMetadataAuditSection } from './monitor/ColumnMetadataAuditSection';
+import { BasicsAuditSection } from './monitor/BasicsAuditSection';
 import { FreeApiCheckReport, FreeApiDiffItem } from '../types/freeApiMonitor';
 import { resolveFreeApiSheetColumns } from '../services/freeApiMonitorService';
 import {
@@ -204,10 +203,8 @@ interface PricingMonitorModalProps {
   labs?: LabEntry[];
   accessToken: string | null;
   authUser: User | null;
-  isSigningIn: boolean;
   signInError?: string | null;
   onClearSignInError?: () => void;
-  onSignIn: () => Promise<void>;
   onSignOut?: () => Promise<void> | void;
   onSheetsAuthExpired?: () => void;
   activeSpreadsheetId: string;
@@ -431,10 +428,8 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
   labs = [],
   accessToken,
   authUser,
-  isSigningIn,
   signInError = null,
   onClearSignInError,
-  onSignIn,
   onSignOut,
   onSheetsAuthExpired,
   activeSpreadsheetId,
@@ -457,6 +452,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
   const [isWriting, setIsWriting] = useState(false);
   const [writeError, setWriteError] = useState<string | null>(null);
   const [writeSuccess, setWriteSuccess] = useState<string | null>(null);
+  const [autoImputationCheckTrigger, setAutoImputationCheckTrigger] = useState(0);
 
   const layout = loadedData.columnLayout;
   const minHistoryRow = loadedData.historyStartRow ?? layout?.historyStartRow ?? 36;
@@ -489,24 +485,6 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
   const isGitHubPages = isGitHubPagesHost();
   const isStaticPublicView = isGitHubPages || !apiAvailable;
   const showBackendControls = apiAvailable && !isGitHubPages;
-  const [authWarmReady, setAuthWarmReady] = useState<boolean>(() => isGoogleAuthReady());
-
-  // Warm up Firebase Auth + hidden popup resolver iframe while the modal is open
-  // so clicking "Mit Google anmelden" opens the popup synchronously without Firefox blocking it.
-  useEffect(() => {
-    if (!showBackendControls || accessToken || authWarmReady) return;
-    let cancelled = false;
-    void preloadGoogleAuth()
-      .catch(() => {
-        // Release button even if preload fails so user can retry and see the error banner
-      })
-      .finally(() => {
-        if (!cancelled) setAuthWarmReady(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [showBackendControls, accessToken, authWarmReady]);
 
   const effectiveDiffReport =
     showBackendControls && isSheetsConnected && isDiffValid && report ? report : null;
@@ -3306,6 +3284,9 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
       sbSel.clearOverrides();
       intSel.clearOverrides();
       await onRefreshFromSheets(activeSpreadsheetId);
+      if (effectivePending.some((c) => BENCHMARK_GRADUATION_KINDS.has(c.kind))) {
+        setAutoImputationCheckTrigger((n) => n + 1);
+      }
     } catch (err) {
       const isAuthExpired = err instanceof GoogleSheetsApiError && err.isAuthError;
       if (isAuthExpired) {
@@ -3803,6 +3784,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
             }`
       );
       await onRefreshFromSheets(activeSpreadsheetId);
+      setAutoImputationCheckTrigger((n) => n + 1);
     } catch (err) {
       const isAuthExpired = err instanceof GoogleSheetsApiError && err.isAuthError;
       if (isAuthExpired) {
@@ -4578,42 +4560,6 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
           </div>
 
           <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-            {showBackendControls && !accessToken && (
-              <button
-                type="button"
-                onClick={() => void onSignIn()}
-                disabled={isSigningIn || !authWarmReady}
-                className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-800 dark:text-white text-[11px] sm:text-xs font-semibold cursor-pointer disabled:opacity-55 shrink-0"
-              >
-                    <svg className="w-3.5 h-3.5 block shrink-0" viewBox="0 0 48 48" aria-hidden="true">
-                      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
-                      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
-                      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
-                      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
-                    </svg>
-                    <span className="sm:hidden">
-                      {isSigningIn
-                        ? '…'
-                        : !authWarmReady
-                        ? '…'
-                        : 'Login'}
-                    </span>
-                    <span className="hidden sm:inline">
-                      {isSigningIn
-                        ? lang === 'de'
-                          ? 'Verbinde…'
-                          : 'Signing in…'
-                        : !authWarmReady
-                        ? lang === 'de'
-                          ? 'Lade Login…'
-                          : 'Loading sign-in…'
-                        : lang === 'de'
-                        ? 'Mit Google anmelden'
-                        : 'Sign in with Google'}
-                    </span>
-                  </button>
-            )}
-
             {showBackendControls && (accessToken || authUser) && onSignOut && (
               <button
                 type="button"
@@ -4752,28 +4698,11 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                 onWriteSuccess={handleChildWriteSuccess}
                 onWriteError={handleChildWriteError}
                 onOpenMethodology={onOpenImputationMethodology}
+                autoCheckTrigger={autoImputationCheckTrigger}
               />
 
               {/* AF: Link to Chat or App */}
               <HistoricalChatLinkAuditSection
-                lang={lang}
-                models={loadedData.allModels}
-                rawRows={loadedData.rawRows}
-                columnLayout={loadedData.columnLayout}
-                activeSpreadsheetId={activeSpreadsheetId}
-                activeSheetTitle={loadedData.activeSheetTitle}
-                accessToken={accessToken}
-                isSheetsConnected={isSheetsConnected}
-                apiAvailable={showBackendControls}
-                onRefreshFromSheets={onRefreshFromSheets}
-                onSheetsAuthExpired={onSheetsAuthExpired}
-                onWriteSuccess={handleChildWriteSuccess}
-                onWriteError={handleChildWriteError}
-              />
-
-              {/* AG: Link to API key or similar */}
-              <ColumnMetadataAuditSection
-                kind="api_link"
                 lang={lang}
                 models={loadedData.allModels}
                 rawRows={loadedData.rawRows}
@@ -4856,9 +4785,8 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
 
           {showBackendControls && (
             <div className="space-y-2 min-w-0 max-w-full">
-              {/* AL: Release Date */}
-              <ColumnMetadataAuditSection
-                kind="release_date"
+              {/* AG / AL / AM: Basics (Release Date, Model Creator, API Link) */}
+              <BasicsAuditSection
                 lang={lang}
                 models={loadedData.allModels}
                 rawRows={loadedData.rawRows}
@@ -4874,43 +4802,7 @@ export const PricingMonitorModal: React.FC<PricingMonitorModalProps> = ({
                 onWriteError={handleChildWriteError}
               />
 
-              {/* AM: Model Creator */}
-              <ColumnMetadataAuditSection
-                kind="model_creator"
-                lang={lang}
-                models={loadedData.allModels}
-                rawRows={loadedData.rawRows}
-                columnLayout={loadedData.columnLayout}
-                activeSpreadsheetId={activeSpreadsheetId}
-                activeSheetTitle={loadedData.activeSheetTitle}
-                accessToken={accessToken}
-                isSheetsConnected={isSheetsConnected}
-                apiAvailable={showBackendControls}
-                onRefreshFromSheets={onRefreshFromSheets}
-                onSheetsAuthExpired={onSheetsAuthExpired}
-                onWriteSuccess={handleChildWriteSuccess}
-                onWriteError={handleChildWriteError}
-              />
-
-              {/* AN: Model Name & Reasoning Level (AA Name) */}
-              <ColumnMetadataAuditSection
-                kind="aa_model_name"
-                lang={lang}
-                models={loadedData.allModels}
-                rawRows={loadedData.rawRows}
-                columnLayout={loadedData.columnLayout}
-                activeSpreadsheetId={activeSpreadsheetId}
-                activeSheetTitle={loadedData.activeSheetTitle}
-                accessToken={accessToken}
-                isSheetsConnected={isSheetsConnected}
-                apiAvailable={showBackendControls}
-                onRefreshFromSheets={onRefreshFromSheets}
-                onSheetsAuthExpired={onSheetsAuthExpired}
-                onWriteSuccess={handleChildWriteSuccess}
-                onWriteError={handleChildWriteError}
-              />
-
-              {/* AO: Reasoning Level */}
+              {/* AN/AO: Reasoning Level & AA Names (merged) */}
               <ReasoningLevelAuditSection
                 lang={lang}
                 models={loadedData.allModels}

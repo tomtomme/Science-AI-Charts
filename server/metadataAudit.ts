@@ -1,26 +1,27 @@
 import {
-  createInteractionWithThinkingFallback,
-  extractJsonObject,
-  getOptionalGeminiClient,
-  isGeminiModelCoolingDown,
-  RESEARCH_GEMINI_MODELS,
-  RESEARCH_THINKING_LEVELS,
-  RESEARCH_THINKING_TIMEOUTS_MS,
-  sanitizeHttpUrl,
-} from './utils/geminiPolicy.ts';
-import {
   fetchLiveAaLeaderboard,
   getAaMonitorStatus,
   selectHighestReasoningVariantPerRelease,
 } from './aaMonitor.ts';
-import { applyKnownModelAliases } from './utils/modelAliases.ts';
+import { fetchArtificialAnalysisReleaseDate } from './modelRowResearcher.ts';
 import {
-  DEFAULT_RESEARCH_BATCH_SIZE,
-  getRawModelsDevJson,
-  getRawOpenRouterJson,
+  buildDatedLookupKeys,
+  buildLookupKeys,
+  combineDateHints,
+  doesDateMatchHint,
+  extractModelNameDateHint,
+  getSharedExternalCatalogs,
+  parseIsoDateFlexible,
+  type ModelNameDateHint,
+  type SharedExternalCatalog,
+  type SharedModelsDevEntry,
+  type SharedOpenRouterEntry,
 } from './utils/modelEvidence.ts';
 import type { AaLeaderboardModel } from '../src/types/aaMonitor.ts';
 import type {
+  BasicsAuditRequestRow,
+  BasicsAuditResponse,
+  BasicsColumnKind,
   MetadataAuditInputRow,
   MetadataAuditItem,
   MetadataAuditKind,
@@ -28,260 +29,14 @@ import type {
   MetadataAuditSource,
 } from '../src/types/metadataAudit.ts';
 
-const CATALOG_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
-const GEMINI_BATCH_SIZE = DEFAULT_RESEARCH_BATCH_SIZE;
-const AUDIT_GEMINI_MODELS = RESEARCH_GEMINI_MODELS;
 const METADATA_AUDIT_DEADLINE_MS = 48_000;
-const MIN_REMAINING_FOR_BATCH_MS = 6_000;
-
-interface ModelsDevEntry {
-  provider: string;
-  id: string;
-  name: string;
-  releaseDate: string;
-  openWeights?: boolean;
-}
-
-interface OpenRouterEntry {
-  id: string;
-  name: string;
-  createdDate: string;
-  huggingFaceId: string;
-  providerPrefix: string;
-}
-
-interface ExternalCatalogCache {
-  fetchedAt: number;
-  modelsDevByKey: Map<string, ModelsDevEntry>;
-  openRouterByKey: Map<string, OpenRouterEntry>;
-  openRouterById: Map<string, OpenRouterEntry>;
-}
-
-let catalogCache: ExternalCatalogCache | null = null;
-let catalogFetchPromise: Promise<ExternalCatalogCache> | null = null;
-
-function stripEmojiAndFlags(raw: string): string {
-  return (raw || '').replace(/[\u{1F1E6}-\u{1F1FF}\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, ' ');
-}
-
-function normalizeForKey(raw: string): string {
-  let s = stripEmojiAndFlags(raw).toLowerCase().trim();
-  s = s.replace(/\([^)]*\)/g, ' ');
-  s = s.replace(/\bchatgpt[-\s]*/g, 'gpt ');
-  s = s.replace(/\bdeepseek\s+v(?=\d)/g, 'deepseek ');
-  s = s.replace(/\bqwen(?=\d)/g, 'qwen ');
-  s = applyKnownModelAliases(s);
-  s = s.replace(/\bminimax[-\s]*/g, 'minimax ');
-  s = s.replace(/\b(\d+)\.0\b/g, '$1');
-  return s.replace(/[^a-z0-9]/g, '');
-}
-
-function buildLookupKeys(names: Array<string | undefined>): string[] {
-  const keys = new Set<string>();
-  for (const raw of names) {
-    if (!raw || !raw.trim()) continue;
-    const cleaned = stripEmojiAndFlags(raw).trim();
-    const tail = cleaned.includes('/') ? cleaned.split('/').pop() || cleaned : cleaned;
-    for (const candidate of [cleaned, tail]) {
-      const base = normalizeForKey(candidate);
-      if (base.length >= 2) keys.add(base);
-
-      const withoutPreview = candidate
-        .replace(/\b(?:preview|prev|exp|experimental|free)\b/gi, ' ')
-        .trim();
-      const kNoPrev = normalizeForKey(withoutPreview);
-      if (kNoPrev.length >= 3) keys.add(kNoPrev);
-
-      const withoutCtx = withoutPreview.replace(/\b\d+k\b/gi, ' ').trim();
-      const kNoCtx = normalizeForKey(withoutCtx);
-      if (kNoCtx.length >= 4) keys.add(kNoCtx);
-    }
-  }
-  return Array.from(keys);
-}
-
-function cleanCatalogIdTail(id: string): string {
-  const tail = (id || '').split('/').pop() || id;
-  return tail
-    .replace(/:free$/i, '')
-    .replace(/:0$/i, '')
-    .replace(/-v\d+$/i, '')
-    .replace(/^(?:us|eu|global|apac)\./i, '')
-    .replace(/^(?:amazon|anthropic|deepseek|minimax|mistral|meta|cohere)\./i, '');
-}
-
-function isValidIsoDate(raw: string): boolean {
-  const m = raw.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!m) return false;
-  const year = Number(m[1]);
-  const month = Number(m[2]);
-  const day = Number(m[3]);
-  if (year < 2018 || year > 2035 || month < 1 || month > 12 || day < 1 || day > 31) {
-    return false;
-  }
-  return true;
-}
-
-function parseIsoDateFlexible(raw: string): string {
-  const trimmed = (raw || '').trim();
-  if (!trimmed) return '';
-  if (isValidIsoDate(trimmed)) return trimmed;
-  const prefix = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (prefix) {
-    const candidate = `${prefix[1]}-${prefix[2]}-${prefix[3]}`;
-    if (isValidIsoDate(candidate)) return candidate;
-  }
-  const ym = trimmed.match(/^(\d{4})-(\d{2})$/);
-  if (ym) {
-    const candidate = `${ym[1]}-${ym[2]}-01`;
-    if (isValidIsoDate(candidate)) return candidate;
-  }
-  const dmy = trimmed.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
-  if (dmy) {
-    const candidate = `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
-    if (isValidIsoDate(candidate)) return candidate;
-  }
-  return '';
-}
+const AA_RELEASE_DATE_CONCURRENCY = 5;
 
 function daysBetweenIso(a: string, b: string): number {
   const ta = Date.parse(`${a}T00:00:00Z`);
   const tb = Date.parse(`${b}T00:00:00Z`);
   if (!Number.isFinite(ta) || !Number.isFinite(tb)) return 9999;
   return Math.abs(Math.round((ta - tb) / (24 * 60 * 60 * 1000)));
-}
-
-function unixToIsoDate(unixSeconds: unknown): string {
-  const num = Number(unixSeconds);
-  if (!Number.isFinite(num) || num < 1_500_000_000 || num > 2_200_000_000) return '';
-  try {
-    return new Date(num * 1000).toISOString().slice(0, 10);
-  } catch {
-    return '';
-  }
-}
-
-async function getExternalCatalogs(): Promise<ExternalCatalogCache> {
-  if (catalogCache && Date.now() - catalogCache.fetchedAt < CATALOG_CACHE_TTL_MS) {
-    return catalogCache;
-  }
-  if (catalogFetchPromise) return catalogFetchPromise;
-
-  catalogFetchPromise = (async () => {
-    const modelsDevByKey = new Map<string, ModelsDevEntry>();
-    const openRouterByKey = new Map<string, OpenRouterEntry>();
-    const openRouterById = new Map<string, OpenRouterEntry>();
-
-    const [mdParsed, orParsed] = await Promise.all([
-      getRawModelsDevJson<
-        Record<
-          string,
-          {
-            models?: Record<
-              string,
-              { id?: string; name?: string; release_date?: string; open_weights?: boolean }
-            >;
-          }
-        >
-      >(CATALOG_CACHE_TTL_MS, 14_000),
-      getRawOpenRouterJson<{
-        data?: Array<{
-          id?: string;
-          name?: string;
-          created?: number;
-          hugging_face_id?: string;
-        }>;
-      }>(CATALOG_CACHE_TTL_MS, 14_000),
-    ]);
-
-    if (mdParsed && typeof mdParsed === 'object') {
-      for (const [provider, provObj] of Object.entries(mdParsed)) {
-        if (!provObj?.models || typeof provObj.models !== 'object') continue;
-        for (const [modelKey, model] of Object.entries(provObj.models)) {
-          const id = String(model?.id || modelKey || '').trim();
-          const name = String(model?.name || id).trim();
-          const releaseDate = parseIsoDateFlexible(String(model?.release_date || ''));
-          const entry: ModelsDevEntry = {
-            provider: provider.trim(),
-            id,
-            name,
-            releaseDate,
-            openWeights: typeof model?.open_weights === 'boolean' ? model.open_weights : undefined,
-          };
-          const isOfficial = [
-            'openai',
-            'anthropic',
-            'google',
-            'deepseek',
-            'xai',
-            'mistral',
-            'qwen',
-            'alibaba',
-            'minimax',
-            'zhipuai',
-            'zai',
-            'moonshotai',
-            'inception',
-            'stepfun',
-            'cohere',
-            'meta',
-            'upstage',
-            'nvidia',
-            'amazon-bedrock',
-          ].includes(provider.toLowerCase());
-          for (const key of buildLookupKeys([name, id, cleanCatalogIdTail(id)])) {
-            const prev = modelsDevByKey.get(key);
-            if (
-              !prev ||
-              (isOfficial && !prev.releaseDate && entry.releaseDate) ||
-              (!prev.releaseDate && entry.releaseDate)
-            ) {
-              modelsDevByKey.set(key, entry);
-            }
-          }
-        }
-      }
-    }
-
-    if (orParsed && Array.isArray(orParsed.data)) {
-      for (const item of orParsed.data) {
-        const id = String(item?.id || '').trim();
-        if (!id) continue;
-        const name = String(item?.name || id).trim();
-        const providerPrefix = id.includes('/') ? id.split('/')[0].toLowerCase() : '';
-        const entry: OpenRouterEntry = {
-          id,
-          name,
-          createdDate: unixToIsoDate(item?.created),
-          huggingFaceId: String(item?.hugging_face_id || '').trim(),
-          providerPrefix,
-        };
-        openRouterById.set(id.toLowerCase(), entry);
-        const cleanName = name.includes(':') ? name.split(':').slice(1).join(':').trim() : name;
-        for (const key of buildLookupKeys([cleanName, name, id, cleanCatalogIdTail(id)])) {
-          if (!openRouterByKey.has(key)) {
-            openRouterByKey.set(key, entry);
-          }
-        }
-      }
-    }
-
-    const next: ExternalCatalogCache = {
-      fetchedAt: Date.now(),
-      modelsDevByKey,
-      openRouterByKey,
-      openRouterById,
-    };
-    catalogCache = next;
-    catalogFetchPromise = null;
-    return next;
-  })();
-
-  try {
-    return await catalogFetchPromise;
-  } finally {
-    catalogFetchPromise = null;
-  }
 }
 
 async function getAaModelsSafe(): Promise<AaLeaderboardModel[]> {
@@ -344,123 +99,450 @@ function buildResponse(
   };
 }
 
+function getRowNameDateHint(row: MetadataAuditInputRow): ModelNameDateHint | null {
+  return combineDateHints(
+    extractModelNameDateHint(row.aaModelName || ''),
+    extractModelNameDateHint(row.displayName || '')
+  );
+}
+
+function getRowApiDateHint(row: MetadataAuditInputRow): ModelNameDateHint | null {
+  return extractModelNameDateHint(row.apiModelName || '');
+}
+
+function getRowFullDateHint(row: MetadataAuditInputRow): ModelNameDateHint | null {
+  return combineDateHints(getRowNameDateHint(row), getRowApiDateHint(row));
+}
+
+function areDateHintsCompatible(
+  a: ModelNameDateHint | null,
+  b: ModelNameDateHint | null
+): boolean {
+  if (!a || !b) return true;
+  if (a.year && b.year && a.year !== b.year) return false;
+  if (a.month && b.month && a.month !== b.month) return false;
+  if (a.day && b.day && a.month === b.month && Math.abs(a.day - b.day) > 14) return false;
+  return true;
+}
+
+function formatDateHintLabel(hint: ModelNameDateHint): string {
+  if (hint.iso) return hint.iso;
+  if (hint.ym) return hint.ym;
+  if (hint.md) return hint.md;
+  if (hint.month) return `Monat ${String(hint.month).padStart(2, '0')}`;
+  if (hint.year) return String(hint.year);
+  return '';
+}
+
 function lookupModelsDev(
   row: MetadataAuditInputRow,
-  map: Map<string, ModelsDevEntry>
-): ModelsDevEntry | null {
-  const keys = buildLookupKeys([row.apiModelName, row.aaModelName, row.displayName]);
-  for (const k of keys) {
-    const hit = map.get(k);
-    if (hit) return hit;
+  catalog: SharedExternalCatalog,
+  options?: {
+    nameDateHint?: ModelNameDateHint | null;
+    fullDateHint?: ModelNameDateHint | null;
+    requireDateMatch?: boolean;
+  }
+): SharedModelsDevEntry | null {
+  const nameHint = options?.nameDateHint ?? null;
+  const effectiveHint = options?.fullDateHint ?? nameHint;
+  const requireDateMatch = options?.requireDateMatch ?? false;
+  const isAcceptable = (entry: SharedModelsDevEntry): boolean => {
+    if (!requireDateMatch || !nameHint) return true;
+    if (!entry.releaseDate) return false;
+    return doesDateMatchHint(entry.releaseDate, nameHint);
+  };
+
+  if (effectiveHint) {
+    for (const dk of buildDatedLookupKeys([row.aaModelName, row.displayName], effectiveHint)) {
+      const hit = catalog.modelsDevByDatedKey.get(dk);
+      if (hit && isAcceptable(hit)) return hit;
+    }
+    for (const dk of buildDatedLookupKeys([row.apiModelName], effectiveHint)) {
+      const hit = catalog.modelsDevByDatedKey.get(dk);
+      if (hit && isAcceptable(hit)) return hit;
+    }
+  }
+
+  for (const k of buildLookupKeys([row.aaModelName, row.displayName])) {
+    const hit = catalog.modelsDevByKey.get(k);
+    if (hit && isAcceptable(hit)) return hit;
+  }
+  for (const k of buildLookupKeys([row.apiModelName])) {
+    const hit = catalog.modelsDevByKey.get(k);
+    if (hit && isAcceptable(hit)) return hit;
   }
   return null;
 }
 
 function lookupOpenRouter(
   row: MetadataAuditInputRow,
-  catalog: ExternalCatalogCache
-): OpenRouterEntry | null {
-  if (row.apiModelName) {
-    const byId = catalog.openRouterById.get(row.apiModelName.trim().toLowerCase());
-    if (byId) return byId;
+  catalog: SharedExternalCatalog,
+  options?: {
+    nameDateHint?: ModelNameDateHint | null;
+    fullDateHint?: ModelNameDateHint | null;
+    requireDateMatch?: boolean;
   }
-  const keys = buildLookupKeys([row.apiModelName, row.aaModelName, row.displayName]);
-  for (const k of keys) {
-    const hit = catalog.openRouterByKey.get(k);
-    if (hit) return hit;
-  }
-  return null;
-}
+): SharedOpenRouterEntry | null {
+  const nameHint = options?.nameDateHint ?? null;
+  const effectiveHint = options?.fullDateHint ?? nameHint;
+  const requireDateMatch = options?.requireDateMatch ?? false;
+  const isAcceptable = (entry: SharedOpenRouterEntry): boolean => {
+    if (!requireDateMatch || !nameHint) return true;
+    if (!entry.createdDate) return false;
+    return doesDateMatchHint(entry.createdDate, nameHint);
+  };
 
-async function runGeminiBatch<T extends Record<string, unknown>>(
-  prompt: string,
-  rowCount: number,
-  deadlineMs: number
-): Promise<Map<number, T>> {
-  const results = new Map<number, T>();
-  if (rowCount === 0 || deadlineMs - Date.now() < MIN_REMAINING_FOR_BATCH_MS) return results;
-  const ai = getOptionalGeminiClient();
-  if (!ai) return results;
-
-  for (const modelName of AUDIT_GEMINI_MODELS) {
-    if (deadlineMs - Date.now() < MIN_REMAINING_FOR_BATCH_MS) break;
-    if (isGeminiModelCoolingDown(modelName)) continue;
-    try {
-      const { interaction } = await createInteractionWithThinkingFallback({
-        ai,
-        model: modelName,
-        input: prompt,
-        system_instruction:
-          'You are an expert AI model metadata curator. Return strictly valid JSON with no markdown fences.',
-        response_format: {
-          type: 'text',
-          mime_type: 'application/json',
-        },
-        deadlineMs,
-        timeoutsMs: RESEARCH_THINKING_TIMEOUTS_MS,
-        thinkingLevels: [...RESEARCH_THINKING_LEVELS],
-        label: `MetadataAudit (${modelName})`,
-      });
-      const text = (interaction.output_text || '').trim();
-      const parsed = extractJsonObject(text);
-      const arr = Array.isArray(parsed?.items) ? (parsed.items as T[]) : [];
-      for (const entry of arr) {
-        const rowNum = Number(entry?.sheetRowNumber);
-        if (Number.isFinite(rowNum) && rowNum > 0) {
-          results.set(rowNum, entry);
-        }
-      }
-      if (results.size > 0) break;
-    } catch {
-      continue;
+  if (effectiveHint) {
+    for (const dk of buildDatedLookupKeys([row.aaModelName, row.displayName], effectiveHint)) {
+      const hit = catalog.openRouterByDatedKey.get(dk);
+      if (hit && isAcceptable(hit)) return hit;
+    }
+    for (const dk of buildDatedLookupKeys([row.apiModelName], effectiveHint)) {
+      const hit = catalog.openRouterByDatedKey.get(dk);
+      if (hit && isAcceptable(hit)) return hit;
     }
   }
-  return results;
+
+  for (const k of buildLookupKeys([row.aaModelName, row.displayName])) {
+    const hit = catalog.openRouterByKey.get(k);
+    if (hit && isAcceptable(hit)) return hit;
+  }
+
+  if (row.apiModelName) {
+    const byId = catalog.openRouterById.get(row.apiModelName.trim().toLowerCase());
+    if (byId && isAcceptable(byId)) return byId;
+  }
+
+  for (const k of buildLookupKeys([row.apiModelName])) {
+    const hit = catalog.openRouterByKey.get(k);
+    if (hit && isAcceptable(hit)) return hit;
+  }
+  return null;
 }
 
 // ---------- 1. Release Date Audit ----------
 async function auditReleaseDates(
   rows: MetadataAuditInputRow[],
-  deadlineMs: number
+  deadlineMs: number,
+  preloaded?: { catalog?: SharedExternalCatalog; aaModels?: AaLeaderboardModel[] }
 ): Promise<MetadataAuditResponse> {
-  const [catalog, aaModels] = await Promise.all([getExternalCatalogs(), getAaModelsSafe()]);
-  const aaNamesByKey = new Map<string, string>();
-  for (const m of aaModels) {
-    for (const k of buildLookupKeys([m.name, m.shortName, m.releaseName])) {
-      if (!aaNamesByKey.has(k)) aaNamesByKey.set(k, m.name);
+  const [catalog, aaModels] = await Promise.all([
+    preloaded?.catalog ?? getSharedExternalCatalogs(),
+    preloaded?.aaModels ?? getAaModelsSafe(),
+  ]);
+  const { topVariants } = selectHighestReasoningVariantPerRelease(aaModels);
+  const aaExactByLower = new Map<string, AaLeaderboardModel>();
+  const aaDatedByKey = new Map<string, AaLeaderboardModel>();
+  const aaByKey = new Map<string, AaLeaderboardModel>();
+  for (const m of [...topVariants, ...aaModels]) {
+    const aaNames = [m.name, m.shortName, m.releaseName];
+    for (const rawName of aaNames) {
+      const lower = (rawName || '').trim().toLowerCase();
+      if (!lower) continue;
+      const existingExact = aaExactByLower.get(lower);
+      if (!existingExact || (existingExact.deprecated && !m.deprecated)) {
+        aaExactByLower.set(lower, m);
+      }
+    }
+    const aaExplicitHint = combineDateHints(
+      extractModelNameDateHint(m.name || ''),
+      combineDateHints(
+        extractModelNameDateHint(m.shortName || ''),
+        extractModelNameDateHint(m.releaseName || '')
+      )
+    );
+    for (const dk of buildDatedLookupKeys(aaNames, aaExplicitHint)) {
+      const existingDated = aaDatedByKey.get(dk);
+      if (!existingDated || (existingDated.deprecated && !m.deprecated)) {
+        aaDatedByKey.set(dk, m);
+      }
+    }
+    const hasExplicitDate = Boolean(aaExplicitHint);
+    for (const k of buildLookupKeys(aaNames)) {
+      const existing = aaByKey.get(k);
+      const existingHasDate = existing
+        ? Boolean(
+            combineDateHints(
+              extractModelNameDateHint(existing.name || ''),
+              combineDateHints(
+                extractModelNameDateHint(existing.shortName || ''),
+                extractModelNameDateHint(existing.releaseName || '')
+              )
+            )
+          )
+        : false;
+      const shouldReplace =
+        !existing ||
+        (existingHasDate && !hasExplicitDate) ||
+        ((!hasExplicitDate || existingHasDate) && existing.deprecated && !m.deprecated);
+      if (shouldReplace) {
+        aaByKey.set(k, m);
+      }
     }
   }
 
+  // Match rows to live AA entries first so we can fetch verified artificialanalysis.ai release dates
+  const aaMatchByRow = new Map<number, AaLeaderboardModel>();
+  const nameHintByRow = new Map<number, ModelNameDateHint | null>();
+  const fullHintByRow = new Map<number, ModelNameDateHint | null>();
+  const aaTargets: Array<{
+    row: MetadataAuditInputRow;
+    aaMatch?: AaLeaderboardModel;
+    nameDateHint: ModelNameDateHint | null;
+  }> = [];
+  for (const row of rows) {
+    const nameDateHint = getRowNameDateHint(row);
+    const fullDateHint = getRowFullDateHint(row);
+    nameHintByRow.set(row.sheetRowNumber, nameDateHint);
+    fullHintByRow.set(row.sheetRowNumber, fullDateHint);
+
+    let aaMatch: AaLeaderboardModel | undefined;
+    for (const rawCandidate of [row.aaModelName, row.displayName]) {
+      const lower = (rawCandidate || '').trim().toLowerCase();
+      if (!lower) continue;
+      const exact = aaExactByLower.get(lower);
+      if (exact) {
+        aaMatch = exact;
+        break;
+      }
+    }
+
+    if (!aaMatch && fullDateHint) {
+      for (const dk of [
+        ...buildDatedLookupKeys([row.aaModelName, row.displayName], fullDateHint),
+        ...buildDatedLookupKeys([row.apiModelName], fullDateHint),
+      ]) {
+        const hit = aaDatedByKey.get(dk);
+        if (hit) {
+          aaMatch = hit;
+          break;
+        }
+      }
+    }
+
+    if (!aaMatch) {
+      const keys = buildLookupKeys([row.aaModelName, row.displayName, row.apiModelName]);
+      for (const k of keys) {
+        const hit = aaByKey.get(k);
+        if (!hit) continue;
+        const aaHint = combineDateHints(
+          extractModelNameDateHint(hit.name || ''),
+          combineDateHints(
+            extractModelNameDateHint(hit.shortName || ''),
+            extractModelNameDateHint(hit.releaseName || '')
+          )
+        );
+        if (!areDateHintsCompatible(nameDateHint, aaHint)) {
+          continue;
+        }
+        aaMatch = hit;
+        break;
+      }
+    }
+
+    if (aaMatch) {
+      aaMatchByRow.set(row.sheetRowNumber, aaMatch);
+    }
+    if (aaMatch || (row.aaModelName || '').trim()) {
+      aaTargets.push({ row, aaMatch, nameDateHint });
+    }
+  }
+
+  const aaReleaseByRow = new Map<number, { releaseDate: string; pageUrl: string | null }>();
+  if (aaTargets.length > 0) {
+    let cursor = 0;
+    const workers = Array.from(
+      { length: Math.min(AA_RELEASE_DATE_CONCURRENCY, aaTargets.length) },
+      async () => {
+        while (cursor < aaTargets.length) {
+          if (deadlineMs - Date.now() < 4_000) break;
+          const target = aaTargets[cursor++];
+          const canonical =
+            target.aaMatch?.name || target.row.aaModelName || target.row.displayName;
+          const hit = await fetchArtificialAnalysisReleaseDate(
+            target.aaMatch?.releaseSlug || undefined,
+            canonical
+          );
+          if (hit.releaseDate && doesDateMatchHint(hit.releaseDate, target.nameDateHint)) {
+            aaReleaseByRow.set(target.row.sheetRowNumber, {
+              releaseDate: hit.releaseDate,
+              pageUrl: hit.pageUrl,
+            });
+          }
+        }
+      }
+    );
+    await Promise.all(workers);
+  }
+
   const items: MetadataAuditItem[] = [];
-  const unresolved: MetadataAuditInputRow[] = [];
 
   for (const row of rows) {
     const currentRaw = (row.currentValue || '').trim();
     const currentIso = parseIsoDateFlexible(currentRaw);
-    const mdHit = lookupModelsDev(row, catalog.modelsDevByKey);
-    const orHit = lookupOpenRouter(row, catalog);
-    const aaMatched = buildLookupKeys([row.aaModelName, row.displayName]).some((k) =>
-      aaNamesByKey.has(k)
-    );
+    const nameDateHint = nameHintByRow.get(row.sheetRowNumber) ?? getRowNameDateHint(row);
+    const fullDateHint = fullHintByRow.get(row.sheetRowNumber) ?? getRowFullDateHint(row);
+    const aaMatch = aaMatchByRow.get(row.sheetRowNumber);
+    const aaRelease = aaReleaseByRow.get(row.sheetRowNumber);
+    const lookupOpts = { nameDateHint, fullDateHint, requireDateMatch: true };
+    const mdHit = lookupModelsDev(row, catalog, lookupOpts);
+    const orHit = lookupOpenRouter(row, catalog, lookupOpts);
 
-    const extDate = mdHit?.releaseDate || orHit?.createdDate || '';
-    const source: MetadataAuditSource = mdHit?.releaseDate
-      ? 'models_dev'
-      : orHit?.createdDate
-      ? 'openrouter'
-      : aaMatched
-      ? 'aa_leaderboard'
-      : 'models_dev';
-    const evidenceUrl = mdHit?.releaseDate
-      ? 'https://models.dev/'
-      : orHit?.id
-      ? `https://openrouter.ai/${orHit.id}`
-      : undefined;
+    // Priority: 1. artificialanalysis.ai -> 2. models.dev -> 3. OpenRouter -> 4. Full date in model name / API ID
+    let extDate = '';
+    let source: MetadataAuditSource = 'models_dev';
+    let sourceLabel = 'models.dev';
+    let evidenceUrl: string | undefined;
+    let extConfidence: 'high' | 'medium' = 'high';
+
+    if (aaRelease?.releaseDate) {
+      extDate = aaRelease.releaseDate;
+      source = 'aa_leaderboard';
+      sourceLabel = 'Artificial Analysis';
+      evidenceUrl = aaRelease.pageUrl || 'https://artificialanalysis.ai/leaderboards/models';
+      extConfidence = 'high';
+    } else if (mdHit?.releaseDate) {
+      extDate = mdHit.releaseDate;
+      source = 'models_dev';
+      sourceLabel = `models.dev (${mdHit.provider}/${mdHit.id})`;
+      evidenceUrl = 'https://models.dev/';
+      extConfidence = 'high';
+    } else if (orHit?.createdDate) {
+      extDate = orHit.createdDate;
+      source = 'openrouter';
+      sourceLabel = `OpenRouter (${orHit.id})`;
+      evidenceUrl = orHit.id ? `https://openrouter.ai/${orHit.id}` : undefined;
+      extConfidence = 'medium';
+    } else if (fullDateHint?.precision === 'ymd' && fullDateHint.iso) {
+      extDate = fullDateHint.iso;
+      source = 'provider_rule';
+      sourceLabel = nameDateHint ? 'Modellname/API-ID' : 'API-Modellname';
+      extConfidence = 'high';
+    }
 
     if (!extDate) {
-      if (!currentIso) {
-        unresolved.push(row);
-      } else {
+      const ymHint =
+        nameDateHint?.precision === 'ym'
+          ? nameDateHint
+          : fullDateHint?.precision === 'ym'
+            ? fullDateHint
+            : null;
+      if (ymHint?.ym) {
+        const proposedYmDate = `${ymHint.ym}-01`;
+        const hintOriginDe = nameDateHint ? 'Modellnamen' : 'API-Modellnamen';
+        const hintOriginEn = nameDateHint ? 'model name' : 'API model ID';
+        if (!currentIso) {
+          items.push({
+            sheetRowNumber: row.sheetRowNumber,
+            displayName: row.displayName,
+            currentValue: currentRaw,
+            proposedValue: proposedYmDate,
+            status: 'missing',
+            confidence: 'medium',
+            source: 'provider_rule',
+            reasonDe: `Monat/Jahr aus ${hintOriginDe} abgeleitet (${ymHint.ym}).`,
+            reasonEn: `Month/year derived from ${hintOriginEn} (${ymHint.ym}).`,
+          });
+        } else if (doesDateMatchHint(currentIso, ymHint)) {
+          items.push({
+            sheetRowNumber: row.sheetRowNumber,
+            displayName: row.displayName,
+            currentValue: currentRaw,
+            proposedValue: currentRaw,
+            status: 'unchanged',
+            confidence: 'medium',
+            source: 'provider_rule',
+            reasonDe: `Vorhandenes Datum passt zu ${ymHint.ym} im ${hintOriginDe}.`,
+            reasonEn: `Existing date matches ${ymHint.ym} in ${hintOriginEn}.`,
+          });
+        } else {
+          items.push({
+            sheetRowNumber: row.sheetRowNumber,
+            displayName: row.displayName,
+            currentValue: currentRaw,
+            proposedValue: proposedYmDate,
+            status: 'changed',
+            confidence: 'medium',
+            source: 'provider_rule',
+            reasonDe: `Vorhandenes Datum (${currentIso}) widerspricht ${ymHint.ym} im ${hintOriginDe}.`,
+            reasonEn: `Existing date (${currentIso}) conflicts with ${ymHint.ym} in ${hintOriginEn}.`,
+          });
+        }
+        continue;
+      }
+
+      if (nameDateHint) {
+        const hintText = formatDateHintLabel(nameDateHint);
+        if (currentIso) {
+          if (doesDateMatchHint(currentIso, nameDateHint)) {
+            items.push({
+              sheetRowNumber: row.sheetRowNumber,
+              displayName: row.displayName,
+              currentValue: currentRaw,
+              proposedValue: currentRaw,
+              status: 'unchanged',
+              confidence: 'medium',
+              source: 'provider_rule',
+              reasonDe: `Vorhandenes Datum passt zum Hinweis (${hintText}) im Modellnamen.`,
+              reasonEn: `Existing date matches hint (${hintText}) in model name.`,
+            });
+          } else if (nameDateHint.precision === 'md' && nameDateHint.md) {
+            const candidateIso = parseIsoDateFlexible(`${currentIso.slice(0, 4)}-${nameDateHint.md}`);
+            if (candidateIso) {
+              items.push({
+                sheetRowNumber: row.sheetRowNumber,
+                displayName: row.displayName,
+                currentValue: currentRaw,
+                proposedValue: candidateIso,
+                status: 'changed',
+                confidence: 'medium',
+                source: 'provider_rule',
+                reasonDe: `Vorhandenes Datum (${currentIso}) widerspricht MM-DD-Hinweis (${nameDateHint.md}) im Modellnamen.`,
+                reasonEn: `Existing date (${currentIso}) conflicts with MM-DD hint (${nameDateHint.md}) in model name.`,
+              });
+            } else {
+              items.push({
+                sheetRowNumber: row.sheetRowNumber,
+                displayName: row.displayName,
+                currentValue: currentRaw,
+                proposedValue: '',
+                status: 'unverified',
+                confidence: 'low',
+                source: 'provider_rule',
+                reasonDe: `Vorhandenes Datum (${currentIso}) widerspricht Hinweis (${hintText}) im Modellnamen.`,
+                reasonEn: `Existing date (${currentIso}) conflicts with hint (${hintText}) in model name.`,
+              });
+            }
+          } else {
+            items.push({
+              sheetRowNumber: row.sheetRowNumber,
+              displayName: row.displayName,
+              currentValue: currentRaw,
+              proposedValue: '',
+              status: 'unverified',
+              confidence: 'low',
+              source: 'provider_rule',
+              reasonDe: `Vorhandenes Datum (${currentIso}) widerspricht Hinweis (${hintText}) im Modellnamen.`,
+              reasonEn: `Existing date (${currentIso}) conflicts with hint (${hintText}) in model name.`,
+            });
+          }
+        } else {
+          items.push({
+            sheetRowNumber: row.sheetRowNumber,
+            displayName: row.displayName,
+            currentValue: currentRaw,
+            proposedValue: '',
+            status: 'unverified',
+            confidence: 'low',
+            source: 'provider_rule',
+            reasonDe: `Teil-Datumshinweis (${hintText}) im Modellnamen, aber ohne Jahr/vollständiges Datum auf aa.ai, models.dev oder OpenRouter.`,
+            reasonEn: `Partial date hint (${hintText}) in model name, but no full date found on aa.ai, models.dev, or OpenRouter.`,
+          });
+        }
+        continue;
+      }
+
+      if (currentIso) {
         items.push({
           sheetRowNumber: row.sheetRowNumber,
           displayName: row.displayName,
@@ -468,13 +550,25 @@ async function auditReleaseDates(
           proposedValue: currentIso,
           status: 'unchanged',
           confidence: 'low',
-          source: aaMatched ? 'aa_leaderboard' : 'models_dev',
-          reasonDe: aaMatched
-            ? 'In AA gefunden; kein externes Datum in models.dev/OpenRouter abweichend.'
-            : 'Vorhandenes Datum formal gültig; kein Treffer in models.dev/OpenRouter.',
-          reasonEn: aaMatched
-            ? 'Matched in AA; no differing external date in models.dev/OpenRouter.'
-            : 'Existing date is valid; no match in models.dev/OpenRouter.',
+          source: aaMatch ? 'aa_leaderboard' : 'models_dev',
+          reasonDe: aaMatch
+            ? 'Vorhandenes Datum formal gültig; kein Release-Datum auf aa.ai, models.dev oder OpenRouter.'
+            : 'Vorhandenes Datum formal gültig; kein Treffer auf aa.ai, models.dev oder OpenRouter.',
+          reasonEn: aaMatch
+            ? 'Existing date is valid; no release date found on aa.ai, models.dev, or OpenRouter.'
+            : 'Existing date is valid; no match on aa.ai, models.dev, or OpenRouter.',
+        });
+      } else {
+        items.push({
+          sheetRowNumber: row.sheetRowNumber,
+          displayName: row.displayName,
+          currentValue: currentRaw,
+          proposedValue: '',
+          status: 'unverified',
+          confidence: 'low',
+          source: aaMatch ? 'aa_leaderboard' : 'models_dev',
+          reasonDe: 'Kein verifiziertes Release-Datum auf aa.ai, models.dev oder OpenRouter gefunden.',
+          reasonEn: 'No verified release date found on aa.ai, models.dev, or OpenRouter.',
         });
       }
       continue;
@@ -487,11 +581,11 @@ async function auditReleaseDates(
         currentValue: currentRaw,
         proposedValue: extDate,
         status: 'missing',
-        confidence: mdHit?.releaseDate ? 'high' : 'medium',
+        confidence: extConfidence,
         source,
         evidenceUrl,
-        reasonDe: `Release-Datum aus ${mdHit?.releaseDate ? `models.dev (${mdHit.provider}/${mdHit.id})` : `OpenRouter (${orHit?.id})`}.`,
-        reasonEn: `Release date from ${mdHit?.releaseDate ? `models.dev (${mdHit.provider}/${mdHit.id})` : `OpenRouter (${orHit?.id})`}.`,
+        reasonDe: `Release-Datum aus ${sourceLabel}.`,
+        reasonEn: `Release date from ${sourceLabel}.`,
       });
       continue;
     }
@@ -509,12 +603,12 @@ async function auditReleaseDates(
         evidenceUrl,
         reasonDe:
           diffDays === 0
-            ? 'Datum stimmt exakt mit externer Quelle überein.'
-            : `Abweichung nur ${diffDays} Tag(e) (${extDate}) – innerhalb der Toleranz.`,
+            ? `Datum stimmt exakt mit ${sourceLabel} überein.`
+            : `Abweichung nur ${diffDays} Tag(e) vs. ${sourceLabel} (${extDate}) – innerhalb der Toleranz.`,
         reasonEn:
           diffDays === 0
-            ? 'Date matches external source exactly.'
-            : `Only ${diffDays} day(s) apart (${extDate}) – within tolerance.`,
+            ? `Date matches ${sourceLabel} exactly.`
+            : `Only ${diffDays} day(s) apart vs ${sourceLabel} (${extDate}) – within tolerance.`,
       });
     } else {
       items.push({
@@ -523,280 +617,20 @@ async function auditReleaseDates(
         currentValue: currentRaw,
         proposedValue: extDate,
         status: 'changed',
-        confidence: mdHit?.releaseDate ? 'high' : 'medium',
+        confidence: extConfidence,
         source,
         evidenceUrl,
-        reasonDe: `Abweichung ${diffDays} Tage gegenüber ${mdHit?.releaseDate ? 'models.dev' : 'OpenRouter'} (${extDate}).`,
-        reasonEn: `${diffDays}-day mismatch vs ${mdHit?.releaseDate ? 'models.dev' : 'OpenRouter'} (${extDate}).`,
-      });
-    }
-  }
-
-  let usedGemini = false;
-  if (unresolved.length > 0 && getOptionalGeminiClient()) {
-    for (let i = 0; i < unresolved.length; i += GEMINI_BATCH_SIZE) {
-      const batch = unresolved.slice(i, i + GEMINI_BATCH_SIZE);
-      const prompt = [
-        'Return ONLY valid JSON: {"items":[{"sheetRowNumber":number,"releaseDate":"YYYY-MM-DD"|"","confidence":"high"|"medium"|"low","reasonDe":"...","reasonEn":"..."}]}',
-        'For each AI model below, provide its official public release date (YYYY-MM-DD) ONLY if you are confident. Otherwise return empty string "".',
-        'Rows:',
-        JSON.stringify(
-          batch.map((r) => ({
-            sheetRowNumber: r.sheetRowNumber,
-            displayName: r.displayName,
-            companyName: r.companyName || '',
-          }))
-        ),
-      ].join('\n');
-      if (deadlineMs - Date.now() < MIN_REMAINING_FOR_BATCH_MS) {
-        for (const row of unresolved.slice(i)) {
-          items.push({
-            sheetRowNumber: row.sheetRowNumber,
-            displayName: row.displayName,
-            currentValue: (row.currentValue || '').trim(),
-            proposedValue: '',
-            status: 'unverified',
-            confidence: 'low',
-            source: 'gemini_llm',
-            reasonDe: 'Zeitlimit für KI-Prüfung erreicht – bitte erneut versuchen.',
-            reasonEn: 'Time budget reached for AI lookup — please retry.',
-          });
-        }
-        break;
-      }
-      const gem = await runGeminiBatch<{
-        sheetRowNumber: number;
-        releaseDate?: string;
-        confidence?: string;
-        reasonDe?: string;
-        reasonEn?: string;
-      }>(prompt, batch.length, deadlineMs);
-      if (gem.size > 0) usedGemini = true;
-      for (const row of batch) {
-        const hit = gem.get(row.sheetRowNumber);
-        const iso = parseIsoDateFlexible(String(hit?.releaseDate || ''));
-        if (iso) {
-          items.push({
-            sheetRowNumber: row.sheetRowNumber,
-            displayName: row.displayName,
-            currentValue: (row.currentValue || '').trim(),
-            proposedValue: iso,
-            status: 'missing',
-            confidence:
-              hit?.confidence === 'high' || hit?.confidence === 'medium' ? hit.confidence : 'low',
-            source: 'gemini_llm',
-            reasonDe: String(hit?.reasonDe || 'KI-Schätzung ohne Katalogtreffer.'),
-            reasonEn: String(hit?.reasonEn || 'AI estimate without catalog match.'),
-          });
-        } else {
-          items.push({
-            sheetRowNumber: row.sheetRowNumber,
-            displayName: row.displayName,
-            currentValue: (row.currentValue || '').trim(),
-            proposedValue: '',
-            status: 'unverified',
-            confidence: 'low',
-            source: 'gemini_llm',
-            reasonDe: 'Kein verifiziertes Release-Datum gefunden.',
-            reasonEn: 'No verified release date found.',
-          });
-        }
-      }
-    }
-  } else {
-    for (const row of unresolved) {
-      items.push({
-        sheetRowNumber: row.sheetRowNumber,
-        displayName: row.displayName,
-        currentValue: (row.currentValue || '').trim(),
-        proposedValue: '',
-        status: 'unverified',
-        confidence: 'low',
-        source: 'models_dev',
-        reasonDe: 'Kein Treffer in models.dev oder OpenRouter.',
-        reasonEn: 'No match in models.dev or OpenRouter.',
+        reasonDe: `Abweichung ${diffDays} Tage gegenüber ${sourceLabel} (${extDate}).`,
+        reasonEn: `${diffDays}-day mismatch vs ${sourceLabel} (${extDate}).`,
       });
     }
   }
 
   items.sort((a, b) => a.sheetRowNumber - b.sheetRowNumber);
-  return buildResponse('release_date', items, usedGemini);
+  return buildResponse('release_date', items, false);
 }
 
-// ---------- 2. AA Model Name Audit ----------
-function tokenizeModelName(raw: string): string[] {
-  return stripEmojiAndFlags(raw)
-    .toLowerCase()
-    .replace(/[^a-z0-9.]+/g, ' ')
-    .split(/\s+/)
-    .filter((t) => t.length > 0 && !['the', 'preview', 'reasoning', 'non'].includes(t));
-}
-
-function tokenJaccard(a: string, b: string): number {
-  const sa = new Set(tokenizeModelName(a));
-  const sb = new Set(tokenizeModelName(b));
-  if (sa.size === 0 || sb.size === 0) return 0;
-  let inter = 0;
-  for (const t of sa) {
-    if (sb.has(t)) inter += 1;
-  }
-  return inter / (sa.size + sb.size - inter);
-}
-
-async function auditAaModelNames(
-  rows: MetadataAuditInputRow[]
-): Promise<MetadataAuditResponse> {
-  const [aaModels, catalog] = await Promise.all([getAaModelsSafe(), getExternalCatalogs()]);
-  const { topVariants: winners } = selectHighestReasoningVariantPerRelease(aaModels);
-  const aaExactLower = new Map<string, AaLeaderboardModel>();
-  const aaByKey = new Map<string, AaLeaderboardModel>();
-
-  // Index highest-reasoning winners first so canonical names are preferred
-  for (const m of [...winners, ...aaModels]) {
-    const exact = m.name.trim().toLowerCase();
-    if (!aaExactLower.has(exact)) aaExactLower.set(exact, m);
-    for (const k of buildLookupKeys([m.name, m.shortName, m.releaseName])) {
-      if (!aaByKey.has(k)) aaByKey.set(k, m);
-    }
-  }
-
-  const sheetUsageCounts = new Map<string, number>();
-  for (const row of rows) {
-    const cur = (row.currentValue || '').trim().toLowerCase();
-    if (cur) sheetUsageCounts.set(cur, (sheetUsageCounts.get(cur) || 0) + 1);
-  }
-
-  const items: MetadataAuditItem[] = [];
-  for (const row of rows) {
-    const cur = (row.currentValue || '').trim();
-    const curLower = cur.toLowerCase();
-    const exactHit = curLower ? aaExactLower.get(curLower) : undefined;
-    const isDuplicate = curLower ? (sheetUsageCounts.get(curLower) || 0) > 1 : false;
-
-    if (exactHit && !isDuplicate) {
-      items.push({
-        sheetRowNumber: row.sheetRowNumber,
-        displayName: row.displayName,
-        currentValue: cur,
-        proposedValue: cur,
-        status: 'unchanged',
-        confidence: 'high',
-        source: 'aa_leaderboard',
-        evidenceUrl: 'https://artificialanalysis.ai/leaderboards/models',
-        reasonDe: 'Exakter Treffer im Live-AA-Leaderboard.',
-        reasonEn: 'Exact match in live AA leaderboard.',
-      });
-      continue;
-    }
-
-    // Try normalized key match against AA leaderboard
-    let candidate: AaLeaderboardModel | null = null;
-    let bestScore = 0;
-    for (const k of buildLookupKeys([cur, row.displayName, row.apiModelName])) {
-      const hit = aaByKey.get(k);
-      if (hit) {
-        candidate = hit;
-        bestScore = 1;
-        break;
-      }
-    }
-
-    if (!candidate && winners.length > 0) {
-      const targetName = cur || row.displayName;
-      for (const m of winners) {
-        const score = Math.max(
-          tokenJaccard(targetName, m.name),
-          tokenJaccard(row.displayName, m.releaseName || m.name)
-        );
-        if (score > bestScore && score >= 0.72) {
-          bestScore = score;
-          candidate = m;
-        }
-      }
-    }
-
-    if (candidate) {
-      const isSame = cur === candidate.name;
-      if (isSame && isDuplicate) {
-        items.push({
-          sheetRowNumber: row.sheetRowNumber,
-          displayName: row.displayName,
-          currentValue: cur,
-          proposedValue: cur,
-          status: 'changed',
-          confidence: 'medium',
-          source: 'aa_leaderboard',
-          evidenceUrl: 'https://artificialanalysis.ai/leaderboards/models',
-          reasonDe: `Doppelt im Sheet vergeben (${sheetUsageCounts.get(curLower)}×). Bitte Variante prüfen.`,
-          reasonEn: `Duplicate in Sheet (${sheetUsageCounts.get(curLower)}×). Please verify variant.`,
-        });
-      } else if (isSame) {
-        items.push({
-          sheetRowNumber: row.sheetRowNumber,
-          displayName: row.displayName,
-          currentValue: cur,
-          proposedValue: cur,
-          status: 'unchanged',
-          confidence: 'high',
-          source: 'aa_leaderboard',
-          evidenceUrl: 'https://artificialanalysis.ai/leaderboards/models',
-          reasonDe: 'Exakter Treffer im Live-AA-Leaderboard.',
-          reasonEn: 'Exact match in live AA leaderboard.',
-        });
-      } else {
-        items.push({
-          sheetRowNumber: row.sheetRowNumber,
-          displayName: row.displayName,
-          currentValue: cur,
-          proposedValue: candidate.name,
-          status: cur ? 'changed' : 'missing',
-          confidence: bestScore >= 0.99 ? 'high' : 'medium',
-          source: 'aa_leaderboard',
-          evidenceUrl: 'https://artificialanalysis.ai/leaderboards/models',
-          reasonDe:
-            bestScore >= 0.99
-              ? `AA-Name normalisiert gefunden (${candidate.creator || 'AA'}).`
-              : `Ähnlicher AA-Name (${Math.round(bestScore * 100)} % Überdeckung).`,
-          reasonEn:
-            bestScore >= 0.99
-              ? `Normalized AA match (${candidate.creator || 'AA'}).`
-              : `Similar AA name (${Math.round(bestScore * 100)}% overlap).`,
-        });
-      }
-      continue;
-    }
-
-    const mdHit = lookupModelsDev(row, catalog.modelsDevByKey);
-    const orHit = lookupOpenRouter(row, catalog);
-    const contextSource: MetadataAuditSource = mdHit
-      ? 'models_dev'
-      : orHit
-      ? 'openrouter'
-      : 'aa_leaderboard';
-
-    items.push({
-      sheetRowNumber: row.sheetRowNumber,
-      displayName: row.displayName,
-      currentValue: cur,
-      proposedValue: cur,
-      status: cur ? 'unchanged' : 'unverified',
-      confidence: 'low',
-      source: contextSource,
-      evidenceUrl: orHit ? `https://openrouter.ai/${orHit.id}` : undefined,
-      reasonDe: cur
-        ? `Kein Live-AA-Treffer (evtl. deprecated oder nicht gelistet)${mdHit ? ` · models.dev: ${mdHit.id}` : orHit ? ` · OpenRouter: ${orHit.id}` : ''}.`
-        : `Fehlt und nicht im Live-AA-Leaderboard gefunden${mdHit ? ` · models.dev: ${mdHit.id}` : orHit ? ` · OpenRouter: ${orHit.id}` : ''}.`,
-      reasonEn: cur
-        ? `Not found in live AA (possibly deprecated or unlisted)${mdHit ? ` · models.dev: ${mdHit.id}` : orHit ? ` · OpenRouter: ${orHit.id}` : ''}.`
-        : `Missing and not found in live AA leaderboard${mdHit ? ` · models.dev: ${mdHit.id}` : orHit ? ` · OpenRouter: ${orHit.id}` : ''}.`,
-    });
-  }
-
-  items.sort((a, b) => a.sheetRowNumber - b.sheetRowNumber);
-  return buildResponse('aa_model_name', items, false);
-}
-
-// ---------- 3. API Link Audit ----------
+// ---------- 2. API Link Audit ----------
 const OFFICIAL_API_KEY_URLS: Array<{ patterns: RegExp[]; url: string; label: string }> = [
   { patterns: [/^openai$/i], url: 'https://platform.openai.com/api-keys', label: 'OpenAI Platform' },
   { patterns: [/^anthropic$/i], url: 'https://platform.claude.com/keys/api-keys', label: 'Anthropic Console' },
@@ -848,9 +682,9 @@ function matchOfficialApiUrl(company: string, displayName: string): { url: strin
 
 async function auditApiLinks(
   rows: MetadataAuditInputRow[],
-  deadlineMs: number
+  preloadedCatalog?: SharedExternalCatalog
 ): Promise<MetadataAuditResponse> {
-  const catalog = await getExternalCatalogs();
+  const catalog = preloadedCatalog ?? (await getSharedExternalCatalogs());
   const items: MetadataAuditItem[] = [];
   const unresolved: MetadataAuditInputRow[] = [];
 
@@ -873,9 +707,11 @@ async function auditApiLinks(
       continue;
     }
 
-    const orHit = lookupOpenRouter(row, catalog);
+    const nameDateHint = getRowNameDateHint(row);
+    const fullDateHint = getRowFullDateHint(row);
+    const orHit = lookupOpenRouter(row, catalog, { nameDateHint, fullDateHint });
     const official = matchOfficialApiUrl(row.companyName || '', row.displayName);
-    const mdHit = lookupModelsDev(row, catalog.modelsDevByKey);
+    const mdHit = lookupModelsDev(row, catalog, { nameDateHint, fullDateHint });
 
     if (official && (!orHit || !orHit.huggingFaceId)) {
       items.push({
@@ -965,98 +801,22 @@ async function auditApiLinks(
     unresolved.push(row);
   }
 
-  let usedGemini = false;
-  if (unresolved.length > 0 && getOptionalGeminiClient()) {
-    for (let i = 0; i < unresolved.length; i += GEMINI_BATCH_SIZE) {
-      const batch = unresolved.slice(i, i + GEMINI_BATCH_SIZE);
-      const prompt = [
-        'Return ONLY valid JSON: {"items":[{"sheetRowNumber":number,"apiLink":"https://..."|"","confidence":"high"|"medium"|"low","reasonDe":"...","reasonEn":"..."}]}',
-        'For each AI model below, suggest its official API key console URL or official Hugging Face model repo URL ONLY if confident. Otherwise return "".',
-        'Rows:',
-        JSON.stringify(
-          batch.map((r) => ({
-            sheetRowNumber: r.sheetRowNumber,
-            displayName: r.displayName,
-            companyName: r.companyName || '',
-            openWeights: r.openWeights || '',
-          }))
-        ),
-      ].join('\n');
-      if (deadlineMs - Date.now() < MIN_REMAINING_FOR_BATCH_MS) {
-        for (const row of unresolved.slice(i)) {
-          items.push({
-            sheetRowNumber: row.sheetRowNumber,
-            displayName: row.displayName,
-            currentValue: (row.currentValue || '').trim(),
-            proposedValue: '',
-            status: 'unverified',
-            confidence: 'low',
-            source: 'gemini_llm',
-            reasonDe: 'Zeitlimit für KI-Prüfung erreicht – bitte erneut versuchen.',
-            reasonEn: 'Time budget reached for AI lookup — please retry.',
-          });
-        }
-        break;
-      }
-      const gem = await runGeminiBatch<{
-        sheetRowNumber: number;
-        apiLink?: string;
-        confidence?: string;
-        reasonDe?: string;
-        reasonEn?: string;
-      }>(prompt, batch.length, deadlineMs);
-      if (gem.size > 0) usedGemini = true;
-      for (const row of batch) {
-        const cur = (row.currentValue || '').trim();
-        const hit = gem.get(row.sheetRowNumber);
-        const safeUrl = sanitizeHttpUrl(hit?.apiLink || '', '');
-        if (safeUrl) {
-          items.push({
-            sheetRowNumber: row.sheetRowNumber,
-            displayName: row.displayName,
-            currentValue: cur,
-            proposedValue: safeUrl,
-            status: cur ? 'changed' : 'missing',
-            confidence:
-              hit?.confidence === 'high' || hit?.confidence === 'medium' ? hit.confidence : 'low',
-            source: 'gemini_llm',
-            evidenceUrl: safeUrl,
-            reasonDe: String(hit?.reasonDe || 'KI-Vorschlag (bitte URL kurz prüfen).'),
-            reasonEn: String(hit?.reasonEn || 'AI suggestion (please verify URL).'),
-          });
-        } else {
-          items.push({
-            sheetRowNumber: row.sheetRowNumber,
-            displayName: row.displayName,
-            currentValue: cur,
-            proposedValue: '',
-            status: 'unverified',
-            confidence: 'low',
-            source: 'gemini_llm',
-            reasonDe: 'Kein verifizierter API- oder Repo-Link gefunden.',
-            reasonEn: 'No verified API or repo link found.',
-          });
-        }
-      }
-    }
-  } else {
-    for (const row of unresolved) {
-      items.push({
-        sheetRowNumber: row.sheetRowNumber,
-        displayName: row.displayName,
-        currentValue: (row.currentValue || '').trim(),
-        proposedValue: '',
-        status: 'unverified',
-        confidence: 'low',
-        source: 'provider_rule',
-        reasonDe: 'Kein API-Link in Regeln, OpenRouter oder models.dev gefunden.',
-        reasonEn: 'No API link found in rules, OpenRouter, or models.dev.',
-      });
-    }
+  for (const row of unresolved) {
+    items.push({
+      sheetRowNumber: row.sheetRowNumber,
+      displayName: row.displayName,
+      currentValue: (row.currentValue || '').trim(),
+      proposedValue: '',
+      status: 'unverified',
+      confidence: 'low',
+      source: 'provider_rule',
+      reasonDe: 'Kein API-Link in Regeln, OpenRouter oder models.dev gefunden.',
+      reasonEn: 'No API link found in rules, OpenRouter, or models.dev.',
+    });
   }
 
   items.sort((a, b) => a.sheetRowNumber - b.sheetRowNumber);
-  return buildResponse('api_link', items, usedGemini);
+  return buildResponse('api_link', items, false);
 }
 
 // ---------- 4. Model Creator Audit ----------
@@ -1122,9 +882,9 @@ function canonicalizeViaLookup(raw: string, lookupByLower: Map<string, string>):
 async function auditModelCreators(
   rows: MetadataAuditInputRow[],
   lookupCompanies: string[],
-  deadlineMs: number
+  preloadedCatalog?: SharedExternalCatalog
 ): Promise<MetadataAuditResponse> {
-  const catalog = await getExternalCatalogs();
+  const catalog = preloadedCatalog ?? (await getSharedExternalCatalogs());
   const lookupByLower = new Map<string, string>();
   for (const c of lookupCompanies) {
     const t = (c || '').trim();
@@ -1201,8 +961,10 @@ async function auditModelCreators(
     }
 
     // Empty creator: derive from OpenRouter prefix, models.dev provider, or Gemini
-    const orHit = lookupOpenRouter(row, catalog);
-    const mdHit = lookupModelsDev(row, catalog.modelsDevByKey);
+    const nameDateHint = getRowNameDateHint(row);
+    const fullDateHint = getRowFullDateHint(row);
+    const orHit = lookupOpenRouter(row, catalog, { nameDateHint, fullDateHint });
+    const mdHit = lookupModelsDev(row, catalog, { nameDateHint, fullDateHint });
 
     if (orHit?.providerPrefix && PROVIDER_PREFIX_TO_CREATOR[orHit.providerPrefix]) {
       const prop = canonicalizeViaLookup(
@@ -1247,98 +1009,22 @@ async function auditModelCreators(
     unresolved.push(row);
   }
 
-  let usedGemini = false;
-  if (unresolved.length > 0 && getOptionalGeminiClient()) {
-    for (let i = 0; i < unresolved.length; i += GEMINI_BATCH_SIZE) {
-      const batch = unresolved.slice(i, i + GEMINI_BATCH_SIZE);
-      const prompt = [
-        'Return ONLY valid JSON: {"items":[{"sheetRowNumber":number,"creator":"string","confidence":"high"|"medium"|"low","reasonDe":"...","reasonEn":"..."}]}',
-        'Identify the official model creator/company for each model. Prefer one of these existing Sheet Company labels when applicable:',
-        JSON.stringify(lookupCompanies.slice(0, 80)),
-        'Rows:',
-        JSON.stringify(
-          batch.map((r) => ({
-            sheetRowNumber: r.sheetRowNumber,
-            displayName: r.displayName,
-            apiModelName: r.apiModelName || '',
-            aaModelName: r.aaModelName || '',
-          }))
-        ),
-      ].join('\n');
-      if (deadlineMs - Date.now() < MIN_REMAINING_FOR_BATCH_MS) {
-        for (const row of unresolved.slice(i)) {
-          items.push({
-            sheetRowNumber: row.sheetRowNumber,
-            displayName: row.displayName,
-            currentValue: '',
-            proposedValue: '',
-            status: 'unverified',
-            confidence: 'low',
-            source: 'gemini_llm',
-            reasonDe: 'Zeitlimit für KI-Prüfung erreicht – bitte erneut versuchen.',
-            reasonEn: 'Time budget reached for AI lookup — please retry.',
-          });
-        }
-        break;
-      }
-      const gem = await runGeminiBatch<{
-        sheetRowNumber: number;
-        creator?: string;
-        confidence?: string;
-        reasonDe?: string;
-        reasonEn?: string;
-      }>(prompt, batch.length, deadlineMs);
-      if (gem.size > 0) usedGemini = true;
-      for (const row of batch) {
-        const hit = gem.get(row.sheetRowNumber);
-        const rawCreator = String(hit?.creator || '').trim();
-        if (rawCreator) {
-          const canon = canonicalizeViaLookup(rawCreator, lookupByLower);
-          items.push({
-            sheetRowNumber: row.sheetRowNumber,
-            displayName: row.displayName,
-            currentValue: '',
-            proposedValue: canon,
-            status: 'missing',
-            confidence:
-              hit?.confidence === 'high' || hit?.confidence === 'medium' ? hit.confidence : 'low',
-            source: 'gemini_llm',
-            reasonDe: String(hit?.reasonDe || 'KI-Zuordnung anhand des Modellnamens.'),
-            reasonEn: String(hit?.reasonEn || 'AI attribution from model name.'),
-          });
-        } else {
-          items.push({
-            sheetRowNumber: row.sheetRowNumber,
-            displayName: row.displayName,
-            currentValue: '',
-            proposedValue: '',
-            status: 'unverified',
-            confidence: 'low',
-            source: 'gemini_llm',
-            reasonDe: 'Kein eindeutiger Hersteller gefunden.',
-            reasonEn: 'No clear creator identified.',
-          });
-        }
-      }
-    }
-  } else {
-    for (const row of unresolved) {
-      items.push({
-        sheetRowNumber: row.sheetRowNumber,
-        displayName: row.displayName,
-        currentValue: '',
-        proposedValue: '',
-        status: 'unverified',
-        confidence: 'low',
-        source: 'sheet_lookup',
-        reasonDe: 'Kein Hersteller in OpenRouter/models.dev gefunden.',
-        reasonEn: 'No creator found in OpenRouter/models.dev.',
-      });
-    }
+  for (const row of unresolved) {
+    items.push({
+      sheetRowNumber: row.sheetRowNumber,
+      displayName: row.displayName,
+      currentValue: '',
+      proposedValue: '',
+      status: 'unverified',
+      confidence: 'low',
+      source: 'sheet_lookup',
+      reasonDe: 'Kein Hersteller in OpenRouter oder models.dev gefunden.',
+      reasonEn: 'No creator found in OpenRouter or models.dev.',
+    });
   }
 
   items.sort((a, b) => a.sheetRowNumber - b.sheetRowNumber);
-  return buildResponse('model_creator', items, usedGemini);
+  return buildResponse('model_creator', items, false);
 }
 
 export async function auditColumnMetadata(
@@ -1350,11 +1036,90 @@ export async function auditColumnMetadata(
   switch (kind) {
     case 'release_date':
       return auditReleaseDates(rows, deadlineMs);
-    case 'aa_model_name':
-      return auditAaModelNames(rows);
     case 'api_link':
-      return auditApiLinks(rows, deadlineMs);
+      return auditApiLinks(rows);
     case 'model_creator':
-      return auditModelCreators(rows, lookupCompanies, deadlineMs);
+      return auditModelCreators(rows, lookupCompanies);
   }
+}
+
+export async function auditBasicsCombined(
+  rows: BasicsAuditRequestRow[],
+  lookupCompanies: string[] = []
+): Promise<BasicsAuditResponse> {
+  const deadlineMs = Date.now() + METADATA_AUDIT_DEADLINE_MS;
+  const releaseRows: MetadataAuditInputRow[] = [];
+  const creatorRows: MetadataAuditInputRow[] = [];
+  const apiLinkRows: MetadataAuditInputRow[] = [];
+
+  for (const row of rows) {
+    const requested = Array.isArray(row.requestedKinds) ? row.requestedKinds : [];
+    const base = {
+      sheetRowNumber: row.sheetRowNumber,
+      displayName: row.displayName,
+      companyName: row.companyName,
+      releaseDate: row.releaseDate,
+      aaModelName: row.aaModelName,
+      apiModelName: row.apiModelName,
+      apiLink: row.apiLink,
+      chatLink: row.chatLink,
+      openWeights: row.openWeights,
+    };
+    if (requested.includes('release_date')) {
+      releaseRows.push({
+        ...base,
+        currentValue: row.currentReleaseDate ?? row.releaseDate ?? '',
+      });
+    }
+    if (requested.includes('model_creator')) {
+      creatorRows.push({
+        ...base,
+        currentValue: row.currentModelCreator ?? row.companyName ?? '',
+      });
+    }
+    if (requested.includes('api_link')) {
+      apiLinkRows.push({
+        ...base,
+        currentValue: row.currentApiLink ?? row.apiLink ?? '',
+      });
+    }
+  }
+
+  const [catalog, aaModels] = await Promise.all([
+    getSharedExternalCatalogs(),
+    releaseRows.length > 0 ? getAaModelsSafe() : Promise.resolve([] as AaLeaderboardModel[]),
+  ]);
+
+  const resultsByKind: Partial<Record<BasicsColumnKind, MetadataAuditResponse>> = {};
+  const tasks: Array<Promise<void>> = [];
+
+  if (releaseRows.length > 0) {
+    tasks.push(
+      auditReleaseDates(releaseRows, deadlineMs, { catalog, aaModels }).then((res) => {
+        resultsByKind.release_date = res;
+      })
+    );
+  }
+  if (creatorRows.length > 0) {
+    tasks.push(
+      auditModelCreators(creatorRows, lookupCompanies, catalog).then((res) => {
+        resultsByKind.model_creator = res;
+      })
+    );
+  }
+  if (apiLinkRows.length > 0) {
+    tasks.push(
+      auditApiLinks(apiLinkRows, catalog).then((res) => {
+        resultsByKind.api_link = res;
+      })
+    );
+  }
+
+  await Promise.all(tasks);
+
+  return {
+    checkedAt: new Date().toISOString(),
+    totalRows: rows.length,
+    resultsByKind,
+  };
 }

@@ -105,6 +105,7 @@ export async function requestArchitectureAudit(
   return runChunkedAudit({
     endpoint: '/api/architecture-audit/research',
     rows,
+    defaultBatchSize: 18,
     buildPayload: (batch) => ({ rows: batch }),
     mergeResponses: mergeArchitectureAuditResponses,
     options,

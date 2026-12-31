@@ -56,6 +56,8 @@ import { useAutoTheme } from './hooks/useAutoTheme';
 import { useSheetSyncAndAuth } from './hooks/useSheetSyncAndAuth';
 import { useBenchmarkFilters } from './hooks/useBenchmarkFilters';
 import { useAllMonitors } from './hooks/useAllMonitors';
+import { isGitHubPagesHost } from './services/pricingMonitorService';
+import { preloadGoogleAuth } from './services/googleAuthService';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { getPreferredScrollBehavior } from './utils/dateUtils';
 import { runClientCacheMaintenance } from './utils/clientCacheMaintenance';
@@ -300,8 +302,9 @@ export default function App() {
     }
   }, [activeTab]);
 
-  // Checker modal visibility
+  // Checker modal visibility & pending post-login auto Score check
   const [isPricingModalOpen, setIsPricingModalOpen] = useState<boolean>(false);
+  const [autoScoreCheckPending, setAutoScoreCheckPending] = useState<boolean>(false);
 
   // Live Google Sheets sync, fallback snapshot & OAuth
   const onSignedOutRef = useRef<() => void>(() => {});
@@ -807,13 +810,100 @@ export default function App() {
     void refreshData(undefined, undefined, true);
   }, [refreshData]);
 
+  const handlePrepareCheckerModal = useCallback(() => {
+    if (isGitHubPagesHost() || !monitors.apiAvailable || syncAuth.oauthAccessToken) return;
+    void preloadGoogleAuth().catch(() => {
+      // Non-fatal: clicking "Kosten" will still attempt sign-in and surface any error in the modal
+    });
+  }, [monitors.apiAvailable, syncAuth.oauthAccessToken]);
+
   const handleOpenCheckerModal = useCallback(() => {
     setIsPricingModalOpen(true);
-  }, []);
+    if (isGitHubPagesHost() || !monitors.apiAvailable) {
+      return;
+    }
+    if (!syncAuth.oauthAccessToken) {
+      if (!syncAuth.isSigningIn) {
+        setAutoScoreCheckPending(true);
+        void syncAuth.handleGoogleSignIn().then((ok) => {
+          if (!ok) {
+            setAutoScoreCheckPending(false);
+          }
+        });
+      }
+      return;
+    }
+    const needsScoreCheck =
+      !monitors.isAaDiffValidForSheet ||
+      !monitors.isIntegrityDiffValidForSheet ||
+      !monitors.isGdpxDiffValidForSheet ||
+      !monitors.isValsDiffValidForSheet ||
+      !monitors.isSimpleBenchDiffValidForSheet;
+    if (needsScoreCheck) {
+      setAutoScoreCheckPending(true);
+    }
+  }, [
+    monitors.apiAvailable,
+    monitors.isAaDiffValidForSheet,
+    monitors.isIntegrityDiffValidForSheet,
+    monitors.isGdpxDiffValidForSheet,
+    monitors.isValsDiffValidForSheet,
+    monitors.isSimpleBenchDiffValidForSheet,
+    syncAuth.oauthAccessToken,
+    syncAuth.isSigningIn,
+    syncAuth.handleGoogleSignIn,
+  ]);
 
   const handleCloseCheckerModal = useCallback(() => {
     setIsPricingModalOpen(false);
+    setAutoScoreCheckPending(false);
   }, []);
+
+  useEffect(() => {
+    if (
+      !isPricingModalOpen ||
+      !autoScoreCheckPending ||
+      isGitHubPagesHost() ||
+      !monitors.apiAvailable ||
+      !syncAuth.authUser ||
+      !syncAuth.oauthAccessToken ||
+      !syncAuth.isSheetsConnected ||
+      syncAuth.isSyncing
+    ) {
+      return;
+    }
+
+    setAutoScoreCheckPending(false);
+    const pendingChecks: Promise<unknown>[] = [];
+    if (!monitors.isCheckingAa) pendingChecks.push(monitors.handleRunAaCheck('manual'));
+    if (!monitors.isCheckingIntegrity)
+      pendingChecks.push(monitors.handleRunIntegrityCheck('manual'));
+    if (!monitors.isCheckingGdpx) pendingChecks.push(monitors.handleRunGdpxCheck('manual'));
+    if (!monitors.isCheckingVals) pendingChecks.push(monitors.handleRunValsCheck('manual'));
+    if (!monitors.isCheckingSimpleBench)
+      pendingChecks.push(monitors.handleRunSimpleBenchCheck('manual'));
+    if (pendingChecks.length > 0) {
+      void Promise.allSettled(pendingChecks);
+    }
+  }, [
+    isPricingModalOpen,
+    autoScoreCheckPending,
+    monitors.apiAvailable,
+    monitors.isCheckingAa,
+    monitors.isCheckingIntegrity,
+    monitors.isCheckingGdpx,
+    monitors.isCheckingVals,
+    monitors.isCheckingSimpleBench,
+    monitors.handleRunAaCheck,
+    monitors.handleRunIntegrityCheck,
+    monitors.handleRunGdpxCheck,
+    monitors.handleRunValsCheck,
+    monitors.handleRunSimpleBenchCheck,
+    syncAuth.authUser,
+    syncAuth.oauthAccessToken,
+    syncAuth.isSheetsConnected,
+    syncAuth.isSyncing,
+  ]);
 
   const navigateToGlossaryTerm = useCallback((termId: string = 'term-api') => {
     setHasVisitedLabsTab(true);
@@ -1056,6 +1146,7 @@ export default function App() {
         onCopyShareLink={handleCopyShareLink}
         shareCopied={shareCopied}
         onOpenCheckerModal={handleOpenCheckerModal}
+        onPrepareCheckerModal={handlePrepareCheckerModal}
         totalAlerts={monitors.totalAlerts}
         isAnyMonitorChecking={monitors.isAnyMonitorChecking}
         allSyncedOk={monitors.allSyncedOk}
@@ -1616,10 +1707,8 @@ export default function App() {
               labs={syncAuth.labs}
               accessToken={syncAuth.oauthAccessToken}
               authUser={syncAuth.authUser}
-              isSigningIn={syncAuth.isSigningIn}
               signInError={syncAuth.signInError}
               onClearSignInError={syncAuth.clearSignInError}
-              onSignIn={syncAuth.handleGoogleSignIn}
               onSignOut={syncAuth.handleGoogleSignOut}
               onSheetsAuthExpired={syncAuth.handleSheetsAuthExpired}
               activeSpreadsheetId={syncAuth.activeSpreadsheetId}

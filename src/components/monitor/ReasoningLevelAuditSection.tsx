@@ -4,7 +4,9 @@ import {
   Brain,
   ChevronDown,
   ChevronRight,
+  ExternalLink,
   Loader2,
+  Pencil,
   Save,
   ShieldCheck,
 } from 'lucide-react';
@@ -183,6 +185,8 @@ export const ReasoningLevelAuditSection: React.FC<ReasoningLevelAuditSectionProp
     const [selectedAaNameRows, setSelectedAaNameRows] = useState<Record<number, boolean>>({});
     const [includeAaNameSync, setIncludeAaNameSync] = useState(true);
     const [editedLevels, setEditedLevels] = useState<Record<number, ReasoningLevel>>({});
+    const [editedAaNames, setEditedAaNames] = useState<Record<number, string>>({});
+    const [editingAaRows, setEditingAaRows] = useState<Record<number, boolean>>({});
     const [filterTab, setFilterTab] = useState<FilterTab>('pending');
     const [isWriting, setIsWriting] = useState(false);
 
@@ -205,21 +209,33 @@ export const ReasoningLevelAuditSection: React.FC<ReasoningLevelAuditSectionProp
           const live = liveStateByRow.get(hit.sheetRowNumber)!;
           const effectiveLevel = editedLevels[hit.sheetRowNumber] ?? hit.reasoningLevel;
           const levelChanged = live.reasoning !== effectiveLevel;
+          const hasManualAaEdit = Object.prototype.hasOwnProperty.call(
+            editedAaNames,
+            hit.sheetRowNumber
+          );
+          const effectiveAaName = hasManualAaEdit
+            ? editedAaNames[hit.sheetRowNumber].trim()
+            : hit.aaNameNeedsUpdate && hit.suggestedAaModelName
+            ? hit.suggestedAaModelName.trim()
+            : '';
           const aaNameChanged =
             aaNameColIndex !== null &&
-            Boolean(hit.aaNameNeedsUpdate && hit.suggestedAaModelName) &&
-            live.aaName !== hit.suggestedAaModelName;
+            Boolean(effectiveAaName) &&
+            live.aaName !== effectiveAaName;
+          const isDuplicateAa = (hit.aaDuplicateCount ?? 0) > 1;
           return {
             hit,
             liveReasoning: live.reasoning,
             liveAaName: live.aaName,
             effectiveLevel,
+            effectiveAaName,
             levelChanged,
             aaNameChanged,
+            isDuplicateAa,
             isPending: levelChanged || aaNameChanged,
           };
         });
-    }, [auditReport, liveStateByRow, editedLevels, aaNameColIndex]);
+    }, [auditReport, liveStateByRow, editedLevels, editedAaNames, aaNameColIndex]);
 
     const pendingLevelCount = useMemo(
       () => itemsWithLiveState.filter((e) => e.levelChanged).length,
@@ -227,6 +243,10 @@ export const ReasoningLevelAuditSection: React.FC<ReasoningLevelAuditSectionProp
     );
     const pendingAaNameCount = useMemo(
       () => itemsWithLiveState.filter((e) => e.aaNameChanged).length,
+      [itemsWithLiveState]
+    );
+    const duplicateAaCount = useMemo(
+      () => itemsWithLiveState.filter((e) => e.isDuplicateAa).length,
       [itemsWithLiveState]
     );
     const reasoningCount = useMemo(
@@ -247,7 +267,7 @@ export const ReasoningLevelAuditSection: React.FC<ReasoningLevelAuditSectionProp
         case 'none':
           return itemsWithLiveState.filter((e) => e.effectiveLevel === 'None');
         case 'aa_name':
-          return itemsWithLiveState.filter((e) => e.aaNameChanged);
+          return itemsWithLiveState.filter((e) => e.aaNameChanged || e.isDuplicateAa);
         case 'all':
         default:
           return itemsWithLiveState;
@@ -282,6 +302,8 @@ export const ReasoningLevelAuditSection: React.FC<ReasoningLevelAuditSectionProp
         const result = await resolveReasoningFlagsApi(allRows);
         setAuditReport(result);
         setEditedLevels({});
+        setEditedAaNames({});
+        setEditingAaRows({});
         const nextSel: Record<number, boolean> = {};
         const nextAaSel: Record<number, boolean> = {};
         for (const hit of result.resolved) {
@@ -290,7 +312,13 @@ export const ReasoningLevelAuditSection: React.FC<ReasoningLevelAuditSectionProp
           if (live.reasoning !== hit.reasoningLevel) {
             nextSel[hit.sheetRowNumber] = true;
           }
-          if (hit.aaNameNeedsUpdate && hit.suggestedAaModelName && live.aaName !== hit.suggestedAaModelName) {
+          // Auto-select only exact/normalized AA matches; fuzzy matches require manual review
+          if (
+            hit.aaNameNeedsUpdate &&
+            hit.suggestedAaModelName &&
+            hit.aaNameMatchType !== 'fuzzy' &&
+            live.aaName !== hit.suggestedAaModelName
+          ) {
             nextAaSel[hit.sheetRowNumber] = true;
           }
         }
@@ -331,6 +359,14 @@ export const ReasoningLevelAuditSection: React.FC<ReasoningLevelAuditSectionProp
       setSelectedRows((prev) => ({ ...prev, [rowNum]: changed }));
     };
 
+    const handleAaNameChange = (rowNum: number, nextName: string) => {
+      setEditedAaNames((prev) => ({ ...prev, [rowNum]: nextName }));
+      const live = liveStateByRow.get(rowNum);
+      const trimmed = nextName.trim();
+      const changed = Boolean(trimmed) && (live?.aaName || '') !== trimmed;
+      setSelectedAaNameRows((prev) => ({ ...prev, [rowNum]: changed }));
+    };
+
     const handleWriteToSheet = async () => {
       if (!accessToken || !activeSpreadsheetId || reasoningColIndex === null || !reasoningColLetter) {
         return;
@@ -361,21 +397,21 @@ export const ReasoningLevelAuditSection: React.FC<ReasoningLevelAuditSectionProp
           });
         }
 
-        // Optionally write safe exact live-AA model names into colAaModelName
+        // Optionally write safe or manually edited AA model names into colAaModelName
         if (aaNameColLetter && selectedAaUpdates.length > 0) {
           for (const entry of selectedAaUpdates) {
-            if (!entry.hit.suggestedAaModelName) continue;
+            if (!entry.effectiveAaName) continue;
             updates.push({
               range: formatCellRange(
                 activeSheetTitle,
                 `${aaNameColLetter}${entry.hit.sheetRowNumber}`
               ),
-              value: entry.hit.suggestedAaModelName,
+              value: entry.effectiveAaName,
             });
           }
         }
 
-        await batchUpdateSheetCells(activeSpreadsheetId, updates, accessToken, 'USER_ENTERED');
+        await batchUpdateSheetCells(activeSpreadsheetId, updates, accessToken, 'RAW');
         await onRefreshFromSheets(activeSpreadsheetId);
 
         const partsDe: string[] = [];
@@ -487,11 +523,11 @@ export const ReasoningLevelAuditSection: React.FC<ReasoningLevelAuditSectionProp
             <CheckerSourcesBar
               lang={lang}
               sources={[
+                { label: 'Artificial Analysis', url: 'https://artificialanalysis.ai/' },
+                { label: 'GDPx', url: 'https://artificialanalysis.ai/' },
                 { label: 'models.dev', url: 'https://models.dev/' },
                 { label: 'OpenRouter API', url: 'https://openrouter.ai/models' },
                 { label: 'LiteLLM (GitHub)', url: 'https://github.com/BerriAI/litellm' },
-                { label: 'Artificial Analysis', url: 'https://artificialanalysis.ai/' },
-                { label: 'Gemini' },
               ]}
             />
             <div className="p-2.5 space-y-2.5 min-w-0 max-w-full overflow-hidden">
@@ -567,13 +603,13 @@ export const ReasoningLevelAuditSection: React.FC<ReasoningLevelAuditSectionProp
                           key: 'none',
                           label: `None (${noneCount})`,
                         },
-                        ...(pendingAaNameCount > 0
+                        ...(pendingAaNameCount > 0 || duplicateAaCount > 0
                           ? [
                               {
                                 key: 'aa_name' as FilterTab,
                                 label: isDe
-                                  ? `AA-Name (${pendingAaNameCount})`
-                                  : `AA Name (${pendingAaNameCount})`,
+                                  ? `AA-Name (${pendingAaNameCount}${duplicateAaCount > 0 ? ` · ${duplicateAaCount}× doppelt` : ''})`
+                                  : `AA Name (${pendingAaNameCount}${duplicateAaCount > 0 ? ` · ${duplicateAaCount} dup` : ''})`,
                               },
                             ]
                           : []),
@@ -677,13 +713,92 @@ export const ReasoningLevelAuditSection: React.FC<ReasoningLevelAuditSectionProp
                                 >
                                   {srcMeta.label}
                                 </span>
+                                {entry.isDuplicateAa && (
+                                  <span
+                                    title={
+                                      isDe
+                                        ? `AA-Name „${entry.liveAaName}“ ist ${entry.hit.aaDuplicateCount}× im Sheet vergeben.`
+                                        : `AA name "${entry.liveAaName}" is used ${entry.hit.aaDuplicateCount}× in the Sheet.`
+                                    }
+                                    className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300"
+                                  >
+                                    {isDe
+                                      ? `AA doppelt (${entry.hit.aaDuplicateCount}×)`
+                                      : `AA dup (${entry.hit.aaDuplicateCount}×)`}
+                                  </span>
+                                )}
+                                {aaNameColLetter && (
+                                  <button
+                                    type="button"
+                                    title={
+                                      isDe
+                                        ? `AA-Name (${aaNameColLetter}${rowNum}) manuell bearbeiten`
+                                        : `Edit AA name (${aaNameColLetter}${rowNum})`
+                                    }
+                                    onClick={() => {
+                                      setEditingAaRows((prev) => ({
+                                        ...prev,
+                                        [rowNum]: !prev[rowNum],
+                                      }));
+                                      if (!Object.prototype.hasOwnProperty.call(editedAaNames, rowNum)) {
+                                        setEditedAaNames((prev) => ({
+                                          ...prev,
+                                          [rowNum]:
+                                            entry.hit.suggestedAaModelName || entry.liveAaName,
+                                        }));
+                                      }
+                                    }}
+                                    className="inline-flex items-center gap-0.5 text-[10px] text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 cursor-pointer"
+                                  >
+                                    <Pencil className="w-3 h-3" />
+                                  </button>
+                                )}
                               </div>
                               <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
                                 {entry.hit.evidence}
                               </div>
 
-                              {entry.aaNameChanged && entry.hit.suggestedAaModelName && (
-                                <label className="mt-1 inline-flex flex-wrap items-center gap-1.5 text-[10px] bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 rounded px-1.5 py-0.5 text-indigo-900 dark:text-indigo-200 cursor-pointer">
+                              {entry.hit.aaContextHint && !entry.aaNameChanged && (
+                                <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5 flex items-center gap-1 truncate">
+                                  {entry.hit.aaContextUrl ? (
+                                    <a
+                                      href={entry.hit.aaContextUrl}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="inline-flex items-center gap-0.5 hover:text-indigo-500 hover:underline truncate"
+                                    >
+                                      <span className="truncate">{entry.hit.aaContextHint}</span>
+                                      <ExternalLink className="w-2.5 h-2.5 shrink-0" />
+                                    </a>
+                                  ) : (
+                                    <span className="truncate">{entry.hit.aaContextHint}</span>
+                                  )}
+                                </div>
+                              )}
+
+                              {editingAaRows[rowNum] && aaNameColLetter && (
+                                <div className="mt-1 flex items-center gap-1.5">
+                                  <span className="text-[10px] font-semibold text-indigo-700 dark:text-indigo-300 shrink-0">
+                                    {aaNameColLetter}:
+                                  </span>
+                                  <input
+                                    type="text"
+                                    value={editedAaNames[rowNum] ?? ''}
+                                    onChange={(e) => handleAaNameChange(rowNum, e.target.value)}
+                                    placeholder={isDe ? 'AA-Modellname eingeben…' : 'Enter AA model name…'}
+                                    className="flex-1 min-w-0 max-w-xs text-[11px] px-1.5 py-0.5 rounded border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                                  />
+                                </div>
+                              )}
+
+                              {entry.aaNameChanged && entry.effectiveAaName && !editingAaRows[rowNum] && (
+                                <label
+                                  className={`mt-1 inline-flex flex-wrap items-center gap-1.5 text-[10px] border rounded px-1.5 py-0.5 cursor-pointer ${
+                                    entry.hit.aaNameMatchType === 'fuzzy'
+                                      ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/60 text-amber-900 dark:text-amber-200'
+                                      : 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-800/60 text-indigo-900 dark:text-indigo-200'
+                                  }`}
+                                >
                                   <input
                                     type="checkbox"
                                     disabled={!includeAaNameSync}
@@ -704,8 +819,16 @@ export const ReasoningLevelAuditSection: React.FC<ReasoningLevelAuditSectionProp
                                   </span>
                                   <span>→</span>
                                   <span className="font-semibold break-all">
-                                    {entry.hit.suggestedAaModelName}
+                                    {entry.effectiveAaName}
                                   </span>
+                                  {entry.hit.aaNameMatchType === 'fuzzy' &&
+                                    typeof entry.hit.aaNameSimilarity === 'number' && (
+                                      <span className="px-1 rounded bg-amber-200/80 dark:bg-amber-900/60 font-bold">
+                                        {isDe
+                                          ? `~${entry.hit.aaNameSimilarity}% prüfen`
+                                          : `~${entry.hit.aaNameSimilarity}% verify`}
+                                      </span>
+                                    )}
                                 </label>
                               )}
                             </div>

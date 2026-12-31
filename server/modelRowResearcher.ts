@@ -2,6 +2,9 @@ import { Type } from '@google/genai';
 import {
   extractJsonObject,
   getOptionalGeminiClient as getGeminiClient,
+  isGeminiModelCoolingDown,
+  isGeminiRateLimitError,
+  markGeminiModelRateLimited,
   sanitizeHttpUrl,
 } from './utils/geminiPolicy.ts';
 import type {
@@ -439,6 +442,18 @@ function deriveAaModelSlugs(aaSlug: string | undefined, canonicalName: string): 
     if (clean && !out.includes(clean)) out.push(clean);
   };
   if (aaSlug) push(aaSlug);
+  const withoutEffortParens = canonicalName
+    .toLowerCase()
+    .replace(
+      /\(\s*(?:max|xhigh|high|medium|med|low|minimal|reasoning|non-reasoning|thinking|preview|prev|default)[^)]*\)/gi,
+      ' '
+    )
+    .replace(/[()]/g, ' ')
+    .replace(/[._/\s]+/g, '-')
+    .replace(/[^a-z0-9-]+/g, '')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+  if (withoutEffortParens) push(withoutEffortParens);
   const derived = canonicalName
     .toLowerCase()
     .replace(/\([^)]*\)/g, ' ')
@@ -447,7 +462,7 @@ function deriveAaModelSlugs(aaSlug: string | undefined, canonicalName: string): 
     .replace(/-+/g, '-')
     .replace(/^-|-$/g, '');
   if (derived) push(derived);
-  return out.slice(0, 2);
+  return out.slice(0, 3);
 }
 
 const aaFaqCache = new Map<
@@ -503,7 +518,7 @@ function extractAaFaqReleaseDateFromHtml(html: string): string | null {
   return null;
 }
 
-async function fetchArtificialAnalysisReleaseDate(
+export async function fetchArtificialAnalysisReleaseDate(
   aaSlug: string | undefined,
   canonicalName: string
 ): Promise<{ releaseDate: string | null; pageUrl: string | null }> {
@@ -2119,6 +2134,10 @@ ${contextLines}`;
 
     let lastErrMsg = '';
     for (const model of ['gemini-helium', 'gemini-4-hydrogen'] as const) {
+      if (isGeminiModelCoolingDown(model)) {
+        if (!lastErrMsg) lastErrMsg = '429 rate-limit cooldown';
+        continue;
+      }
       try {
         const res = await ai.models.generateContent({
           model,
@@ -2154,6 +2173,9 @@ ${contextLines}`;
           break;
         }
       } catch (err) {
+        if (isGeminiRateLimitError(err)) {
+          markGeminiModelRateLimited(model, err);
+        }
         lastErrMsg = err instanceof Error ? err.message : String(err);
       }
     }

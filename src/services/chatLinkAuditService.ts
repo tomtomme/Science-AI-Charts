@@ -43,6 +43,8 @@ function mergeChatLinkAuditResponses(parts: ChatLinkAuditResponse[]): ChatLinkAu
   };
 }
 
+export const CHAT_LINK_AUDIT_BATCH_SIZE = 15;
+
 export async function requestHistoricalChatLinkAudit(
   rows: ChatLinkAuditInputRow[],
   options?: AuditBatchOptions<ChatLinkAuditResponse>
@@ -50,6 +52,7 @@ export async function requestHistoricalChatLinkAudit(
   return runChunkedAudit({
     endpoint: '/api/chat-links-audit/research',
     rows,
+    defaultBatchSize: CHAT_LINK_AUDIT_BATCH_SIZE,
     buildPayload: (batch) => ({ rows: batch }),
     mergeResponses: mergeChatLinkAuditResponses,
     options,

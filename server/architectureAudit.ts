@@ -1,4 +1,5 @@
 import {
+  areAllGeminiModelsCoolingDown,
   createInteractionWithThinkingFallback,
   extractJsonObject,
   getOptionalGeminiClient,
@@ -7,16 +8,20 @@ import {
   RESEARCH_THINKING_LEVELS,
   RESEARCH_THINKING_TIMEOUTS_MS,
 } from './utils/geminiPolicy.ts';
+import { createDiskMapCache } from './utils/diskMapCache.ts';
 import { fetchTextWithTimeout } from './utils/monitorBase.ts';
 import {
   buildBaseFamilyKey,
   buildLookupKeys,
   buildSameCreatorBatches,
   DEFAULT_RESEARCH_BATCH_SIZE,
+  ensureHfEvidenceCachesLoaded,
   fetchHfReadmeExcerptCached,
+  getDiscoveredHfRepo,
   getSharedExternalCatalogs,
   normalizeCompanyKey,
   normalizeForKey,
+  registerDiscoveredHfRepo,
   searchHfRepoIdCached,
   simpleTextHash,
 } from './utils/modelEvidence.ts';
@@ -56,8 +61,7 @@ interface HfConfigResult {
   evidence: string;
 }
 
-interface HfConfigCacheEntry {
-  fetchedAt: number;
+interface HfConfigCacheValue {
   result: HfConfigResult | null;
   partialSummary?: string;
 }
@@ -80,11 +84,16 @@ interface GeminiRowDecision {
   reasonEn: string;
 }
 
-const hfConfigCache = new Map<string, HfConfigCacheEntry>();
-const geminiArchDecisionCache = new Map<
-  string,
-  { fetchedAt: number; decision: GeminiRowDecision }
->();
+const hfConfigCache = createDiskMapCache<HfConfigCacheValue>({
+  filename: 'science-iq-arch-hf-config-cache-v1.json',
+  ttlMs: 7 * HF_CONFIG_CACHE_TTL_MS,
+  maxEntries: 1500,
+});
+const geminiArchDecisionCache = createDiskMapCache<GeminiRowDecision>({
+  filename: 'science-iq-arch-ai-cache-v1.json',
+  ttlMs: 7 * GEMINI_CACHE_TTL_MS,
+  maxEntries: 2000,
+});
 
 
 
@@ -193,8 +202,18 @@ function extractDirectHfRepoId(row: ArchitectureAuditInputRow): string | null {
 }
 
 async function searchHfRepoIdFallback(row: ArchitectureAuditInputRow): Promise<string | null> {
+  const cachedShared = getDiscoveredHfRepo([row.displayName, row.aaModelName, row.apiModelName]);
+  if (cachedShared) return cachedShared;
   const hit = await searchHfRepoIdCached(row.aaModelName || row.displayName, 300);
-  return hit?.repoId || null;
+  if (hit?.repoId) {
+    registerDiscoveredHfRepo(
+      [row.displayName, row.aaModelName, row.apiModelName],
+      hit.repoId,
+      hit.downloads
+    );
+    return hit.repoId;
+  }
+  return null;
 }
 
 /**
@@ -384,9 +403,10 @@ function summarizePartialHfConfig(config: Record<string, unknown>, hfId: string)
 const ARCH_README_REGEX =
   /\b(moe|mixture[\s-]+of[\s-]+experts|dense|active\s+param|total\s+param|loop(?:ed)?|recurrent|diffusion|block[-\s]?diffus|semi[-\s]?ar|mla|latent\s+attention|sliding[\s-]+window|sparse\s+attention|linear\s+attention|mamba|ssm|deltanet|gated\s+delta|hybrid|architecture|backbone|routed\s+expert|transformer)\b/i;
 
-async function fetchAndClassifyHfConfig(hfId: string): Promise<HfConfigCacheEntry['result']> {
+async function fetchAndClassifyHfConfig(hfId: string): Promise<HfConfigCacheValue['result']> {
+  await hfConfigCache.ensureLoaded();
   const cached = hfConfigCache.get(hfId);
-  if (cached && Date.now() - cached.fetchedAt < HF_CONFIG_CACHE_TTL_MS) {
+  if (cached !== undefined) {
     return cached.result;
   }
   try {
@@ -398,16 +418,16 @@ async function fetchAndClassifyHfConfig(hfId: string): Promise<HfConfigCacheEntr
       HF_FETCH_TIMEOUT_MS
     );
     if (!raw) {
-      hfConfigCache.set(hfId, { fetchedAt: Date.now(), result: null });
+      hfConfigCache.set(hfId, { result: null });
       return null;
     }
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     const classified = classifyHfConfigArchitecture(parsed, hfId);
     const partialSummary = summarizePartialHfConfig(parsed, hfId);
-    hfConfigCache.set(hfId, { fetchedAt: Date.now(), result: classified, partialSummary });
+    hfConfigCache.set(hfId, { result: classified, partialSummary });
     return classified;
   } catch {
-    hfConfigCache.set(hfId, { fetchedAt: Date.now(), result: null });
+    hfConfigCache.set(hfId, { result: null });
     return null;
   }
 }
@@ -1132,6 +1152,7 @@ interface GeminiClassifyResult {
   decisions: Map<number, GeminiRowDecision>;
   cachedRowNumbers: Set<number>;
   failedRowNumbers: Set<number>;
+  rateLimited: boolean;
 }
 
 
@@ -1145,7 +1166,7 @@ async function classifyRemainingWithGemini(
   const cachedRowNumbers = new Set<number>();
   const failedRowNumbers = new Set<number>();
   if (unresolvedRows.length === 0) {
-    return { decisions, cachedRowNumbers, failedRowNumbers };
+    return { decisions, cachedRowNumbers, failedRowNumbers, rateLimited: false };
   }
 
   // First check stable 24h cache keyed by identity + evidence hash
@@ -1167,8 +1188,8 @@ async function classifyRemainingWithGemini(
     cacheKeyByRow.set(r.sheetRowNumber, cacheKey);
 
     const cached = geminiArchDecisionCache.get(cacheKey);
-    if (cached && Date.now() - cached.fetchedAt < GEMINI_CACHE_TTL_MS) {
-      decisions.set(r.sheetRowNumber, cached.decision);
+    if (cached !== undefined) {
+      decisions.set(r.sheetRowNumber, cached);
       cachedRowNumbers.add(r.sheetRowNumber);
     } else {
       uncachedRows.push(r);
@@ -1176,18 +1197,28 @@ async function classifyRemainingWithGemini(
   }
 
   if (uncachedRows.length === 0) {
-    return { decisions, cachedRowNumbers, failedRowNumbers };
+    return { decisions, cachedRowNumbers, failedRowNumbers, rateLimited: false };
   }
 
   const ai = getOptionalGeminiClient();
   if (!ai) {
     for (const r of uncachedRows) failedRowNumbers.add(r.sheetRowNumber);
-    return { decisions, cachedRowNumbers, failedRowNumbers };
+    return { decisions, cachedRowNumbers, failedRowNumbers, rateLimited: false };
+  }
+
+  if (areAllGeminiModelsCoolingDown(AUDIT_GEMINI_MODELS)) {
+    for (const r of uncachedRows) failedRowNumbers.add(r.sheetRowNumber);
+    console.info(
+      `[architectureAudit] Gemini models paused due to quota/rate limit — skipping ${uncachedRows.length} uncached row(s).`
+    );
+    return { decisions, cachedRowNumbers, failedRowNumbers, rateLimited: true };
   }
 
   const batches = buildSameCreatorBatches(uncachedRows, GEMINI_BATCH_SIZE);
 
   let cursor = 0;
+  let cooldownLogged = false;
+  let sawRateLimitCooldown = false;
   const workers = Array.from(
     { length: Math.min(GEMINI_CONCURRENCY, batches.length) },
     async () => {
@@ -1197,8 +1228,29 @@ async function classifyRemainingWithGemini(
           for (const r of remainingBatch) failedRowNumbers.add(r.sheetRowNumber);
           continue;
         }
+        if (areAllGeminiModelsCoolingDown(AUDIT_GEMINI_MODELS)) {
+          sawRateLimitCooldown = true;
+          if (!cooldownLogged) {
+            cooldownLogged = true;
+            console.info(
+              '[architectureAudit] Gemini models entered quota/rate-limit cooldown — stopping remaining AI batches.'
+            );
+          }
+          const remainingBatch = batches[cursor++];
+          for (const r of remainingBatch) failedRowNumbers.add(r.sheetRowNumber);
+          continue;
+        }
         const batch = batches[cursor++];
-        const creatorLabel = batch[0]?.companyName || 'Unknown';
+        const distinctCreators = Array.from(
+          new Set(batch.map((r) => (r.companyName || '').trim() || 'Unknown'))
+        );
+        const creatorLabel =
+          distinctCreators.length === 1 ? distinctCreators[0] : distinctCreators.join(', ');
+        const creatorIntro =
+          distinctCreators.length === 1
+            ? `All models in this batch come from the same creator: "${distinctCreators[0]}".`
+            : `Models in this batch are grouped by creator (${creatorLabel}); keep models with identical "company" and "familyGroup" consistent.`;
+
         const compactPayload = batch.map((r) => {
           const ev = evidenceByRow.get(r.sheetRowNumber);
           const item: Record<string, unknown> = {
@@ -1218,7 +1270,7 @@ async function classifyRemainingWithGemini(
           return item;
         });
 
-        const prompt = `All models in this batch come from the same creator: "${creatorLabel}".
+        const prompt = `${creatorIntro}
 Classify each model across 4 orthogonal architecture axes using the provided external evidence (OpenRouter descriptions, Hugging Face model cards, config metadata, models.dev):
 1. routing: "Dense" | "MoE" | "Dense?" | "MoE?" | "Unknown"
 2. depth: "Standard" | "Looped" | "Standard?" | "Looped?" | "Unknown"
@@ -1237,7 +1289,7 @@ CRITICAL RULES:
   - Linear/Hybrid attention: before 2023-12 -> Unknown (except RWKV).
 - Keep reasonDe and reasonEn concise (<= 75 chars) and cite evidence when used.
 
-Models (same creator, max ${GEMINI_BATCH_SIZE}):
+Models (max ${GEMINI_BATCH_SIZE} per batch):
 ${JSON.stringify(compactPayload)}
 
 Return strictly JSON matching the schema.`;
@@ -1298,7 +1350,7 @@ Return strictly JSON matching the schema.`;
               returnedRows.add(rowNum);
               const cacheKey = cacheKeyByRow.get(rowNum);
               if (cacheKey) {
-                geminiArchDecisionCache.set(cacheKey, { fetchedAt: Date.now(), decision });
+                geminiArchDecisionCache.set(cacheKey, decision);
               }
             }
             for (const r of batch) {
@@ -1317,16 +1369,27 @@ Return strictly JSON matching the schema.`;
 
         if (!batchSucceeded) {
           for (const r of batch) failedRowNumbers.add(r.sheetRowNumber);
-          console.warn(
-            `[architectureAudit] Helium/Hydrogen failed for "${creatorLabel}" batch (${batch.length} rows): ${batchErrors.join(' | ') || 'no available model'}`
-          );
+          const nowCoolingDown = areAllGeminiModelsCoolingDown(AUDIT_GEMINI_MODELS);
+          if (nowCoolingDown || candidateModels.length === 0) {
+            sawRateLimitCooldown = true;
+            if (!cooldownLogged) {
+              cooldownLogged = true;
+              console.info(
+                '[architectureAudit] Gemini quota/rate-limit reached — pausing remaining AI batches.'
+              );
+            }
+          } else if (batchErrors.length > 0) {
+            console.warn(
+              `[architectureAudit] Helium/Hydrogen failed for "${creatorLabel}" batch (${batch.length} rows): ${batchErrors.join(' | ')}`
+            );
+          }
         }
       }
     }
   );
   await Promise.all(workers);
 
-  return { decisions, cachedRowNumbers, failedRowNumbers };
+  return { decisions, cachedRowNumbers, failedRowNumbers, rateLimited: sawRateLimitCooldown };
 }
 
 export async function auditModelArchitectures(
@@ -1334,7 +1397,12 @@ export async function auditModelArchitectures(
 ): Promise<ArchitectureAuditResponse> {
   const startedAt = Date.now();
   const totalDeadlineMs = startedAt + TOTAL_AUDIT_BUDGET_MS;
-  const orCatalog = await getSharedExternalCatalogs();
+  const [orCatalog] = await Promise.all([
+    getSharedExternalCatalogs(),
+    ensureHfEvidenceCachesLoaded(),
+    hfConfigCache.ensureLoaded(),
+    geminiArchDecisionCache.ensureLoaded(),
+  ]);
 
   const itemsByRow = new Map<number, ArchitectureAuditItem>();
   const hfCandidates: Array<{ row: ArchitectureAuditInputRow; hfId: string }> = [];
@@ -1392,12 +1460,19 @@ export async function auditModelArchitectures(
     }
 
     let hfId = extractDirectHfRepoId(row);
+    if (hfId) {
+      registerDiscoveredHfRepo([row.displayName, row.aaModelName, row.apiModelName], hfId);
+    }
+    if (!hfId) {
+      hfId = getDiscoveredHfRepo([row.displayName, row.aaModelName, row.apiModelName]);
+    }
     if (!hfId) {
       const keys = buildLookupKeys([row.displayName, row.aaModelName, row.apiModelName]);
       for (const k of keys) {
         const hit = orCatalog.hfIdByKey.get(k);
         if (hit) {
           hfId = hit;
+          registerDiscoveredHfRepo([row.displayName, row.aaModelName, row.apiModelName], hit);
           break;
         }
       }
@@ -1667,7 +1742,7 @@ export async function auditModelArchitectures(
     await Promise.all(rWorkers);
   }
 
-  // Stage 3: Gemini (Helium -> Hydrogen, starting at thinking_level 'high', max 7 same-creator per batch)
+  // Stage 3: Gemini (Helium -> Hydrogen, starting at thinking_level 'medium', max 7 same-creator per batch)
   let usedGeminiCount = 0;
   const geminiResult = await classifyRemainingWithGemini(
     unresolvedForGemini,
@@ -1754,8 +1829,12 @@ export async function auditModelArchitectures(
         proposedAttention: '',
         confidence: 'low',
         source: 'unknown',
-        reasonDe: 'KI-Abfrage fehlgeschlagen / Timeout – bitte erneut prüfen',
-        reasonEn: 'AI request failed / timed out – please retry',
+        reasonDe: geminiResult.rateLimited
+          ? 'Gemini-Kontingent pausiert (Rate-Limit) – bitte später erneut prüfen'
+          : 'KI-Abfrage fehlgeschlagen / Timeout – bitte erneut prüfen',
+        reasonEn: geminiResult.rateLimited
+          ? 'Gemini quota paused (rate limit) – please retry later'
+          : 'AI request failed / timed out – please retry',
       });
     } else if (est) {
       itemsByRow.set(row.sheetRowNumber, {

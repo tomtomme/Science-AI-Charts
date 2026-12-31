@@ -21,6 +21,14 @@ export const ACTIVE_SERVER_CACHE_FILES: Record<string, { maxAgeMs: number }> = {
   'science-iq-aa-modality-cache-v2.json': { maxAgeMs: 14 * DAY_MS },
   'science-iq-aa-reasoning-pages-v2.json': { maxAgeMs: 14 * DAY_MS },
   'science-iq-free-api-monitor-cache-v1.json': { maxAgeMs: 7 * DAY_MS },
+  // Checker evidence & AI decision caches (auto-expire after 14 days if untouched)
+  'science-iq-hf-search-cache-v1.json': { maxAgeMs: 14 * DAY_MS },
+  'science-iq-hf-discovered-cache-v1.json': { maxAgeMs: 14 * DAY_MS },
+  'science-iq-hf-readme-cache-v1.json': { maxAgeMs: 14 * DAY_MS },
+  'science-iq-arch-hf-config-cache-v1.json': { maxAgeMs: 14 * DAY_MS },
+  'science-iq-arch-ai-cache-v1.json': { maxAgeMs: 14 * DAY_MS },
+  'science-iq-open-weights-ai-cache-v1.json': { maxAgeMs: 14 * DAY_MS },
+  'science-iq-chat-link-ai-cache-v1.json': { maxAgeMs: 14 * DAY_MS },
   // Translation & weekly fallback caches (auto-expire after 14 days if stale)
   'science-iq-weekly-translations-v4.json': { maxAgeMs: 14 * DAY_MS },
   'science-iq-lab-tiers-en-v1.json': { maxAgeMs: 14 * DAY_MS },

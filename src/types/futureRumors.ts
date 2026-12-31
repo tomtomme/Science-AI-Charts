@@ -149,3 +149,19 @@ export interface FutureRumorsResearchRequest {
   labTrajectories?: LabTrajectoryBaseline[];
   targetCount?: number;
 }
+
+export type FutureRumorsJobStatus = 'running' | 'completed' | 'failed';
+
+export type FutureRumorsJobPhase = 'feeds' | 'pass1_primary' | 'pass2_community' | 'done';
+
+export interface FutureRumorsJobSnapshot {
+  jobId: string;
+  status: FutureRumorsJobStatus;
+  phase: FutureRumorsJobPhase;
+  progressMessage: string;
+  startedAt: string;
+  updatedAt: string;
+  report?: FutureRumorsReport;
+  error?: string;
+}
+

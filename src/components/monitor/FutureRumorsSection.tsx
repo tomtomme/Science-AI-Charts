@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronRight,
@@ -30,9 +30,11 @@ import {
   applyFutureRumorDiffUpdatesToSheet,
   applyLiveImputationToFutureRumor,
   deleteFutureRowFromSheet,
+  fetchFutureRumorsJobStatus,
   findExistingFutureRowRange,
-  requestFutureRumorsResearch,
+  hydrateFutureRumorsReport,
   resolveLabDefaultsForRumor,
+  startFutureRumorsJobRequest,
   syncFutureModelRename,
   writeFutureRumorsToSheet,
 } from '../../services/futureRumorsService';
@@ -624,9 +626,27 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
   }) => {
     const isDe = lang === 'de';
     const [isExpanded, setIsExpanded] = useState(false);
+    const [showExistingInSheet, setShowExistingInSheet] = useState(false);
+    const [showSources, setShowSources] = useState(false);
     const [isResearching, setIsResearching] = useState(false);
+    const [jobProgressMessage, setJobProgressMessage] = useState<string | null>(null);
     const [researchError, setResearchError] = useState<string | null>(null);
     const [report, setReport] = useState<FutureRumorsReport | null>(null);
+    const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const activeJobIdRef = useRef<string | null>(null);
+    const isUnmountedRef = useRef(false);
+
+    useEffect(() => {
+      isUnmountedRef.current = false;
+      return () => {
+        isUnmountedRef.current = true;
+        activeJobIdRef.current = null;
+        if (pollTimerRef.current) {
+          clearTimeout(pollTimerRef.current);
+          pollTimerRef.current = null;
+        }
+      };
+    }, []);
     const [editableModels, setEditableModels] = useState<FutureRumorModel[]>([]);
     const [selectedModelIds, setSelectedModelIds] = useState<Record<string, boolean>>({});
     const [editableUpdates, setEditableUpdates] = useState<FutureRumorDiffUpdate[]>([]);
@@ -680,14 +700,9 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
     const liveImputationCtxRef = useRef(liveImputationCtx);
     liveImputationCtxRef.current = liveImputationCtx;
 
-    const handleRunResearch = async () => {
-      setIsExpanded(true);
-      setIsResearching(true);
-      setResearchError(null);
-      setConfirmingWrite(false);
-      setHasWrittenCurrentReport(false);
-      try {
-        const nextReport = await requestFutureRumorsResearch(models, rawRows, columnLayout, 10);
+    const applyReportSnapshot = useCallback(
+      (rawReport: FutureRumorsReport) => {
+        const nextReport = hydrateFutureRumorsReport(rawReport, rawRows, columnLayout);
         const releasedOnly = models.filter((m) => !m.isFuture);
         const ctxForHydrate =
           liveImputationCtxRef.current ??
@@ -718,7 +733,108 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
           initialUpdateSel[u.id] = true;
         }
         setSelectedUpdateIds(initialUpdateSel);
+      },
+      [columnLayout, models, rawRows]
+    );
+
+    const stopPolling = useCallback(() => {
+      activeJobIdRef.current = null;
+      if (pollTimerRef.current) {
+        clearTimeout(pollTimerRef.current);
+        pollTimerRef.current = null;
+      }
+    }, []);
+
+    const handleRunResearch = async () => {
+      stopPolling();
+      setIsExpanded(true);
+      setIsResearching(true);
+      setJobProgressMessage(
+        isDe
+          ? 'Starte Hintergrund-Recherche…'
+          : 'Starting background research…'
+      );
+      setResearchError(null);
+      setConfirmingWrite(false);
+      setHasWrittenCurrentReport(false);
+
+      try {
+        const startedJob = await startFutureRumorsJobRequest(models, rawRows, columnLayout, 10);
+        if (isUnmountedRef.current) return;
+
+        const jobId = startedJob.jobId;
+        activeJobIdRef.current = jobId;
+        setJobProgressMessage(startedJob.progressMessage);
+        if (startedJob.report) {
+          applyReportSnapshot(startedJob.report);
+        }
+
+        let lastUpdatedAt = startedJob.updatedAt;
+        let lastPhase = startedJob.phase;
+
+        const pollNext = async () => {
+          if (isUnmountedRef.current || activeJobIdRef.current !== jobId) return;
+          try {
+            const snapshot = await fetchFutureRumorsJobStatus(jobId);
+            if (isUnmountedRef.current || activeJobIdRef.current !== jobId) return;
+
+            setJobProgressMessage(snapshot.progressMessage);
+            if (
+              snapshot.report &&
+              (snapshot.updatedAt !== lastUpdatedAt ||
+                snapshot.phase !== lastPhase ||
+                snapshot.status === 'completed')
+            ) {
+              applyReportSnapshot(snapshot.report);
+              lastUpdatedAt = snapshot.updatedAt;
+              lastPhase = snapshot.phase;
+            }
+
+            if (snapshot.status === 'completed') {
+              stopPolling();
+              setIsResearching(false);
+              setJobProgressMessage(null);
+              return;
+            }
+            if (snapshot.status === 'failed') {
+              stopPolling();
+              setIsResearching(false);
+              setJobProgressMessage(null);
+              setResearchError(
+                snapshot.error ||
+                  (isDe
+                    ? 'Recherche der Gerüchteküche fehlgeschlagen.'
+                    : 'Future rumors research failed.')
+              );
+              return;
+            }
+
+            pollTimerRef.current = setTimeout(() => {
+              void pollNext();
+            }, 2500);
+          } catch (pollErr) {
+            if (isUnmountedRef.current || activeJobIdRef.current !== jobId) return;
+            stopPolling();
+            setIsResearching(false);
+            setJobProgressMessage(null);
+            setResearchError(
+              pollErr instanceof Error
+                ? pollErr.message
+                : isDe
+                ? 'Statusabfrage der Hintergrund-Recherche fehlgeschlagen.'
+                : 'Failed to poll background research status.'
+            );
+          }
+        };
+
+        pollTimerRef.current = setTimeout(() => {
+          void pollNext();
+        }, 2500);
       } catch (err) {
+        if (isUnmountedRef.current) return;
+        stopPolling();
+        setIsResearching(false);
+        setJobProgressMessage(null);
         setResearchError(
           err instanceof Error
             ? err.message
@@ -726,8 +842,6 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
             ? 'Recherche der Gerüchteküche fehlgeschlagen.'
             : 'Future rumors research failed.'
         );
-      } finally {
-        setIsResearching(false);
       }
     };
 
@@ -1062,73 +1176,102 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
         {isExpanded && (
           <div className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 min-w-0 max-w-full overflow-hidden">
             <div className="p-2.5 space-y-2.5 min-w-0 max-w-full overflow-hidden">
-            {/* Existing future models summary in Sheet (with Stealth highlight + safe row deletion) */}
+            {/* Existing future models summary in Sheet (collapsed by default, with Stealth highlight + safe row deletion) */}
             {existingFutureModels.length > 0 && (
               <div className="space-y-1.5">
-                <div className="text-[11px] text-slate-600 dark:text-slate-400 bg-white/70 dark:bg-slate-900/50 rounded-md px-2 py-1.5 border border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center gap-1.5">
-                  <span className="font-semibold text-slate-700 dark:text-slate-300">
-                    {isDe ? 'Im Sheet:' : 'In Sheet:'}
-                  </span>
-                  {existingFutureModels.map((m) => {
-                    const isStealth = isStealthExistingModel(m);
-                    const isPendingDel = pendingDeleteModel?.id === m.id;
-                    return (
-                      <span
-                        key={m.id}
-                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-mono text-[10px] ${
-                          isPendingDel
-                            ? 'border-2 border-rose-500 bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-200'
-                            : isStealth
-                            ? 'border border-dashed border-cyan-500/90 dark:border-cyan-400/80 bg-cyan-50/90 dark:bg-cyan-950/55 text-cyan-900 dark:text-cyan-200'
-                            : 'bg-violet-100/80 dark:bg-violet-950/60 text-violet-800 dark:text-violet-200'
-                        }`}
-                      >
-                        {isStealth && (
-                          <span className="inline-flex items-center gap-0.5 text-[9px] font-sans font-bold uppercase px-1 py-0 rounded bg-cyan-200/80 dark:bg-cyan-900/80 text-cyan-900 dark:text-cyan-100">
-                            <EyeOff className="w-2.5 h-2.5 shrink-0" />
-                            Stealth
-                          </span>
-                        )}
-                        <span className="inline-flex items-center gap-1">
-                          {m.flag && m.flag !== '🌐' ? (
-                            <span>{m.flag}</span>
-                          ) : !isStealth ? (
-                            <HelpCircle
-                              className="w-2.5 h-2.5 shrink-0 text-slate-400 dark:text-slate-500"
-                              aria-label={isDe ? 'Herkunft unbekannt' : 'Unknown origin'}
-                            />
-                          ) : null}
-                          <span>
-                            {m.displayName}
-                            {m.releaseDate ? ` ${m.releaseDate}` : ''}
-                            {m.sheetRowNumber ? ` #${m.sheetRowNumber}` : ''}
-                          </span>
-                        </span>
-                        {typeof m.sheetRowNumber === 'number' && (
-                          <button
-                            type="button"
-                            disabled={isDeletingRow || isWriting}
-                            onClick={() =>
-                              setPendingDeleteModel((prev) => (prev?.id === m.id ? null : m))
-                            }
-                            title={
-                              isDe
-                                ? `Zeile #${m.sheetRowNumber} (${m.displayName}) aus dem Sheet löschen`
-                                : `Delete row #${m.sheetRowNumber} (${m.displayName}) from Sheet`
-                            }
-                            aria-label={
-                              isDe
-                                ? `${m.displayName} löschen`
-                                : `Delete ${m.displayName}`
-                            }
-                            className="ml-0.5 p-0.5 rounded hover:bg-rose-200/80 dark:hover:bg-rose-900/70 text-slate-500 hover:text-rose-700 dark:text-slate-400 dark:hover:text-rose-300 cursor-pointer disabled:opacity-40"
-                          >
-                            <Trash2 className="w-2.5 h-2.5" />
-                          </button>
-                        )}
+                <div className="text-[11px] text-slate-600 dark:text-slate-400 bg-white/70 dark:bg-slate-900/50 rounded-md border border-slate-200/80 dark:border-slate-800 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setShowExistingInSheet((prev) => !prev)}
+                    aria-expanded={showExistingInSheet}
+                    className="w-full px-2 py-1.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/50 cursor-pointer"
+                  >
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-300">
+                      {showExistingInSheet ? (
+                        <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      ) : (
+                        <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      )}
+                      <span>
+                        {isDe
+                          ? `Bisherige Modelle im Sheet (${existingFutureModels.length})`
+                          : `Existing models in Sheet (${existingFutureModels.length})`}
                       </span>
-                    );
-                  })}
+                    </span>
+                    <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400 shrink-0">
+                      {showExistingInSheet
+                        ? isDe
+                          ? 'Einklappen'
+                          : 'Hide'
+                        : isDe
+                        ? 'Anzeigen'
+                        : 'Show'}
+                    </span>
+                  </button>
+                  {showExistingInSheet && (
+                    <div className="px-2 pb-2 pt-1.5 border-t border-slate-200/70 dark:border-slate-800/70 flex flex-wrap items-center gap-1.5">
+                      {existingFutureModels.map((m) => {
+                        const isStealth = isStealthExistingModel(m);
+                        const isPendingDel = pendingDeleteModel?.id === m.id;
+                        return (
+                          <span
+                            key={m.id}
+                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-mono text-[10px] ${
+                              isPendingDel
+                                ? 'border-2 border-rose-500 bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-200'
+                                : isStealth
+                                ? 'border border-dashed border-cyan-500/90 dark:border-cyan-400/80 bg-cyan-50/90 dark:bg-cyan-950/55 text-cyan-900 dark:text-cyan-200'
+                                : 'bg-violet-100/80 dark:bg-violet-950/60 text-violet-800 dark:text-violet-200'
+                            }`}
+                          >
+                            {isStealth && (
+                              <span className="inline-flex items-center gap-0.5 text-[9px] font-sans font-bold uppercase px-1 py-0 rounded bg-cyan-200/80 dark:bg-cyan-900/80 text-cyan-900 dark:text-cyan-100">
+                                <EyeOff className="w-2.5 h-2.5 shrink-0" />
+                                Stealth
+                              </span>
+                            )}
+                            <span className="inline-flex items-center gap-1">
+                              {m.flag && m.flag !== '🌐' ? (
+                                <span>{m.flag}</span>
+                              ) : !isStealth ? (
+                                <HelpCircle
+                                  className="w-2.5 h-2.5 shrink-0 text-slate-400 dark:text-slate-500"
+                                  aria-label={isDe ? 'Herkunft unbekannt' : 'Unknown origin'}
+                                />
+                              ) : null}
+                              <span>
+                                {m.displayName}
+                                {m.releaseDate ? ` ${m.releaseDate}` : ''}
+                                {m.sheetRowNumber ? ` #${m.sheetRowNumber}` : ''}
+                              </span>
+                            </span>
+                            {typeof m.sheetRowNumber === 'number' && (
+                              <button
+                                type="button"
+                                disabled={isDeletingRow || isWriting}
+                                onClick={() =>
+                                  setPendingDeleteModel((prev) => (prev?.id === m.id ? null : m))
+                                }
+                                title={
+                                  isDe
+                                    ? `Zeile #${m.sheetRowNumber} (${m.displayName}) aus dem Sheet löschen`
+                                    : `Delete row #${m.sheetRowNumber} (${m.displayName}) from Sheet`
+                                }
+                                aria-label={
+                                  isDe
+                                    ? `${m.displayName} löschen`
+                                    : `Delete ${m.displayName}`
+                                }
+                                className="ml-0.5 p-0.5 rounded hover:bg-rose-200/80 dark:hover:bg-rose-900/70 text-slate-500 hover:text-rose-700 dark:text-slate-400 dark:hover:text-rose-300 cursor-pointer disabled:opacity-40"
+                              >
+                                <Trash2 className="w-2.5 h-2.5" />
+                              </button>
+                            )}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
 
                 {pendingDeleteModel && typeof pendingDeleteModel.sheetRowNumber === 'number' && (
@@ -1183,6 +1326,13 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
               </div>
             )}
 
+            {isResearching && jobProgressMessage && (
+              <div className="flex items-center gap-2 rounded-md border border-violet-300/90 dark:border-violet-800/80 bg-violet-50/90 dark:bg-violet-950/35 px-2.5 py-2 text-[11px] text-violet-900 dark:text-violet-200">
+                <RefreshCw className="w-3.5 h-3.5 shrink-0 animate-spin text-violet-600 dark:text-violet-400" />
+                <span>{jobProgressMessage}</span>
+              </div>
+            )}
+
             {researchError && (
               <div className="flex items-start gap-2 rounded-md border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 px-2.5 py-2 text-xs text-rose-700 dark:text-rose-300">
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -1190,43 +1340,84 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
               </div>
             )}
 
-            {/* Compact Linked Sources Bar */}
-            <div className="rounded-md border border-slate-200/90 dark:border-slate-800 bg-white/80 dark:bg-slate-900/70 px-2.5 py-2">
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                <span className="inline-flex items-center gap-1 font-semibold text-slate-600 dark:text-slate-300 mr-1 shrink-0">
-                  <Globe className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
-                  {isDe ? 'Quellen:' : 'Sources:'}
-                </span>
-                {(report?.sources || TOP_LLM_RUMOR_SOURCES).map((src) => {
-                  const safeUrl = toSafeHttpUrl(src.url);
-                  const hasLive = typeof src.signalCount === 'number' && src.signalCount > 0;
-                  return safeUrl ? (
-                    <a
-                      key={src.id}
-                      href={safeUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title={isDe ? src.descriptionDe : src.descriptionEn}
-                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 hover:border-violet-400 hover:text-violet-700 dark:hover:text-violet-300"
-                    >
-                      <span>{src.name}</span>
-                      {hasLive && (
-                        <span className="font-mono text-[10px] text-emerald-700 dark:text-emerald-400 font-semibold">
-                          ({src.signalCount})
-                        </span>
-                      )}
-                      <ExternalLink className="w-2.5 h-2.5 opacity-60 shrink-0" />
-                    </a>
-                  ) : (
-                    <span
-                      key={src.id}
-                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200"
-                    >
-                      {src.name}
-                    </span>
-                  );
-                })}
+            {report?.warnings && report.warnings.length > 0 && (
+              <div className="space-y-1">
+                {report.warnings.map((w, idx) => (
+                  <div
+                    key={idx}
+                    className="flex items-start gap-2 rounded-md border border-amber-300 dark:border-amber-800/80 bg-amber-50/90 dark:bg-amber-950/35 px-2.5 py-1.5 text-[11px] text-amber-900 dark:text-amber-200"
+                  >
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                    <span>{w}</span>
+                  </div>
+                ))}
               </div>
+            )}
+
+            {/* Compact Linked Sources Bar (collapsed by default) */}
+            <div className="rounded-md border border-slate-200/90 dark:border-slate-800 bg-white/80 dark:bg-slate-900/70 overflow-hidden text-[11px]">
+              <button
+                type="button"
+                onClick={() => setShowSources((prev) => !prev)}
+                aria-expanded={showSources}
+                className="w-full px-2 py-1.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/50 cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-1.5 font-semibold text-slate-600 dark:text-slate-300 shrink-0">
+                  {showSources ? (
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  ) : (
+                    <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  )}
+                  <Globe className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400 shrink-0" />
+                  <span>
+                    {isDe
+                      ? `Quellen (${(report?.sources || TOP_LLM_RUMOR_SOURCES).length})`
+                      : `Sources (${(report?.sources || TOP_LLM_RUMOR_SOURCES).length})`}
+                  </span>
+                </span>
+                <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400 shrink-0">
+                  {showSources
+                    ? isDe
+                      ? 'Einklappen'
+                      : 'Hide'
+                    : isDe
+                    ? 'Anzeigen'
+                    : 'Show'}
+                </span>
+              </button>
+              {showSources && (
+                <div className="px-2.5 pb-2 pt-1.5 border-t border-slate-200/70 dark:border-slate-800/70 flex flex-wrap items-center gap-1.5">
+                  {(report?.sources || TOP_LLM_RUMOR_SOURCES).map((src) => {
+                    const safeUrl = toSafeHttpUrl(src.url);
+                    const hasLive = typeof src.signalCount === 'number' && src.signalCount > 0;
+                    return safeUrl ? (
+                      <a
+                        key={src.id}
+                        href={safeUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={isDe ? src.descriptionDe : src.descriptionEn}
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 hover:border-violet-400 hover:text-violet-700 dark:hover:text-violet-300"
+                      >
+                        <span>{src.name}</span>
+                        {hasLive && (
+                          <span className="font-mono text-[10px] text-emerald-700 dark:text-emerald-400 font-semibold">
+                            ({src.signalCount})
+                          </span>
+                        )}
+                        <ExternalLink className="w-2.5 h-2.5 opacity-60 shrink-0" />
+                      </a>
+                    ) : (
+                      <span
+                        key={src.id}
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200"
+                      >
+                        {src.name}
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             {/* Section 1: Concrete Diff Updates for EXISTING Future Models */}
@@ -1414,7 +1605,12 @@ export const FutureRumorsSection: React.FC<FutureRumorsSectionProps> = React.mem
                       <div className="flex items-center justify-end">
                         <button
                           type="button"
-                          disabled={totalActionCount === 0 || isWriting || hasWrittenCurrentReport}
+                          disabled={
+                            totalActionCount === 0 ||
+                            isWriting ||
+                            isResearching ||
+                            hasWrittenCurrentReport
+                          }
                           onClick={() => setConfirmingWrite(true)}
                           className={
                             hasWrittenCurrentReport

@@ -1,4 +1,5 @@
 import {
+  areAllGeminiModelsCoolingDown,
   createInteractionWithThinkingFallback,
   extractJsonObject,
   getOptionalGeminiClient,
@@ -13,15 +14,18 @@ import {
   selectHighestReasoningVariantPerRelease,
 } from './aaMonitor.ts';
 import { getGdpxMonitorStatus } from './gdpxMonitor.ts';
-import { applyKnownModelAliases } from './utils/modelAliases.ts';
+import { createDiskMapCache } from './utils/diskMapCache.ts';
 import {
   buildBaseFamilyKey,
+  buildLookupKeys,
   buildSameCreatorBatches,
-  DEFAULT_RESEARCH_BATCH_SIZE,
-  getRawModelsDevJson,
-  getRawOpenRouterJson,
+  ensureHfEvidenceCachesLoaded,
   getSharedExternalCatalogs,
+  type ModelsDevOpenVote,
+  normalizeForKey,
+  registerDiscoveredHfRepo,
   searchHfRepoIdCached,
+  stripEmojiAndFlags,
 } from './utils/modelEvidence.ts';
 import type {
   OpenWeightsAuditInputRow,
@@ -31,188 +35,24 @@ import type {
   OpenWeightsValue,
 } from '../src/types/openWeightsAudit.ts';
 
-const CATALOG_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
-const GEMINI_BATCH_SIZE = DEFAULT_RESEARCH_BATCH_SIZE;
+const GEMINI_BATCH_SIZE = 14;
 const AUDIT_GEMINI_MODELS = RESEARCH_GEMINI_MODELS;
 const OPEN_WEIGHTS_AUDIT_DEADLINE_MS = 48_000;
 const MIN_REMAINING_FOR_BATCH_MS = 6_000;
+const OPEN_WEIGHTS_AI_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
-const OFFICIAL_PROVIDER_HINTS = new Set([
-  'openai',
-  'anthropic',
-  'google',
-  'google-vertex',
-  'deepseek',
-  'xai',
-  'mistral',
-  'alibaba',
-  'qwen',
-  'minimax',
-  'zhipuai',
-  'zai',
-  'moonshotai',
-  'inception',
-  'longcat',
-  'stepfun',
-  'amazon-bedrock',
-  'cohere',
-  'meta',
-  'upstage',
-  'baidu',
-  'tencent',
-  'xiaomi',
-  'nvidia',
-  'huggingface',
-]);
-
-interface ModelsDevVote {
-  openWeight: number;
-  closedWeight: number;
-  sampleId: string;
+interface OpenWeightsAiDecision {
+  status: OpenWeightsValue;
+  confidence: 'high' | 'medium' | 'low';
+  reasonDe: string;
+  reasonEn: string;
 }
 
-interface CatalogCacheState {
-  fetchedAt: number;
-  modelsDevByKey: Map<string, ModelsDevVote>;
-  openRouterHfByKey: Map<string, { hfId: string; modelId: string }>;
-}
-
-let catalogCache: CatalogCacheState | null = null;
-let catalogFetchPromise: Promise<CatalogCacheState> | null = null;
-
-function stripEmojiAndFlags(raw: string): string {
-  return (raw || '').replace(/[\u{1F1E6}-\u{1F1FF}\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, ' ');
-}
-
-function normalizeForKey(raw: string): string {
-  let s = stripEmojiAndFlags(raw).toLowerCase().trim();
-  s = s.replace(/\([^)]*\)/g, ' ');
-  s = s.replace(/\bchatgpt[-\s]*/g, 'gpt ');
-  s = s.replace(/\bdeepseek\s+v(?=\d)/g, 'deepseek ');
-  s = s.replace(/\bqwen(?=\d)/g, 'qwen ');
-  s = applyKnownModelAliases(s);
-  s = s.replace(/\bminimax[-\s]*/g, 'minimax ');
-  s = s.replace(/\b(\d+)\.0\b/g, '$1');
-  return s.replace(/[^a-z0-9]/g, '');
-}
-
-function buildLookupKeys(names: Array<string | undefined>): string[] {
-  const keys = new Set<string>();
-  for (const raw of names) {
-    if (!raw || !raw.trim()) continue;
-    const cleaned = stripEmojiAndFlags(raw).trim();
-    const tail = cleaned.includes('/') ? cleaned.split('/').pop() || cleaned : cleaned;
-    for (const candidate of [cleaned, tail]) {
-      const base = normalizeForKey(candidate);
-      if (base.length >= 2) keys.add(base);
-
-      const withoutPreview = candidate.replace(/\b(?:preview|prev|exp|experimental)\b/gi, ' ').trim();
-      const kNoPrev = normalizeForKey(withoutPreview);
-      if (kNoPrev.length >= 3) keys.add(kNoPrev);
-
-      const withoutCtx = withoutPreview.replace(/\b\d+k\b/gi, ' ').trim();
-      const kNoCtx = normalizeForKey(withoutCtx);
-      if (kNoCtx.length >= 4) keys.add(kNoCtx);
-    }
-  }
-  return Array.from(keys);
-}
-
-function cleanCatalogIdTail(id: string): string {
-  const tail = (id || '').split('/').pop() || id;
-  return tail
-    .replace(/:free$/i, '')
-    .replace(/:0$/i, '')
-    .replace(/-v\d+$/i, '')
-    .replace(/^(?:us|eu|global|apac)\./i, '')
-    .replace(/^(?:amazon|anthropic|deepseek|minimax|mistral|meta|cohere)\./i, '');
-}
-
-function addModelsDevVote(
-  map: Map<string, ModelsDevVote>,
-  key: string,
-  prov: string,
-  sampleId: string,
-  isOpen: boolean
-) {
-  if (key.length < 2) return;
-  const weight = OFFICIAL_PROVIDER_HINTS.has(prov.toLowerCase()) ? 3 : 1;
-  const cur = map.get(key) || { openWeight: 0, closedWeight: 0, sampleId };
-  if (isOpen) cur.openWeight += weight;
-  else cur.closedWeight += weight;
-  if (weight >= 3) cur.sampleId = sampleId;
-  map.set(key, cur);
-}
-
-async function getExternalCatalogs(): Promise<CatalogCacheState> {
-  if (catalogCache && Date.now() - catalogCache.fetchedAt < CATALOG_CACHE_TTL_MS) {
-    return catalogCache;
-  }
-  if (catalogFetchPromise) return catalogFetchPromise;
-
-  catalogFetchPromise = (async () => {
-    const modelsDevByKey = new Map<string, ModelsDevVote>();
-    const openRouterHfByKey = new Map<string, { hfId: string; modelId: string }>();
-
-    const [mdParsed, orParsed] = await Promise.all([
-      getRawModelsDevJson<
-        Record<
-          string,
-          { models?: Record<string, { id?: string; name?: string; open_weights?: boolean }> }
-        >
-      >(CATALOG_CACHE_TTL_MS, 14_000),
-      getRawOpenRouterJson<{
-        data?: Array<{ id?: string; name?: string; hugging_face_id?: string | null }>;
-      }>(CATALOG_CACHE_TTL_MS, 14_000),
-    ]);
-
-    if (mdParsed && typeof mdParsed === 'object') {
-      for (const [provKey, prov] of Object.entries(mdParsed)) {
-        const models = prov?.models;
-        if (!models || typeof models !== 'object') continue;
-        for (const [modelKey, model] of Object.entries(models)) {
-          if (typeof model?.open_weights !== 'boolean') continue;
-          const sampleId = `${provKey}/${model.id || modelKey}`;
-          const keys = buildLookupKeys([
-            model.name,
-            cleanCatalogIdTail(model.id || modelKey),
-            cleanCatalogIdTail(modelKey),
-          ]);
-          for (const k of keys) {
-            addModelsDevVote(modelsDevByKey, k, provKey, sampleId, model.open_weights);
-          }
-        }
-      }
-    }
-
-    if (orParsed && Array.isArray(orParsed.data)) {
-      for (const item of orParsed.data) {
-        const hfId = typeof item.hugging_face_id === 'string' ? item.hugging_face_id.trim() : '';
-        if (!hfId) continue;
-        const modelId = String(item.id || '').trim();
-        const cleanName = String(item.name || '').replace(/^[^:]+:\s*/, '').trim();
-        const keys = buildLookupKeys([cleanName, cleanCatalogIdTail(modelId), cleanCatalogIdTail(hfId)]);
-        for (const k of keys) {
-          if (!openRouterHfByKey.has(k)) {
-            openRouterHfByKey.set(k, { hfId, modelId });
-          }
-        }
-      }
-    }
-
-    const next: CatalogCacheState = {
-      fetchedAt: Date.now(),
-      modelsDevByKey,
-      openRouterHfByKey,
-    };
-    catalogCache = next;
-    return next;
-  })().finally(() => {
-    catalogFetchPromise = null;
-  });
-
-  return catalogFetchPromise;
-}
+const openWeightsAiCache = createDiskMapCache<OpenWeightsAiDecision>({
+  filename: 'science-iq-open-weights-ai-cache-v1.json',
+  ttlMs: OPEN_WEIGHTS_AI_CACHE_TTL_MS,
+  maxEntries: 2000,
+});
 
 function resolveSheetSignal(
   row: OpenWeightsAuditInputRow
@@ -491,15 +331,43 @@ async function classifyRemainingWithGemini(
   >();
   if (unresolvedRows.length === 0) return results;
 
+  await openWeightsAiCache.ensureLoaded();
+  const uncachedRows: OpenWeightsAuditInputRow[] = [];
+  const cacheKeyByRow = new Map<number, string>();
+  for (const r of unresolvedRows) {
+    const key = `${normalizeForKey(r.companyName || '')}|${buildBaseFamilyKey(r.companyName, r.displayName)}|${normalizeForKey(r.displayName)}|${r.releaseDate || ''}|${normalizeForKey(r.apiModelName || '')}`;
+    cacheKeyByRow.set(r.sheetRowNumber, key);
+    const cached = openWeightsAiCache.get(key);
+    if (cached) {
+      results.set(r.sheetRowNumber, cached);
+    } else {
+      uncachedRows.push(r);
+    }
+  }
+  if (uncachedRows.length === 0) return results;
+
   const ai = getOptionalGeminiClient();
   if (!ai) return results;
 
+  if (areAllGeminiModelsCoolingDown(AUDIT_GEMINI_MODELS)) {
+    return results;
+  }
+
   const sharedCatalog = await getSharedExternalCatalogs();
-  const batches = buildSameCreatorBatches(unresolvedRows, GEMINI_BATCH_SIZE);
+  const batches = buildSameCreatorBatches(uncachedRows, GEMINI_BATCH_SIZE);
 
   for (const batch of batches) {
     if (deadlineMs - Date.now() < MIN_REMAINING_FOR_BATCH_MS) break;
-    const creatorLabel = batch[0]?.companyName || 'Unknown';
+    if (areAllGeminiModelsCoolingDown(AUDIT_GEMINI_MODELS)) break;
+    const distinctCreators = Array.from(
+      new Set(batch.map((r) => (r.companyName || '').trim() || 'Unknown'))
+    );
+    const creatorLabel =
+      distinctCreators.length === 1 ? distinctCreators[0] : distinctCreators.join(', ');
+    const creatorIntro =
+      distinctCreators.length === 1
+        ? `All models in this batch come from the same creator: "${distinctCreators[0]}".`
+        : `Models in this batch are grouped by creator (${creatorLabel}); keep models with identical "company" and "familyGroup" consistent.`;
     const compactPayload = batch.map((r) => {
       const keys = buildLookupKeys([r.displayName, r.aaModelName, r.apiModelName]);
       let openRouterDescription = '';
@@ -529,7 +397,7 @@ async function classifyRemainingWithGemini(
       return entry;
     });
 
-    const prompt = `All models in this batch come from the same creator: "${creatorLabel}".
+    const prompt = `${creatorIntro}
 Classify whether each AI language model below has publicly downloadable OPEN WEIGHTS ("Open" — e.g. Apache 2.0, MIT, Llama license, CC-BY-NC, weights downloadable on HuggingFace/GitHub/ModelScope for local self-hosting) OR CLOSED / PROPRIETARY WEIGHTS ("Closed" — hosted API/chat only, weights NOT downloadable).
 
 Important rules:
@@ -544,7 +412,7 @@ Important rules:
 - Models from StepFun: Step-2-16K Closed, Step-3 / Step-3.5 Flash Open.
 - Keep reasonDe and reasonEn concise (<= 75 chars).
 
-Models to classify (same creator, max ${GEMINI_BATCH_SIZE}):
+Models to classify (max ${GEMINI_BATCH_SIZE} per batch):
 ${JSON.stringify(compactPayload)}
 
 Return strictly JSON matching the schema.`;
@@ -593,12 +461,15 @@ Return strictly JSON matching the schema.`;
           const confRaw = String(item.confidence || 'medium').toLowerCase();
           const confidence: 'high' | 'medium' | 'low' =
             confRaw === 'high' || confRaw === 'low' ? confRaw : 'medium';
-          results.set(rowNum, {
+          const decision: OpenWeightsAiDecision = {
             status,
             confidence,
             reasonDe: String(item.reasonDe || '').trim() || `KI-Einschätzung: ${status} Weights`,
             reasonEn: String(item.reasonEn || '').trim() || `AI assessment: ${status} Weights`,
-          });
+          };
+          results.set(rowNum, decision);
+          const ck = cacheKeyByRow.get(rowNum);
+          if (ck) openWeightsAiCache.set(ck, decision);
         }
         break;
       } catch {
@@ -631,14 +502,11 @@ export async function auditOpenWeights(
     .filter((r) => Boolean(r.displayName));
 
   // Fetch all deterministic authoritative catalogs in parallel
-  const [aaStatus, gdpxStatus, catalogs] = await Promise.all([
+  const [aaStatus, gdpxStatus, sharedCatalog] = await Promise.all([
     getAaMonitorStatus().catch(() => null),
     getGdpxMonitorStatus().catch(() => null),
-    getExternalCatalogs().catch(() => ({
-      fetchedAt: Date.now(),
-      modelsDevByKey: new Map<string, ModelsDevVote>(),
-      openRouterHfByKey: new Map<string, { hfId: string; modelId: string }>(),
-    })),
+    getSharedExternalCatalogs().catch(() => null),
+    ensureHfEvidenceCachesLoaded(),
   ]);
 
   let aaModels = aaStatus?.report?.models ?? [];
@@ -746,11 +614,14 @@ export async function auditOpenWeights(
 
     // Stage 2b: OpenRouter explicit HuggingFace model repository ID
     let orHfHit: { hfId: string; modelId: string } | undefined;
-    for (const k of keys) {
-      orHfHit = catalogs.openRouterHfByKey.get(k);
-      if (orHfHit) break;
+    if (sharedCatalog) {
+      for (const k of keys) {
+        orHfHit = sharedCatalog.openRouterHfByKey.get(k);
+        if (orHfHit) break;
+      }
     }
     if (orHfHit) {
+      registerDiscoveredHfRepo([row.displayName, row.aaModelName, row.apiModelName], orHfHit.hfId);
       record(
         row,
         true,
@@ -764,10 +635,12 @@ export async function auditOpenWeights(
     }
 
     // Stage 2c: models.dev catalog (10,000+ models with explicit open_weights boolean)
-    let mdHit: ModelsDevVote | undefined;
-    for (const k of keys) {
-      mdHit = catalogs.modelsDevByKey.get(k);
-      if (mdHit) break;
+    let mdHit: ModelsDevOpenVote | undefined;
+    if (sharedCatalog) {
+      for (const k of keys) {
+        mdHit = sharedCatalog.modelsDevOpenVotesByKey.get(k);
+        if (mdHit) break;
+      }
     }
     if (mdHit && (mdHit.openWeight >= mdHit.closedWeight * 2 || mdHit.closedWeight >= mdHit.openWeight * 2)) {
       const isOpen = mdHit.openWeight > mdHit.closedWeight;
@@ -786,6 +659,12 @@ export async function auditOpenWeights(
     // Stage 2d: Direct Sheet signals (HuggingFace URL or explicit license/open-weights note)
     const sheetSig = resolveSheetSignal(row);
     if (sheetSig) {
+      if (sheetSig.evidence && /huggingface\.co\//i.test(sheetSig.evidence)) {
+        registerDiscoveredHfRepo(
+          [row.displayName, row.aaModelName, row.apiModelName],
+          sheetSig.evidence
+        );
+      }
       record(
         row,
         sheetSig.isOpen,
@@ -833,6 +712,11 @@ export async function auditOpenWeights(
     for (const row of hfTargets) {
       const hit = hfResults.get(row.sheetRowNumber);
       if (hit) {
+        registerDiscoveredHfRepo(
+          [row.displayName, row.aaModelName, row.apiModelName],
+          hit.repoId,
+          hit.downloads
+        );
         record(
           row,
           true,

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ChevronDown,
@@ -150,6 +150,7 @@ export const OpenWeightsAuditSection: React.FC<OpenWeightsAuditSectionProps> = R
     const [editedValues, setEditedValues] = useState<Record<number, OpenWeightsValue>>({});
     const [filterTab, setFilterTab] = useState<FilterTab>('pending');
     const [isWriting, setIsWriting] = useState(false);
+    const abortControllerRef = useRef<AbortController | null>(null);
 
     // Map live current values from the Sheet so after writing & refreshing, rows immediately reflect new state
     const liveCurrentByRow = useMemo(() => {
@@ -229,6 +230,9 @@ export const OpenWeightsAuditSection: React.FC<OpenWeightsAuditSectionProps> = R
         setSelectedRows(nextSelected);
       };
 
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+
       setIsExpanded(true);
       setIsAuditing(true);
       setAuditButton(trigger);
@@ -236,11 +240,12 @@ export const OpenWeightsAuditSection: React.FC<OpenWeightsAuditSectionProps> = R
         completedRows: 0,
         totalRows: targetRows.length,
         completedBatches: 0,
-        totalBatches: Math.ceil(targetRows.length / 7),
+        totalBatches: Math.ceil(targetRows.length / 30),
       });
       setAuditError(null);
       try {
         const result = await requestOpenWeightsAudit(targetRows, {
+          signal: controller.signal,
           onBatch: (progress, merged) => {
             setAuditProgress(progress);
             applyReport(merged);
@@ -257,6 +262,9 @@ export const OpenWeightsAuditSection: React.FC<OpenWeightsAuditSectionProps> = R
             : 'Open/Closed Weights audit failed.';
         setAuditError(msg);
       } finally {
+        if (abortControllerRef.current === controller) {
+          abortControllerRef.current = null;
+        }
         setIsAuditing(false);
         setAuditButton(null);
         setAuditProgress(null);
@@ -481,10 +489,11 @@ export const OpenWeightsAuditSection: React.FC<OpenWeightsAuditSectionProps> = R
                 lang={lang}
                 tone="teal"
                 progress={auditProgress}
+                onCancel={() => abortControllerRef.current?.abort()}
                 label={
                   isDe
-                    ? 'Recherchiere Open/Closed Weights (max. 7/Paket)…'
-                    : 'Researching Open/Closed Weights (max 7/batch)…'
+                    ? 'Recherchiere Open/Closed Weights (max. 30/Paket)…'
+                    : 'Researching Open/Closed Weights (max 30/batch)…'
                 }
               />
             )}

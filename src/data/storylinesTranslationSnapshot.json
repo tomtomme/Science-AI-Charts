@@ -1,6 +1,6 @@
 {
-  "translatedAt": "2026-12-10T18:24:22.696Z",
-  "sourceHash": "bd32ad8d3d6e1627",
+  "translatedAt": "2026-12-28T15:55:36.467Z",
+  "sourceHash": "9e9399e8a611d909",
   "translations": {
     "...paste": {
       "de": "...einfügen",
@@ -1201,6 +1201,270 @@
     "Lightweight model with vision and audio support": {
       "de": "Leichtgewichtiges Modell mit Vision- und Audio-Unterstützung",
       "en": "Lightweight model with vision and audio support"
+    },
+    "17B active parameter mixture-of-experts model": {
+      "de": "Mixture-of-Experts-Modell mit 17 Mrd. aktiven Parametern",
+      "en": "17B active parameter mixture-of-experts model"
+    },
+    "235B parameter mixture-of-experts model": {
+      "de": "Mixture-of-Experts-Modell mit 235 Mrd. Parametern",
+      "en": "235B parameter mixture-of-experts model"
+    },
+    "30B MoE (3B active) with omni modalities": {
+      "de": "30B-MoE (3B aktiv) mit Omni-Modalitäten",
+      "en": "30B MoE (3B active) with omni modalities"
+    },
+    "30B dense model for local use": {
+      "de": "Dichtes 30B-Modell für den lokalen Einsatz",
+      "en": "30B dense model for local use"
+    },
+    "30B parameter model with reasoning capabilities": {
+      "de": "30B-Parameter-Modell mit Reasoning-Fähigkeiten",
+      "en": "30B parameter model with reasoning capabilities"
+    },
+    "32B parameter vision model from Alibaba": {
+      "de": "32B-Parameter-Vision-Modell von Alibaba",
+      "en": "32B parameter vision model from Alibaba"
+    },
+    "770B parameter Mixture-of-Experts model": {
+      "de": "Mixture-of-Experts-Modell mit 770 Mrd. Parametern",
+      "en": "770B parameter Mixture-of-Experts model"
+    },
+    "Active stealth endpoint subq-savant-1.4-free surfaced across opencode-go and opencode models.dev stealth catalogs. [models.dev (opencode-go Stealth): https://models.dev/?search=subq-savant-1.4-free]": {
+      "de": "Aktiver Stealth-Endpunkt subq-savant-1.4-free in den Stealth-Katalogen von opencode-go und opencode models.dev aufgetaucht. [models.dev (opencode-go Stealth): https://models.dev/?search=subq-savant-1.4-free]",
+      "en": "Active stealth endpoint subq-savant-1.4-free surfaced across opencode-go and opencode models.dev stealth catalogs. [models.dev (opencode-go Stealth): https://models.dev/?search=subq-savant-1.4-free]"
+    },
+    "Alibaba multimodal model with 256k context": {
+      "de": "Multimodales Alibaba-Modell mit 256k Kontext",
+      "en": "Alibaba multimodal model with 256k context"
+    },
+    "ByteDance coding model with vision support": {
+      "de": "ByteDance-Coding-Modell mit Vision-Unterstützung",
+      "en": "ByteDance coding model with vision support"
+    },
+    "Cheap US LLM with BIG 4M context window": {
+      "de": "Günstiges US-LLM mit GROSSEM 4M-Kontextfenster",
+      "en": "Cheap US LLM with BIG 4M context window"
+    },
+    "Cheaper than Fable, but worse than last Astra version  in some aspects": {
+      "de": "Günstiger als Fable, aber in manchen Punkten schlechter als die letzte Astra-Version",
+      "en": "Cheaper than Fable, but worse than last Astra version in some aspects"
+    },
+    "Chinese 124B MoE with 5.1B active params": {
+      "de": "Chinesisches 124B-MoE mit 5,1 Mrd. aktiven Parametern",
+      "en": "Chinese 124B MoE with 5.1B active params"
+    },
+    "Chinese 560B MoE multimodal model": {
+      "de": "Chinesisches multimodales 560B-MoE-Modell",
+      "en": "Chinese 560B MoE multimodal model"
+    },
+    "Compact 3B model for mobile": {
+      "de": "Kompaktes 3B-Modell für Mobilgeräte",
+      "en": "Compact 3B model for mobile"
+    },
+    "Compact Korean model from Upstage": {
+      "de": "Kompaktes koreanisches Modell von Upstage",
+      "en": "Compact Korean model from Upstage"
+    },
+    "Compact model with 262K context window": {
+      "de": "Kompaktes Modell mit 262K-Kontextfenster",
+      "en": "Compact model with 262K context window"
+    },
+    "Compact version of GPT-5": {
+      "de": "Kompakte Version von GPT-5",
+      "en": "Compact version of GPT-5"
+    },
+    "Compact vision-language model from Alibaba": {
+      "de": "Kompaktes Vision-Language-Modell von Alibaba",
+      "en": "Compact vision-language model from Alibaba"
+    },
+    "Currently  many mini models incoming": {
+      "de": "Derzeit kommen viele Mini-Modelle rein",
+      "en": "Currently many mini models incoming"
+    },
+    "Dense 27B model with hybrid multimodal input": {
+      "de": "Dichtes 27B-Modell mit hybridem multimodalem Input",
+      "en": "Dense 27B model with hybrid multimodal input"
+    },
+    "Diffusion-based instead of transformer tech +free JASP API use": {
+      "de": "Diffusionsbasiert statt Transformer-Technik + kostenlose JASP-API-Nutzung",
+      "en": "Diffusion-based instead of transformer tech +free JASP API use"
+    },
+    "Efficient 15B model for workstations and laptops": {
+      "de": "Effizientes 15B-Modell für Workstations und Laptops",
+      "en": "Efficient 15B model for workstations and laptops"
+    },
+    "Efficient 9B parameter multimodal model": {
+      "de": "Effizientes multimodales 9B-Parameter-Modell",
+      "en": "Efficient 9B parameter multimodal model"
+    },
+    "Efficient model with reasoning capabilities": {
+      "de": "Effizientes Modell mit Reasoning-Fähigkeiten",
+      "en": "Efficient model with reasoning capabilities"
+    },
+    "Efficient open-weights model from France +free JASP API use": {
+      "de": "Effizientes Open-Weights-Modell aus Frankreich + kostenlose JASP-API-Nutzung",
+      "en": "Efficient open-weights model from France +free JASP API use"
+    },
+    "Efficient vision model with 1.3 billion parameters": {
+      "de": "Effizientes Vision-Modell mit 1,3 Mrd. Parametern",
+      "en": "Efficient vision model with 1.3 billion parameters"
+    },
+    "Fast OpenAI mini variant": {
+      "de": "Schnelle OpenAI-Mini-Variante",
+      "en": "Fast OpenAI mini variant"
+    },
+    "Faster Moonshot but token hungry": {
+      "de": "Schnelleres Moonshot, aber tokenhungrig",
+      "en": "Faster Moonshot but token hungry"
+    },
+    "Fastest model in the Claude 3.5 family": {
+      "de": "Schnellstes Modell der Claude-3.5-Familie",
+      "en": "Fastest model in the Claude 3.5 family"
+    },
+    "Features 128k token context window +free JASP API use": {
+      "de": "Bietet 128k-Token-Kontextfenster + kostenlose JASP-API-Nutzung",
+      "en": "Features 128k token context window +free JASP API use"
+    },
+    "Features fine-grained sparse attention mechanism": {
+      "de": "Mit feinkörnigem Sparse-Attention-Mechanismus",
+      "en": "Features fine-grained sparse attention mechanism"
+    },
+    "GPT-6.3 Luna surfaced in ChatGPT leaks alongside Kiro Alpha as an upcoming OpenAI release. [Universe of AI (YouTube Chapters): https://www.youtube.com/watch?v=nBq2kf5k49E] [Universe of AI (YouTube Chapters): https://www.youtube.com/watch?v=nBq2kf5k49E]": {
+      "de": "GPT-6.3 Luna tauchte in ChatGPT-Leaks zusammen mit Kiro Alpha als kommendes OpenAI-Release auf. [Universe of AI (YouTube Chapters): https://www.youtube.com/watch?v=nBq2kf5k49E] [Universe of AI (YouTube Chapters): https://www.youtube.com/watch?v=nBq2kf5k49E]",
+      "en": "GPT-6.3 Luna surfaced in ChatGPT leaks alongside Kiro Alpha as an upcoming OpenAI release. [Universe of AI (YouTube Chapters): https://www.youtube.com/watch?v=nBq2kf5k49E] [Universe of AI (YouTube Chapters): https://www.youtube.com/watch?v=nBq2kf5k49E]"
+    },
+    "Gemini 4 Silicon surfaced in World of AI leaks alongside Gallium and Krypton as Google expands its Gemini 4 lineup. [World of AI (YouTube): https://www.youtube.com/watch?v=hm7VqjDkLXA] [World of AI (YouTube): https://www.youtube.com/watch?v=hm7VqjDkLXA]": {
+      "de": "Gemini 4 Silicon tauchte in World-of-AI-Leaks neben Gallium und Krypton auf, während Google seine Gemini-4-Reihe erweitert. [World of AI (YouTube): https://www.youtube.com/watch?v=hm7VqjDkLXA] [World of AI (YouTube): https://www.youtube.com/watch?v=hm7VqjDkLXA]",
+      "en": "Gemini 4 Silicon surfaced in World of AI leaks alongside Gallium and Krypton as Google expands its Gemini 4 lineup. [World of AI (YouTube): https://www.youtube.com/watch?v=hm7VqjDkLXA] [World of AI (YouTube): https://www.youtube.com/watch?v=hm7VqjDkLXA]"
+    },
+    "Google is testing new Gemini Neon variants with a MAX thinking level in the Gemini API, pointing to Gemini 4.5 Neon. [World of AI (YouTube): https://www.youtube.com/watch?v=e04DVI2iDjQ] [World of AI (YouTube): https://www.youtube.com/watch?v=e04DVI2iDjQ]": {
+      "de": "Google testet neue Gemini-Neon-Varianten mit einem MAX-Thinking-Level in der Gemini-API, was auf Gemini 4.5 Neon hindeutet. [World of AI (YouTube): https://www.youtube.com/watch?v=e04DVI2iDjQ] [World of AI (YouTube): https://www.youtube.com/watch?v=e04DVI2iDjQ]",
+      "en": "Google is testing new Gemini Neon variants with a MAX thinking level in the Gemini API, pointing to Gemini 4.5 Neon. [World of AI (YouTube): https://www.youtube.com/watch?v=e04DVI2iDjQ] [World of AI (YouTube): https://www.youtube.com/watch?v=e04DVI2iDjQ]"
+    },
+    "Grok 4.9 surfaced in World of AI leaks alongside Grok 4.8 and Grok 3.6T as SpaceXSI's next iteration. [World of AI (YouTube): https://www.youtube.com/watch?v=e04DVI2iDjQ] [World of AI (YouTube): https://www.youtube.com/watch?v=e04DVI2iDjQ]": {
+      "de": "Grok 4.9 tauchte in World-of-AI-Leaks neben Grok 4.8 und Grok 3.6T als SpaceXSIs nächste Iteration auf. [World of AI (YouTube): https://www.youtube.com/watch?v=e04DVI2iDjQ] [World of AI (YouTube): https://www.youtube.com/watch?v=e04DVI2iDjQ]",
+      "en": "Grok 4.9 surfaced in World of AI leaks alongside Grok 4.8 and Grok 3.6T as SpaceXSI's next iteration. [World of AI (YouTube): https://www.youtube.com/watch?v=e04DVI2iDjQ] [World of AI (YouTube): https://www.youtube.com/watch?v=e04DVI2iDjQ]"
+    },
+    "Internal OpenAI model GPT-6.5 (also referred to as Astra 6.5) leaked amid reports of major math and Millennium Prize breakthroughs. [World of AI (YouTube): https://www.youtube.com/watch?v=hm7VqjDkLXA] [World of AI (YouTube): https://www.youtube.com/watch?v=hm7VqjDkLXA]": {
+      "de": "Internes OpenAI-Modell GPT-6.5 (auch als Astra 6.5 bezeichnet) geleakt, begleitet von Berichten über große Mathe- und Millennium-Preis-Durchbrüche. [World of AI (YouTube): https://www.youtube.com/watch?v=hm7VqjDkLXA] [World of AI (YouTube): https://www.youtube.com/watch?v=hm7VqjDkLXA]",
+      "en": "Internal OpenAI model GPT-6.5 (also referred to as Astra 6.5) leaked amid reports of major math and Millennium Prize breakthroughs. [World of AI (YouTube): https://www.youtube.com/watch?v=hm7VqjDkLXA] [World of AI (YouTube): https://www.youtube.com/watch?v=hm7VqjDkLXA]"
+    },
+    "Invitation-only for research partners via \"OpenAI Voyager\"": {
+      "de": "Nur auf Einladung für Forschungspartner über \"OpenAI Voyager\"",
+      "en": "Invitation-only for research partners via \"OpenAI Voyager\""
+    },
+    "Latest flagship model from Korea": {
+      "de": "Neuestes Flaggschiff-Modell aus Korea",
+      "en": "Latest flagship model from Korea"
+    },
+    "Leaked model lineup  identified in stealth testing metadata alongside Cobalt etc. [World of AI (YouTube): https://www.youtube.com/watch?v=1HScWUqoS2s]": {
+      "de": "Geleakte Modellreihe in Stealth-Test-Metadaten neben Cobalt usw. identifiziert. [World of AI (YouTube): https://www.youtube.com/watch?v=1HScWUqoS2s]",
+      "en": "Leaked model lineup identified in stealth testing metadata alongside Cobalt etc. [World of AI (YouTube): https://www.youtube.com/watch?v=1HScWUqoS2s]"
+    },
+    "Lightweight open-weights model from Google +free JASP API use": {
+      "de": "Leichtgewichtiges Open-Weights-Modell von Google + kostenlose JASP-API-Nutzung",
+      "en": "Lightweight open-weights model from Google +free JASP API use"
+    },
+    "Lightweight variant for high-volume tasks": {
+      "de": "Leichtgewichtige Variante für Aufgaben mit hohem Volumen",
+      "en": "Lightweight variant for high-volume tasks"
+    },
+    "Many users are unhappy after the long wait": {
+      "de": "Viele Nutzer sind nach dem langen Warten unzufrieden",
+      "en": "Many users are unhappy after the long wait"
+    },
+    "Multi-modal reasoning for document intelligence +free JASP API use": {
+      "de": "Multimodales Reasoning für Document Intelligence + kostenlose JASP-API-Nutzung",
+      "en": "Multi-modal reasoning for document intelligence +free JASP API use"
+    },
+    "Multimodal model for images and videos": {
+      "de": "Multimodales Modell für Bilder und Videos",
+      "en": "Multimodal model for images and videos"
+    },
+    "Multimodal model for latency-sensitive tasks": {
+      "de": "Multimodales Modell für latenzkritische Aufgaben",
+      "en": "Multimodal model for latency-sensitive tasks"
+    },
+    "Multimodal model with 128k context window +free JASP API use": {
+      "de": "Multimodales Modell mit 128k-Kontextfenster + kostenlose JASP-API-Nutzung",
+      "en": "Multimodal model with 128k context window +free JASP API use"
+    },
+    "Multimodal model with 400k context window": {
+      "de": "Multimodales Modell mit 400k-Kontextfenster",
+      "en": "Multimodal model with 400k context window"
+    },
+    "Multimodal vision-language model with 8B parameters": {
+      "de": "Multimodales Vision-Language-Modell mit 8B Parametern",
+      "en": "Multimodal vision-language model with 8B parameters"
+    },
+    "Native omnimodal model with agentic capabilities": {
+      "de": "Natives omnimodales Modell mit agentischen Fähigkeiten",
+      "en": "Native omnimodal model with agentic capabilities"
+    },
+    "Native vision-language dense model": {
+      "de": "Natives dichtes Vision-Language-Modell",
+      "en": "Native vision-language dense model"
+    },
+    "New 30B model with MoE architecture": {
+      "de": "Neues 30B-Modell mit MoE-Architektur",
+      "en": "New 30B model with MoE architecture"
+    },
+    "Next version of Mythos tier showing in Polymarket markets with high odds for early 2027 launch. [Polymarket (AI Release Odds): https://polymarket.com/event/next-fable-model-5pt3-released-byptptpt]": {
+      "de": "Nächste Version der Mythos-Stufe zeigt auf Polymarket hohe Quoten für einen Start Anfang 2027. [Polymarket (AI Release Odds): https://polymarket.com/event/next-fable-model-5pt3-released-byptptpt]",
+      "en": "Next version of Mythos tier showing in Polymarket markets with high odds for early 2027 launch. [Polymarket (AI Release Odds): https://polymarket.com/event/next-fable-model-5pt3-released-byptptpt]"
+    },
+    "No new Spark? But impressive for its size": {
+      "de": "Kein neues Spark? Aber beeindruckend für seine Größe",
+      "en": "No new Spark? But impressive for its size"
+    },
+    "Open-weights 235B A22B from China": {
+      "de": "Open-Weights 235B A22B aus China",
+      "en": "Open-weights 235B A22B from China"
+    },
+    "Open-weights 35B A3B for local PCs": {
+      "de": "Open-Weights 35B A3B für lokale PCs",
+      "en": "Open-weights 35B A3B for local PCs"
+    },
+    "Open-weights 8B vision model from US": {
+      "de": "Open-Weights 8B-Vision-Modell aus den USA",
+      "en": "Open-weights 8B vision model from US"
+    },
+    "Open-weights model from France +free JASP API use": {
+      "de": "Open-Weights-Modell aus Frankreich + kostenlose JASP-API-Nutzung",
+      "en": "Open-weights model from France +free JASP API use"
+    },
+    "Open-weights model from Google +free JASP API use": {
+      "de": "Open-Weights-Modell von Google + kostenlose JASP-API-Nutzung",
+      "en": "Open-weights model from Google +free JASP API use"
+    },
+    "Open-weights reasoning model from Google +free JASP API use": {
+      "de": "Open-Weights-Reasoning-Modell von Google + kostenlose JASP-API-Nutzung",
+      "en": "Open-weights reasoning model from Google +free JASP API use"
+    },
+    "Open-weights vision model from Allen AI": {
+      "de": "Open-Weights-Vision-Modell von Allen AI",
+      "en": "Open-weights vision model from Allen AI"
+    },
+    "OpenAI codename GPT-Saffron surfaced in World of AI leaks alongside companion frontier tier GPT-Saffron. [World of AI (YouTube): https://www.youtube.com/watch?v=Ha6MDD5Bl10]": {
+      "de": "OpenAI-Codename GPT-Saffron tauchte in World-of-AI-Leaks neben der zugehörigen Frontier-Stufe GPT-Saffron auf. [World of AI (YouTube): https://www.youtube.com/watch?v=Ha6MDD5Bl10]",
+      "en": "OpenAI codename GPT-Saffron surfaced in World of AI leaks alongside companion frontier tier GPT-Saffron. [World of AI (YouTube): https://www.youtube.com/watch?v=Ha6MDD5Bl10]"
+    },
+    "Optimized for high speed inference": {
+      "de": "Optimiert für Hochgeschwindigkeits-Inferenz",
+      "en": "Optimized for high speed inference"
+    },
+    "Optimized for high speed interaction": {
+      "de": "Optimiert für Hochgeschwindigkeits-Interaktion",
+      "en": "Optimized for high speed interaction"
+    },
+    "Optimized for software engineering workflows": {
+      "de": "Optimiert für Software-Engineering-Workflows",
+      "en": "Optimized for software engineering workflows"
+    },
+    "Opus continues the lead": {
+      "de": "Opus baut die Führung weiter aus",
+      "en": "Opus continues the lead"
     }
   }
 }

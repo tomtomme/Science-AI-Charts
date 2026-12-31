@@ -1,8 +1,9 @@
 export type MetadataAuditKind =
   | 'release_date'
-  | 'aa_model_name'
   | 'api_link'
   | 'model_creator';
+
+export type BasicsColumnKind = MetadataAuditKind;
 
 export type MetadataAuditSource =
   | 'aa_leaderboard'
@@ -26,6 +27,33 @@ export interface MetadataAuditInputRow {
   chatLink?: string;
   openWeights?: string;
   currentValue: string;
+}
+
+export interface BasicsAuditRequestRow {
+  sheetRowNumber: number;
+  displayName: string;
+  companyName?: string;
+  releaseDate?: string;
+  aaModelName?: string;
+  apiModelName?: string;
+  apiLink?: string;
+  chatLink?: string;
+  openWeights?: string;
+  requestedKinds: BasicsColumnKind[];
+  currentReleaseDate?: string;
+  currentModelCreator?: string;
+  currentApiLink?: string;
+}
+
+export interface BasicsAuditRequest {
+  rows: BasicsAuditRequestRow[];
+  lookupCompanies?: string[];
+}
+
+export interface BasicsAuditResponse {
+  checkedAt: string;
+  totalRows: number;
+  resultsByKind: Partial<Record<BasicsColumnKind, MetadataAuditResponse>>;
 }
 
 export interface MetadataAuditItem {

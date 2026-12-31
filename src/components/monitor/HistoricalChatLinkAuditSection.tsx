@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -18,7 +18,10 @@ import type {
 } from '../../types/chatLinkAudit';
 import { Language } from '../../utils/i18n';
 import { isPaidApiConsoleChatLink } from '../../utils/priceFormat';
-import { requestHistoricalChatLinkAudit } from '../../services/chatLinkAuditService';
+import {
+  CHAT_LINK_AUDIT_BATCH_SIZE,
+  requestHistoricalChatLinkAudit,
+} from '../../services/chatLinkAuditService';
 import type { AuditBatchProgress } from '../../services/monitorApiClient';
 import {
   batchUpdateSheetCells,
@@ -129,6 +132,7 @@ export const HistoricalChatLinkAuditSection: React.FC<HistoricalChatLinkAuditSec
       const [selectedRows, setSelectedRows] = useState<Record<number, boolean>>({});
       const [editedUrls, setEditedUrls] = useState<Record<number, string>>({});
       const [isWriting, setIsWriting] = useState(false);
+      const abortControllerRef = useRef<AbortController | null>(null);
 
       // Keep audit report synced with live candidateRows (drops rows already fixed in Sheet)
       const activeCandidateRowNums = useMemo(
@@ -185,17 +189,21 @@ export const HistoricalChatLinkAuditSection: React.FC<HistoricalChatLinkAuditSec
           setEditedUrls(nextUrls);
         };
 
+        const controller = new AbortController();
+        abortControllerRef.current = controller;
+
         setIsExpanded(true);
         setIsAuditing(true);
         setAuditProgress({
           completedRows: 0,
           totalRows: candidateRows.length,
           completedBatches: 0,
-          totalBatches: Math.ceil(candidateRows.length / 7),
+          totalBatches: Math.ceil(candidateRows.length / CHAT_LINK_AUDIT_BATCH_SIZE),
         });
         setAuditError(null);
         try {
           const result = await requestHistoricalChatLinkAudit(candidateRows, {
+            signal: controller.signal,
             onBatch: (progress, merged) => {
               setAuditProgress(progress);
               applyReport(merged);
@@ -211,6 +219,9 @@ export const HistoricalChatLinkAuditSection: React.FC<HistoricalChatLinkAuditSec
               : 'Historical chat-link audit failed.';
           setAuditError(msg);
         } finally {
+          if (abortControllerRef.current === controller) {
+            abortControllerRef.current = null;
+          }
           setIsAuditing(false);
           setAuditProgress(null);
         }
@@ -414,10 +425,11 @@ export const HistoricalChatLinkAuditSection: React.FC<HistoricalChatLinkAuditSec
                   lang={lang}
                   tone="sky"
                   progress={auditProgress}
+                  onCancel={() => abortControllerRef.current?.abort()}
                   label={
                     isDe
-                      ? `Recherchiere ${candidateRows.length} Konsolen-Links (max. 7/Paket)…`
-                      : `Auditing ${candidateRows.length} console links (max 7/batch)…`
+                      ? `Recherchiere ${candidateRows.length} Konsolen-Links (max. 25/Paket)…`
+                      : `Auditing ${candidateRows.length} console links (max 25/batch)…`
                   }
                 />
               )}

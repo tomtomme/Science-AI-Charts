@@ -52,6 +52,7 @@ interface ImputationSetupSectionProps {
   onWriteSuccess: (message: string) => void;
   onWriteError: (message: string) => void;
   onOpenMethodology?: () => void;
+  autoCheckTrigger?: number;
 }
 
 const buildDefaultSelection = (
@@ -89,6 +90,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
     onSheetsAuthExpired,
     onWriteSuccess,
     onWriteError,
+    autoCheckTrigger = 0,
   }) => {
     const [selection, setSelection] = useState<ImputationSelectionMap>(() =>
       buildDefaultSelection(columnLayout)
@@ -118,6 +120,9 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
     const confirmDialogRef = useRef<HTMLDivElement>(null);
     const promoteDialogRef = useRef<HTMLDivElement>(null);
     const hasManualSelectionRef = useRef(false);
+    const lastAutoCheckTriggerRef = useRef(0);
+    const autoFlowActiveRef = useRef(false);
+    const autoPromptStageRef = useRef<'none' | 'after_score_write' | 'after_formula_write'>('none');
 
     const existingReadyCount = useMemo(() => {
       if (!columnLayout) return 0;
@@ -203,7 +208,35 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
       compositeSelection,
     ]);
 
-    // Check live Google Sheet formulas ONLY when explicitly triggered by the user ("Prüfen")
+    // Automatically trigger live formula check after benchmark scores are written to the Sheet
+    useEffect(() => {
+      if (
+        !autoCheckTrigger ||
+        autoCheckTrigger <= lastAutoCheckTriggerRef.current ||
+        !isSheetsConnected ||
+        !accessToken ||
+        !activeSpreadsheetId ||
+        !activeSheetTitle ||
+        !rawRows ||
+        rawRows.length === 0
+      ) {
+        return;
+      }
+      lastAutoCheckTriggerRef.current = autoCheckTrigger;
+      hasManualSelectionRef.current = false;
+      autoFlowActiveRef.current = true;
+      autoPromptStageRef.current = 'after_score_write';
+      setFormulaCheckVersion((v) => v + 1);
+    }, [
+      autoCheckTrigger,
+      isSheetsConnected,
+      accessToken,
+      activeSpreadsheetId,
+      activeSheetTitle,
+      rawRows,
+    ]);
+
+    // Check live Google Sheet formulas when triggered manually ("Prüfen") or after a score write
     useEffect(() => {
       if (
         formulaCheckVersion <= 0 ||
@@ -265,9 +298,36 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
           ) {
             setIsExpanded(true);
           }
+
+          const stage = autoPromptStageRef.current;
+          autoPromptStageRef.current = 'none';
+          if (stage === 'after_score_write') {
+            const canAutoUpdateFormulas =
+              res.changedKeys.length > 0 ||
+              (res.changedCompositeKeys.includes('finalScore') &&
+                typeof columnLayout?.colNewScore === 'number' &&
+                columnLayout.colNewScore >= 0);
+            if (canAutoUpdateFormulas) {
+              setShowConfirmDialog(true);
+            } else if (res.promotableLiveKeys.length > 0) {
+              setShowPromoteConfirmDialog(true);
+              autoFlowActiveRef.current = false;
+            } else {
+              autoFlowActiveRef.current = false;
+            }
+          } else if (stage === 'after_formula_write') {
+            if (res.promotableLiveKeys.length > 0) {
+              setShowPromoteConfirmDialog(true);
+            }
+            autoFlowActiveRef.current = false;
+          }
         })
         .catch(() => {
           // Silently keep current selection if formula probe fails (e.g., offline or expired token)
+          if (!cancelled) {
+            autoPromptStageRef.current = 'none';
+            autoFlowActiveRef.current = false;
+          }
         })
         .finally(() => {
           if (!cancelled) setIsCheckingLiveFormulas(false);
@@ -327,14 +387,28 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
       isSheetsConnected && accessToken && promotableKeys.length > 0
     );
 
-    useModalDialog(showConfirmDialog, () => !isExecuting && setShowConfirmDialog(false), {
-      disableEscape: isExecuting,
-      containerRef: confirmDialogRef,
-    });
+    useModalDialog(
+      showConfirmDialog,
+      () => {
+        if (!isExecuting) {
+          autoFlowActiveRef.current = false;
+          setShowConfirmDialog(false);
+        }
+      },
+      {
+        disableEscape: isExecuting,
+        containerRef: confirmDialogRef,
+      }
+    );
 
     useModalDialog(
       showPromoteConfirmDialog,
-      () => !isPromotingLive && setShowPromoteConfirmDialog(false),
+      () => {
+        if (!isPromotingLive) {
+          autoFlowActiveRef.current = false;
+          setShowPromoteConfirmDialog(false);
+        }
+      },
       {
         disableEscape: isPromotingLive,
         containerRef: promoteDialogRef,
@@ -370,6 +444,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
           keys: selectedPromoKeys,
         });
 
+        autoFlowActiveRef.current = false;
         setShowPromoteConfirmDialog(false);
         // Immediately mark promoted columns as synced so Test → Live grays out / clears without waiting for sheet refetch
         const promotedSet = new Set(selectedPromoKeys);
@@ -399,6 +474,8 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
         await onRefreshFromSheets(activeSpreadsheetId);
         setFormulaCheckVersion((v) => v + 1);
       } catch (err) {
+        autoFlowActiveRef.current = false;
+        autoPromptStageRef.current = 'none';
         setShowPromoteConfirmDialog(false);
         const isAuthExpired = err instanceof GoogleSheetsApiError && err.isAuthError;
         if (isAuthExpired) {
@@ -498,9 +575,14 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
             ? `Formeln aktualisiert: ${newColsDe}${res.formulaCellsWrittenCount} MAP-Array-Formel(n) in Z.${plan.anchorRow} geschrieben (Z.${plan.anchorRow}–${plan.lastHistoryRow} automatisch).`
             : `Formulas updated: ${newColsEn}${res.formulaCellsWrittenCount} MAP array formula(s) written at R${plan.anchorRow} (auto-spilling R${plan.anchorRow}–${plan.lastHistoryRow}).`
         );
+        if (autoFlowActiveRef.current) {
+          autoPromptStageRef.current = 'after_formula_write';
+        }
         await onRefreshFromSheets(activeSpreadsheetId);
         setFormulaCheckVersion((v) => v + 1);
       } catch (err) {
+        autoFlowActiveRef.current = false;
+        autoPromptStageRef.current = 'none';
         setShowConfirmDialog(false);
         const isAuthExpired = err instanceof GoogleSheetsApiError && err.isAuthError;
         if (isAuthExpired) {
@@ -680,6 +762,8 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                   : 'Re-check live formulas and #ERROR! cells in the Sheet'
               }
               onClick={() => {
+                autoFlowActiveRef.current = false;
+                autoPromptStageRef.current = 'none';
                 setIsExpanded(true);
                 setFormulaCheckVersion((v) => v + 1);
               }}
@@ -985,7 +1069,10 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
           <div
             className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-slate-950/80 p-2 sm:p-4"
             onClick={(e) => {
-              if (e.target === e.currentTarget && !isExecuting) setShowConfirmDialog(false);
+              if (e.target === e.currentTarget && !isExecuting) {
+                autoFlowActiveRef.current = false;
+                setShowConfirmDialog(false);
+              }
             }}
           >
             <div
@@ -1098,7 +1185,10 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                 <button
                   type="button"
                   disabled={isExecuting}
-                  onClick={() => setShowConfirmDialog(false)}
+                  onClick={() => {
+                    autoFlowActiveRef.current = false;
+                    setShowConfirmDialog(false);
+                  }}
                   className="w-full sm:w-auto px-3.5 py-2 sm:py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer disabled:opacity-50"
                 >
                   {lang === 'de' ? 'Abbrechen' : 'Cancel'}
@@ -1138,6 +1228,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
             className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-slate-950/80 p-2 sm:p-4"
             onClick={(e) => {
               if (e.target === e.currentTarget && !isPromotingLive) {
+                autoFlowActiveRef.current = false;
                 setShowPromoteConfirmDialog(false);
               }
             }}
@@ -1217,7 +1308,10 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                 <button
                   type="button"
                   disabled={isPromotingLive}
-                  onClick={() => setShowPromoteConfirmDialog(false)}
+                  onClick={() => {
+                    autoFlowActiveRef.current = false;
+                    setShowPromoteConfirmDialog(false);
+                  }}
                   className="w-full sm:w-auto px-3.5 py-2 sm:py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer disabled:opacity-50"
                 >
                   {lang === 'de' ? 'Abbrechen' : 'Cancel'}

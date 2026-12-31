@@ -4,6 +4,7 @@ import {
   FutureEstimatedScores,
   FutureRumorDiffUpdate,
   FutureRumorModel,
+  FutureRumorsJobSnapshot,
   FutureRumorsReport,
   FutureRumorsResearchRequest,
   LabTrajectoryBaseline,
@@ -479,12 +480,12 @@ export function stripFutureEmojiSkipFromMapFormula(formula: string): string {
     );
 }
 
-export async function requestFutureRumorsResearch(
+function buildFutureRumorsResearchPayload(
   models: ModelRecord[],
   rawRows?: string[][],
   columnLayout?: SheetColumnLayout,
   targetCount = 14
-): Promise<FutureRumorsReport> {
+): FutureRumorsResearchRequest {
   const releasedModels = models
     .filter((m) => !m.isFuture)
     .sort((a, b) => (a.sheetRowNumber ?? 9999) - (b.sheetRowNumber ?? 9999));
@@ -620,14 +621,39 @@ export async function requestFutureRumorsResearch(
     })
     .filter((f) => Boolean(f.modelName));
 
-  const payload: FutureRumorsResearchRequest = {
+  return {
     existingModelNames,
     existingFutureModels,
     existingExpectationsNote,
     labTrajectories,
     targetCount,
   };
+}
 
+export function hydrateFutureRumorsReport(
+  report: FutureRumorsReport,
+  rawRows?: string[][],
+  columnLayout?: SheetColumnLayout
+): FutureRumorsReport {
+  const liveCtx =
+    rawRows && rawRows.length > 0 ? fitLiveImputationsFromRows(rawRows, columnLayout) : null;
+  const hydratedModels = (Array.isArray(report.models) ? report.models : []).map((m) =>
+    applyLiveImputationToFutureRumor(m, liveCtx)
+  );
+  return {
+    ...report,
+    models: hydratedModels,
+    updates: Array.isArray(report.updates) ? report.updates : [],
+  };
+}
+
+export async function requestFutureRumorsResearch(
+  models: ModelRecord[],
+  rawRows?: string[][],
+  columnLayout?: SheetColumnLayout,
+  targetCount = 14
+): Promise<FutureRumorsReport> {
+  const payload = buildFutureRumorsResearchPayload(models, rawRows, columnLayout, targetCount);
   const headers = await buildAuthJsonHeaders();
   const res = await fetchWithTimeout(
     '/api/future-rumors/research',
@@ -636,7 +662,7 @@ export async function requestFutureRumorsResearch(
       headers,
       body: JSON.stringify(payload),
     },
-    65_000
+    115_000
   );
 
   const data = await parseMonitorJsonResponse<{ report?: FutureRumorsReport; error?: string }>(res);
@@ -644,18 +670,50 @@ export async function requestFutureRumorsResearch(
     throw new Error(data.error || 'No future rumors report returned.');
   }
 
-  // Immediately hydrate dependent scores with the Sheet's live-fitted regressions + Lab EB offsets
-  const liveCtx =
-    rawRows && rawRows.length > 0 ? fitLiveImputationsFromRows(rawRows, columnLayout) : null;
-  const hydratedModels = (Array.isArray(data.report.models) ? data.report.models : []).map((m) =>
-    applyLiveImputationToFutureRumor(m, liveCtx)
-  );
+  return hydrateFutureRumorsReport(data.report, rawRows, columnLayout);
+}
 
-  return {
-    ...data.report,
-    models: hydratedModels,
-    updates: Array.isArray(data.report.updates) ? data.report.updates : [],
-  };
+export async function startFutureRumorsJobRequest(
+  models: ModelRecord[],
+  rawRows?: string[][],
+  columnLayout?: SheetColumnLayout,
+  targetCount = 14
+): Promise<FutureRumorsJobSnapshot> {
+  const payload = buildFutureRumorsResearchPayload(models, rawRows, columnLayout, targetCount);
+  const headers = await buildAuthJsonHeaders();
+  const res = await fetchWithTimeout(
+    '/api/future-rumors/jobs',
+    {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+    },
+    20_000
+  );
+  const data = await parseMonitorJsonResponse<{ job?: FutureRumorsJobSnapshot; error?: string }>(res);
+  if (!data.job) {
+    throw new Error(data.error || 'Failed to start future rumors background job.');
+  }
+  return data.job;
+}
+
+export async function fetchFutureRumorsJobStatus(
+  jobId: string
+): Promise<FutureRumorsJobSnapshot> {
+  const headers = await buildAuthJsonHeaders();
+  const res = await fetchWithTimeout(
+    `/api/future-rumors/jobs/${encodeURIComponent(jobId)}`,
+    {
+      method: 'GET',
+      headers,
+    },
+    15_000
+  );
+  const data = await parseMonitorJsonResponse<{ job?: FutureRumorsJobSnapshot; error?: string }>(res);
+  if (!data.job) {
+    throw new Error(data.error || 'Failed to fetch future rumors job status.');
+  }
+  return data.job;
 }
 
 /**

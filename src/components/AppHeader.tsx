@@ -32,6 +32,7 @@ interface AppHeaderProps {
   onCopyShareLink?: () => void;
   shareCopied?: boolean;
   onOpenCheckerModal: () => void;
+  onPrepareCheckerModal?: () => void;
   totalAlerts: number;
   isAnyMonitorChecking: boolean;
   allSyncedOk: boolean;
@@ -71,6 +72,7 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
   onCopyShareLink,
   shareCopied = false,
   onOpenCheckerModal,
+  onPrepareCheckerModal,
   totalAlerts,
   isAnyMonitorChecking,
   allSyncedOk,
@@ -344,6 +346,9 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
               <button
                 type="button"
                 onClick={onOpenCheckerModal}
+                onPointerEnter={onPrepareCheckerModal}
+                onFocus={onPrepareCheckerModal}
+                onTouchStart={onPrepareCheckerModal}
                 className={`relative inline-flex items-center gap-1 lg:gap-1.5 px-1.5 md:px-2 lg:px-2.5 py-1 rounded-lg text-xs sm:text-[11px] lg:text-xs font-mono font-bold transition-colors cursor-pointer border shrink-0 whitespace-nowrap ${
                   totalAlerts > 0
                     ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/60'

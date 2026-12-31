@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ChevronDown,
@@ -235,6 +235,7 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
     const [editedRows, setEditedRows] = useState<Record<number, RowEditState>>({});
     const [filterTab, setFilterTab] = useState<FilterTab>('pending');
     const [isWriting, setIsWriting] = useState(false);
+    const abortControllerRef = useRef<AbortController | null>(null);
     const [enabledCols, setEnabledCols] = useState<{
       routing: boolean;
       depth: boolean;
@@ -408,6 +409,9 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
         setSelectedRows(nextSelected);
       };
 
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+
       setIsExpanded(true);
       setIsAuditing(true);
       setAuditButton(trigger);
@@ -415,11 +419,12 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
         completedRows: 0,
         totalRows: targetRows.length,
         completedBatches: 0,
-        totalBatches: Math.ceil(targetRows.length / 7),
+        totalBatches: Math.ceil(targetRows.length / 18),
       });
       setAuditError(null);
       try {
         const result = await requestArchitectureAudit(targetRows, {
+          signal: controller.signal,
           onBatch: (progress, merged) => {
             setAuditProgress(progress);
             applyReport(merged);
@@ -436,6 +441,9 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
             : 'Architecture audit failed.'
         );
       } finally {
+        if (abortControllerRef.current === controller) {
+          abortControllerRef.current = null;
+        }
         setIsAuditing(false);
         setAuditButton(null);
         setAuditProgress(null);
@@ -830,10 +838,11 @@ export const ArchitectureAuditSection: React.FC<ArchitectureAuditSectionProps> =
                 tone="indigo"
                 centered
                 progress={auditProgress}
+                onCancel={() => abortControllerRef.current?.abort()}
                 label={
                   isDe
-                    ? 'Prüfe Varianten-Familien, HF config/README & KI (max. 7/Paket)…'
-                    : 'Checking family variants, HF config/README & AI (max 7/batch)…'
+                    ? 'Prüfe Varianten-Familien, HF config/README & KI (max. 18/Paket)…'
+                    : 'Checking family variants, HF config/README & AI (max 18/batch)…'
                 }
               />
             )}

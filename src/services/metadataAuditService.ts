@@ -1,17 +1,17 @@
 import type {
+  BasicsAuditRequestRow,
+  BasicsAuditResponse,
+  BasicsColumnKind,
   MetadataAuditInputRow,
   MetadataAuditItem,
   MetadataAuditKind,
   MetadataAuditResponse,
   MetadataAuditSource,
 } from '../types/metadataAudit';
-import {
-  AuditBatchOptions,
-  CLIENT_AUDIT_BATCH_SIZE,
-  runChunkedAudit,
-} from './monitorApiClient';
+import { AuditBatchOptions, runChunkedAudit } from './monitorApiClient';
 
-const AA_LOOKUP_BATCH_SIZE = 50;
+const METADATA_AUDIT_BATCH_SIZE = 40;
+const BASICS_KINDS: BasicsColumnKind[] = ['release_date', 'model_creator', 'api_link'];
 
 function mergeMetadataAuditResponses(
   kind: MetadataAuditKind,
@@ -64,6 +64,23 @@ function mergeMetadataAuditResponses(
   };
 }
 
+function mergeBasicsAuditResponses(parts: BasicsAuditResponse[]): BasicsAuditResponse {
+  const resultsByKind: Partial<Record<BasicsColumnKind, MetadataAuditResponse>> = {};
+  for (const kind of BASICS_KINDS) {
+    const kindParts = parts
+      .map((p) => p.resultsByKind?.[kind])
+      .filter((r): r is MetadataAuditResponse => Boolean(r));
+    if (kindParts.length > 0) {
+      resultsByKind[kind] = mergeMetadataAuditResponses(kind, kindParts);
+    }
+  }
+  return {
+    checkedAt: parts[parts.length - 1]?.checkedAt || new Date().toISOString(),
+    totalRows: parts.reduce((sum, p) => sum + (p.totalRows || 0), 0),
+    resultsByKind,
+  };
+}
+
 export async function requestMetadataAudit(
   kind: MetadataAuditKind,
   rows: MetadataAuditInputRow[],
@@ -73,9 +90,24 @@ export async function requestMetadataAudit(
   return runChunkedAudit({
     endpoint: '/api/metadata-audit/research',
     rows,
-    defaultBatchSize: kind === 'aa_model_name' ? AA_LOOKUP_BATCH_SIZE : CLIENT_AUDIT_BATCH_SIZE,
+    defaultBatchSize: METADATA_AUDIT_BATCH_SIZE,
     buildPayload: (batch) => ({ kind, rows: batch, lookupCompanies }),
     mergeResponses: (parts) => mergeMetadataAuditResponses(kind, parts),
+    options,
+  });
+}
+
+export async function requestBasicsAudit(
+  rows: BasicsAuditRequestRow[],
+  lookupCompanies?: string[],
+  options?: AuditBatchOptions<BasicsAuditResponse>
+): Promise<BasicsAuditResponse> {
+  return runChunkedAudit({
+    endpoint: '/api/metadata-audit/basics',
+    rows,
+    defaultBatchSize: METADATA_AUDIT_BATCH_SIZE,
+    buildPayload: (batch) => ({ rows: batch, lookupCompanies }),
+    mergeResponses: mergeBasicsAuditResponses,
     options,
   });
 }

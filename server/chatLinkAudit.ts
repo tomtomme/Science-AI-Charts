@@ -10,15 +10,16 @@ import {
   isPaidApiConsoleChatLink,
 } from '../src/utils/priceFormat.ts';
 import {
+  areAllGeminiModelsCoolingDown,
   createInteractionWithThinkingFallback,
   extractJsonObject,
   getOptionalGeminiClient,
   isGeminiModelCoolingDown,
   RESEARCH_GEMINI_MODELS,
-  RESEARCH_THINKING_LEVELS,
   RESEARCH_THINKING_TIMEOUTS_MS,
   sanitizeHttpUrl,
 } from './utils/geminiPolicy.ts';
+import { createDiskMapCache } from './utils/diskMapCache.ts';
 import {
   buildSameCreatorBatches,
   DEFAULT_RESEARCH_BATCH_SIZE,
@@ -32,8 +33,29 @@ import {
  */
 const AUDIT_GEMINI_MODELS = RESEARCH_GEMINI_MODELS;
 const GEMINI_BATCH_SIZE = DEFAULT_RESEARCH_BATCH_SIZE;
-const CHAT_LINK_AUDIT_DEADLINE_MS = 48_000;
-const MIN_REMAINING_FOR_BATCH_MS = 6_000;
+const CHAT_LINK_AUDIT_DEADLINE_MS = 56_000;
+const CHAT_LINK_THINKING_TIMEOUTS_MS = {
+  ...RESEARCH_THINKING_TIMEOUTS_MS,
+  low: 26_000,
+  minimal: 16_000,
+} as const;
+const MIN_REMAINING_FOR_BATCH_MS = 8_000;
+const CHAT_LINK_AI_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+const chatLinkAiCache = createDiskMapCache<RuleMatch>({
+  filename: 'science-iq-chat-link-ai-cache-v1.json',
+  ttlMs: CHAT_LINK_AI_CACHE_TTL_MS,
+  maxEntries: 2000,
+});
+
+function buildChatLinkAiCacheKey(r: ChatLinkAuditInputRow): string {
+  return [
+    (r.companyName || '').toLowerCase().trim(),
+    (r.displayName || '').toLowerCase().trim(),
+    (r.releaseDate || '').trim(),
+    (r.currentChatLink || '').toLowerCase().trim(),
+  ].join('|');
+}
 
 interface RuleMatch {
   verdict: ChatLinkAuditVerdict;
@@ -448,8 +470,16 @@ function evaluateDeterministicRule(row: ChatLinkAuditInputRow): RuleMatch | null
     return null; // Grok 4.20 etc. -> Stage 2
   }
 
-  // 12. Meta — Llama 2 Chat / Llama 3.x / Llama 4 powered free meta.ai; Llama 65B (2023) & Muse -> Stage 2
+  // 12. Meta — Llama 2 Chat / Llama 3.x / Llama 4 powered free meta.ai; Llama 65B (Feb 2023) was research weights only
   if (lab.includes('meta') || /\b(?:llama|muse)\b/i.test(nameLow)) {
+    if (/\bllama[-\s]?65b\b/i.test(nameLow)) {
+      return {
+        verdict: 'keep_paid_console',
+        confidence: 'high',
+        reasonDe: 'Llama 65B erschien im Februar 2023 nur als Forschungs-Gewichte – Monate vor dem Start von meta.ai.',
+        reasonEn: 'Llama 65B launched in Feb 2023 as research weights only, months before meta.ai existed.',
+      };
+    }
     if (/\bllama[-\s]?(?:2\b.*chat|3(?:\.\d+)?|4)\b/i.test(nameLow)) {
       return {
         verdict: 'switch_to_free_chat',
@@ -459,7 +489,7 @@ function evaluateDeterministicRule(row: ChatLinkAuditInputRow): RuleMatch | null
         reasonEn: 'Meta powered its free consumer web chat at meta.ai with Llama 2 Chat, Llama 3.x, and Llama 4.',
       };
     }
-    return null; // Llama 65B (Feb 2023 research weights) & Muse models -> Stage 2
+    return null; // Muse models -> Stage 2
   }
 
   return null;
@@ -526,6 +556,23 @@ async function runStage2GeminiResearch(
     return { decisions, warnings };
   }
 
+  await chatLinkAiCache.ensureLoaded();
+  const uncachedRows: ChatLinkAuditInputRow[] = [];
+  const cacheKeyByRow = new Map<number, string>();
+  for (const r of ambiguousRows) {
+    const ck = buildChatLinkAiCacheKey(r);
+    cacheKeyByRow.set(r.sheetRowNumber, ck);
+    const cached = chatLinkAiCache.get(ck);
+    if (cached) {
+      decisions.set(r.sheetRowNumber, cached);
+    } else {
+      uncachedRows.push(r);
+    }
+  }
+  if (uncachedRows.length === 0) {
+    return { decisions, warnings };
+  }
+
   const ai = getOptionalGeminiClient();
   if (!ai) {
     warnings.push(
@@ -534,10 +581,18 @@ async function runStage2GeminiResearch(
     return { decisions, warnings };
   }
 
-  const batches = buildSameCreatorBatches(ambiguousRows, GEMINI_BATCH_SIZE);
+  if (areAllGeminiModelsCoolingDown(AUDIT_GEMINI_MODELS)) {
+    warnings.push(
+      `Gemini-Kontingent pausiert (Rate-Limit) — ${uncachedRows.length} mehrdeutige Modelle wurden übersprungen und konservativ auf „Konsole behalten“ belassen.`
+    );
+    return { decisions, warnings };
+  }
+
+  const batches = buildSameCreatorBatches(uncachedRows, GEMINI_BATCH_SIZE);
   let lastModelUsed: string | undefined;
   let failedRowCount = 0;
   let timedOutRowCount = 0;
+  let cooldownSkippedCount = 0;
   let lastErr: string | null = null;
 
   for (let bIdx = 0; bIdx < batches.length; bIdx++) {
@@ -548,9 +603,15 @@ async function runStage2GeminiResearch(
       }
       break;
     }
+    if (areAllGeminiModelsCoolingDown(AUDIT_GEMINI_MODELS)) {
+      for (let rest = bIdx; rest < batches.length; rest++) {
+        cooldownSkippedCount += batches[rest].length;
+      }
+      break;
+    }
 
     const rowBlocks = batch.map((r) => {
-      const orContext = findOpenRouterContext(r, openRouterCatalog);
+      const orContext = findOpenRouterContext(r, openRouterCatalog).slice(0, 180);
       const mdContext = findModelsDevContext(r, modelsDevCatalog);
       return {
         sheetRowNumber: r.sheetRowNumber,
@@ -558,7 +619,7 @@ async function runStage2GeminiResearch(
         companyName: r.companyName,
         releaseDate: r.releaseDate,
         currentChatLink: r.currentChatLink,
-        storyline: (r.storyline || '').slice(0, 220),
+        storyline: (r.storyline || '').slice(0, 160),
         openRouterInfo: orContext || undefined,
         modelsDevInfo: mdContext || undefined,
       };
@@ -572,7 +633,7 @@ async function runStage2GeminiResearch(
       '1. Switch to `switch_to_free_chat` ONLY when you are reasonably confident the model was officially accessible in a FREE consumer web chat tier (with or without rate limits).',
       '2. Keep `keep_paid_console` (with `proposedChatUrl: ""`) when:',
       '   - the model was ONLY accessible via paid subscription (e.g. SuperGrok-only, Pro-only, Plus-only), OR',
-      '   - the model was API-only / enterprise-only / Bedrock-only / research weights only without an official consumer free web chat (e.g. Llama 65B from Feb 2023 before meta.ai existed, or coding-subscription-only models).',
+      '   - the model was API-only / enterprise-only / Bedrock-only / research weights only without an official consumer free web chat (e.g. coding-subscription-only models).',
       '3. When in doubt between free and paid-only, prefer `keep_paid_console` with `confidence: "low"` and explain why, rather than guessing a free tier that never existed!',
       '4. NEVER invent fake URLs and NEVER return an API console, OpenRouter paid URL, or docs URL as `proposedChatUrl`. Use ONLY real official consumer web chat URLs from this verified list (or another genuinely verified official free consumer chat URL):',
       '   - OpenAI: https://chatgpt.com',
@@ -594,7 +655,6 @@ async function runStage2GeminiResearch(
       '   - OpenAI GPT-5 / GPT-5.1 / GPT-5.2 / GPT-5.4 / GPT-5.5: Check whether the standard flagship model was rolled out to ChatGPT Free (often as Auto/Instant with message caps on chatgpt.com) vs. Plus/Pro-only.',
       '   - Amazon Nova: https://nova.amazon.com launched as a free consumer web chat for Nova Micro, Nova Lite, Nova Pro, Nova 2.0 Lite, and Nova 2.0 Omni; Nova Premier / Nova 2.0 Pro Preview were AWS Bedrock / enterprise-oriented — check carefully per model.',
       '   - Meta Muse series (Muse Spark / Ember / Glimmer): Check whether they had a free consumer web chat on meta.ai or were paid-only / open-weights-only.',
-      '   - Llama 65B (Feb 2023): Released as research weights only, months before meta.ai launched — NO free consumer web chat existed -> keep_paid_console.',
       '   - Keep `reasonDe` (German, max 160 chars) and `reasonEn` (English, max 160 chars) crisp and factual.',
       '',
       `MODELS TO AUDIT (batch ${bIdx + 1}/${batches.length}, max ${GEMINI_BATCH_SIZE}, JSON):`,
@@ -610,6 +670,7 @@ async function runStage2GeminiResearch(
         batchSucceeded = true;
         break;
       }
+      const chatThinkingLevels = ['low'] as const;
       try {
         const { interaction } = await createInteractionWithThinkingFallback({
           ai,
@@ -623,8 +684,8 @@ async function runStage2GeminiResearch(
             schema: STAGE2_RESPONSE_SCHEMA as unknown as Record<string, unknown>,
           },
           deadlineMs,
-          thinkingLevels: [...RESEARCH_THINKING_LEVELS],
-          timeoutsMs: RESEARCH_THINKING_TIMEOUTS_MS,
+          thinkingLevels: [...chatThinkingLevels],
+          timeoutsMs: CHAT_LINK_THINKING_TIMEOUTS_MS,
           label: `ChatLinkAudit (${modelName} · batch ${bIdx + 1}/${batches.length})`,
         });
 
@@ -654,10 +715,11 @@ async function runStage2GeminiResearch(
           const reasonDe = String(item.reasonDe || '').trim().slice(0, 240);
           const reasonEn = String(item.reasonEn || '').trim().slice(0, 240);
 
+          let decision: RuleMatch;
           if (rawVerdict === 'switch_to_free_chat') {
             const cleanUrl = sanitizeHttpUrl(item.proposedChatUrl, '');
             if (isValidFreeConsumerChatUrl(cleanUrl)) {
-              decisions.set(rowNum, {
+              decision = {
                 verdict: 'switch_to_free_chat',
                 proposedChatUrl: cleanUrl,
                 confidence: rawConfidence,
@@ -667,9 +729,9 @@ async function runStage2GeminiResearch(
                 reasonEn:
                   reasonEn ||
                   'According to AI research, this model was available in a free consumer web chat.',
-              });
+              };
             } else {
-              decisions.set(rowNum, {
+              decision = {
                 verdict: 'keep_paid_console',
                 proposedChatUrl: '',
                 confidence: 'low',
@@ -677,10 +739,10 @@ async function runStage2GeminiResearch(
                   'Kein gültiger kostenloser Consumer-Chat-Link verifizierbar — Konsolen-Link bleibt sicherheitshalber erhalten.',
                 reasonEn:
                   'No valid free consumer chat URL could be verified — keeping console link conservatively.',
-              });
+              };
             }
           } else {
-            decisions.set(rowNum, {
+            decision = {
               verdict: 'keep_paid_console',
               proposedChatUrl: '',
               confidence: rawConfidence,
@@ -690,8 +752,11 @@ async function runStage2GeminiResearch(
               reasonEn:
                 reasonEn ||
                 'Researched as paid-only or API/console-only without a free consumer web chat.',
-            });
+            };
           }
+          decisions.set(rowNum, decision);
+          const ck = cacheKeyByRow.get(rowNum);
+          if (ck) chatLinkAiCache.set(ck, decision);
         }
 
         lastModelUsed = modelName;
@@ -710,6 +775,11 @@ async function runStage2GeminiResearch(
   if (timedOutRowCount > 0) {
     warnings.push(
       `Zeitbudget (${Math.round(CHAT_LINK_AUDIT_DEADLINE_MS / 1000)} s) erreicht — ${timedOutRowCount} weitere mehrdeutige Modelle wurden übersprungen und konservativ belassen.`
+    );
+  }
+  if (cooldownSkippedCount > 0) {
+    warnings.push(
+      `Gemini-Kontingent pausiert (Rate-Limit) — ${cooldownSkippedCount} weitere mehrdeutige Modelle wurden übersprungen und konservativ belassen.`
     );
   }
   if (failedRowCount > 0 && lastErr) {
@@ -763,11 +833,11 @@ export async function auditHistoricalChatLinks(
   const stage2Decisions = new Map<number, RuleMatch>();
 
   if (ambiguousRows.length > 0) {
-    const deadlineMs = Date.now() + CHAT_LINK_AUDIT_DEADLINE_MS;
     const [catalog, modelsDevCatalog] = await Promise.all([
       fetchOpenRouterCatalog(),
       fetchModelsDevCatalog(),
     ]);
+    const deadlineMs = Date.now() + CHAT_LINK_AUDIT_DEADLINE_MS;
     const res = await runStage2GeminiResearch(
       ambiguousRows,
       catalog,

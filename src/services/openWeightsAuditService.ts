@@ -62,6 +62,7 @@ export async function requestOpenWeightsAudit(
   return runChunkedAudit({
     endpoint: '/api/open-weights-audit/research',
     rows,
+    defaultBatchSize: 30,
     buildPayload: (batch) => ({ rows: batch }),
     mergeResponses: mergeOpenWeightsAuditResponses,
     options,

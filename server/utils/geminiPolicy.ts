@@ -67,7 +67,14 @@ export function getOptionalGeminiClient(): GoogleGenAI | null {
   });
 }
 
-const modelCooldownUntilMs = new Map<string, number>();
+interface ModelCooldownEntry {
+  untilMs: number;
+  isDaily: boolean;
+  /** Original API retry hint (e.g. "11h17m47s") when available. */
+  apiRetryHint?: string;
+}
+
+const modelCooldownMap = new Map<string, ModelCooldownEntry>();
 
 export function isGeminiRateLimitError(err: unknown): boolean {
   const status = (err as { status?: number; code?: number })?.status ?? (err as { code?: number })?.code;
@@ -76,23 +83,107 @@ export function isGeminiRateLimitError(err: unknown): boolean {
   return /\b429\b|rate\s*limit|resource_exhausted|quota/i.test(msg);
 }
 
-export function isGeminiModelCoolingDown(modelName: string): boolean {
-  const until = modelCooldownUntilMs.get(modelName);
-  if (!until) return false;
-  if (Date.now() >= until) {
-    modelCooldownUntilMs.delete(modelName);
-    return false;
+function parseRetryHintMs(msg: string): { ms: number; hint?: string } {
+  const retrySecMatch = msg.match(/"retryDelay"\s*:\s*"(\d+)s"/i);
+  if (retrySecMatch) {
+    const sec = Number(retrySecMatch[1]);
+    if (Number.isFinite(sec) && sec > 0) {
+      return { ms: sec * 1000, hint: `${sec}s` };
+    }
   }
-  return true;
+  const humanMatch = msg.match(
+    /retry\s+in\s+(?:(\d+)\s*h)?\s*(?:(\d+)\s*m)?\s*(?:(\d+(?:\.\d+)?)\s*s)?/i
+  );
+  if (humanMatch && (humanMatch[1] || humanMatch[2] || humanMatch[3])) {
+    const h = humanMatch[1] ? Number(humanMatch[1]) : 0;
+    const m = humanMatch[2] ? Number(humanMatch[2]) : 0;
+    const s = humanMatch[3] ? Math.ceil(Number(humanMatch[3])) : 0;
+    const totalMs = (h * 3600 + m * 60 + s) * 1000;
+    if (totalMs > 0) {
+      const parts = [h ? `${h}h` : '', m ? `${m}m` : '', !h && s ? `${s}s` : ''].filter(Boolean);
+      return { ms: totalMs, hint: parts.join(' ') };
+    }
+  }
+  return { ms: 0 };
+}
+
+function getActiveCooldownEntry(modelName: string): ModelCooldownEntry | null {
+  const entry = modelCooldownMap.get(modelName);
+  if (!entry) return null;
+  if (Date.now() >= entry.untilMs) {
+    modelCooldownMap.delete(modelName);
+    return null;
+  }
+  return entry;
+}
+
+export function isGeminiModelCoolingDown(modelName: string): boolean {
+  return getActiveCooldownEntry(modelName) !== null;
+}
+
+export function areAllGeminiModelsCoolingDown(models: readonly string[]): boolean {
+  return models.length === 0 || models.every((m) => isGeminiModelCoolingDown(m));
+}
+
+export function formatRemainingDurationDe(ms: number): string {
+  const totalSec = Math.max(1, Math.ceil(ms / 1000));
+  if (totalSec < 60) return `${totalSec}s`;
+  const totalMin = Math.ceil(totalSec / 60);
+  if (totalMin < 60) return `${totalMin} Min.`;
+  const hours = Math.floor(totalMin / 60);
+  const mins = totalMin % 60;
+  return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+}
+
+export function getGeminiCooldownSummary(models: readonly string[]): {
+  allCoolingDown: boolean;
+  isDaily: boolean;
+  remainingMs: number;
+  labelDe: string;
+} {
+  const active = models
+    .map((m) => getActiveCooldownEntry(m))
+    .filter((e): e is ModelCooldownEntry => e !== null);
+  const allCoolingDown = models.length === 0 || active.length === models.length;
+  if (active.length === 0) {
+    return { allCoolingDown: false, isDaily: false, remainingMs: 0, labelDe: '' };
+  }
+  const now = Date.now();
+  const isDaily = active.some((e) => e.isDaily);
+  const shortestRemainingMs = Math.max(
+    1000,
+    Math.min(...active.map((e) => Math.max(1000, e.untilMs - now)))
+  );
+  const hintEntry = active.find((e) => e.isDaily && e.apiRetryHint);
+  const waitText = hintEntry?.apiRetryHint
+    ? `Reset laut API in ca. ${hintEntry.apiRetryHint}`
+    : `nächster Versuch in ca. ${formatRemainingDurationDe(shortestRemainingMs)}`;
+  return {
+    allCoolingDown,
+    isDaily,
+    remainingMs: shortestRemainingMs,
+    labelDe: isDaily
+      ? `HTTP 429 Tageslimit erreicht (${waitText})`
+      : `HTTP 429 Rate-Limit-Pause (${waitText})`,
+  };
 }
 
 export function markGeminiModelRateLimited(modelName: string, err?: unknown): void {
   const msg = err instanceof Error ? err.message : String(err || '');
-  // Daily quota exhaustion ("per day" or multi-hour retry) gets a 15-minute cooldown;
-  // transient per-minute rate limits get a 60-second cooldown.
-  const isDaily = /per\s+day|retry\s+in\s+\d+h/i.test(msg);
-  const ttlMs = isDaily ? 15 * 60 * 1000 : 60 * 1000;
-  modelCooldownUntilMs.set(modelName, Date.now() + ttlMs);
+  const { ms: retryMs, hint: apiRetryHint } = parseRetryHintMs(msg);
+  const isDaily =
+    /per\s+day|requests\s+per\s+day|retry\s+in\s+\d+\s*h|GenerateRequestsPerDay/i.test(msg) ||
+    retryMs >= 30 * 60 * 1000;
+  // Cap local in-memory pause at 60 min (in case the owner upgrades their key),
+  // while preserving the original API retry hint (e.g. "11h 17m") for honest UI display.
+  const ttlMs = isDaily
+    ? Math.min(Math.max(15 * 60 * 1000, retryMs), 60 * 60 * 1000)
+    : Math.max(60 * 1000, Math.min(retryMs, 5 * 60 * 1000));
+  modelCooldownMap.set(modelName, {
+    untilMs: Date.now() + ttlMs,
+    isDaily,
+    apiRetryHint,
+  });
 }
 
 export type GeminiThinkingLevel = 'high' | 'medium' | 'low' | 'minimal';

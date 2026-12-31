@@ -1,5 +1,6 @@
 import type { FirebaseApp } from 'firebase/app';
 import type { Auth, GoogleAuthProvider, User } from 'firebase/auth';
+import firebaseConfig from '../../firebase-applet-config.json';
 
 export const WORKSPACE_SCOPES = [
   'https://www.googleapis.com/auth/spreadsheets',
@@ -60,9 +61,7 @@ async function getFirebaseAuthRuntime(): Promise<FirebaseAuthRuntime> {
     runtimePromise = Promise.all([
       import('firebase/app'),
       import('firebase/auth'),
-      import('../../firebase-applet-config.json'),
-    ]).then(([appSdk, authSdk, configMod]) => {
-      const firebaseConfig = configMod.default;
+    ]).then(([appSdk, authSdk]) => {
       const app: FirebaseApp =
         appSdk.getApps().length > 0
           ? appSdk.getApp()

@@ -556,6 +556,87 @@ async function createAppServer() {
   );
 
 
+  const sanitizeFutureRumorsBody = (body: Record<string, unknown> | undefined) => {
+    const existingModelNames = Array.isArray(body?.existingModelNames)
+      ? body.existingModelNames
+          .map((n: unknown) => String(n || '').trim())
+          .filter(Boolean)
+          .slice(0, 300)
+      : [];
+    const existingExpectationsNote =
+      typeof body?.existingExpectationsNote === 'string'
+        ? body.existingExpectationsNote.slice(0, 800)
+        : undefined;
+    const targetCount =
+      typeof body?.targetCount === 'number'
+        ? Math.max(5, Math.min(12, Math.round(body.targetCount)))
+        : 10;
+    const labTrajectories = Array.isArray(body?.labTrajectories)
+      ? body.labTrajectories.slice(0, 32)
+      : undefined;
+    const existingFutureModels = Array.isArray(body?.existingFutureModels)
+      ? body.existingFutureModels.slice(0, 40)
+      : undefined;
+    return {
+      existingModelNames,
+      existingFutureModels,
+      existingExpectationsNote,
+      labTrajectories,
+      targetCount,
+    };
+  };
+
+  app.post(
+    '/api/future-rumors/jobs',
+    requireAuthenticatedUser,
+    monitorCheckLimiter,
+    async (req, res) => {
+      try {
+        const ownerUid = (req as express.Request & { authUser?: { uid: string } }).authUser?.uid;
+        if (!ownerUid) {
+          res.status(401).json({ error: 'Authentication required.' });
+          return;
+        }
+        const { startFutureRumorsJob } = await import('./server/futureRumorsResearcher.ts');
+        const payload = sanitizeFutureRumorsBody(req.body);
+        const job = startFutureRumorsJob(payload, ownerUid);
+        res.status(202).json({ job });
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'Failed to start future rumors job.';
+        res.status(500).json({ error: message });
+      }
+    }
+  );
+
+  app.get(
+    '/api/future-rumors/jobs/:jobId',
+    requireAuthenticatedUser,
+    auditBatchLimiter,
+    async (req, res) => {
+      try {
+        const ownerUid = (req as express.Request & { authUser?: { uid: string } }).authUser?.uid;
+        const jobId = String(req.params?.jobId || '').trim();
+        if (!ownerUid || !jobId || jobId.length > 80) {
+          res.status(404).json({ error: 'Job not found.' });
+          return;
+        }
+        const { getFutureRumorsJob } = await import('./server/futureRumorsResearcher.ts');
+        const job = getFutureRumorsJob(jobId, ownerUid);
+        if (!job) {
+          res.status(404).json({ error: 'Job not found or expired.' });
+          return;
+        }
+        res.setHeader('Cache-Control', 'no-store');
+        res.json({ job });
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'Failed to read future rumors job status.';
+        res.status(500).json({ error: message });
+      }
+    }
+  );
+
   app.post(
     '/api/future-rumors/research',
     requireAuthenticatedUser,
@@ -563,34 +644,8 @@ async function createAppServer() {
     async (req, res) => {
       try {
         const { researchFutureRumoredModels } = await import('./server/futureRumorsResearcher.ts');
-        const existingModelNames = Array.isArray(req.body?.existingModelNames)
-          ? req.body.existingModelNames
-              .map((n: unknown) => String(n || '').trim())
-              .filter(Boolean)
-              .slice(0, 300)
-          : [];
-        const existingExpectationsNote =
-          typeof req.body?.existingExpectationsNote === 'string'
-            ? req.body.existingExpectationsNote.slice(0, 800)
-            : undefined;
-        const targetCount =
-          typeof req.body?.targetCount === 'number'
-            ? Math.max(5, Math.min(12, Math.round(req.body.targetCount)))
-            : 10;
-        const labTrajectories = Array.isArray(req.body?.labTrajectories)
-          ? req.body.labTrajectories.slice(0, 32)
-          : undefined;
-        const existingFutureModels = Array.isArray(req.body?.existingFutureModels)
-          ? req.body.existingFutureModels.slice(0, 40)
-          : undefined;
-
-        const report = await researchFutureRumoredModels({
-          existingModelNames,
-          existingFutureModels,
-          existingExpectationsNote,
-          labTrajectories,
-          targetCount,
-        });
+        const payload = sanitizeFutureRumorsBody(req.body);
+        const report = await researchFutureRumoredModels(payload);
         res.json({ report });
       } catch (err) {
         const message =
@@ -849,7 +904,7 @@ async function createAppServer() {
     try {
       const { auditColumnMetadata } = await import('./server/metadataAudit.ts');
       const kind = req.body?.kind;
-      const allowedKinds = new Set(['release_date', 'aa_model_name', 'api_link', 'model_creator']);
+      const allowedKinds = new Set(['release_date', 'api_link', 'model_creator']);
       if (typeof kind !== 'string' || !allowedKinds.has(kind)) {
         return res.status(400).json({ error: 'Valid metadata audit kind is required.' });
       }
@@ -867,7 +922,7 @@ async function createAppServer() {
             .slice(0, 200)
         : [];
       const result = await auditColumnMetadata(
-        kind as 'release_date' | 'aa_model_name' | 'api_link' | 'model_creator',
+        kind as 'release_date' | 'api_link' | 'model_creator',
         rawRows,
         lookupCompanies
       );
@@ -875,6 +930,36 @@ async function createAppServer() {
     } catch (err) {
       const message =
         err instanceof Error ? err.message : 'Column metadata audit failed.';
+      const statusCode = message.includes('GEMINI_API_KEY')
+        ? 400
+        : message.includes('429') || message.includes('RESOURCE_EXHAUSTED')
+        ? 429
+        : 500;
+      res.status(statusCode).json({ error: message });
+    }
+  });
+
+  app.post('/api/metadata-audit/basics', requireAuthenticatedUser, auditBatchLimiter, async (req, res) => {
+    try {
+      const { auditBasicsCombined } = await import('./server/metadataAudit.ts');
+      const rawRows = Array.isArray(req.body?.rows) ? req.body.rows : [];
+      if (rawRows.length === 0) {
+        return res.status(400).json({ error: 'rows array is required.' });
+      }
+      if (rawRows.length > 600) {
+        return res.status(400).json({ error: 'Too many rows requested (max 600).' });
+      }
+      const lookupCompanies = Array.isArray(req.body?.lookupCompanies)
+        ? req.body.lookupCompanies
+            .map((c: unknown) => String(c || '').trim())
+            .filter((c: string) => c.length > 0)
+            .slice(0, 200)
+        : [];
+      const result = await auditBasicsCombined(rawRows, lookupCompanies);
+      res.json(result);
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Basics metadata audit failed.';
       const statusCode = message.includes('GEMINI_API_KEY')
         ? 400
         : message.includes('429') || message.includes('RESOURCE_EXHAUSTED')

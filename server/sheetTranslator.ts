@@ -4,7 +4,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { type GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { writeFileAtomic } from './utils/atomicFileWrite.ts';
-import { getOptionalGeminiClient as getGeminiClient } from './utils/geminiPolicy.ts';
+import {
+  areAllGeminiModelsCoolingDown,
+  FREE_TIER_GEMINI_MODELS,
+  getOptionalGeminiClient as getGeminiClient,
+  isGeminiModelCoolingDown,
+  isGeminiRateLimitError,
+  markGeminiModelRateLimited,
+} from './utils/geminiPolicy.ts';
 import { readJsonCacheFile } from './utils/monitorBase.ts';
 
 const CACHE_FILE_PATH = path.join(os.tmpdir(), 'science-iq-weekly-translations-v4.json');
@@ -198,7 +205,7 @@ export async function getOrRefreshWeeklyTranslation(
   }
 
   const ai = getGeminiClient();
-  if (!ai) {
+  if (!ai || areAllGeminiModelsCoolingDown(FREE_TIER_GEMINI_MODELS)) {
     return {
       available: Boolean(cached?.translated),
       translatedAt: cached?.translatedAt ?? null,
@@ -292,6 +299,7 @@ ${JSON.stringify(payload, null, 2)}`;
       let parsed: TranslatedSheetContent | null = null;
       let lastTranslationErr: unknown;
       for (const attempt of translationAttempts) {
+        if (isGeminiModelCoolingDown(attempt.model)) continue;
         if (attempt.delayMs > 0) {
           await new Promise((r) => setTimeout(r, attempt.delayMs));
         }
@@ -315,8 +323,12 @@ ${JSON.stringify(payload, null, 2)}`;
           break;
         } catch (err) {
           lastTranslationErr = err;
+          if (isGeminiRateLimitError(err)) {
+            markGeminiModelRateLimited(attempt.model, err);
+            continue;
+          }
           const msg = err instanceof Error ? err.message : String(err || '');
-          if (!/503|UNAVAILABLE|high demand|overloaded|429|RESOURCE_EXHAUSTED|500|404/i.test(msg)) {
+          if (!/503|UNAVAILABLE|high demand|overloaded|500|404/i.test(msg)) {
             throw err;
           }
         }
@@ -337,7 +349,11 @@ ${JSON.stringify(payload, null, 2)}`;
       await writeCache(nextCache);
       return nextCache;
     } catch (err) {
-      console.warn('Weekly sheet translation skipped/failed:', err instanceof Error ? err.message : err);
+      if (isGeminiRateLimitError(err)) {
+        console.info('[SheetTranslator] Weekly sheet translation paused (Gemini quota/rate limit) – using cache.');
+      } else {
+        console.warn('Weekly sheet translation skipped/failed:', err instanceof Error ? err.message : err);
+      }
       return cached;
     } finally {
       inFlightTranslation = null;
@@ -465,12 +481,43 @@ export async function getOrRefreshLabTiersEnTranslation(
     };
   }
 
-  const ai = getGeminiClient();
-  if (!ai) {
+  // Reuse unchanged translations from cache without calling Gemini again
+  const reusedTranslations: Record<string, string> = {};
+  const entriesToTranslate: Array<{ id: string; text: string }> = [];
+  for (const entry of orderedEntries) {
+    const cachedEn = cached?.translations?.[entry.id];
+    const cachedSrc = cached?.sources?.[entry.id];
+    if (cachedEn && cachedSrc === entry.text) {
+      reusedTranslations[entry.id] = cachedEn;
+    } else {
+      entriesToTranslate.push(entry);
+    }
+  }
+
+  if (entriesToTranslate.length === 0) {
+    const nextCache: PersistedLabTiersCache = {
+      translatedAt: new Date().toISOString(),
+      sourceHash,
+      sources: normalizedSources,
+      translations: reusedTranslations,
+    };
+    await writeLabTiersCache(nextCache);
     return {
-      available: false,
+      available: true,
+      translatedAt: nextCache.translatedAt,
+      translations: nextCache.translations,
+    };
+  }
+
+  const ai = getGeminiClient();
+  if (!ai || areAllGeminiModelsCoolingDown(FREE_TIER_GEMINI_MODELS)) {
+    return {
+      available: Object.keys(reusedTranslations).length > 0 || Boolean(cached?.translations),
       translatedAt: cached?.translatedAt ?? null,
-      translations: cached?.translations ?? {},
+      translations:
+        Object.keys(reusedTranslations).length > 0
+          ? reusedTranslations
+          : cached?.translations ?? {},
     };
   }
 
@@ -493,7 +540,7 @@ RULES:
 3. Keep the exact same "id" for each item.
 
 INPUT (JSON):
-${JSON.stringify(orderedEntries, null, 2)}`;
+${JSON.stringify(entriesToTranslate, null, 2)}`;
 
       const runModel = async (model: string, useThinking: boolean) =>
         ai.models.generateContent({
@@ -530,6 +577,7 @@ ${JSON.stringify(orderedEntries, null, 2)}`;
       let response;
       let lastErr: unknown;
       for (const attempt of attempts) {
+        if (isGeminiModelCoolingDown(attempt.model)) continue;
         if (attempt.delayMs > 0) {
           await new Promise((r) => setTimeout(r, attempt.delayMs));
         }
@@ -538,13 +586,20 @@ ${JSON.stringify(orderedEntries, null, 2)}`;
           break;
         } catch (err) {
           lastErr = err;
+          if (isGeminiRateLimitError(err)) {
+            markGeminiModelRateLimited(attempt.model, err);
+            continue;
+          }
           const msg = err instanceof Error ? err.message : String(err || '');
-          if (!/503|UNAVAILABLE|high demand|overloaded|429|RESOURCE_EXHAUSTED|500|404/i.test(msg)) {
+          if (!/503|UNAVAILABLE|high demand|overloaded|500|404/i.test(msg)) {
             throw err;
           }
         }
       }
-      if (!response) throw lastErr;
+      if (!response) {
+        if (lastErr) throw lastErr;
+        return cached;
+      }
 
       const rawJson = (response.text || '').trim();
       if (!rawJson) return cached;
@@ -552,7 +607,7 @@ ${JSON.stringify(orderedEntries, null, 2)}`;
       const parsed = JSON.parse(rawJson) as { items?: Array<{ id?: string; en?: string }> };
       if (!Array.isArray(parsed.items)) return cached;
 
-      const translations: Record<string, string> = {};
+      const translations: Record<string, string> = { ...reusedTranslations };
       for (const item of parsed.items) {
         if (item?.id && typeof item.en === 'string' && item.en.trim()) {
           translations[item.id] = item.en.trim();
@@ -569,7 +624,11 @@ ${JSON.stringify(orderedEntries, null, 2)}`;
       await writeLabTiersCache(nextCache);
       return nextCache;
     } catch (err) {
-      console.warn('Lab tiers EN translation skipped/failed:', err instanceof Error ? err.message : err);
+      if (isGeminiRateLimitError(err)) {
+        console.info('[SheetTranslator] Lab tiers EN translation paused (Gemini quota/rate limit) – using cache.');
+      } else {
+        console.warn('Lab tiers EN translation skipped/failed:', err instanceof Error ? err.message : err);
+      }
       return cached;
     } finally {
       inFlightLabTiersTranslation = null;
@@ -705,6 +764,7 @@ ${JSON.stringify(batch, null, 2)}`;
   let response;
   let lastErr: unknown;
   for (const attempt of attempts) {
+    if (isGeminiModelCoolingDown(attempt.model)) continue;
     if (attempt.delayMs > 0) {
       await new Promise((r) => setTimeout(r, attempt.delayMs));
     }
@@ -713,13 +773,20 @@ ${JSON.stringify(batch, null, 2)}`;
       break;
     } catch (err) {
       lastErr = err;
+      if (isGeminiRateLimitError(err)) {
+        markGeminiModelRateLimited(attempt.model, err);
+        continue;
+      }
       const msg = err instanceof Error ? err.message : String(err || '');
-      if (!/503|UNAVAILABLE|high demand|overloaded|429|RESOURCE_EXHAUSTED|500|404/i.test(msg)) {
+      if (!/503|UNAVAILABLE|high demand|overloaded|500|404/i.test(msg)) {
         throw err;
       }
     }
   }
-  if (!response) throw lastErr;
+  if (!response) {
+    if (lastErr) throw lastErr;
+    throw new Error('All Gemini models are currently cooling down due to rate limits.');
+  }
 
   const rawJson = (response.text || '').trim();
   if (!rawJson) return {};
@@ -802,8 +869,29 @@ export async function getOrRefreshStorylinesTranslation(
     };
   }
 
+  // Incremental translation: existing identical storyline entries are already immutable,
+  // so unless `force` is requested, never wipe/re-translate all ~400 existing storylines every 7 days.
+  const toTranslate = force
+    ? orderedUnique
+    : orderedUnique.filter((text) => !cachedMap[text]?.de);
+
+  if (toTranslate.length === 0) {
+    const refreshedCache: PersistedStorylinesCache = {
+      translatedAt: new Date().toISOString(),
+      sourceHash,
+      translations: { ...cachedMap },
+    };
+    await writeStorylinesCache(refreshedCache);
+    return {
+      available: true,
+      complete: true,
+      translatedAt: refreshedCache.translatedAt,
+      translations: refreshedCache.translations,
+    };
+  }
+
   const ai = getGeminiClient();
-  if (!ai) {
+  if (!ai || areAllGeminiModelsCoolingDown(FREE_TIER_GEMINI_MODELS)) {
     return {
       available: Object.keys(cachedMap).length > 0,
       complete: false,
@@ -824,29 +912,28 @@ export async function getOrRefreshStorylinesTranslation(
   }
 
   inFlightStorylinesTranslation = (async () => {
-    try {
-      // Full weekly rebuild when >= 7 days old, no valid cache, or forced;
-      // otherwise translate only newly added / edited storylines immediately while preserving weekly rebuild cadence.
-      const needsFullWeeklyRebuild = force || !isWithinWeeklyWindow || !cached;
-      const toTranslate = needsFullWeeklyRebuild
-        ? orderedUnique
-        : orderedUnique.filter((text) => !cachedMap[text]?.de);
-
-      const merged: StorylineTranslationMap = {};
-      if (!needsFullWeeklyRebuild) {
-        for (const text of orderedUnique) {
-          if (cachedMap[text]?.de) {
-            merged[text] = cachedMap[text];
-          }
+    const merged: StorylineTranslationMap = {};
+    if (!force) {
+      for (const text of Object.keys(cachedMap)) {
+        if (cachedMap[text]?.de) {
+          merged[text] = cachedMap[text];
         }
       }
+    }
+    let addedCount = 0;
 
-      if (toTranslate.length > 0) {
-        for (let i = 0; i < toTranslate.length; i += STORYLINES_BATCH_SIZE) {
-          const slice = toTranslate.slice(i, i + STORYLINES_BATCH_SIZE);
-          const batchPayload = slice.map((text, idx) => ({ id: i + idx, text }));
-          const batchTranslations = await translateStorylineBatch(ai, batchPayload);
+    try {
+      for (let i = 0; i < toTranslate.length; i += STORYLINES_BATCH_SIZE) {
+        if (areAllGeminiModelsCoolingDown(FREE_TIER_GEMINI_MODELS)) {
+          break;
+        }
+        const slice = toTranslate.slice(i, i + STORYLINES_BATCH_SIZE);
+        const batchPayload = slice.map((text, idx) => ({ id: i + idx, text }));
+        const batchTranslations = await translateStorylineBatch(ai, batchPayload);
+        const keys = Object.keys(batchTranslations);
+        if (keys.length > 0) {
           Object.assign(merged, batchTranslations);
+          addedCount += keys.length;
         }
       }
 
@@ -854,19 +941,35 @@ export async function getOrRefreshStorylinesTranslation(
         return cached;
       }
 
+      const nowComplete = orderedUnique.every((text) => Boolean(merged[text]?.de));
       const nextCache: PersistedStorylinesCache = {
-        translatedAt: needsFullWeeklyRebuild ? new Date().toISOString() : cached!.translatedAt,
-        sourceHash,
+        translatedAt:
+          nowComplete || !cached?.translatedAt ? new Date().toISOString() : cached.translatedAt,
+        sourceHash: nowComplete ? sourceHash : cached?.sourceHash || sourceHash,
         translations: merged,
       };
       await writeStorylinesCache(nextCache);
       return nextCache;
     } catch (err) {
-      console.warn(
-        'Weekly storyline translation skipped/failed:',
-        err instanceof Error ? err.message : err
-      );
-      return cached;
+      if (addedCount > 0) {
+        const partialCache: PersistedStorylinesCache = {
+          translatedAt: cached?.translatedAt || new Date().toISOString(),
+          sourceHash: cached?.sourceHash || sourceHash,
+          translations: merged,
+        };
+        await writeStorylinesCache(partialCache);
+      }
+      if (isGeminiRateLimitError(err)) {
+        console.info(
+          '[SheetTranslator] Storyline translation paused (Gemini quota/rate limit) – using cache.'
+        );
+      } else {
+        console.warn(
+          'Weekly storyline translation skipped/failed:',
+          err instanceof Error ? err.message : err
+        );
+      }
+      return addedCount > 0 ? await readStorylinesCache() : cached;
     } finally {
       inFlightStorylinesTranslation = null;
     }

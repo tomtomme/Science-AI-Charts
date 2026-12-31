@@ -1,5 +1,5 @@
 import React from 'react';
-import { Loader2, RefreshCw } from 'lucide-react';
+import { Loader2, RefreshCw, X } from 'lucide-react';
 import { Language } from '../../utils/i18n';
 import type { AuditBatchProgress } from '../../services/monitorApiClient';
 
@@ -90,6 +90,7 @@ interface CheckerProgressBarProps {
   progress: AuditBatchProgress | null;
   tone?: CheckerProgressTone;
   centered?: boolean;
+  onCancel?: () => void;
 }
 
 const PROGRESS_TONE_CLASSES: Record<
@@ -126,6 +127,7 @@ export const CheckerProgressBar: React.FC<CheckerProgressBarProps> = ({
   progress,
   tone = 'indigo',
   centered = false,
+  onCancel,
 }) => {
   const isDe = lang === 'de';
   const cls = PROGRESS_TONE_CLASSES[tone];
@@ -159,18 +161,30 @@ export const CheckerProgressBar: React.FC<CheckerProgressBarProps> = ({
           />
           <span className={centered ? 'text-center' : 'truncate'}>{label}</span>
         </span>
-        {showBatch && progress && (
-          <span
-            className={
-              centered
-                ? 'font-mono tabular-nums text-[10px] text-indigo-700 dark:text-indigo-300 whitespace-nowrap'
-                : cls.counter
-            }
-          >
-            {progress.completedRows}/{progress.totalRows} · {isDe ? 'Paket' : 'Batch'}{' '}
-            {Math.min(progress.completedBatches + 1, progress.totalBatches)}/{progress.totalBatches}
-          </span>
-        )}
+        <div className="flex items-center gap-2 shrink-0">
+          {showBatch && progress && (
+            <span
+              className={
+                centered
+                  ? 'font-mono tabular-nums text-[10px] text-indigo-700 dark:text-indigo-300 whitespace-nowrap'
+                  : cls.counter
+              }
+            >
+              {progress.completedRows}/{progress.totalRows} · {isDe ? 'Paket' : 'Batch'}{' '}
+              {Math.min(progress.completedBatches + 1, progress.totalBatches)}/{progress.totalBatches}
+            </span>
+          )}
+          {onCancel && (
+            <button
+              type="button"
+              onClick={onCancel}
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-600 bg-white/90 dark:bg-slate-900/90 hover:bg-rose-50 dark:hover:bg-rose-950/50 hover:border-rose-300 dark:hover:border-rose-700 text-slate-700 dark:text-slate-200 hover:text-rose-700 dark:hover:text-rose-300 text-[10px] font-semibold cursor-pointer whitespace-nowrap"
+            >
+              <X className="w-3 h-3 shrink-0" />
+              <span>{isDe ? 'Abbrechen' : 'Cancel'}</span>
+            </button>
+          )}
+        </div>
       </div>
       {showBatch && (
         <div

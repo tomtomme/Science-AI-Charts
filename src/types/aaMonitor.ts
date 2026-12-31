@@ -304,6 +304,11 @@ export interface ReasoningResolveHit {
   currentAaModelName?: string;
   suggestedAaModelName?: string;
   aaNameNeedsUpdate?: boolean;
+  aaNameMatchType?: 'exact' | 'normalized' | 'fuzzy';
+  aaNameSimilarity?: number;
+  aaDuplicateCount?: number;
+  aaContextHint?: string;
+  aaContextUrl?: string;
 }
 
 export interface ReasoningResolveResponse {

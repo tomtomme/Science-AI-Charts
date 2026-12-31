@@ -21,7 +21,14 @@ import {
 import { getGdpxMonitorStatus } from './gdpxMonitor.ts';
 import { applyKnownModelAliases } from './utils/modelAliases.ts';
 import { fetchTextWithTimeout } from './utils/monitorBase.ts';
-import { getRawModelsDevJson, getRawOpenRouterJson } from './utils/modelEvidence.ts';
+import {
+  cleanCatalogIdTail,
+  getSharedExternalCatalogs,
+  type ModelsDevReasoningVote,
+  normalizeForKey,
+  type OpenRouterReasoningVote,
+  stripEmojiAndFlags,
+} from './utils/modelEvidence.ts';
 
 const LITELLM_MODELS_URL =
   'https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json';
@@ -34,44 +41,10 @@ const AA_PAGE_CACHE_PATH = path.join(os.tmpdir(), 'science-iq-aa-reasoning-pages
 // Any model released strictly before this date is objectively non-reasoning.
 const FIRST_REASONING_ERA_ISO = '2024-09-12';
 
-const OFFICIAL_PROVIDER_HINTS = new Set([
-  'openai',
-  'anthropic',
-  'google',
-  'google-vertex',
-  'deepseek',
-  'xai',
-  'mistral',
-  'alibaba',
-  'qwen',
-  'minimax',
-  'zhipuai',
-  'zai',
-  'moonshotai',
-  'inception',
-  'longcat',
-  'stepfun',
-  'amazon-bedrock',
-  'cohere',
-  'meta',
-  'upstage',
-  'baidu',
-  'tencent',
-  'agnes',
-]);
-
-interface ModelsDevVote {
-  yesWeight: number;
-  noWeight: number;
-  yesCount: number;
-  noCount: number;
-  sampleId: string;
-}
-
 interface CatalogCacheState {
   fetchedAt: number;
-  modelsDevByKey: Map<string, ModelsDevVote>;
-  openRouterByKey: Map<string, { yes: number; no: number; sampleId: string }>;
+  modelsDevByKey: Map<string, ModelsDevReasoningVote>;
+  openRouterByKey: Map<string, OpenRouterReasoningVote>;
   liteLlmByKey: Map<string, { yes: number; no: number; sampleId: string }>;
 }
 
@@ -84,22 +57,6 @@ interface AaPageReasoningCacheEntry {
   fetchedAt: number;
 }
 let aaPageCacheMem: Record<string, AaPageReasoningCacheEntry> | null = null;
-
-function stripEmojiAndFlags(raw: string): string {
-  return (raw || '').replace(/[\u{1F1E6}-\u{1F1FF}\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, ' ');
-}
-
-function normalizeForKey(raw: string): string {
-  let s = stripEmojiAndFlags(raw).toLowerCase().trim();
-  s = s.replace(/\([^)]*\)/g, ' ');
-  s = s.replace(/\bchatgpt[-\s]*/g, 'gpt ');
-  s = s.replace(/\bdeepseek\s+v(?=\d)/g, 'deepseek ');
-  s = s.replace(/\bqwen(?=\d)/g, 'qwen ');
-  s = applyKnownModelAliases(s);
-  s = s.replace(/\bminimax[-\s]*/g, 'minimax ');
-  s = s.replace(/\b(\d+)\.0\b/g, '$1');
-  return s.replace(/[^a-z0-9]/g, '');
-}
 
 function normalizeCompactFullWithParens(raw: string): string {
   let s = stripEmojiAndFlags(raw).toLowerCase().trim();
@@ -149,44 +106,6 @@ function buildLookupKeys(names: Array<string | undefined>): string[] {
   return Array.from(keys);
 }
 
-function cleanCatalogIdTail(id: string): string {
-  const tail = (id || '').split('/').pop() || id;
-  return tail
-    .replace(/:0$/i, '')
-    .replace(/-v\d+$/i, '')
-    .replace(/^(?:us|eu|global|apac)\./i, '')
-    .replace(/^(?:amazon|anthropic|deepseek|minimax|mistral|meta|cohere)\./i, '');
-}
-
-function addModelsDevKey(
-  map: Map<string, ModelsDevVote>,
-  key: string,
-  prov: string,
-  sampleId: string,
-  reasoning: boolean
-) {
-  if (key.length < 2) return;
-  const weight = OFFICIAL_PROVIDER_HINTS.has(prov.toLowerCase()) ? 3 : 1;
-  const cur = map.get(key) ?? {
-    yesWeight: 0,
-    noWeight: 0,
-    yesCount: 0,
-    noCount: 0,
-    sampleId,
-  };
-  if (reasoning) {
-    cur.yesWeight += weight;
-    cur.yesCount += 1;
-  } else {
-    cur.noWeight += weight;
-    cur.noCount += 1;
-  }
-  if (weight > 1) {
-    cur.sampleId = sampleId;
-  }
-  map.set(key, cur);
-}
-
 async function loadExternalCatalogs(): Promise<CatalogCacheState> {
   if (catalogCache && Date.now() - catalogCache.fetchedAt < CATALOG_CACHE_TTL_MS) {
     return catalogCache;
@@ -195,60 +114,12 @@ async function loadExternalCatalogs(): Promise<CatalogCacheState> {
 
   catalogFetchPromise = (async () => {
     const ua = 'Science-AI-Charts-ReasoningResolver/1.0';
-    const [mdRaw, orRaw, llRaw] = await Promise.all([
-      getRawModelsDevJson(CATALOG_CACHE_TTL_MS, 18_000),
-      getRawOpenRouterJson(CATALOG_CACHE_TTL_MS, 15_000),
+    const [sharedCatalog, llRaw] = await Promise.all([
+      getSharedExternalCatalogs(),
       fetchTextWithTimeout(LITELLM_MODELS_URL, ua, 'application/json,*/*', 18_000)
         .then((t) => JSON.parse(t))
         .catch(() => null),
     ]);
-
-    const modelsDevByKey = new Map<string, ModelsDevVote>();
-    if (mdRaw && typeof mdRaw === 'object') {
-      for (const [prov, obj] of Object.entries(
-        mdRaw as Record<string, { models?: Record<string, { name?: string; reasoning?: unknown }> }>
-      )) {
-        const provModels = obj?.models;
-        if (!provModels || typeof provModels !== 'object') continue;
-        for (const [id, m] of Object.entries(provModels)) {
-          if (typeof m?.reasoning !== 'boolean') continue;
-          const sampleId = `${prov}/${id}`;
-          const rawName = String(m.name || '').replace(/^[^:]{2,32}:\s*/, '');
-          const idTail = cleanCatalogIdTail(id);
-          const idTailNoDate = idTail.replace(/-20\d{2}-?\d{2}-?\d{2}$/, '');
-          const keys = new Set([
-            normalizeForKey(rawName),
-            normalizeForKey(idTail),
-            normalizeForKey(idTailNoDate),
-          ]);
-          for (const k of keys) {
-            addModelsDevKey(modelsDevByKey, k, prov, sampleId, m.reasoning);
-          }
-        }
-      }
-    }
-
-    const openRouterByKey = new Map<string, { yes: number; no: number; sampleId: string }>();
-    const orList = Array.isArray((orRaw as { data?: unknown[] } | null)?.data)
-      ? ((orRaw as { data: Array<{ id?: string; name?: string; supported_parameters?: string[] }> })
-          .data)
-      : [];
-    for (const o of orList) {
-      const id = String(o.id || '').trim();
-      if (!id) continue;
-      const reasoning =
-        Array.isArray(o.supported_parameters) && o.supported_parameters.includes('reasoning');
-      const rawName = String(o.name || '').replace(/^[^:]{2,32}:\s*/, '');
-      const idTail = cleanCatalogIdTail(id);
-      const keys = new Set([normalizeForKey(rawName), normalizeForKey(idTail)]);
-      for (const k of keys) {
-        if (k.length < 2) continue;
-        const cur = openRouterByKey.get(k) ?? { yes: 0, no: 0, sampleId: id };
-        if (reasoning) cur.yes += 1;
-        else cur.no += 1;
-        openRouterByKey.set(k, cur);
-      }
-    }
 
     const liteLlmByKey = new Map<string, { yes: number; no: number; sampleId: string }>();
     if (llRaw && typeof llRaw === 'object') {
@@ -268,8 +139,8 @@ async function loadExternalCatalogs(): Promise<CatalogCacheState> {
 
     const next: CatalogCacheState = {
       fetchedAt: Date.now(),
-      modelsDevByKey,
-      openRouterByKey,
+      modelsDevByKey: sharedCatalog.modelsDevReasoningVotesByKey,
+      openRouterByKey: sharedCatalog.openRouterReasoningByKey,
       liteLlmByKey,
     };
     catalogCache = next;
@@ -420,6 +291,25 @@ function isLowEffortOrNonReasoning(level: ReasoningLevel): boolean {
   return level === 'None' || level === 'Minimal' || level === 'Low' || level === 'Medium';
 }
 
+function tokenizeModelName(raw: string): string[] {
+  return stripEmojiAndFlags(raw)
+    .toLowerCase()
+    .replace(/[^a-z0-9.]+/g, ' ')
+    .split(/\s+/)
+    .filter((t) => t.length > 0 && !['the', 'preview', 'reasoning', 'non'].includes(t));
+}
+
+function tokenJaccard(a: string, b: string): number {
+  const sa = new Set(tokenizeModelName(a));
+  const sb = new Set(tokenizeModelName(b));
+  if (sa.size === 0 || sb.size === 0) return 0;
+  let inter = 0;
+  for (const t of sa) {
+    if (sb.has(t)) inter += 1;
+  }
+  return inter / (sa.size + sb.size - inter);
+}
+
 const SOURCE_LABELS: Record<ReasoningResolveSource, { de: string; en: string }> = {
   aa_leaderboard: { de: 'AA Leaderboard', en: 'AA Leaderboard' },
   sheet_aa_tag: { de: 'AA-Spalte (Level-Tag)', en: 'AA Column (Level Tag)' },
@@ -494,6 +384,78 @@ export async function resolveReasoningForRows(
     }
   }
 
+  // Count duplicate AA model names currently assigned in the Sheet
+  const sheetAaUsageCounts = new Map<string, number>();
+  for (const row of rows) {
+    const cur = (row.aaModelName || '').trim().toLowerCase();
+    if (cur) sheetAaUsageCounts.set(cur, (sheetAaUsageCounts.get(cur) || 0) + 1);
+  }
+
+  type AaNameSuggestion = {
+    suggested: string;
+    needsUpdate: boolean;
+    matchType: 'exact' | 'normalized' | 'fuzzy';
+    similarity?: number;
+  };
+
+  const findFuzzyAaSuggestion = (
+    row: ReasoningResolveRowInput,
+    explicitRowLevel: ReasoningLevel | null
+  ): AaNameSuggestion | undefined => {
+    const currentAa = (row.aaModelName || '').trim();
+    const targetName = currentAa || row.displayName;
+    const pool = explicitRowLevel
+      ? aaModels.filter((m) => !m.deprecated && getAaModelLevel(m) === explicitRowLevel)
+      : topVariants.filter((m) => !m.deprecated);
+    if (pool.length === 0) return undefined;
+
+    let bestCandidate: AaLeaderboardModel | null = null;
+    let bestScore = 0;
+    for (const m of pool) {
+      const score = Math.max(
+        tokenJaccard(targetName, m.name),
+        tokenJaccard(row.displayName, m.releaseName || m.name)
+      );
+      if (score > bestScore && score >= 0.72) {
+        bestScore = score;
+        bestCandidate = m;
+      }
+    }
+    if (!bestCandidate) return undefined;
+    const suggested = bestCandidate.name.trim();
+    if (!suggested || suggested === currentAa) return undefined;
+    return {
+      suggested,
+      needsUpdate: true,
+      matchType: 'fuzzy',
+      similarity: Math.round(bestScore * 100),
+    };
+  };
+
+  const findCatalogContext = (
+    keys: string[]
+  ): { hint: string; url?: string } | undefined => {
+    for (const k of keys) {
+      const md = catalogs.modelsDevByKey.get(k);
+      if (md) {
+        return {
+          hint: `models.dev: ${md.sampleId}`,
+          url: 'https://models.dev/',
+        };
+      }
+    }
+    for (const k of keys) {
+      const or = catalogs.openRouterByKey.get(k);
+      if (or) {
+        return {
+          hint: `OpenRouter: ${or.sampleId}`,
+          url: or.sampleId ? `https://openrouter.ai/${or.sampleId}` : undefined,
+        };
+      }
+    }
+    return undefined;
+  };
+
   const resolved: ReasoningResolveHit[] = [];
   const pendingForAaPage: ReasoningResolveRowInput[] = [];
   const sourceCounts: Record<string, number> = {};
@@ -503,10 +465,27 @@ export async function resolveReasoningForRows(
     reasoningLevel: ReasoningLevel,
     source: ReasoningResolveSource,
     evidence: string,
-    aaNameSuggestion?: { suggested: string; needsUpdate: boolean }
+    aaNameSuggestion?: AaNameSuggestion,
+    rowKeys?: string[],
+    explicitRowLevel?: ReasoningLevel | null,
+    isDirectAaMatch = false
   ) => {
     sourceCounts[source] = (sourceCounts[source] || 0) + 1;
     const currentAa = (row.aaModelName || '').trim();
+    const dupCount = currentAa ? sheetAaUsageCounts.get(currentAa.toLowerCase()) || 0 : 0;
+
+    // For non-AA hits, offer a safe fuzzy AA name suggestion (never altering reasoningLevel)
+    const effectiveAaSuggestion =
+      aaNameSuggestion ??
+      (!isDirectAaMatch
+        ? findFuzzyAaSuggestion(row, explicitRowLevel ?? null)
+        : undefined);
+
+    const contextInfo =
+      !isDirectAaMatch && !effectiveAaSuggestion && rowKeys
+        ? findCatalogContext(rowKeys)
+        : undefined;
+
     resolved.push({
       sheetRowNumber: row.sheetRowNumber,
       displayName: row.displayName,
@@ -517,10 +496,21 @@ export async function resolveReasoningForRows(
       sourceLabelEn: SOURCE_LABELS[source].en,
       evidence,
       ...(currentAa ? { currentAaModelName: currentAa } : {}),
-      ...(aaNameSuggestion
+      ...(dupCount > 1 ? { aaDuplicateCount: dupCount } : {}),
+      ...(effectiveAaSuggestion
         ? {
-            suggestedAaModelName: aaNameSuggestion.suggested,
-            aaNameNeedsUpdate: aaNameSuggestion.needsUpdate,
+            suggestedAaModelName: effectiveAaSuggestion.suggested,
+            aaNameNeedsUpdate: effectiveAaSuggestion.needsUpdate,
+            aaNameMatchType: effectiveAaSuggestion.matchType,
+            ...(typeof effectiveAaSuggestion.similarity === 'number'
+              ? { aaNameSimilarity: effectiveAaSuggestion.similarity }
+              : {}),
+          }
+        : {}),
+      ...(contextInfo
+        ? {
+            aaContextHint: contextInfo.hint,
+            ...(contextInfo.url ? { aaContextUrl: contextInfo.url } : {}),
           }
         : {}),
     });
@@ -556,7 +546,12 @@ export async function resolveReasoningForRows(
         level,
         'aa_leaderboard',
         `${matchedAa.name} → ${level}`,
-        canSuggestName ? { suggested: matchedAa.name.trim(), needsUpdate: true } : undefined
+        canSuggestName
+          ? { suggested: matchedAa.name.trim(), needsUpdate: true, matchType: 'exact' }
+          : undefined,
+        keys,
+        explicitRowLevel,
+        true
       );
       continue;
     }
@@ -589,8 +584,11 @@ export async function resolveReasoningForRows(
             'aa_leaderboard',
             `${sameTierVariant.name} → ${level}`,
             canSuggestName
-              ? { suggested: sameTierVariant.name.trim(), needsUpdate: true }
-              : undefined
+              ? { suggested: sameTierVariant.name.trim(), needsUpdate: true, matchType: 'normalized' }
+              : undefined,
+            keys,
+            explicitRowLevel,
+            true
           );
           continue;
         }
@@ -604,9 +602,6 @@ export async function resolveReasoningForRows(
           existingSheetLevel !== null &&
           existingSheetLevel !== 'None';
         if (!isDeprecatedLowerRemnant) {
-          // Guard: do not auto-suggest AA name change when currentAa is completely empty
-          // unless the model name genuinely matches without alias ambiguity, or still propose cleanly
-          // for user review when non-deprecated.
           const canSuggestName =
             !topVariant.deprecated && topVariant.name.trim() !== currentAa;
           recordHit(
@@ -615,8 +610,11 @@ export async function resolveReasoningForRows(
             'aa_leaderboard',
             `${topVariant.name} → ${topLevel}`,
             canSuggestName
-              ? { suggested: topVariant.name.trim(), needsUpdate: true }
-              : undefined
+              ? { suggested: topVariant.name.trim(), needsUpdate: true, matchType: 'normalized' }
+              : undefined,
+            keys,
+            explicitRowLevel,
+            true
           );
           continue;
         }
@@ -631,7 +629,10 @@ export async function resolveReasoningForRows(
         row,
         explicitRowLevel,
         'sheet_aa_tag',
-        `${currentAa || row.displayName} → ${explicitRowLevel}`
+        `${currentAa || row.displayName} → ${explicitRowLevel}`,
+        undefined,
+        keys,
+        explicitRowLevel
       );
       continue;
     }
@@ -641,7 +642,7 @@ export async function resolveReasoningForRows(
     for (const k of keys) {
       const hit = gdpxByKey.get(k);
       if (hit) {
-        recordHit(row, hit.level, 'gdpx', hit.evidence);
+        recordHit(row, hit.level, 'gdpx', hit.evidence, undefined, keys, explicitRowLevel);
         matched = true;
         break;
       }
@@ -650,7 +651,15 @@ export async function resolveReasoningForRows(
 
     // 4. Explicit non-parenthesized "Thinking" / "Reasoning" in model name (e.g. "Kimi K2 Thinking")
     if (/\b(thinking|reasoning)\b/i.test(`${currentAa} ${row.displayName}`) && !/\bnon[-\s]?reasoning\b/i.test(`${currentAa} ${row.displayName}`)) {
-      recordHit(row, 'Reasoning', 'sheet_aa_tag', `${currentAa || row.displayName} → Reasoning`);
+      recordHit(
+        row,
+        'Reasoning',
+        'sheet_aa_tag',
+        `${currentAa || row.displayName} → Reasoning`,
+        undefined,
+        keys,
+        explicitRowLevel
+      );
       continue;
     }
 
@@ -663,7 +672,10 @@ export async function resolveReasoningForRows(
           row,
           isR ? 'Reasoning' : 'None',
           'models_dev',
-          `${vote.sampleId} (${vote.yesCount}Y/${vote.noCount}N)`
+          `${vote.sampleId} (${vote.yesCount}Y/${vote.noCount}N)`,
+          undefined,
+          keys,
+          explicitRowLevel
         );
         matched = true;
         break;
@@ -676,7 +688,15 @@ export async function resolveReasoningForRows(
       const hit = catalogs.openRouterByKey.get(k);
       if (hit && hit.yes + hit.no > 0) {
         const isR = hit.yes >= hit.no;
-        recordHit(row, isR ? 'Reasoning' : 'None', 'openrouter', hit.sampleId);
+        recordHit(
+          row,
+          isR ? 'Reasoning' : 'None',
+          'openrouter',
+          hit.sampleId,
+          undefined,
+          keys,
+          explicitRowLevel
+        );
         matched = true;
         break;
       }
@@ -688,7 +708,15 @@ export async function resolveReasoningForRows(
       const hit = catalogs.liteLlmByKey.get(k);
       if (hit && hit.yes + hit.no > 0) {
         const isR = hit.yes >= hit.no;
-        recordHit(row, isR ? 'Reasoning' : 'None', 'litellm', hit.sampleId);
+        recordHit(
+          row,
+          isR ? 'Reasoning' : 'None',
+          'litellm',
+          hit.sampleId,
+          undefined,
+          keys,
+          explicitRowLevel
+        );
         matched = true;
         break;
       }
@@ -698,7 +726,15 @@ export async function resolveReasoningForRows(
     // 8. Pre-o1 historical era (< 2024-09-12) -> objectively non-reasoning ("None")
     const rel = String(row.releaseDate || '').trim();
     if (/^\d{4}-\d{2}-\d{2}$/.test(rel) && rel < FIRST_REASONING_ERA_ISO) {
-      recordHit(row, 'None', 'pre_o1_era', `Release ${rel} < ${FIRST_REASONING_ERA_ISO}`);
+      recordHit(
+        row,
+        'None',
+        'pre_o1_era',
+        `Release ${rel} < ${FIRST_REASONING_ERA_ISO}`,
+        undefined,
+        keys,
+        explicitRowLevel
+      );
       continue;
     }
 
@@ -714,12 +750,20 @@ export async function resolveReasoningForRows(
 
   const handleFallbackOrUnresolved = (row: ReasoningResolveRowInput) => {
     const fallbackLevel = parseExistingSheetReasoningFallback(row.currentReasoningCell);
+    const rowKeys = buildLookupKeys([row.aaModelName, row.displayName, row.name]);
+    const explicitRowLevel =
+      extractReasoningLevelFromParentheses(row.aaModelName || '') ??
+      extractReasoningLevelFromParentheses(row.displayName) ??
+      extractReasoningLevelFromParentheses(row.name || '');
     if (fallbackLevel) {
       recordHit(
         row,
         fallbackLevel,
         'sheet_fallback',
-        `Sheet "${row.currentReasoningCell}" → ${fallbackLevel}`
+        `Sheet "${row.currentReasoningCell}" → ${fallbackLevel}`,
+        undefined,
+        rowKeys,
+        explicitRowLevel
       );
     } else {
       unresolved.push({ sheetRowNumber: row.sheetRowNumber, displayName: row.displayName });
@@ -742,11 +786,20 @@ export async function resolveReasoningForRows(
         }
       }
       if (found) {
+        const rowKeys = buildLookupKeys([row.aaModelName, row.displayName, row.name]);
+        const explicitRowLevel =
+          extractReasoningLevelFromParentheses(row.aaModelName || '') ??
+          extractReasoningLevelFromParentheses(row.displayName) ??
+          extractReasoningLevelFromParentheses(row.name || '');
         recordHit(
           row,
           found.reasoningLevel,
           'aa_page',
-          `artificialanalysis.ai/models/${found.slug} → ${found.reasoningLevel}`
+          `artificialanalysis.ai/models/${found.slug} → ${found.reasoningLevel}`,
+          undefined,
+          rowKeys,
+          explicitRowLevel,
+          true
         );
       } else {
         handleFallbackOrUnresolved(row);

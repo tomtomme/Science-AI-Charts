@@ -282,7 +282,7 @@ export function useSheetSyncAndAuth(onSignedOut?: () => void, shouldLoadLabs = f
     return () => unsubscribe();
   }, []);
 
-  const handleGoogleSignIn = useCallback(async () => {
+  const handleGoogleSignIn = useCallback(async (): Promise<boolean> => {
     setIsSigningIn(true);
     setSignInError(null);
     try {
@@ -290,7 +290,9 @@ export function useSheetSyncAndAuth(onSignedOut?: () => void, shouldLoadLabs = f
       if (result) {
         setAuthUser(result.user);
         setOauthAccessToken(result.accessToken);
+        return true;
       }
+      return false;
     } catch (err) {
       const code = (err as { code?: string })?.code || '';
       if (code === 'auth/popup-blocked') {
@@ -317,6 +319,7 @@ export function useSheetSyncAndAuth(onSignedOut?: () => void, shouldLoadLabs = f
       } else {
         console.error('Google sign-in failed:', err);
       }
+      return false;
     } finally {
       setIsSigningIn(false);
     }
