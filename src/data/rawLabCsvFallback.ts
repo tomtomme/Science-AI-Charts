@@ -282,20 +282,20 @@ export const FALLBACK_LAB_ENTRIES: LabEntry[] = [
     "weightsType": "hybrid",
     "openWeights": {
       "medium": true,
-      "massive": false,
+      "large": false,
+      "massive": true,
       "colossal": true,
-      "planetary": true,
-      "singularity": true
+      "planetary": true
     },
     "parameterSizes": {
       "tiny": "",
       "small": "",
       "medium": "Linear",
-      "large": "",
-      "massive": "K1",
+      "large": "K1",
+      "massive": "K3 Flash",
       "colossal": "K2",
-      "planetary": "K3 Flash",
-      "singularity": "K3 Pro",
+      "planetary": "K3 Pro",
+      "singularity": "",
       "godTier": ""
     },
     "subscriptionTiers": "Free, Plus, Pro, Max, Ultra | separat API Guthaben über api.moonshot.ai",
