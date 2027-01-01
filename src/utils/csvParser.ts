@@ -2376,15 +2376,16 @@ export function parseAllModelsFromRows(rows: string[][]): ModelRecord[] {
       tH !== null && tI !== null && tJ !== null && tK !== null && tZ !== null;
 
     // Dynamically calculate Final Score from all 9 active benchmarks:
-    // 0.5x IQ, Excel & Vals; 1.0x Non-Hallu, Science, Integrity, Diagnostics, GDPx & MMMU-Pro (x²/100) -> / 7.5
+    // 0.5x IQ, Integrity, Excel & Vals; 1.0x Non-Hallu, Science, Diagnostics, GDPx & MMMU-Pro (x²/100) -> / 7.0
     const scoreNewCalculated = hasAll9
-      ? Math.round(((0.5 * tD! + tE! + tF! + tG! + tH! + 0.5 * tI! + tJ! + 0.5 * tK! + tZ!) / 7.5) * 10) / 10
+      ? Math.round(((0.5 * tD! + tE! + tF! + 0.5 * tG! + tH! + 0.5 * tI! + tJ! + 0.5 * tK! + tZ!) / 7.0) * 10) / 10
       : null;
 
     const scoreNewReported = parseNum(row[layout.colNewScore]);
 
-    // When score cells in the CSV are emptied, keep them strictly null rather than synthesizing
-    const finalScoreNew = scoreNewReported;
+    // When score cells in the CSV are emptied, keep them strictly null rather than synthesizing.
+    // Otherwise prefer the recalculated 7.0 score so the UI matches the new default immediately even before Sheet formula update.
+    const finalScoreNew = scoreNewReported !== null ? (scoreNewCalculated ?? scoreNewReported) : null;
 
     const activeScore = finalScoreNew ?? 0;
 
@@ -2688,7 +2689,7 @@ export function parseAllModels(csvText: string): ModelRecord[] {
 
 /**
  * Calculates the 9-component segment breakdown for the Final Score:
- * Standard weights: 0.5x for IQ, Excel Agent & Vals, 1.0x for the other 6 (incl. MMMU-Pro x²/100), total weight = 7.5.
+ * Standard weights: 0.5x for IQ, Integrity, Excel Agent & Vals, 1.0x for the other 5 (incl. MMMU-Pro x²/100), total weight = 7.0.
  */
 export function createModelBreakdown(
   rawScores: RawBenchmarkScores,
@@ -2704,10 +2705,13 @@ export function createModelBreakdown(
     const raw = rawScores[comp.key] ?? 0;
     const transformed = comp.transform(raw);
     const stdWeight =
-      comp.key === 'actCodeReason' || comp.key === 'excelAgent' || comp.key === 'econLegal'
+      comp.key === 'actCodeReason' ||
+      comp.key === 'integrity' ||
+      comp.key === 'excelAgent' ||
+      comp.key === 'econLegal'
         ? 0.5
         : 1;
-    const pts = (transformed * stdWeight) / 7.5;
+    const pts = (transformed * stdWeight) / 7.0;
     return { comp, raw, transformed, pts };
   });
 

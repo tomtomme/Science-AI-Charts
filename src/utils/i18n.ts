@@ -39,7 +39,7 @@ export const TRANSLATIONS = {
 
     // Punktzahl-Modi
     scoreModeNew: 'Finale Punktzahl',
-    scoreModeNewDesc: 'Finale Punktzahl: 9 Benchmarks (Gewichtssumme 7,5)',
+    scoreModeNewDesc: 'Finale Punktzahl: 9 Benchmarks (Gewichtssumme 7,0)',
     scoreModeHintTitle: 'Bedeutung der Punktzahl',
     scoreModeHintText: 'Mehr Infos zur Bedeutung & Berechnung der Punktzahl finden Sie im Text unter dem Diagramm.',
     scoreModeHintClick: 'Klicken für mehr Infos',
@@ -156,7 +156,7 @@ export const TRANSLATIONS = {
 
     // Score Modes
     scoreModeNew: 'Final Score',
-    scoreModeNewDesc: 'Final Score: 9 benchmarks (weight sum 7.5)',
+    scoreModeNewDesc: 'Final Score: 9 benchmarks (weight sum 7.0)',
     scoreModeHintTitle: 'Meaning of the Score',
     scoreModeHintText: 'More info on the meaning & calculation of the score can be found in the text below the chart.',
     scoreModeHintClick: 'Click for more info',

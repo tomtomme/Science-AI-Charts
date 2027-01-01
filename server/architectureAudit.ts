@@ -5,8 +5,7 @@ import {
   getOptionalGeminiClient,
   isGeminiModelCoolingDown,
   RESEARCH_GEMINI_MODELS,
-  RESEARCH_THINKING_LEVELS,
-  RESEARCH_THINKING_TIMEOUTS_MS,
+  type GeminiThinkingLevel,
 } from './utils/geminiPolicy.ts';
 import { createDiskMapCache } from './utils/diskMapCache.ts';
 import { fetchTextWithTimeout } from './utils/monitorBase.ts';
@@ -45,11 +44,22 @@ const HF_CONFIG_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const HF_FETCH_CONCURRENCY = 12;
 const HF_FETCH_TIMEOUT_MS = 5_000;
 const HF_STAGE_BUDGET_MS = 14_000;
-const TOTAL_AUDIT_BUDGET_MS = 48_000;
+const TOTAL_AUDIT_BUDGET_MS = 78_000;
 const GEMINI_BATCH_SIZE = DEFAULT_RESEARCH_BATCH_SIZE;
 const GEMINI_CONCURRENCY = 2;
 const AUDIT_GEMINI_MODELS = RESEARCH_GEMINI_MODELS;
 const GEMINI_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+
+function getArchThinkingConfigForModel(modelName: string): {
+  thinkingLevels: GeminiThinkingLevel[];
+  timeoutsMs: Partial<Record<GeminiThinkingLevel, number>>;
+} {
+  if (/gemini-helium/i.test(modelName)) {
+    return { thinkingLevels: ['low', 'minimal'], timeoutsMs: { low: 14_000, minimal: 10_000 } };
+  }
+  // gemini-4-hydrogen does NOT support `minimal` (see server/utils/geminiPolicy.ts)
+  return { thinkingLevels: ['low'], timeoutsMs: { low: 28_000 } };
+}
 
 interface HfConfigResult {
   routing: ArchitectureRouting;
@@ -1299,9 +1309,11 @@ Return strictly JSON matching the schema.`;
 
         // Strictly Helium -> Hydrogen (no flash-lite fallback)
         const candidateModels = AUDIT_GEMINI_MODELS.filter((m) => !isGeminiModelCoolingDown(m));
+        const batchDeadlineMs = Math.min(deadlineMs, Date.now() + 56_000);
         for (const modelName of candidateModels) {
-          if (deadlineMs - Date.now() < 4_000) break;
+          if (batchDeadlineMs - Date.now() < 4_000) break;
           try {
+            const modelThinking = getArchThinkingConfigForModel(modelName);
             const { interaction } = await createInteractionWithThinkingFallback({
               ai,
               model: modelName,
@@ -1313,9 +1325,9 @@ Return strictly JSON matching the schema.`;
                 mime_type: 'application/json',
                 schema: GEMINI_ARCH_SCHEMA as unknown as Record<string, unknown>,
               },
-              deadlineMs,
-              thinkingLevels: [...RESEARCH_THINKING_LEVELS],
-              timeoutsMs: RESEARCH_THINKING_TIMEOUTS_MS,
+              deadlineMs: batchDeadlineMs,
+              thinkingLevels: modelThinking.thinkingLevels,
+              timeoutsMs: modelThinking.timeoutsMs,
               label: `Gemini architecture batch (${creatorLabel} / ${modelName})`,
             });
 
@@ -1379,8 +1391,8 @@ Return strictly JSON matching the schema.`;
               );
             }
           } else if (batchErrors.length > 0) {
-            console.warn(
-              `[architectureAudit] Helium/Hydrogen failed for "${creatorLabel}" batch (${batch.length} rows): ${batchErrors.join(' | ')}`
+            console.info(
+              `[architectureAudit] Helium/Hydrogen nicht verfügbar für „${creatorLabel}“ (${batch.length} Zeilen): ${batchErrors.join(' | ')}`
             );
           }
         }

@@ -1,12 +1,13 @@
 import React from 'react';
 import { Sliders } from 'lucide-react';
 import { BENCHMARK_COMPONENTS, getBenchmarkCategoryLabel } from '../data/benchmarks';
-import { ActiveBenchmarkKey, BenchmarkWeights } from '../types';
+import { BenchmarkWeights, WeightableBenchmarkKey } from '../types';
 import { Language } from '../utils/i18n';
 import { BENCHMARK_ANCHOR_MAP } from '../utils/compareHelpers';
 import { Tooltip } from './Tooltip';
 import {
   DEFAULT_BENCHMARK_WEIGHTS,
+  WEIGHTABLE_BENCHMARK_COMPONENTS,
   WEIGHT_PRESETS,
   getNormalizedWeights,
   getTotalBenchmarkWeight,
@@ -15,7 +16,7 @@ import {
 
 interface WeightingPanelProps {
   weights: BenchmarkWeights;
-  onWeightChange: (key: ActiveBenchmarkKey, value: number) => void;
+  onWeightChange: (key: WeightableBenchmarkKey, value: number) => void;
   onApplyWeights: (weights: BenchmarkWeights) => void;
   categoryNames?: string[];
   isPreTranslatedCategoryNames?: boolean;
@@ -40,8 +41,8 @@ export const WeightingPanel: React.FC<WeightingPanelProps> = React.memo(({
   const normalized = getNormalizedWeights(weights);
 
   const isPresetActive = (presetWeights: BenchmarkWeights) =>
-    BENCHMARK_COMPONENTS.every((comp) => {
-      const key = comp.key as ActiveBenchmarkKey;
+    WEIGHTABLE_BENCHMARK_COMPONENTS.every((comp) => {
+      const key = comp.key as WeightableBenchmarkKey;
       return Math.round(weights[key] ?? 0) === Math.round(presetWeights[key] ?? 0);
     });
 
@@ -66,8 +67,8 @@ export const WeightingPanel: React.FC<WeightingPanelProps> = React.memo(({
           </div>
           <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5 leading-snug">
             {isDe
-              ? 'Gewichten Sie die 9 Faktoren von 0 % bis 100 %. Die Finale Punktzahl berechnet sich in Echtzeit neu und sortiert die Rangliste automatisch um.'
-              : 'Weight each of the 9 factors from 0% to 100%. The Final Score recalculates in real time and smoothly re-sorts the ranking.'}
+              ? 'Gewichten Sie die 9 Standard-Faktoren sowie optional SimpleBench von 0 % bis 100 % (Standard: 0 %). Die Finale Punktzahl berechnet sich in Echtzeit neu und sortiert die Rangliste automatisch um.'
+              : 'Weight the 9 default factors plus optional SimpleBench from 0% to 100% (default: 0%). The Final Score recalculates in real time and smoothly re-sorts the ranking.'}
           </p>
         </div>
 
@@ -145,8 +146,8 @@ export const WeightingPanel: React.FC<WeightingPanelProps> = React.memo(({
         <div className="mt-3 px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200 flex items-center justify-between gap-2">
           <span>
             {isDe
-              ? 'Alle 9 Faktoren stehen auf 0 %. Erhöhen Sie mindestens einen Regler über 0 %, um eine gewichtete Punktzahl zu berechnen.'
-              : 'All 9 factors are at 0%. Increase at least one slider above 0% to compute a weighted score.'}
+              ? 'Alle Faktoren stehen auf 0 %. Erhöhen Sie mindestens einen Regler über 0 %, um eine gewichtete Punktzahl zu berechnen.'
+              : 'All factors are at 0%. Increase at least one slider above 0% to compute a weighted score.'}
           </span>
           <button
             type="button"
@@ -158,19 +159,32 @@ export const WeightingPanel: React.FC<WeightingPanelProps> = React.memo(({
         </div>
       )}
 
-      {/* 9 Criterion Sliders Grid (flat 3×3 layout, no nested card borders) */}
+      {/* 10 Criterion Sliders Grid (9 active + optional SimpleBench, default 0%) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-4 pt-3">
-        {BENCHMARK_COMPONENTS.map((comp, idx) => {
-          const key = comp.key as ActiveBenchmarkKey;
-          const weightVal = Math.round(weights[key] ?? 100);
+        {WEIGHTABLE_BENCHMARK_COMPONENTS.map((comp, idx) => {
+          const key = comp.key as WeightableBenchmarkKey;
+          const isOptionalRetired = idx >= BENCHMARK_COMPONENTS.length;
+          const weightVal = Math.round(weights[key] ?? 0);
           const effectivePct = normalized[key] * 100;
           const label = getBenchmarkCategoryLabel(
-            categoryNames?.[idx],
+            isOptionalRetired ? undefined : categoryNames?.[idx],
             lang,
             comp,
-            isPreTranslatedCategoryNames
+            isOptionalRetired ? false : isPreTranslatedCategoryNames
           );
-          const descText = isDe ? comp.descriptionDe : comp.descriptionEn;
+          const baseDescText = isDe ? comp.descriptionDe : comp.descriptionEn;
+          const descText =
+            key === 'trickQuestionsOld'
+              ? isDe
+                ? baseDescText.replace(
+                    'fließt nicht mehr in die Finale Punktzahl ein.',
+                    'Standardmäßig 0 % — optional zuschaltbar.'
+                  )
+                : baseDescText.replace(
+                    'no longer included in the Final Score.',
+                    'Default 0% — optionally enabled here.'
+                  )
+              : baseDescText;
           const targetId = BENCHMARK_ANCHOR_MAP[key] || 'note-col-d';
           const isZero = weightVal === 0;
 
@@ -194,6 +208,11 @@ export const WeightingPanel: React.FC<WeightingPanelProps> = React.memo(({
                     }}
                   />
                   <span className="truncate">{label}</span>
+                  {isOptionalRetired && (
+                    <span className="text-[10px] font-mono font-normal text-slate-500 dark:text-slate-400 shrink-0 no-underline">
+                      {isDe ? '(Optional)' : '(Optional)'}
+                    </span>
+                  )}
                 </label>
 
                 <div className="flex items-center gap-1.5 font-mono text-xs tabular-nums shrink-0">

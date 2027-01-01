@@ -88,7 +88,7 @@ export function computeEstimatedNewScore(s: FutureEstimatedScores): number | nul
   add('iq', 0.5);
   add('nonHallucination', 1.0);
   add('scienceKnowledge', 1.0);
-  add('integrity', 1.0);
+  add('integrity', 0.5);
   add('diagnostics', 1.0);
   add('excelAnalyst', 0.5);
   add('gdpx', 1.0);

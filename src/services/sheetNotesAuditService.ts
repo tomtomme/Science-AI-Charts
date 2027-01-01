@@ -319,7 +319,7 @@ function auditHowToReadText(
     });
   }
 
-  // 3. Final Score (formerly NEW) weighting: update outdated 8-benchmark or 13.1% description to 9 benchmarks (0.5x IQ, Excel & Vals + MMMU-Pro²/100 -> /7.5)
+  // 3. Final Score (formerly NEW) weighting: update outdated 8-benchmark or 13.1% description to 9 benchmarks (0.5x IQ, Integrity, Excel & Vals + MMMU-Pro²/100 -> /7.0)
   const targetAaVer = activeVersions.aaIq || readGlobalTrackedBenchmarkFallback('aa_iq', 'v5.1.1');
   const targetValsVer = activeVersions.vals || readGlobalTrackedBenchmarkFallback('vals', 'v2.3');
   const oldNewPattern =
@@ -327,12 +327,12 @@ function auditHowToReadText(
   if (oldNewPattern.test(next)) {
     next = next.replace(
       oldNewPattern,
-      `- Final Score: Weighted average of all 9 active benchmarks above (excluding SimpleBench). IQ (AA-II ${targetAaVer}), Data Analysis (Excel) and Economic & Legal Work (Vals ${targetValsVer}) each carry 0.5× weight to avoid double-counting overlapping measures, while the other 6 domain benchmarks carry 1.0× each (with MMMU-Pro power-stretched via x²/100; total weight = 7.5).$1The direct non-hallucination-rate weight is 13.3% (1/7.5), and together with Integrity & Honesty (1/7.5), truthfulness accounts for 26.7%.`
+      `- Final Score: Weighted average of all 9 active benchmarks above (excluding SimpleBench). IQ (AA-II ${targetAaVer}), Integrity & Honesty, Data Analysis (Excel) and Economic & Legal Work (Vals ${targetValsVer}) each carry 0.5× weight, while the other 5 domain benchmarks carry 1.0× each (with MMMU-Pro power-stretched via x²/100; total weight = 7.0).$1The direct non-hallucination-rate weight is 14.3% (1/7.0), and together with Integrity & Honesty (0.5/7.0), truthfulness accounts for 21.4%.`
     );
     reasons.push({
       id: 'how-new-weights',
-      labelDe: 'Finale Punktzahl aktualisiert: 9 Benchmarks (0,5× IQ/Excel/Vals + MMMU²/100, /7,5)',
-      labelEn: 'Update Final Score: 9 benchmarks (0.5× IQ/Excel/Vals + MMMU²/100, /7.5)',
+      labelDe: 'Finale Punktzahl aktualisiert: 9 Benchmarks (0,5× IQ/Int/Excel/Vals + MMMU²/100, /7,0)',
+      labelEn: 'Update Final Score: 9 benchmarks (0.5× IQ/Int/Excel/Vals + MMMU²/100, /7.0)',
     });
   } else if (/- NEW:\s+Weighted average of all [89] active benchmarks/i.test(next)) {
     next = next.replace(

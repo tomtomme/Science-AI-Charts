@@ -14,8 +14,8 @@ import {
   Plus,
 } from 'lucide-react';
 import {
-  ActiveBenchmarkKey,
   BenchmarkWeights,
+  WeightableBenchmarkKey,
   LabEntry,
   ModelEra,
   ModelRecord,
@@ -37,6 +37,7 @@ import {
 import { countActiveRawSubBenchmarks } from '../utils/correlationUtils';
 import {
   BENCHMARK_COMPONENTS,
+  RETIRED_TIMELINE_BENCHMARKS,
   getBenchmarkCategoryLabel,
   getCompositeScoreLabel,
 } from '../data/benchmarks';
@@ -641,15 +642,31 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
   );
 
   // Compute detailed benchmark comparisons across all 9 active benchmarks
+  // (+ optional SimpleBench when explicitly weighted above 0%)
   const categoryComparisons: CategoryComparisonRow[] = useMemo(() => {
     const rawTerm = lang === 'de' ? 'Rohwert' : 'Score';
-    const specs = BENCHMARK_COMPONENTS.map((comp, idx) => {
-      const key = comp.key as ActiveBenchmarkKey;
+    const includedComponents = [
+      ...BENCHMARK_COMPONENTS,
+      ...(isCustomWeighted
+        ? RETIRED_TIMELINE_BENCHMARKS.filter(
+            (comp) => (normalizedWeights[comp.key as WeightableBenchmarkKey] ?? 0) > 0
+          )
+        : []),
+    ];
+    const specs = includedComponents.map((comp, idx) => {
+      const key = comp.key as WeightableBenchmarkKey;
+      const isRetired = idx >= BENCHMARK_COMPONENTS.length;
+      const retiredIdx = idx - BENCHMARK_COMPONENTS.length;
       const weightRatio = isCustomWeighted
         ? normalizedWeights[key] ?? defaultNormalizedWeights[key]
         : defaultNormalizedWeights[key];
       const weightPct = weightRatio * 100;
-      const baseExpr = comp.id === 'visionPlotOld' ? `(${rawTerm}² / 100)` : rawTerm;
+      const baseExpr =
+        comp.id === 'visionPlotOld'
+          ? `(${rawTerm}² / 100)`
+          : comp.id === 'trickQuestionsOld'
+          ? `(1.2 × (${rawTerm} − 16.67))`
+          : rawTerm;
       const roundedPct = Math.round(weightPct * 10) / 10;
       const pctStr = Number.isInteger(roundedPct)
         ? roundedPct.toFixed(0)
@@ -665,8 +682,10 @@ export const CompareView: React.FC<CompareViewProps> = React.memo(({
           formulaDesc: effectiveFormulaDesc,
           weightPct,
         },
-        rawLabel: categoryNames?.[idx],
-        isPreTranslated: isPreTranslatedCategoryNames,
+        rawLabel: isRetired ? retiredCategoryNames?.[retiredIdx] : categoryNames?.[idx],
+        isPreTranslated: isRetired
+          ? isPreTranslatedRetiredCategoryNames
+          : isPreTranslatedCategoryNames,
         weightRatio,
       };
     });

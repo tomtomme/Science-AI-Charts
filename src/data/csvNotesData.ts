@@ -86,7 +86,7 @@ export const CSV_NOTES_DATA: {
       },
       {
         heading: 'Final Score',
-        text: 'Weighted average of all 9 active benchmarks above (excluding historical SimpleBench): IQ (AA-II v5), Excel Analyst (AA Analyst Agent), and Economic & Legal Work (Vals v2.2) carry 0.5× weight each while the 6 other domain benchmarks—including quadratically stretched MMMU-Pro (x² / 100)—carry 1.0× each (total weight = 7.5).',
+        text: 'Weighted average of all 9 active benchmarks above (excluding historical SimpleBench): IQ (AA-II v5), Integrity & Honesty, Excel Analyst (AA Analyst Agent), and Economic & Legal Work (Vals v2.2) carry 0.5× weight each while the 5 other domain benchmarks—including quadratically stretched MMMU-Pro (x² / 100)—carry 1.0× each (total weight = 7.0).',
       },
       {
         heading: 'Storyline',
@@ -165,7 +165,7 @@ export const CSV_NOTES_DATA: {
       },
       {
         heading: 'Finale Punktzahl',
-        text: 'Gewichteter Durchschnitt aller 9 aktiven Benchmarks oben (ohne das historische SimpleBench): IQ (AA-II v5), Excel-Analyst (AA Analyst Agent) und Wirtschaft & Recht (Vals v2.2) zählen jeweils 0,5×, die 6 weiteren Fach-Benchmarks – inklusive des quadratisch gestreckten MMMU-Pro (x² / 100) – jeweils 1,0× (Gesamtgewicht = 7,5).',
+        text: 'Gewichteter Durchschnitt aller 9 aktiven Benchmarks oben (ohne das historische SimpleBench): IQ (AA-II v5), Integrität & Ehrlichkeit, Excel-Analyst (AA Analyst Agent) und Wirtschaft & Recht (Vals v2.2) zählen jeweils 0,5×, die 5 weiteren Fach-Benchmarks – inklusive des quadratisch gestreckten MMMU-Pro (x² / 100) – jeweils 1,0× (Gesamtgewicht = 7,0).',
       },
       {
         heading: 'Storyline',

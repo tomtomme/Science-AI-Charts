@@ -20,7 +20,7 @@ export interface BenchmarkComponent {
   descriptionDe: string;
   descriptionEn: string;
   formulaDesc: string;
-  weightPct: number; // e.g. 13.33% (1/7.5) or 6.67% (0.5/7.5)
+  weightPct: number; // e.g. 14.29% (1/7.0) or 7.14% (0.5/7.0)
   transform: (val: number) => number;
 }
 
@@ -50,7 +50,9 @@ export type ActiveBenchmarkKey =
   | 'econLegal'
   | 'visionPlotOld';
 
-export type BenchmarkWeights = Record<ActiveBenchmarkKey, number>;
+export type WeightableBenchmarkKey = ActiveBenchmarkKey | 'trickQuestionsOld';
+
+export type BenchmarkWeights = Record<WeightableBenchmarkKey, number>;
 
 export interface ComponentBreakdown {
   id: string;

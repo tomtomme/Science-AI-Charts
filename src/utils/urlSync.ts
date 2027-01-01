@@ -1,6 +1,6 @@
 import {
-  ActiveBenchmarkKey,
   BenchmarkWeights,
+  WeightableBenchmarkKey,
   ModelEra,
   ModelScope,
   PriceFilter,
@@ -38,7 +38,7 @@ export interface AppUrlState {
 }
 
 const VALID_ERAS: ModelEra[] = ['past', 'present', 'future'];
-const VALID_WEIGHT_KEYS = Object.keys(DEFAULT_BENCHMARK_WEIGHTS) as ActiveBenchmarkKey[];
+const VALID_WEIGHT_KEYS = Object.keys(DEFAULT_BENCHMARK_WEIGHTS) as WeightableBenchmarkKey[];
 
 export function readAppUrlState(): AppUrlState {
   const defaults: AppUrlState = {
@@ -185,7 +185,7 @@ export function readAppUrlState(): AppUrlState {
       let matchedAny = false;
       for (const pair of rawWeights.split(',')) {
         const [k, v] = pair.split(':');
-        const key = (k || '').trim() as ActiveBenchmarkKey;
+        const key = (k || '').trim() as WeightableBenchmarkKey;
         const val = Number(v);
         if (VALID_WEIGHT_KEYS.includes(key) && Number.isFinite(val) && val >= 0 && val <= 100) {
           parsed[key] = Math.round(val);
@@ -312,7 +312,11 @@ export function buildCanonicalSearchParams(input: UrlSyncInput): URLSearchParams
   }
 
   if (isCustomWeighted(input.benchmarkWeights)) {
-    const encoded = VALID_WEIGHT_KEYS.map((k) => `${k}:${Math.round(input.benchmarkWeights[k])}`).join(',');
+    const encoded = VALID_WEIGHT_KEYS.filter(
+      (k) => k !== 'trickQuestionsOld' || Math.round(input.benchmarkWeights[k] ?? 0) > 0
+    )
+      .map((k) => `${k}:${Math.round(input.benchmarkWeights[k] ?? 0)}`)
+      .join(',');
     params.set('w', encoded);
   }
 

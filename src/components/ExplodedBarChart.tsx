@@ -433,10 +433,17 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
   const currentScoreInfo = useMemo(() => {
     const isDe = lang === 'de';
     if (isCustomWeighted) {
+      const hasSimpleBench = (benchmarkWeights?.trickQuestionsOld ?? 0) > 0;
       return {
         name: isDe ? 'Finale Punktzahl (Personalisiert)' : 'Final Score (Personalized)',
         color: '#10B981', // Emerald
-        badgeLabel: isDe ? '9 Benchmarks (Gewichtet)' : '9 Benchmarks (Weighted)',
+        badgeLabel: isDe
+          ? hasSimpleBench
+            ? '9 Benchmarks + SimpleBench'
+            : '9 Benchmarks (Gewichtet)'
+          : hasSimpleBench
+          ? '9 Benchmarks + SimpleBench'
+          : '9 Benchmarks (Weighted)',
         description: isDe
           ? 'Personalisierte Finale Punktzahl mit Ihren individuellen Faktor-Gewichtungen in Echtzeit.'
           : 'Personalized Final Score recalculated in real time using your custom factor weights.',
@@ -560,7 +567,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
     }
     if (m && currentExplosionMode !== 'off') {
       setPersistentModel(m);
-      const benchmarkDivisor = 7.5;
+      const benchmarkDivisor = 7.0;
       if (activeComp) {
         const raw = m.rawScores[activeComp.key] ?? 0;
         const breakdown = m.breakdown.find((b) => b.id === activeComp.id);
@@ -955,7 +962,7 @@ export const ExplodedBarChart: React.FC<ExplodedBarChartProps> = memo(({
       const catBreakdown = activeComp ? model.breakdown.find((b) => b.id === activeComp.id) : null;
       const catPoints =
         catBreakdown?.pointsContribution ??
-        (activeComp ? catVal / 7.5 : 0);
+        (activeComp ? catVal / 7.0 : 0);
 
       const score =
         activeCategoryIndex === 0

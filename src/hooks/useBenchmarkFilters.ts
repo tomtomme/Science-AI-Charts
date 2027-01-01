@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback, useDeferredValue } from 'react';
 import {
-  ActiveBenchmarkKey,
+  WeightableBenchmarkKey,
   BenchmarkComponent,
   BenchmarkWeights,
   ExplosionMode,
@@ -95,7 +95,7 @@ export function useBenchmarkFilters(
   }, []);
 
   const handleBenchmarkWeightChange = useCallback(
-    (key: ActiveBenchmarkKey, value: number) => {
+    (key: WeightableBenchmarkKey, value: number) => {
       const clamped = Math.max(0, Math.min(100, Math.round(value)));
       setBenchmarkWeights((prev) => ({ ...prev, [key]: clamped }));
       setScoreMode('new');

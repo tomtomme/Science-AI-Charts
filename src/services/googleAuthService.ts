@@ -131,6 +131,8 @@ export const initGoogleAuth = (
 
 let popupResolverWarmPromise: Promise<void> | null = null;
 let popupResolverWarmed = false;
+let lastPreloadFailureAt = 0;
+const PRELOAD_RETRY_COOLDOWN_MS = 10_000;
 
 export function isGoogleAuthReady(): boolean {
   return Boolean(loadedRuntime && popupResolverWarmed);
@@ -147,6 +149,9 @@ export function isGoogleAuthReady(): boolean {
  */
 export async function preloadGoogleAuth(): Promise<void> {
   if (loadedRuntime && popupResolverWarmed) return;
+  if (lastPreloadFailureAt > 0 && Date.now() - lastPreloadFailureAt < PRELOAD_RETRY_COOLDOWN_MS) {
+    return;
+  }
   if (!popupResolverWarmPromise) {
     popupResolverWarmPromise = (async () => {
       const { auth } = await getFirebaseAuthRuntime();
@@ -159,15 +164,33 @@ export async function preloadGoogleAuth(): Promise<void> {
       if (resolver && typeof resolver._initialize === 'function') {
         try {
           await resolver._initialize(auth);
+          popupResolverWarmed = true;
+          lastPreloadFailureAt = 0;
         } catch {
-          // Non-fatal: signInWithPopup will still attempt initialization on click
+          // One quiet retry handles cold TLS/DNS hiccups that trip Firebase's 5s initial iframe ping
+          await new Promise((resolve) => setTimeout(resolve, 1200));
+          try {
+            await resolver._initialize(auth);
+            popupResolverWarmed = true;
+            lastPreloadFailureAt = 0;
+          } catch {
+            popupResolverWarmed = false;
+            lastPreloadFailureAt = Date.now();
+          }
         }
+      } else {
+        popupResolverWarmed = true;
+        lastPreloadFailureAt = 0;
       }
-      popupResolverWarmed = true;
-    })().catch((err) => {
-      popupResolverWarmPromise = null;
-      throw err;
-    });
+    })()
+      .catch((err) => {
+        popupResolverWarmed = false;
+        lastPreloadFailureAt = Date.now();
+        throw err;
+      })
+      .finally(() => {
+        popupResolverWarmPromise = null;
+      });
   }
   await popupResolverWarmPromise;
 }

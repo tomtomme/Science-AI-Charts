@@ -1343,7 +1343,7 @@ function computeProjectedNewScore(s: {
   push(s.iq, 0.5);
   push(s.nonHallucination, 1.0);
   push(s.scienceKnowledge, 1.0);
-  push(s.integrity, 1.0, { isIntegrity: true });
+  push(s.integrity, 0.5, { isIntegrity: true });
   push(s.diagnostics, 1.0);
   push(s.excelAnalyst, 0.5);
   push(s.gdpx, 1.0);

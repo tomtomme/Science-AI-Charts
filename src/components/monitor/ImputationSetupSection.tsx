@@ -925,8 +925,8 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                         className="py-1 px-2 text-[10px] font-mono font-bold uppercase tracking-wide text-indigo-800 dark:text-indigo-300"
                       >
                         {lang === 'de'
-                          ? 'Gesamtpunktzahl (9 Benchmarks: 0,5× IQ/Excel/Vals · 1,0× übrige 6 inkl. MMMU²/100 · /7,5)'
-                          : 'Composite Score (9 benchmarks: 0.5× IQ/Excel/Vals · 1.0× other 6 incl. MMMU²/100 · /7.5)'}
+                          ? 'Gesamtpunktzahl (9 Benchmarks: 0,5× IQ/Int/Excel/Vals · 1,0× übrige 5 inkl. MMMU²/100 · /7,0)'
+                          : 'Composite Score (9 benchmarks: 0.5× IQ/Int/Excel/Vals · 1.0× other 5 incl. MMMU²/100 · /7.0)'}
                       </td>
                     </tr>
                   )}
@@ -958,8 +958,8 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                         <div className="mt-0.5">
                           <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300">
                             {lang === 'de'
-                              ? '(0,5×IQ + NH + Sci + Int + Diag + 0,5×DA + GDPx + 0,5×Vals + MMMU²/100) / 7,5'
-                              : '(0.5×IQ + NH + Sci + Int + Diag + 0.5×DA + GDPx + 0.5×Vals + MMMU²/100) / 7.5'}
+                              ? '(0,5×IQ + NH + Sci + 0,5×Int + Diag + 0,5×DA + GDPx + 0,5×Vals + MMMU²/100) / 7,0'
+                              : '(0.5×IQ + NH + Sci + 0.5×Int + Diag + 0.5×DA + GDPx + 0.5×Vals + MMMU²/100) / 7.0'}
                           </span>
                         </div>
                       </td>
@@ -985,7 +985,7 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                       </td>
                       <td className="py-1.5 px-2 align-middle whitespace-nowrap">
                         <span className="px-2 py-0.5 rounded text-[11px] font-semibold border border-indigo-300 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-200">
-                          {lang === 'de' ? 'MAP-Array (9 Benchmarks /7,5)' : 'MAP Array (9 benchmarks /7.5)'}
+                          {lang === 'de' ? 'MAP-Array (9 Benchmarks /7,0)' : 'MAP Array (9 benchmarks /7.0)'}
                         </span>
                       </td>
                     </tr>
@@ -1173,8 +1173,8 @@ export const ImputationSetupSection: React.FC<ImputationSetupSectionProps> = Rea
                       </div>
                       <div className="font-mono text-[11px] text-indigo-700 dark:text-indigo-300">
                         {lang === 'de'
-                          ? 'MAP-Array · 0,5× IQ/Excel/Vals + MMMU²/100 (/7,5)'
-                          : 'MAP Array · 0.5× IQ/Excel/Vals + MMMU²/100 (/7.5)'}
+                          ? 'MAP-Array · 0,5× IQ/Int/Excel/Vals + MMMU²/100 (/7,0)'
+                          : 'MAP Array · 0.5× IQ/Int/Excel/Vals + MMMU²/100 (/7.0)'}
                       </div>
                     </div>
                   )}

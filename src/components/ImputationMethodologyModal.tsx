@@ -1153,8 +1153,8 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
                 </p>
                 <p>
                   {isDe
-                    ? 'Würden alle drei voll zählen, hätte allgemeine Rechenpower ein Übergewicht gegenüber Ehrlichkeit, Diagnostik, Forschung oder Bildverstehen. Mit 0,5× je Test ergeben sie zusammen 1,5 Gewichte (Gesamtsumme = 7,5) – die Rangliste bleibt ausgewogen.'
-                    : 'Counting all three at full weight would overweight general intelligence over honesty, diagnostics, research, or vision. Giving each 0.5× yields 1.5 combined weight (total weight = 7.5), keeping the overall ranking balanced.'}
+                    ? 'Würden alle drei voll zählen, hätte allgemeine Rechenpower ein Übergewicht gegenüber Ehrlichkeit, Diagnostik, Forschung oder Bildverstehen. Mit 0,5× für IQ, Excel-Analyst, Vals sowie Integrität beträgt die Gesamtsumme 7,0 – die Rangliste bleibt ausgewogen.'
+                    : 'Counting all three at full weight would overweight general intelligence over honesty, diagnostics, research, or vision. Giving 0.5× each to IQ, Excel Analyst, Vals, and Integrity yields a total weight of 7.0, keeping the overall ranking balanced.'}
                 </p>
               </section>
 
@@ -1317,17 +1317,17 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
                 </h3>
                 <p>
                   {isDe
-                    ? `Sechs spezifische Benchmarks zählen jeweils 1,0× (inkl. quadratisch gestrecktem MMMU-Pro via x²/100), während die drei hoch korrelierten Meta-/Analyse-Indizes IQ (AA-II ${versions.iq}), Data Analysis (AA Analyst Agent) und Economic & Legal Work (Vals ${versions.vals}) jeweils 0,5× eingehen. Das Gesamtgewicht beträgt 7,5 und reduziert die g-Faktor-Redundanz.`
-                    : `Six domain-specific benchmarks carry weight 1.0× each (including quadratically stretched MMMU-Pro via x²/100), while the three tightly correlated meta/analysis indices IQ (AA-II ${versions.iq}), Data Analysis (AA Analyst Agent), and Economic & Legal Work (Vals ${versions.vals}) carry 0.5× each. Total weight sums to 7.5, reducing g-factor redundancy.`}
+                    ? `Fünf spezifische Benchmarks zählen jeweils 1,0× (inkl. quadratisch gestrecktem MMMU-Pro via x²/100), während Integrität sowie die drei hoch korrelierten Meta-/Analyse-Indizes IQ (AA-II ${versions.iq}), Data Analysis (AA Analyst Agent) und Economic & Legal Work (Vals ${versions.vals}) jeweils 0,5× eingehen. Das Gesamtgewicht beträgt 7,0.`
+                    : `Five domain-specific benchmarks carry weight 1.0× each (including quadratically stretched MMMU-Pro via x²/100), while Integrity and the three tightly correlated meta/analysis indices IQ (AA-II ${versions.iq}), Data Analysis (AA Analyst Agent), and Economic & Legal Work (Vals ${versions.vals}) carry 0.5× each. Total weight sums to 7.0.`}
                 </p>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 font-mono text-[11px] leading-relaxed tabular-nums">
                     <div className="font-sans font-semibold text-slate-900 dark:text-white mb-1">
-                      {isDe ? 'Finale Punktzahl (Gewichtssumme = 7,5)' : 'Final Score (weight sum = 7.5)'}
+                      {isDe ? 'Finale Punktzahl (Gewichtssumme = 7,0)' : 'Final Score (weight sum = 7.0)'}
                     </div>
                     <div className="text-slate-700 dark:text-slate-300">
-                      (0,5·IQ + NonHallu + Sci + Integ + Diag + 0,5·Data + GDPx + 0,5·Vals + MMMU²/100) / 7,5
+                      (0,5·IQ + NonHallu + Sci + 0,5·Integ + Diag + 0,5·Data + GDPx + 0,5·Vals + MMMU²/100) / 7,0
                     </div>
                   </div>
                   <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 font-mono text-[11px] leading-relaxed tabular-nums">
@@ -1343,10 +1343,10 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] tabular-nums">
                   <div className="p-2 rounded border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40">
                     <div className="text-slate-500 dark:text-slate-400">
-                      {isDe ? 'Wahrheit (NH + Int)' : 'Truth (NH + Int)'}
+                      {isDe ? 'Wahrheit (NH + 0,5·Int)' : 'Truth (NH + 0.5·Int)'}
                     </div>
                     <div className="font-bold text-slate-900 dark:text-white">
-                      2 / 7,5 = 26,7 %
+                      1,5 / 7,0 = 21,4 %
                     </div>
                   </div>
                   <div className="p-2 rounded border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40">
@@ -1354,7 +1354,7 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
                       {isDe ? 'Fach-Tests (4×1)' : 'Domain (4×1)'}
                     </div>
                     <div className="font-bold text-slate-900 dark:text-white">
-                      4 / 7,5 = 53,3 %
+                      4 / 7,0 = 57,1 %
                     </div>
                   </div>
                   <div className="p-2 rounded border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40">
@@ -1362,7 +1362,7 @@ export const ImputationMethodologyModal: React.FC<ImputationMethodologyModalProp
                       {isDe ? 'Meta/Excel (3×0,5)' : 'Meta/Excel (3×0.5)'}
                     </div>
                     <div className="font-bold text-slate-900 dark:text-white">
-                      1,5 / 7,5 = 20,0 %
+                      1,5 / 7,0 = 21,4 %
                     </div>
                   </div>
                   <div className="p-2 rounded border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40">

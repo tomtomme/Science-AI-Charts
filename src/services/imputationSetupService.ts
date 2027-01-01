@@ -3235,9 +3235,9 @@ export function buildIntegrityRawRescaleArrayFormula(
 
 /**
  * Generates a spilling `=MAP(...)` formula for the Final Score (`colNewScore`) using the
- * 9-benchmark weighting (total weight = 7.5):
- * 0.5× AA-II IQ + 0.5× Data Analysis (Excel) + 0.5× Vals Index
- * + 1.0× (Non-Hallucination + Science Knowledge + Integrity + Diagnostics + GDPx + MMMU-Pro²/100).
+ * 9-benchmark weighting (total weight = 7.0):
+ * 0.5× AA-II IQ + 0.5× Integrity + 0.5× Data Analysis (Excel) + 0.5× Vals Index
+ * + 1.0× (Non-Hallucination + Science Knowledge + Diagnostics + GDPx + MMMU-Pro²/100).
  * Falls back to `colMmmuProOldImp` if `colMmmuProOld` is blank (e.g. Future forecast rows).
  */
 export function buildFinalScoreArrayFormula(
@@ -3267,7 +3267,7 @@ export function buildFinalScoreArrayFormula(
       if (!iq || !nh || !sci || !intg || !diag || !da || !gdpx || !vals || !mmmu) return '""';
       const mSource = mmmuImp ? `IF(ISNUMBER(${mmmu}),${mmmu},${mmmuImp})` : mmmu;
       const allNum = `AND(ISNUMBER(${iq}),ISNUMBER(${nh}),ISNUMBER(${sci}),ISNUMBER(${intg}),ISNUMBER(${diag}),ISNUMBER(${da}),ISNUMBER(${gdpx}),ISNUMBER(${vals}),ISNUMBER(m))`;
-      return `LET(m,${mSource},IF(${allNum},LET(mc,MIN(100,MAX(0,m)),ROUND((0.5*${iq}+${nh}+${sci}+${intg}+${diag}+0.5*${da}+${gdpx}+0.5*${vals}+(mc*mc)/100)/7.5,1)),""))`;
+      return `LET(m,${mSource},IF(${allNum},LET(mc,MIN(100,MAX(0,m)),ROUND((0.5*${iq}+${nh}+${sci}+0.5*${intg}+${diag}+0.5*${da}+${gdpx}+0.5*${vals}+(mc*mc)/100)/7,1)),""))`;
     },
   });
 }
@@ -5060,7 +5060,7 @@ export async function executeImputationColumnsSetup(params: {
     });
   }
 
-  // 4b. Optional spilling MAP formula for Final Score (9 active benchmarks: 0.5× IQ/Excel/Vals, 1.0× rest incl. MMMU-Pro²/100 -> /7.5)
+  // 4b. Optional spilling MAP formula for Final Score (9 active benchmarks: 0.5× IQ/Int/Excel/Vals, 1.0× rest incl. MMMU-Pro²/100 -> /7)
   if (updateFinalScore && postLayout.colNewScore >= 0) {
     const finalHeaderLabel = hasHeaderAnchor
       ? resolveAnchorHeaderLabel(freshGrid.rows, anchorRow, preLayout.colNewScore, 'Final Score')

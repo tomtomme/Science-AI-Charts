@@ -1,5 +1,17 @@
-import { BENCHMARK_COMPONENTS, FINAL_SCORE_TOOLTIP_DESCRIPTION } from '../data/benchmarks';
-import { ActiveBenchmarkKey, BenchmarkWeights, ComponentBreakdown, ModelRecord, RawBenchmarkScores } from '../types';
+import {
+  BENCHMARK_COMPONENTS,
+  FINAL_SCORE_TOOLTIP_DESCRIPTION,
+  RETIRED_TIMELINE_BENCHMARKS,
+} from '../data/benchmarks';
+import {
+  ActiveBenchmarkKey,
+  BenchmarkComponent,
+  BenchmarkWeights,
+  ComponentBreakdown,
+  ModelRecord,
+  RawBenchmarkScores,
+  WeightableBenchmarkKey,
+} from '../types';
 
 export const ACTIVE_BENCHMARK_KEYS: ActiveBenchmarkKey[] = [
   'actCodeReason',
@@ -13,16 +25,27 @@ export const ACTIVE_BENCHMARK_KEYS: ActiveBenchmarkKey[] = [
   'visionPlotOld',
 ];
 
+export const WEIGHTABLE_BENCHMARK_COMPONENTS: BenchmarkComponent[] = [
+  ...BENCHMARK_COMPONENTS,
+  ...RETIRED_TIMELINE_BENCHMARKS,
+];
+
+export const WEIGHTABLE_BENCHMARK_KEYS: WeightableBenchmarkKey[] = [
+  ...ACTIVE_BENCHMARK_KEYS,
+  'trickQuestionsOld',
+];
+
 export const DEFAULT_BENCHMARK_WEIGHTS: BenchmarkWeights = {
   actCodeReason: 50,
   nonHallucination: 100,
   scienceKnowledge: 100,
-  integrity: 100,
+  integrity: 50,
   medReasoning: 100,
   excelAgent: 50,
   trickQuestions: 100,
   econLegal: 50,
   visionPlotOld: 100,
+  trickQuestionsOld: 0,
 };
 
 export interface WeightPreset {
@@ -42,8 +65,8 @@ export const WEIGHT_PRESETS: WeightPreset[] = [
     id: 'standard',
     labelDe: 'Standard',
     labelEn: 'Default',
-    badgeDe: '9 Benchmarks (7,5×)',
-    badgeEn: '9 Benchmarks (7.5×)',
+    badgeDe: '9 Benchmarks (7,0×)',
+    badgeEn: '9 Benchmarks (7.0×)',
     descriptionDe: FINAL_SCORE_TOOLTIP_DESCRIPTION.de,
     descriptionEn: FINAL_SCORE_TOOLTIP_DESCRIPTION.en,
     scrollTargetId: 'note-col-m',
@@ -56,9 +79,9 @@ export const WEIGHT_PRESETS: WeightPreset[] = [
     badgeDe: 'Software & Tool-Use',
     badgeEn: 'Software & Tool-Use',
     descriptionDe:
-      'Fokus auf Softwareentwicklung, autonome Agenten und mehrstufige Tool-Workflows: Datenanalyse/Excel (100 %), IQ (100 %) und Diagrammanalyse/MMMU-Pro (100 %) auf Maximum, ergänzt durch Vals.ai (50 %). Alle übrigen fünf Benchmarks (Faktentreue, Faktenwissen, Integrität, Diagnostik & GDPx) werden mit je 20 % gewichtet.',
+      'Fokus auf Softwareentwicklung, autonome Agenten und mehrstufige Tool-Workflows: Datenanalyse/Excel (100 %), IQ (100 %), Diagrammanalyse/MMMU-Pro (100 %) und GDPx (100 %) auf Maximum, ergänzt durch Vals.ai (50 %). Alle übrigen vier Benchmarks (Faktentreue, Faktenwissen, Integrität & Diagnostik) werden mit je 20 % gewichtet.',
     descriptionEn:
-      'Focused on software engineering, autonomous agents, and multi-step tool workflows: Data Analysis/Excel (100%), IQ (100%), and Plot Reading/MMMU-Pro (100%) maxed out, complemented by Vals.ai (50%). All remaining five benchmarks (Non-Hallucination, Science Knowledge, Integrity, Diagnostics & GDPx) are weighted at 20% each.',
+      'Focused on software engineering, autonomous agents, and multi-step tool workflows: Data Analysis/Excel (100%), IQ (100%), Plot Reading/MMMU-Pro (100%), and GDPx (100%) maxed out, complemented by Vals.ai (50%). All remaining four benchmarks (Non-Hallucination, Science Knowledge, Integrity & Diagnostics) are weighted at 20% each.',
     weights: {
       actCodeReason: 100,
       nonHallucination: 20,
@@ -66,9 +89,10 @@ export const WEIGHT_PRESETS: WeightPreset[] = [
       integrity: 20,
       medReasoning: 20,
       excelAgent: 100,
-      trickQuestions: 20,
+      trickQuestions: 100,
       econLegal: 50,
       visionPlotOld: 100,
+      trickQuestionsOld: 0,
     },
   },
   {
@@ -91,35 +115,38 @@ export const WEIGHT_PRESETS: WeightPreset[] = [
       trickQuestions: 85,
       econLegal: 100,
       visionPlotOld: 90,
+      trickQuestionsOld: 0,
     },
   },
 ];
 
 export function getTotalBenchmarkWeight(weights: BenchmarkWeights): number {
-  return ACTIVE_BENCHMARK_KEYS.reduce((acc, key) => acc + Math.max(0, weights[key] ?? 0), 0);
+  return WEIGHTABLE_BENCHMARK_KEYS.reduce((acc, key) => acc + Math.max(0, weights[key] ?? 0), 0);
 }
 
 /**
  * Returns true whenever weights diverge from the default standard weighting
- * (0.5x for AA-II IQ, Excel Agent & Vals Index, 1.0x for the other 6 benchmarks),
- * including when all weights are set to 0.
+ * (0.5x for AA-II IQ, Integrity, Excel Agent & Vals Index, 1.0x for the other 5 active
+ * benchmarks, 0% for optional SimpleBench), including when all weights are set to 0.
  */
 export function isCustomWeighted(weights?: BenchmarkWeights | null): boolean {
   if (!weights) return false;
   const total = getTotalBenchmarkWeight(weights);
   if (total <= 0) return true;
   const defaultTotal = getTotalBenchmarkWeight(DEFAULT_BENCHMARK_WEIGHTS);
-  return ACTIVE_BENCHMARK_KEYS.some((k) => {
+  return WEIGHTABLE_BENCHMARK_KEYS.some((k) => {
     const normCur = Math.max(0, weights[k] ?? 0) / total;
     const normDef = Math.max(0, DEFAULT_BENCHMARK_WEIGHTS[k] ?? 0) / defaultTotal;
     return Math.abs(normCur - normDef) > 0.001;
   });
 }
 
-export function getNormalizedWeights(weights: BenchmarkWeights): Record<ActiveBenchmarkKey, number> {
+export function getNormalizedWeights(
+  weights: BenchmarkWeights
+): Record<WeightableBenchmarkKey, number> {
   const total = getTotalBenchmarkWeight(weights);
-  const result = {} as Record<ActiveBenchmarkKey, number>;
-  for (const key of ACTIVE_BENCHMARK_KEYS) {
+  const result = {} as Record<WeightableBenchmarkKey, number>;
+  for (const key of WEIGHTABLE_BENCHMARK_KEYS) {
     result[key] = total > 0 ? Math.max(0, weights[key] ?? 0) / total : 0;
   }
   return result;
@@ -129,7 +156,7 @@ export function hasScoresForActiveWeights(
   rawScores: RawBenchmarkScores,
   weights: BenchmarkWeights
 ): boolean {
-  const activeKeys = ACTIVE_BENCHMARK_KEYS.filter((k) => Math.max(0, weights[k] ?? 0) > 0);
+  const activeKeys = WEIGHTABLE_BENCHMARK_KEYS.filter((k) => Math.max(0, weights[k] ?? 0) > 0);
   if (activeKeys.length === 0) return false;
   return activeKeys.every((key) => {
     const raw = rawScores[key];
@@ -143,8 +170,8 @@ export function computeWeightedNewScore(
 ): number {
   const norm = getNormalizedWeights(weights);
   let sum = 0;
-  for (const comp of BENCHMARK_COMPONENTS) {
-    const key = comp.key as ActiveBenchmarkKey;
+  for (const comp of WEIGHTABLE_BENCHMARK_COMPONENTS) {
+    const key = comp.key as WeightableBenchmarkKey;
     const weight = norm[key];
     if (weight <= 0) continue;
     const raw = rawScores[key];
@@ -161,8 +188,14 @@ export function computeWeightedBreakdown(
   weights: BenchmarkWeights
 ): ComponentBreakdown[] {
   const norm = getNormalizedWeights(weights);
-  const rawContributions = BENCHMARK_COMPONENTS.map((comp) => {
-    const key = comp.key as ActiveBenchmarkKey;
+  // Keep the 9 active benchmarks always present; include optional retired benchmarks
+  // (SimpleBench) only when explicitly weighted above 0% so 0% behaves identically.
+  const activeSet = new Set(BENCHMARK_COMPONENTS.map((c) => c.id));
+  const componentsToInclude = WEIGHTABLE_BENCHMARK_COMPONENTS.filter(
+    (comp) => activeSet.has(comp.id) || (norm[comp.key as WeightableBenchmarkKey] ?? 0) > 0
+  );
+  const rawContributions = componentsToInclude.map((comp) => {
+    const key = comp.key as WeightableBenchmarkKey;
     const weight = norm[key];
     const rawVal = rawScores[key];
     const hasValidRaw = typeof rawVal === 'number' && Number.isFinite(rawVal);

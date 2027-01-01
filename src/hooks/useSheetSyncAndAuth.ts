@@ -302,7 +302,9 @@ export function useSheetSyncAndAuth(onSignedOut?: () => void, shouldLoadLabs = f
       } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
         setSignInError('Google-Anmeldung wurde abgebrochen.');
       } else if (code === 'auth/network-request-failed') {
-        setSignInError('Netzwerkfehler bei der Google-Anmeldung. Bitte Verbindung prüfen.');
+        setSignInError(
+          'Verbindung zur Google-Anmeldung fehlgeschlagen (Zeitüberschreitung oder Browser-/Tracking-Blocker für firebaseapp.com). Bitte Verbindung bzw. Blocker prüfen und erneut versuchen.'
+        );
       } else {
         setSignInError(
           err instanceof Error && err.message
@@ -313,7 +315,8 @@ export function useSheetSyncAndAuth(onSignedOut?: () => void, shouldLoadLabs = f
       const isExpectedPopupOutcome =
         code === 'auth/popup-blocked' ||
         code === 'auth/popup-closed-by-user' ||
-        code === 'auth/cancelled-popup-request';
+        code === 'auth/cancelled-popup-request' ||
+        code === 'auth/network-request-failed';
       if (isExpectedPopupOutcome) {
         console.warn('Google sign-in popup interrupted:', code);
       } else {

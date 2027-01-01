@@ -174,6 +174,7 @@ runTest('Custom weighting includes models missing only 0-weighted criteria and e
     trickQuestions: 0,
     econLegal: 0,
     visionPlotOld: 0,
+    trickQuestionsOld: 0,
   };
   const zeroRes = applyBenchmarkWeightsToModels(baseNew, all, allZero);
   assert.equal(zeroRes.isWeighted, true);
